@@ -199,6 +199,12 @@ void signFace() {
     return;
   }
   vec2 h = vec2(width, height) * 0.5;
+  if (build > 2.5) {
+    // A bare lamp panel, for floodlights.
+    signAlbedo = vec3(0.1);
+    signEmissive = tint * power * 5.0;
+    return;
+  }
   if (build > 1.5) {
     vec3 art = signPicture(p / vec2(width, height) + 0.5, seed);
     float inside = smoothstep(px, -px, signBox(p, h - 0.12, 0.0));

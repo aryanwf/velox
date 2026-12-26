@@ -63,6 +63,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uReflectionMap: { value: null },
     uReflectionMatrix: { value: new Matrix4() },
     uReflectionStrength: { value: 0 },
+    uShelter: { value: new Vector2(1, 0) },
     uEmissiveScale: { value: 1 },
     uResolution: { value: new Vector2(1, 1) },
   };

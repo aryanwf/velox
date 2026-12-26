@@ -18,14 +18,15 @@ export function createSplashes(ctx: GameContext, particles: Particles): (frame: 
   const geometry = quadGeometry();
   geometry.setAttribute('spot', new InstancedBufferAttribute(spot, 4));
   geometry.instanceCount = count;
-  const { uTime, uRain, uBend, uBendZ } = ctx.uniforms;
+  const { uTime, uRain, uShelter, uBend, uBendZ } = ctx.uniforms;
   const uCalm: IUniform<number> = { value: 1 };
   particles.add('splashes', 0, geometry, {
-    uniforms: { uTime, uRain, uBend, uBendZ, uCalm },
+    uniforms: { uTime, uRain, uShelter, uBend, uBendZ, uCalm },
     vertexShader: /* glsl */ `
       attribute vec4 spot;
       uniform float uTime;
       uniform float uRain;
+      uniform vec2 uShelter;
       uniform float uBend;
       uniform float uBendZ;
       uniform float uCalm;
@@ -49,6 +50,7 @@ export function createSplashes(ctx: GameContext, particles: Particles): (frame: 
         vCorner = position.xy;
         vSeed = spot.w;
         vAlpha = uCalm * smoothstep(${REACH.toFixed(1)}, 12.0, -view.z) * (1.0 - vAge);
+        if (z > uShelter.x && z < uShelter.y) vAlpha = 0.0;
         if (spot.z * ${FULL_RAIN.toFixed(1)} > uRain) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }
     `,

@@ -21,15 +21,16 @@ export function createRain(ctx: GameContext, particles: Particles): (frame: Fram
   const geometry = quadGeometry();
   geometry.setAttribute('drop', new InstancedBufferAttribute(drop, 4));
   geometry.instanceCount = count;
-  const { uTime, uRain } = ctx.uniforms;
+  const { uTime, uRain, uShelter } = ctx.uniforms;
   const uRush: IUniform<number> = { value: 0 };
   const uOpen: IUniform<number> = { value: 0.02 };
   particles.add('rain', 2, geometry, {
-    uniforms: { uTime, uRain, uRush, uOpen },
+    uniforms: { uTime, uRain, uShelter, uRush, uOpen },
     vertexShader: /* glsl */ `
       attribute vec4 drop;
       uniform float uTime;
       uniform float uRain;
+      uniform vec2 uShelter;
       uniform vec2 uResolution;
       /** m/s at which the drops come towards the camera. */
       uniform float uRush;
@@ -65,6 +66,8 @@ export function createRain(ctx: GameContext, particles: Particles): (frame: Fram
         vAlpha = min(width / shown, 1.0) * smoothstep(34.0, 12.0, far) * smoothstep(0.9, 2.2, near);
         vec3 look = normalize(p - cameraPosition);
         vGlow = pow(max(-look.z, 0.0), 10.0) * smoothstep(0.35, 0.0, abs(look.y - 0.03));
+        // No rain under a roof.
+        if (p.z > uShelter.x && p.z < uShelter.y) vAlpha = 0.0;
         if (near < 0.7 || drop.w * ${FULL_RAIN.toFixed(1)} > uRain) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }
     `,
