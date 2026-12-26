@@ -31,11 +31,12 @@ import { STAGE_LOOKS, type StageLook } from './looks';
 import { MapShadows } from './mapShadows';
 import { Particles } from './particles';
 import { Pipeline } from './pipeline';
-import { QUALITY_PRESETS } from './quality';
+import { BASE_SCALE, QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
 import { createSky } from './sky';
 import { StreetProbe } from './streetProbe';
 import { StageManager } from './stageManager';
+import { ResolutionGovernor } from './resolution';
 import { createSplashes } from './splashes';
 import { createSpray } from './spray';
 import { createSurfaces, type RoadUniforms, type StreetUniforms } from './surfaces';
@@ -133,7 +134,28 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     return out;
   };
   let probe: StreetProbe | null = null;
+  const governor = new ResolutionGovernor();
+  let lastFrame = Number.NaN;
   let warm = false;
+
+  /** Sizes everything but the canvas. */
+  function sizeTargets(): void {
+    const canvasSize = renderer.getDrawingBufferSize(new Vector2());
+    const scale = BASE_SCALE[quality.name] * (ctx?.settings.dynamicResolution === false ? 1 : governor.scale);
+    const size = uniforms.uResolution.value;
+    size.set(Math.max(1, Math.round(canvasSize.x * scale)), Math.max(1, Math.round(canvasSize.y * scale)));
+    pipeline?.resize(size.x, size.y, canvasSize.x, canvasSize.y);
+  }
+
+  /** The one place that looks at the clock: how sharp the picture is may depend on the machine, what it shows may not. */
+  function adaptResolution(frame: FrameInfo): void {
+    const now = performance.now();
+    const ms = now - lastFrame;
+    lastFrame = now;
+    // Frozen pictures always have full resolution.
+    if (frame.dt <= 0 || ctx!.params.t !== null || !ctx!.settings.dynamicResolution || Number.isNaN(ms)) return;
+    if (governor.frame(ms)) sizeTargets();
+  }
   let environment: MapEnvironment | null = null;
   let shadows: MapShadows | null = null;
   let setSky: (look: StageLook) => void = () => {};
@@ -234,8 +256,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     resize(width, height) {
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.pixelRatioCap));
       renderer.setSize(width, height, false);
-      const size = renderer.getDrawingBufferSize(uniforms.uResolution.value);
-      pipeline?.resize(size.x, size.y);
+      sizeTargets();
       if (ctx) {
         ctx.camera.aspect = width / height;
         ctx.camera.updateProjectionMatrix();
@@ -245,6 +266,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     render(frame) {
       if (!ctx || !pipeline) return;
       renderer.info.reset();
+      adaptResolution(frame);
       stage.update(frame.dt);
       uniforms.uTime.value = frame.time;
       uniforms.uPath.value!.needsUpdate = true;

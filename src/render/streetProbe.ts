@@ -1,6 +1,7 @@
 import { CubeCamera, HalfFloatType, LinearMipmapLinearFilter, Vector3, WebGLCubeRenderTarget, type PerspectiveCamera, type WebGLRenderer } from 'three';
 import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext } from '../core/types';
+import { PROBE_EVERY } from './quality';
 import type { StreetUniforms } from './surfaces';
 
 const SIZES = { low: 64, medium: 128, high: 256, ultra: 256 } as const;
@@ -19,6 +20,8 @@ export class StreetProbe {
   private shown = 0;
   private drawing = 1;
   private started = false;
+  private wait = 0;
+  private readonly every: number;
 
   constructor(
     private readonly renderer: WebGLRenderer,
@@ -26,6 +29,7 @@ export class StreetProbe {
     private readonly street: StreetUniforms,
   ) {
     const size = SIZES[ctx.quality.name];
+    this.every = PROBE_EVERY[ctx.quality.name];
     this.cubes = [0, 1, 2].map(
       () => new WebGLCubeRenderTarget(size, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }),
     );
@@ -53,7 +57,9 @@ export class StreetProbe {
       this.bind(this.shown, this.shown, 1);
       return;
     }
-    if (this.face === 0) this.aim(frame, 0.12);
+    this.wait = (this.wait + 1) % this.every;
+    if (this.wait !== 0) return;
+    if (this.face === 0) this.aim(frame, 0.12 * this.every);
     this.capture(this.cubes[this.drawing]!);
     this.face++;
     if (this.face < 6) {
