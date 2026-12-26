@@ -28,8 +28,8 @@ export async function openGame(context, base, params) {
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`${base}?${new URLSearchParams(params)}`);
   try {
+    await page.goto(`${base}?${new URLSearchParams(params)}`, { timeout: 90_000 });
     await page.waitForFunction(() => window.__game?.state.ready === true, null, { timeout: 90_000 });
   } catch (error) {
     errors.push(String(error));
