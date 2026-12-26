@@ -108,7 +108,7 @@ export function defaultVehicleConfig(model: VehicleModelId = 'h7'): VehicleConfi
     model,
     paint: {
       primary: zone('primary', { color: '#e6ad0c', finish: 'satin' }),
-      secondary: zone('secondary', { color: '#b9c3ca', finish: 'matte' }),
+      secondary: zone('secondary', { color: '#98a5ad', finish: 'matte' }),
       accent: zone('accent', { color: '#101214', finish: 'satin' }),
       trim: zone('trim', { color: '#14171a', finish: 'satin' }),
     },
