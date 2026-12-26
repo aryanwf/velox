@@ -165,6 +165,8 @@ if (abs(carFade) < 0.999) {
   if (carFade > 0.0 ? door >= carFade : door < -carFade) discard;
 }
 float carDamage = vCarMore.x;
+// Lamps that are off are dark red plastic.
+if (carKind == 1 || carKind == 2) carAlbedo *= 0.12;
 if (carKind == 10) carAlbedo = mix(carAlbedo, vec3(0.008, 0.010, 0.012), carPlate(vCarSpill, vCarState.y));
 float carAo = vCarMat.b;
 // A turning wheel cannot carry baked shade: darken whatever is up in the arch.

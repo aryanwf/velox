@@ -8,6 +8,8 @@ import { createTrafficMaterials, Fleet, type Look } from './trafficMaterial';
 
 /** Metres from the player's car. */
 const NEAR = 20;
+/** Parked ones stand off to the side, and there are many of them. */
+const NEAR_PARKED = 11;
 const MID = 65;
 /** The most parked vehicles drawn at once. */
 export const MAX_PARKED = 72;
@@ -28,6 +30,8 @@ const PAINT: Readonly<Record<string, readonly number[]>> = {
 };
 const FLASHES_PER_SECOND = 1.5;
 
+/** Behind the player counts double: little of it is in view. */
+const distanceFrom = (player: number, s: number) => (s < player ? 2 * (player - s) : s - player);
 const fraction = (v: number) => v - Math.floor(v);
 /** A fixed random number for each whole n. */
 const noise = (n: number) => fraction(Math.sin(n * 12.9898) * 43758.5453);
@@ -77,8 +81,8 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
   }
 
   /** The body at `matrix`, in the level of detail for its distance, or in two of them while they fade. */
-  function show(type: (typeof types)[number], distance: number): void {
-    const near = inside(distance, NEAR);
+  function show(type: (typeof types)[number], distance: number, limit: number): void {
+    const near = inside(distance, limit);
     const middle = inside(distance, MID);
     if (near > 0) {
       type.near.add(matrix, look, near);
@@ -110,8 +114,8 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       look.signal = !lit ? 0 : car.wrecked ? 3 : car.indicator < 0 ? 1 : car.indicator > 0 ? 2 : 0;
       look.lights = !car.wrecked ? 1 : noise(Math.floor(frame.time * 13) + car.id * 31) > 0.6 ? 0.9 : 0.06;
 
-      const distance = Math.abs(s - player);
-      show(type, distance);
+      const distance = distanceFrom(player, s);
+      show(type, distance, NEAR);
       if (distance < NEAR + BLEND) wheels.add(type.spec, position.setY(0), yaw, s, steerOf(car, type.spec), look, inside(distance, NEAR));
     }
     let standing = 0;
@@ -123,10 +127,10 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       matrix.compose(position, rotation.setFromEuler(euler.set(0, yaw, 0, 'YXZ')), type.scale);
       dress(type, variant, 0);
       look.brake = look.signal = look.lights = 0;
-      const distance = Math.abs(s - player);
-      show(type, distance);
+      const distance = distanceFrom(player, s);
+      show(type, distance, NEAR_PARKED);
       // Left as they were parked: each wheel at some angle, some with the steering turned.
-      if (distance < NEAR + BLEND) wheels.add(type.spec, position, yaw, variant * 9, (fraction(variant * 7.7) - 0.5) * 0.5, look, inside(distance, NEAR));
+      if (distance < NEAR_PARKED + BLEND) wheels.add(type.spec, position, yaw, variant * 9, (fraction(variant * 7.7) - 0.5) * 0.5, look, inside(distance, NEAR_PARKED));
     }
     for (const type of types) for (const fleet of type.all) fleet.end();
     wheels.end();
