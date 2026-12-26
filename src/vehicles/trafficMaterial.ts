@@ -1,4 +1,4 @@
-import { BufferGeometry, CanvasTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type Color, type Material, type Matrix4, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type Color, type Material, type Matrix4, type Texture } from 'three';
 import type { GameContext, SurfaceExtension } from '../core/types';
 
 /*
@@ -168,6 +168,19 @@ float carDamage = vCarMore.x;
 // Lamps that are off are dark red plastic.
 if (carKind == 1 || carKind == 2) carAlbedo *= 0.12;
 if (carKind == 10) carAlbedo = mix(carAlbedo, vec3(0.008, 0.010, 0.012), carPlate(vCarSpill, vCarState.y));
+// Fast wheels: the spokes give way to a smooth ring, as they do for the eye and for a camera.
+// A wheel has no paint, so its instance carries blur, spoke cover and rim radius in that place.
+if (vCarMore.z > 0.0) {
+  float blur = vCarPaint.r;
+  float along = length(vCarPos.yz) / vCarPaint.b;
+  float door = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  bool spoke = carKind == 0 && along > 0.32 && along < 0.86 && vCarPos.x > 0.0;
+  if (carKind == 11) {
+    if (blur < 0.999 && door >= blur) discard;
+    // Spokes are wide at the hub and leave more dark between them further out.
+    carAlbedo = mix(vec3(0.012), carAlbedo, clamp(vCarPaint.g * mix(1.3, 0.85, along), 0.0, 1.0));
+  } else if (spoke && blur > 0.0 && (blur >= 0.999 || door < blur)) discard;
+}
 float carAo = vCarMat.b;
 // A turning wheel cannot carry baked shade: darken whatever is up in the arch.
 if (vCarMore.z > 0.0) carAo *= mix(1.0, 0.45, smoothstep(1.1, 1.9, vNsrStraight.y / vCarMore.z));
@@ -191,7 +204,7 @@ carFilm += (1.0 - carFacing.y) * smoothstep(0.45, 0.80, carRun) * 0.16 * carWear
 carFilm += smoothstep(0.75, 0.35, carAo) * 0.35;
 // Soot and scuffs around the damage.
 carFilm += carDamage * smoothstep(0.35, 0.75, carBlotch) * 0.45;
-float carDirt = carKind == 0 || carKind == 10 ? clamp(carFilm * (0.35 + 0.95 * carWear), 0.0, 0.85) : 0.0;
+float carDirt = carKind == 0 || carKind >= 10 ? clamp(carFilm * (0.35 + 0.95 * carWear), 0.0, 0.85) : 0.0;
 carAlbedo = mix(carAlbedo, vec3(0.040, 0.036, 0.031) * (0.7 + 0.6 * carFine), carDirt);
 carRough = mix(carRough, 0.85, carDirt);
 // Stone chips down to the primer, low on the body.
@@ -378,6 +391,58 @@ export interface Look {
   damage: number;
   /** Power of the lamps: 1 is healthy; anything less is a wreck. */
   lights: number;
+}
+
+/** The part of a wheel that shows when its spokes blur: a shallow cone between hub and rim, just behind their faces. */
+export interface BlurRing {
+  /** Metres, as modelled. */
+  readonly rim: number;
+  /** Distance of the ring from the middle of the wheel along the axle, at the hub and at the rim. */
+  readonly hubFace: number;
+  readonly rimFace: number;
+  /** sRGB colour 0..1 of the spokes. */
+  readonly shade: number;
+}
+
+/** A copy of a wheel with its blur ring. `scale` is that of the quantised positions. */
+export function withBlurRing(source: BufferGeometry, scale: number, { rim, hubFace, rimFace, shade }: BlurRing): BufferGeometry {
+  const SEGMENTS = 36;
+  const ROWS = [
+    [0.30 * rim, hubFace],
+    [0.88 * rim, rimFace],
+  ] as const;
+  const slope = Math.atan2(hubFace - rimFace, 0.58 * rim);
+  const count = source.getAttribute('position').count;
+  const extra = SEGMENTS * ROWS.length;
+  const out = new BufferGeometry();
+  const ring = {
+    position: (row: number, y: number, z: number) => [ROWS[row]![1] / scale, (y * ROWS[row]![0]) / scale, (z * ROWS[row]![0]) / scale],
+    normal: (_: number, y: number, z: number) => [Math.cos(slope), Math.sin(slope) * y, Math.sin(slope) * z],
+    _col: () => [shade, shade, shade, 0],
+    // Roughness, metalness, occlusion, kind 11 as in SETUP.
+    _mat: () => [0.42, 0.75, 0.75, (11 * 20) / 255],
+    _glow: () => [0],
+    _extra: () => [0],
+  };
+  for (const [name, values] of Object.entries(ring)) {
+    const from = source.getAttribute(name);
+    const data = new Float32Array((count + extra) * from.itemSize);
+    for (let i = 0; i < count; i++) for (let k = 0; k < from.itemSize; k++) data[i * from.itemSize + k] = from.getComponent(i, k);
+    for (let i = 0; i < extra; i++) {
+      const angle = ((i % SEGMENTS) / SEGMENTS) * 2 * Math.PI;
+      data.set(values(Math.floor(i / SEGMENTS), Math.cos(angle), Math.sin(angle)), (count + i) * from.itemSize);
+    }
+    out.setAttribute(name, new BufferAttribute(data, from.itemSize));
+  }
+  const index = Array.from(source.index!.array);
+  for (let i = 0; i < SEGMENTS; i++) {
+    const a = count + i;
+    const b = count + ((i + 1) % SEGMENTS);
+    // Counter-clockwise seen from outside, where the axle points at the viewer.
+    index.push(a, a + SEGMENTS, b + SEGMENTS, a, b + SEGMENTS, b);
+  }
+  out.setIndex(index);
+  return out;
 }
 
 /** Instances of one model that share the look of their vehicles. */
