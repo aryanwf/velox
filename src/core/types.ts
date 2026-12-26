@@ -91,6 +91,16 @@ export interface TrafficCarState extends VehicleState {
   lane: number;
 }
 
+/** How fast it should feel, for everything that sells speed: camera, motion blur, rain, wind. Written once per step. */
+export interface SpeedFeel {
+  /** 0..1, not linear: nearly 0 up to 100 km/h, about 0.2 at 150, 0.6 at 200 and 1 at full boost. */
+  speed: number;
+  /** 0..1, how hard the boost is firing. */
+  boost: number;
+  /** -1 hardest braking .. 1 hardest launch, smoothed. */
+  accel: number;
+}
+
 export type GameMode = 'menu' | 'playing' | 'paused' | 'crashed';
 
 export interface SimState {
@@ -98,6 +108,7 @@ export interface SimState {
   mode: GameMode;
   readonly player: PlayerState;
   readonly traffic: readonly TrafficCarState[];
+  readonly feel: Readonly<SpeedFeel>;
   score: number;
   combo: number;
   nearMisses: number;

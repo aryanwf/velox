@@ -188,6 +188,8 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 
 Horizon at 42.5 % from the top, in portrait and landscape. The camera is owned by Gameplay and is a pure function of simulation state, so a stepped frame looks like a live one. Any smoothing belongs in `game.step`.
 
+Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`, not `player.speed`, so that it all changes together: `feel.speed` 0..1, `feel.boost` 0..1, `feel.accel` -1..1.
+
 ## Events
 
 `ctx.bus` carries `stage:changed`, `game:started`, `game:reset`, `game:crash`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.

@@ -1,7 +1,7 @@
 import { ROAD } from '../core/config';
 import type { EventBus } from '../core/events';
 import { Rng } from '../core/rng';
-import type { GameMode, PlayerState, SimState, TrafficCarState, VehicleState } from '../core/types';
+import type { GameMode, PlayerState, SimState, SpeedFeel, TrafficCarState, VehicleState } from '../core/types';
 import { HERO_SPEC, TRAFFIC_SPECS, TRAFFIC_WEIGHTS } from '../core/vehicleSpecs';
 import { neutral, type Controls } from './controls';
 import { clamp, HeroDynamics, type Surroundings } from './dynamics';
@@ -48,6 +48,7 @@ export class Simulation implements SimState {
   combo = 0;
   nearMisses = 0;
   crashes = 0;
+  readonly feel: SpeedFeel = { speed: 0, boost: 0, accel: 0 };
   readonly dynamics = new HeroDynamics(this.player);
   readonly camera: CameraMotion = { x: 0, pull: 0, shake: 0, prevX: 0, prevPull: 0, prevShake: 0 };
 
@@ -74,6 +75,8 @@ export class Simulation implements SimState {
     Object.assign(this.player, playerRest(), { speed: CRUISE, x: ROAD.lanes[1]! });
     this.player.prevX = this.player.x;
     this.dynamics.reset();
+    this.feel.accel = 0;
+    this.updateFeel(0);
     this.jolt = this.recoverTimer = 0;
     Object.assign(this.camera, { x: 0, pull: 0, shake: 0, prevX: 0, prevPull: 0, prevShake: 0 });
     this.traffic.length = 0;
@@ -95,6 +98,7 @@ export class Simulation implements SimState {
     this.movePlayer(dt, auto ? this.drive() : input, auto ? 1 : TUNING.assist);
     this.moveTraffic(dt);
     this.interact(dt);
+    this.updateFeel(dt);
     this.moveCamera(dt);
   }
 
@@ -102,6 +106,14 @@ export class Simulation implements SimState {
     v.prevS = v.s;
     v.prevX = v.x;
     v.prevYaw = v.yaw;
+  }
+
+  private updateFeel(dt: number): void {
+    const { feel, player } = this;
+    const t = clamp((Math.abs(player.speed) * 3.6 - TUNING.feelFrom) / (TUNING.feelTo - TUNING.feelFrom), 0, 1);
+    feel.speed = t * t * (3 - 2 * t);
+    feel.boost = player.boost;
+    feel.accel += (clamp(this.dynamics.accel / 12, -1, 1) - feel.accel) * (1 - Math.exp(-dt * 6));
   }
 
   private rememberCamera(): void {
