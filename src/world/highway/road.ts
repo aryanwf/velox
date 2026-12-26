@@ -40,7 +40,7 @@ vec4 detail = texture2D(uAsphaltDetail, grainUv);
 float broad = dot(texture2D(uAsphaltAlbedo, vec2(lx, hwP.z).yx / 16.0).rgb, vec3(0.3333));
 float cloud = hwFbm(vec2(lx * 0.22, s * 0.021) + side);
 float fine = dot(grain, vec3(0.3333));
-vec3 color = mix(vec3(fine), grain, 0.5) * mix(2.3, 3.8, age.x) * mix(0.78, 1.22, cloud) * (0.8 + 2.6 * broad);
+vec3 color = mix(vec3(fine), grain, 0.5) * mix(3.3, 5.2, age.x) * mix(0.78, 1.22, cloud) * (0.8 + 2.6 * broad);
 color *= mix(vec3(1.04, 1.0, 0.94), vec3(0.95, 1.0, 1.07), age.y);
 float rough = mix(0.62, 0.86, detail.b);
 float bump = 1.0 - 0.5 * age.z;
@@ -93,7 +93,7 @@ paint *= mix(1.0, smoothstep(0.24, 0.5, wear), 0.75) * (1.0 - 0.5 * tar);
 // Milled strip outside the edge line: the warning before the barrier.
 float rumble = hwBand(lx - paved - 0.55, 0.17, across) + hwBand(lx + 0.5, 0.12, across);
 rumble *= hwStripe(s, 0.6, 0.3, along);
-color *= 1.0 - 0.55 * rumble;
+color *= 1.0 - 0.3 * rumble;
 color = mix(color, vec3(0.55, 0.56, 0.55) * (0.7 + 0.9 * fine * 6.0), paint);
 rough = mix(rough, 0.62, paint);
 

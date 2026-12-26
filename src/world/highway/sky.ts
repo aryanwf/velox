@@ -64,6 +64,17 @@ export function createSky(ctx: GameContext): HighwaySky {
         float star = step(0.9965, roll) * smoothstep(0.32, 0.0, length(within)) * fract(roll * 7919.0);
         color += vec3(0.8, 0.9, 1.0) * star * uStars * smoothstep(0.05, 0.3, up) * 0.5;
         color = mix(color, uCloud * mix(0.55, 1.25, torn), veil * 0.85);
+        vec2 around = normalize(d.xz);
+        float slope = d.y / max(length(d.xz), 0.001);
+        float town = smoothstep(0.55, 0.85, hwNoise(around * 2.3 + 8.0));
+        color += vec3(0.17, 0.105, 0.05) * town * exp(-max(slope, 0.0) * 13.0) * uStars;
+        for (int i = 0; i < 2; i++) {
+          float far = float(1 - i);
+          float ridge = mix(0.012, 0.03, far) + mix(0.035, 0.075, far) * hwFbm(around * mix(9.0, 5.0, far) + far * 31.0)
+            + 0.008 * hwNoise(around * 90.0) * (1.0 - far);
+          vec3 hill = mix(uHorizon * 0.5, uHorizon * 0.85, far) * (0.8 + 0.4 * hwNoise(vec2(around.x * 60.0 + around.y * 40.0, slope * 90.0)));
+          color = mix(color, hill, smoothstep(0.0012, -0.0012, slope - ridge));
+        }
         gl_FragColor = vec4(color, 1.0);
       }
     `,

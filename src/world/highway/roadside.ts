@@ -45,7 +45,7 @@ const glowExtension = (uniforms: HighwayUniforms): SurfaceExtension => ({
     shader.uniforms['uHwLamps'] = uniforms.uHwLamps;
     shader.vertexShader = `varying vec2 vGlow;\nvarying float vShare;\n${around(shader.vertexShader, 'begin_vertex', '', /* glsl */ `
       float glowFar = abs(cameraPosition.z - (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).z);
-      float glowSize = max(1.0, glowFar * 0.0042);
+      float glowSize = max(1.0, glowFar * 0.006);
       transformed.xy *= glowSize;
       vGlow = position.xy / 0.55;
       vShare = exp(-glowFar / 1500.0) / pow(glowSize, 0.75);`)}`;
@@ -56,7 +56,7 @@ const glowExtension = (uniforms: HighwayUniforms): SurfaceExtension => ({
       float glowR = dot(vGlow, vGlow);
       if (glowR > 1.0) discard;
       diffuseColor = vec4(0.0, 0.0, 0.0, 1.0);
-      totalEmissiveRadiance = vec3(pow(1.0 - glowR, 3.0) * vShare * uHwLamps * 9.0);`,
+      totalEmissiveRadiance = vec3((exp(-glowR * 26.0) * 14.0 + 0.5 * pow(1.0 - glowR, 3.0)) * vShare * uHwLamps);`,
     )}`;
   },
 });

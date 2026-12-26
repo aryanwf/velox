@@ -39,11 +39,11 @@ export function createWorld(ctx: GameContext): WorldModule & { readonly environm
   camera.far = VIEW.ahead + 800;
 
   const sky = createSky(ctx);
-  sky.top.setRGB(0.0045, 0.011, 0.034);
-  sky.horizon.setRGB(0.02, 0.036, 0.075);
-  sky.cloud.setRGB(0.021, 0.029, 0.046);
+  sky.top.setRGB(0.008, 0.018, 0.048);
+  sky.horizon.setRGB(0.042, 0.066, 0.12);
+  sky.cloud.setRGB(0.052, 0.066, 0.092);
   const environment = createEnvironment({ sky: sky.mesh, night: 1, exposure: 1, grade: 'clearNight', lightIntensity: 0.32 });
-  environment.fog.color.setRGB(0.016, 0.028, 0.058);
+  environment.fog.color.setRGB(0.034, 0.054, 0.1);
   environment.fog.density = 0.00075;
   environment.sun.direction.set(-0.4, 0.8, -0.3);
   environment.sun.color.setRGB(0.55, 0.7, 1);
