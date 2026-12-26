@@ -15,6 +15,7 @@ npm run typecheck
 npm run build
 npm test
 npm run shot -- --stage all --t 12 --bench 1
+npm run play
 ```
 
 ## Worktrees

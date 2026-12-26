@@ -221,4 +221,6 @@ npm run shot -- --stage 6 --t 8,12,20 --size landscape --bench 1 --live 5
 npm run shot -- --stage 6 --wipe 0.5 --wipeFrom 0 --name wipe
 ```
 
+`npm run play` starts the live game in Chrome, presses real keys and checks steering, braking, pause and the wipe.
+
 Images go to `shots/`, which git ignores. The script exits with 1 on any console error and prints the GPU it used; it warns if that is a software renderer.
