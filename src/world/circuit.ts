@@ -87,8 +87,9 @@ export function planRace(
       if (c.radius < TIGHT) plan.part('tyreWall', wall + out * 0.36, y, z, 1, 1, 1, yawOf(out));
       else plan.part('jersey', wall + out * 0.3, y, z, 1, 1, 1, yawOf(out));
       plan.part('catchFence', wall + out * 0.95, y, z, 1, 1, 1, yawOf(out));
-      if (i % 2 === 0 && within(track, s, c.from + length * 0.2, c.to)) {
-        plan.part(out < 0 ? 'chevronR' : 'chevronL', wall + out * 1.35, y + 0.75, z, 1, 1, 1, -out * 0.62);
+      // Further apart in wide bends, where they would overlap from the driver's seat.
+      if (i % (c.radius < TIGHT ? 2 : 4) === 0 && within(track, s, c.from + length * 0.2, c.to)) {
+        plan.part(out < 0 ? 'chevronR' : 'chevronL', wall + out * 1.75, y + 0.75, z, 1, 1, 1, -out * 0.62);
       }
     }
   }
