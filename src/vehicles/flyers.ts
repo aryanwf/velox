@@ -1,41 +1,55 @@
-import { BoxGeometry, Color, DynamicDrawUsage, InstancedMesh, Matrix4 } from 'three';
+import { Color, Matrix4, Vector3 } from 'three';
 import { LAYER } from '../core/stages';
 import type { FrameInfo, GameContext } from '../core/types';
+import { TRAFFIC_MODELS } from './assets/traffic';
+import { Fleet, type TrafficMaterials } from './trafficMaterial';
 
 const COUNT = 10;
 const SPAN = 400;
+const PAINT = [0x15181c, 0x23272c, 0x2b3a45, 0x3a3f44, 0x3d1a16];
+/** Loose lanes above the street: x and height. */
+const LANES = [[-5, 33], [4.5, 38], [-1.5, 46], [6, 55]] as const;
 
 /** Scenery in the sky slot: position depends on time alone, and the game never sees it. */
-export function createFlyers(ctx: GameContext): (frame: FrameInfo) => void {
+export function createFlyers(ctx: GameContext, materials: TrafficMaterials): (frame: FrameInfo) => void {
   const rng = ctx.rng.fork('flyers');
-  const { surfaces, scene } = ctx;
-  const bodies = new InstancedMesh(new BoxGeometry(2, 1, 4), surfaces.standard({ color: 0x15181c, roughness: 0.7 }), COUNT);
-  const lamps = new InstancedMesh(
-    new BoxGeometry(1.7, 0.16, 0.1).translate(0, 0, 2.05),
-    surfaces.standard({ color: 0x111111, emissive: 0xffffff, emissiveIntensity: 6 }, 'none'),
-    COUNT,
-  );
-  const color = new Color();
-  const flyers = Array.from({ length: COUNT }, (_, i) => {
-    lamps.setColorAt(i, color.set(rng.chance(0.65) ? 0xff2a18 : 0xf4f0e4));
-    return { x: rng.range(-6, 6), y: rng.range(30, 62), s: rng.range(0, SPAN), speed: rng.range(20, 34) };
+  const { parts, scale } = TRAFFIC_MODELS['flyers']!;
+  const fleets = ['flyer_0', 'flyer_1', 'flyer_2'].map((name) => {
+    const fleet = new Fleet(parts.get(name)!, materials.body, COUNT, scale);
+    fleet.mesh.name = name;
+    fleet.mesh.layers.set(LAYER.DETAIL_NO_REFLECT);
+    ctx.stageMaterials.bind(fleet.mesh, { clay: materials.clay, pbr: materials.body });
+    ctx.scene.add(fleet.mesh);
+    return fleet;
   });
-  for (const mesh of [bodies, lamps]) {
-    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    mesh.frustumCulled = false;
-    mesh.layers.set(LAYER.DETAIL);
-    scene.add(mesh);
-  }
+  const flyers = Array.from({ length: COUNT }, (_, i) => {
+    const lane = LANES[i % LANES.length]!;
+    return {
+      fleet: fleets[i % fleets.length]!,
+      white: rng.chance(0.65) ? 0 : 1,
+      x: lane[0] + rng.range(-1, 1),
+      y: lane[1] + rng.range(-2, 2),
+      s: rng.range(0, SPAN),
+      // One speed per lane, so nobody flies through the car in front.
+      speed: 22 + (i % LANES.length) * 4,
+      size: rng.range(1.1, 1.35),
+      paint: new Color(rng.pick(PAINT)),
+      seed: rng.next(),
+    };
+  });
   const matrix = new Matrix4();
+  const size = new Vector3();
 
   return ({ time, sim }) => {
-    flyers.forEach((f, i) => {
+    for (const fleet of fleets) fleet.begin();
+    for (const f of flyers) {
       const ahead = f.s + f.speed * time - sim.player.s;
       const s = sim.player.s + 40 + (ahead - Math.floor(ahead / SPAN) * SPAN);
-      matrix.makeTranslation(f.x, f.y, ctx.space.toZ(s));
-      bodies.setMatrixAt(i, matrix);
-      lamps.setMatrixAt(i, matrix);
-    });
-    bodies.instanceMatrix.needsUpdate = lamps.instanceMatrix.needsUpdate = true;
+      const sway = Math.sin(time * 0.6 + f.seed * 20);
+      matrix.makeRotationZ(sway * 0.03).scale(size.setScalar(f.size * scale));
+      matrix.setPosition(f.x + sway * 0.4, f.y + 0.3 * Math.sin(time * 0.9 + f.seed * 9), ctx.space.toZ(s));
+      f.fleet.add(matrix, f.paint, 0.4, 0, f.seed, f.white);
+    }
+    for (const fleet of fleets) fleet.end();
   };
 }

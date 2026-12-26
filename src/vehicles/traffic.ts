@@ -1,90 +1,82 @@
-import { BoxGeometry, Color, CylinderGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Color, Euler, Matrix4, Quaternion, Vector3, type Material } from 'three';
 import { LAYER } from '../core/stages';
-import { lerpState, type FrameInfo, type GameContext, type VehicleSpec } from '../core/types';
+import { lerpState, type FrameInfo, type GameContext } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
+import { TRAFFIC_MODELS } from './assets/traffic';
+import { Fleet, type TrafficMaterials } from './trafficMaterial';
 
-const PAINT = [0x8d9399, 0x23272c, 0x7c1f1c, 0x2d4a63, 0xb7b2a6, 0xb87420];
-const UP = new Vector3(0, 1, 0);
+/** Metres from the camera. */
+const NEAR = 24;
+const MID = 70;
+
+const CARS = [0x0b0c0e, 0x16191d, 0x3a3f44, 0x6d7276, 0x8f9394, 0xb9bab4, 0x12233a, 0x1d3a52, 0x5a1512, 0x2a3329, 0x4a3b2c];
+/** Paint by type; anything else picks from CARS. */
+const PAINT: Readonly<Record<string, readonly number[]>> = {
+  sedan: [...CARS, 0xb9770f, 0xb9770f, 0xb9770f],
+  van: [0xb4b5ae, 0x8f9394, 0x3a3f44, 0x16191d, 0x1d3a52, 0x5a1512, 0xa9a698],
+  truck: [0x23405a, 0x5a1512, 0xa9a698, 0x2a3329, 0x16191d, 0x9a6212],
+  bus: [0x17424a, 0x9c9a8c, 0x5a1512, 0x1d3a52, 0x8a6414],
+};
 const ONE = new Vector3(1, 1, 1);
 
-const box = (w: number, h: number, l: number, x: number, y: number, z: number) => new BoxGeometry(w, h, l).translate(x, y, z);
-const merge = (parts: BufferGeometry[]) => mergeGeometries(parts) as BufferGeometry;
+const fraction = (v: number) => v - Math.floor(v);
 
-/** Tail lights per type, in vehicle space. */
-function tailLights({ name, length: l, width: w, height: h }: VehicleSpec): BufferGeometry {
-  const z = l / 2 + 0.02;
-  if (h < 2.2) return box(w * 0.9, 0.07, 0.04, 0, 0.8, z);
-  const side = w * 0.44;
-  const top = box(w * 0.88, 0.07, 0.04, 0, h - 0.15, z);
-  const tall = name === 'truck' ? h - 0.8 : h * 0.35;
-  return merge([top, ...[-side, side].map((x) => box(0.09, tall, 0.04, x, name === 'truck' ? h / 2 + 0.3 : h * 0.45, z))]);
-}
+/**
+ * One set of instanced meshes per vehicle type and level of detail: draw calls do not grow with traffic.
+ * The mirror never sees the near model. Close cars get the middle one there, on a layer of its own.
+ */
+export function createTraffic(ctx: GameContext, materials: TrafficMaterials, max: number): (frame: FrameInfo) => void {
+  const { stageMaterials, scene, camera, space } = ctx;
 
-function shapes(spec: VehicleSpec) {
-  const { length: l, width: w, height: h, hoverHeight, pods } = spec;
-  const boxy = h > 2.2;
-  const deck = boxy ? h : h * 0.65;
-  const body = [box(w, deck - hoverHeight, l, 0, (deck + hoverHeight) / 2, 0)];
-  if (!boxy) body.push(box(w * 0.75, h - deck, l * 0.45, 0, (h + deck) / 2, 0));
-  return {
-    body: merge(body),
-    dark: merge(pods.map(([x, y, z]) => new CylinderGeometry(0.3, 0.3, 0.16, 16).translate(x, y - 0.1, z))),
-    tail: tailLights(spec),
-    pods: merge(pods.map(([x, y, z]) => new CylinderGeometry(0.31, 0.31, 0.03, 16).translate(x, y - 0.17, z))),
-  };
-}
-
-/** One set of instanced meshes per vehicle type: draw calls do not grow with traffic. */
-export function createTraffic(ctx: GameContext, max: number): (frame: FrameInfo) => void {
-  const { surfaces, stageMaterials, scene } = ctx;
-  const materials: Record<keyof ReturnType<typeof shapes>, { flat: Material; pbr: Material }> = {
-    body: { flat: surfaces.flat(0xffffff), pbr: surfaces.standard({ color: 0xffffff, roughness: 0.4, metalness: 0.2 }) },
-    dark: { flat: surfaces.flat(0x30353d), pbr: surfaces.standard({ color: 0x0a0b0d, roughness: 0.4 }) },
-    tail: { flat: surfaces.flat(0xa01414), pbr: surfaces.standard({ color: 0x300404, emissive: 0xff2410, emissiveIntensity: 7 }, 'none') },
-    pods: { flat: surfaces.flat(0x7fd8dc), pbr: surfaces.standard({ color: 0x06282c, emissive: 0x6fe4ff, emissiveIntensity: 1.5 }, 'none') },
-  };
-
-  const types = TRAFFIC_SPECS.map((spec) => {
-    const geometry = shapes(spec);
-    const make = (part: keyof typeof geometry) => {
-      const mesh = new InstancedMesh(geometry[part], materials[part].pbr, max);
-      mesh.name = `traffic-${spec.name}-${part}`;
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-      mesh.frustumCulled = false;
-      mesh.layers.set(LAYER.SHARED);
-      stageMaterials.bind(mesh, materials[part]);
-      scene.add(mesh);
-      return mesh;
+  const types = TRAFFIC_SPECS.map(({ name }) => {
+    const { parts, scale } = TRAFFIC_MODELS[name]!;
+    const fleet = (part: string, layer: number, pbr: Material) => {
+      const f = new Fleet(parts.get(`${name}_${part}`)!, pbr, max, scale);
+      f.mesh.name = `traffic-${name}-${part}`;
+      f.mesh.layers.set(layer);
+      stageMaterials.bind(f.mesh, { clay: materials.clay, pbr });
+      scene.add(f.mesh);
+      return f;
     };
-    const body = make('body');
-    // Allocated up front: a colour buffer appearing later would recompile the shared material.
-    body.setColorAt(0, new Color());
-    return { body, meshes: [body, make('dark'), make('tail'), make('pods')], count: 0 };
+    const flat = new Fleet(parts.get(`${name}_2`)!, materials.flat, max, scale, true);
+    flat.mesh.name = `traffic-${name}-flat`;
+    flat.mesh.layers.set(LAYER.FLAT);
+    scene.add(flat.mesh);
+    const near = [
+      fleet('0', LAYER.DETAIL_NO_REFLECT, materials.body),
+      fleet('0_glass', LAYER.DETAIL_NO_REFLECT, materials.glass),
+      fleet('1', LAYER.REFLECTION_ONLY, materials.body),
+    ];
+    const mid = [fleet('1', LAYER.DETAIL, materials.body)];
+    const far = [fleet('2', LAYER.DETAIL, materials.body)];
+    return { scale: new Vector3().setScalar(scale), paint: PAINT[name] ?? CARS, flat, near, mid, far, all: [flat, ...near, ...mid, ...far] };
   });
 
   const matrix = new Matrix4();
+  const turn = new Matrix4();
   const rotation = new Quaternion();
+  const euler = new Euler();
   const position = new Vector3();
   const color = new Color();
 
   return (frame) => {
-    for (const type of types) type.count = 0;
+    for (const type of types) for (const fleet of type.all) fleet.begin();
     for (const car of frame.sim.traffic) {
       const type = types[car.type];
       if (!type) continue;
       const { s, x, yaw } = lerpState(car, frame.alpha);
+      const seed = fraction(car.variant * 61.7);
       const bob = 0.03 * Math.sin(frame.time * 1.7 + car.id);
-      matrix.compose(position.set(x, bob, ctx.space.toZ(s)), rotation.setFromAxisAngle(UP, yaw), ONE);
-      for (const mesh of type.meshes) mesh.setMatrixAt(type.count, matrix);
-      type.body.setColorAt(type.count++, color.set(PAINT[Math.floor(car.variant * PAINT.length)] ?? PAINT[0]!));
+      const sway = 0.006 * Math.sin(frame.time * 1.1 + car.id * 2.3);
+      const z = space.toZ(s);
+      turn.compose(position.set(x, bob, z), rotation.setFromEuler(euler.set(-0.012 * car.brake, yaw, sway, 'YXZ')), ONE);
+      matrix.copy(turn).scale(type.scale);
+      color.set(type.paint[Math.floor(car.variant * type.paint.length)] ?? type.paint[0]!);
+      const wear = 0.35 + 0.65 * fraction(car.variant * 17.3);
+      const distance = Math.hypot(x - camera.position.x, z - camera.position.z);
+      type.flat.add(matrix, color, wear, car.brake, seed);
+      for (const fleet of distance < NEAR ? type.near : distance < MID ? type.mid : type.far) fleet.add(matrix, color, wear, car.brake, seed);
     }
-    for (const type of types) {
-      for (const mesh of type.meshes) {
-        mesh.count = type.count;
-        mesh.instanceMatrix.needsUpdate = true;
-      }
-      if (type.body.instanceColor) type.body.instanceColor.needsUpdate = true;
-    }
+    for (const type of types) for (const fleet of type.all) fleet.end();
   };
 }

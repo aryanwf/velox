@@ -10,6 +10,8 @@ import os
 import sys
 import time
 
+import numpy as np
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
@@ -48,6 +50,7 @@ SPECS = {
     'suv': dict(length=4.8, width=2.0, height=1.95, hover=0.35, pods=corners(0.78, 0.4, 1.6)),
     'bus': dict(length=11, width=2.55, height=3.5, hover=0.4, pods=corners(1, 0.45, 4)),
 }
+LOD1_TRIANGLES = 4300
 LOD2_TRIANGLES, LOD2_LAMPS = 540, 130
 
 
@@ -72,6 +75,9 @@ def main():
                 spec = dict(SPECS[name], name=name)
                 vehicle = module.build(spec, lod)
                 objects = vehicle.objects()
+                if lod == 1:
+                    rest, lamps = kit.split_lights(objects)
+                    objects = [kit.decimate([rest], LOD1_TRIANGLES), lamps]
                 if lod == 2:
                     rest, lamps = kit.split_lights(objects)
                     objects = [kit.decimate([rest], LOD2_TRIANGLES), kit.decimate([lamps], LOD2_LAMPS)]
@@ -79,6 +85,9 @@ def main():
                 if vehicle.glass:
                     meshes[f'{name}_{lod}_glass'] = kit.finish(vehicle.glass, 0)
                 m = meshes[f'{name}_{lod}']
+                if '--count' in args:
+                    ids, n = np.unique(m['mat'][m['index'][::3]], return_counts=True)
+                    print('  ', ', '.join(f'{list(kit.PALETTE)[i]} {c}' for c, i in sorted(zip(n.tolist(), ids.tolist()), reverse=True)[:9]))
                 size = f"{(m['pos'].min(0)).round(2)} {(m['pos'].max(0)).round(2)}"
                 print(f'== {name} lod{lod}: {len(m["index"]) // 3} tris, {len(m["pos"])} verts, {time.time() - start:.1f} s, {size}', flush=True)
         for key, m in meshes.items():

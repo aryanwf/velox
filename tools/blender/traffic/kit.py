@@ -17,7 +17,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 # kind: what the shader does with the surface. Keep in step with src/vehicles/trafficMaterial.ts.
-NONE, TAIL, BRAKE, POD, CABIN_LIGHT, AMBER, WHITE, GLASS, SEE_THROUGH = range(9)
+NONE, TAIL, BRAKE, POD, CABIN_LIGHT, AMBER, WHITE, GLASS, SEE_THROUGH, LIT = range(10)
 
 # name: (sRGB colour, paint mask, roughness, metalness, kind)
 PALETTE = {
@@ -35,7 +35,6 @@ PALETTE = {
     'panel_dark': (0x3A3D40, 0.0, 0.55, 0.1, NONE),
     'cabin': (0x121316, 0.0, 0.9, 0.0, NONE),
     'seat': (0x25272B, 0.0, 0.8, 0.0, NONE),
-    'seat_blue': (0x25405A, 0.0, 0.8, 0.0, NONE),
     'skin': (0x4A362B, 0.0, 0.8, 0.0, NONE),
     'coat': (0x1D2126, 0.0, 0.9, 0.0, NONE),
     'plate': (0xC9CCC4, 0.0, 0.45, 0.0, NONE),
@@ -52,7 +51,15 @@ PALETTE = {
     'white': (0xDCE8FF, 0.0, 0.2, 0.0, WHITE),
     'glass': (0x0A0E10, 0.0, 0.05, 0.0, GLASS),
     'glass_lit': (0xFFD9A0, 0.0, 0.05, 0.0, SEE_THROUGH),
-    'clear': (0x101010, 0.0, 0.04, 0.0, GLASS),
+    # Metalness 1 tells the shader that this is a clear cover, not tinted glass.
+    'clear': (0x101010, 0.0, 0.04, 1.0, GLASS),
+    # Inside the bus, lit by its own ceiling lights.
+    'bus_wall': (0x8A8779, 0.0, 0.8, 0.0, LIT),
+    'bus_floor': (0x34363A, 0.0, 0.8, 0.0, LIT),
+    'bus_seat': (0x2C5575, 0.0, 0.8, 0.0, LIT),
+    'bus_pole': (0xC29022, 0.0, 0.5, 0.0, LIT),
+    'bus_skin': (0x7A5A48, 0.0, 0.8, 0.0, LIT),
+    'bus_coat': (0x2E333B, 0.0, 0.9, 0.0, LIT),
     'DEL': (0xFF00FF, 0.0, 1.0, 0.0, NONE),
 }
 MAT = {name: i for i, name in enumerate(PALETTE)}
@@ -644,7 +651,7 @@ def decimate(objects, triangles):
     return collapse(verts, faces, mat, normals, triangles / len(faces))
 
 
-def thin_panels(objects, keep):
+def thin_panels(objects, keep=0.4):
     """Drops part of the triangles in open paintwork; everything that touches a seam or an edge stays exact."""
     verts, faces, mat, normals = weld(objects)
     paint = mat == MAT['paint']
@@ -666,7 +673,7 @@ def finish(objects, ao_rays=48, reach=1.1):
     unique, first, index = np.unique(data, axis=0, return_index=True, return_inverse=True)
     index = index.reshape(-1)
     pos, nor, mat = pos[first], nor[first], mat[first]
-    ao = occlusion(pos, nor, index, ao_rays, reach) if ao_rays else np.ones(len(pos))
+    ao = occlusion(pos, nor, index, ao_rays, np.where(mat == MAT['panel'], 0.2, reach)) if ao_rays else np.ones(len(pos))
     return {'pos': pos, 'nor': nor, 'mat': mat, 'ao': ao, 'index': index}
 
 
@@ -683,7 +690,9 @@ def occlusion(pos, nor, index, rays, reach):
         r = math.sqrt((i + 0.5) / rays)
         local.append((r * math.cos(i * golden), r * math.sin(i * golden), math.sqrt(1 - r * r)))
     out = np.empty(len(pos))
+    reaches = reach.tolist()
     for i in range(len(pos)):
+        reach = reaches[i]
         n = Vector(nor[i].tolist()).normalized()
         t = n.orthogonal().normalized()
         b = n.cross(t)

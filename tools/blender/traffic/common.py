@@ -88,7 +88,7 @@ class Vehicle:
             s.flush()
         out = [drop_faces(p) for s in self.shells for p in s.parts]
         if self.near:
-            out = [thin_panels(out, 0.4)]
+            out = [thin_panels(out)]
         if self.d.faces:
             out.append(self.d.object())
         return out

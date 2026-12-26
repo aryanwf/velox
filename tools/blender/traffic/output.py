@@ -39,11 +39,12 @@ def write_glb(path, meshes):
         views.append(entry)
         return len(views) - 1
 
+    # One scale per file, so that all levels of detail can use the same instance matrices.
+    scale = max(float(np.abs(m['pos']).max()) for m in meshes.values())
     for name, m in meshes.items():
         p = np.stack([m['pos'][:, 0], m['pos'][:, 2], -m['pos'][:, 1]], 1)
         n = np.stack([m['nor'][:, 0], m['nor'][:, 2], -m['nor'][:, 1]], 1)
         n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
-        scale = float(np.abs(p).max())
         count = len(p)
         buf = np.zeros(count, dtype=[('p', '<i2', 3), ('_a', '<i2'), ('n', '<i2', 3), ('_b', '<i2'), ('c', 'u1', 4), ('m', 'u1', 4)])
         buf['p'] = np.round(p / scale * 32767)
@@ -112,7 +113,7 @@ def preview_object(m, paint, transparent=False, clay=False):
     mask = rest[m['mat'], 0:1]
     base = np.where(mask > 0, paint * mask, color)
     kind = rest[m['mat'], 3]
-    gain = np.select([kind == 1, kind == 2, kind == 3, kind == 4, kind == 5, kind == 6, kind == 8], [6, 2, 3, 3, 3, 1, 0.8], 0)
+    gain = np.select([kind == 1, kind == 2, kind == 3, kind == 4, kind == 5, kind == 6, kind == 8, kind == 9], [6, 2, 3, 3, 3, 1, 0.8, 1], 0)
     if clay:
         base, gain = np.full_like(color, 0.5), gain * 0
     ao = m['ao'][:, None]
