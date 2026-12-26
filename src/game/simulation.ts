@@ -135,7 +135,8 @@ export class Simulation implements SimState {
       if (gap < 0 && Math.abs(ds) < reach) {
         const impact = Math.abs(p.speed - car.speed);
         const side = Math.sign(p.x - car.x) || 1;
-        if (ds > 0) {
+        // The shallower overlap tells a rear-end hit from a side-swipe; only the first may move the player back.
+        if (ds > 0 && reach - ds < -gap) {
           p.speed = Math.min(p.speed, car.speed * 0.8);
           p.s = Math.min(p.s, car.s - reach);
           car.speed += impact * 0.3;
