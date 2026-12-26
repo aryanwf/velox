@@ -47,6 +47,10 @@ export const TUNING = {
   pitchLever: 1.25,
   roughness: 1,
 
+  /** km/h where the feeling of speed starts and where it is complete. */
+  feelFrom: 95,
+  feelTo: 285,
+
   cameraLag: 5.5,
   cameraPull: 0.09,
   cameraShake: 1,
@@ -86,6 +90,8 @@ export const TUNING_RANGES: Readonly<Record<TuningKey, readonly [label: string, 
   bank: ['Lean into turns, rad', -0.15, 0.25],
   pitchLever: ['Dive and squat', 0, 3],
   roughness: ['Road roughness', 0, 4],
+  feelFrom: ['Speed feel starts, km/h', 0, 180],
+  feelTo: ['Speed feel full, km/h', 200, 400],
   cameraLag: ['Camera follow speed', 1.5, 20],
   cameraPull: ['Camera pull on thrust', 0, 0.3],
   cameraShake: ['Camera shake', 0, 3],
