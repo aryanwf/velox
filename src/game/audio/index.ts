@@ -19,17 +19,33 @@ interface Running {
   readonly music: Music;
 }
 
-function start(): Running {
-  const context = new AudioContext({ latencyHint: 'interactive' });
-  const synth = new Synth(context);
+/** Everything goes through this last: a limiter, then a soft ceiling for the peaks that get past it. */
+export function createOutput(context: BaseAudioContext): AudioNode {
   // Catches the peaks when a crash, the boost and the wind come together.
   const limiter = context.createDynamicsCompressor();
   limiter.threshold.value = -10;
   limiter.ratio.value = 8;
   limiter.attack.value = 0.003;
   limiter.release.value = 0.18;
-  limiter.connect(context.destination);
-  const master = synth.gain(0, limiter);
+  const ceiling = context.createWaveShaper();
+  // Unchanged up to 0.7, then bending towards 0.98, which it never passes.
+  ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+    const x = i / 1024 - 1;
+    const over = Math.abs(x) - 0.7;
+    return over <= 0 ? x : Math.sign(x) * (0.7 + 0.28 * Math.tanh(over / 0.28));
+  });
+  limiter.connect(ceiling);
+  ceiling.connect(context.destination);
+  const trim = context.createGain();
+  trim.gain.value = 0.8;
+  trim.connect(limiter);
+  return trim;
+}
+
+function start(): Running {
+  const context = new AudioContext({ latencyHint: 'interactive' });
+  const synth = new Synth(context);
+  const master = synth.gain(0, createOutput(context));
   const buses = {
     master,
     engine: synth.gain(1, master),
@@ -40,8 +56,18 @@ function start(): Running {
   return { context, buses, scene: new Soundscape(synth, buses), music: new Music(synth, buses.music) };
 }
 
+const MUTED = 'nsr-muted';
+
+function wasMuted(): boolean {
+  try {
+    return localStorage.getItem(MUTED) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /**
- * All sound of the game. Browsers allow audio only after a key press or click, so it starts with the first one.
+ * All sound of the game. M mutes it, also for the next visit. Browsers allow audio only after a key press or click, so it starts with the first one.
  * `volumes` and `weather` are read every frame.
  */
 export function createAudio(ctx: GameContext, volumes: () => Volumes, weather: () => Weather): (frame: FrameInfo) => void {
@@ -60,6 +86,20 @@ export function createAudio(ctx: GameContext, volumes: () => Volumes, weather: (
     else void running?.context.resume();
   });
 
+  let muted = wasMuted();
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyM' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.target as Element | null)?.closest?.('input, select, textarea')) return;
+    // The player's own binding wins.
+    if (Object.values(ctx.preferences.keys).some((codes) => codes.includes('KeyM'))) return;
+    muted = !muted;
+    try {
+      localStorage.setItem(MUTED, muted ? '1' : '0');
+    } catch {
+      // Private windows may refuse storage.
+    }
+  });
+
   let sim: FrameInfo['sim'] | null = null;
   ctx.bus.on('game:contact', (e) => sim && running?.scene.contact(e, sim));
   ctx.bus.on('game:honk', (e) => sim && running?.scene.honk(e, sim));
@@ -75,7 +115,7 @@ export function createAudio(ctx: GameContext, volumes: () => Volumes, weather: (
     const level = volumes();
     for (const name of Object.keys(buses) as (keyof Volumes)[]) {
       // Squared, because loudness is not linear: half way on the slider should sound like half.
-      buses[name].gain.setTargetAtTime(level[name] ** 2, context.currentTime, 0.05);
+      buses[name].gain.setTargetAtTime(name === 'master' && muted ? 0 : level[name] ** 2, context.currentTime, 0.05);
     }
     const live = sim.mode === 'playing' || sim.mode === 'crashed';
     scene.update(sim, live, weather(), dt);
