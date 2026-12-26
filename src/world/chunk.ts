@@ -217,6 +217,7 @@ export class Chunk {
         this.emitters.push({
           localZ: z,
           light: this.ctx.lights.add({
+            kind: 'lamp',
             position: new Vector3(x - side * 2.3, 7.7, 0),
             color: new Color(0xffd6a0),
             intensity: 300,
