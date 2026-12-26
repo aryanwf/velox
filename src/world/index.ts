@@ -56,6 +56,12 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   shelter: { max: 6, reach: 384, reflect: true },
   kiosk: { max: 6, reach: 384, reflect: true },
   treePlanter: { max: 6, reach: 320 },
+  guardRail: { max: 32, reach: 256 },
+  jersey: { max: 32, reach: 320 },
+  hoarding: { max: 32, reach: 384, reflect: true },
+  cone: { max: 24, reach: 192 },
+  pipeBridge: { max: 1, reach: 512, reflect: true },
+  lightString: { max: 3, reach: 384, reflect: true },
 };
 
 interface Slot {
