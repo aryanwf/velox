@@ -63,7 +63,28 @@ export interface PodState {
   load: number;
 }
 
+/** One wheel, in the order front left, front right, rear left, rear right. */
+export interface WheelState {
+  /** How far it has turned, radians, for the model. */
+  angle: number;
+  /** Speed of the tread, m/s. Differs from the car's speed when the wheel spins or locks. */
+  speed: number;
+  /** Radians, + points right. */
+  steer: number;
+  /** Metres the suspension is pressed in from its rest position; negative when stretched. */
+  travel: number;
+  /** Weight on the wheel relative to rest; 0 in the air. */
+  load: number;
+  /** 0 gripping .. 1 sliding, spinning or locked: smoke, spray, marks and squeal. */
+  slide: number;
+}
+
 export interface PlayerState extends VehicleState {
+  readonly wheels: readonly WheelState[];
+  rpm: number;
+  redline: number;
+  /** -1 reverse, 0 neutral or changing, 1 and up. */
+  gear: number;
   /** 0..1, how hard the boost is firing. */
   boost: number;
   /** 0..1, boost left. */

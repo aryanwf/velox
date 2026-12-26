@@ -6,9 +6,9 @@ export const PREFERENCES_VERSION = 1;
 const STORE = 'nsr-preferences';
 
 /** Held or pressed while driving. Steering on a gamepad is always the left stick or the d-pad. */
-export const KEY_ACTIONS = ['throttle', 'brake', 'left', 'right', 'boost', 'handbrake', 'recover', 'pause'] as const;
+export const KEY_ACTIONS = ['throttle', 'brake', 'left', 'right', 'boost', 'handbrake', 'shiftUp', 'shiftDown', 'recover', 'pause'] as const;
 export type KeyAction = (typeof KEY_ACTIONS)[number];
-export const PAD_ACTIONS = ['throttle', 'brake', 'boost', 'handbrake', 'recover', 'pause'] as const;
+export const PAD_ACTIONS = ['throttle', 'brake', 'boost', 'handbrake', 'shiftUp', 'shiftDown', 'recover', 'pause'] as const;
 export type PadAction = (typeof PAD_ACTIONS)[number];
 
 /** KeyboardEvent.code values: a main key and a spare one. */
@@ -23,14 +23,32 @@ export const defaultKeys = (): KeyBindings => ({
   right: ['ArrowRight', 'KeyD'],
   boost: ['ShiftLeft', 'ShiftRight'],
   handbrake: ['Space'],
+  shiftUp: ['KeyE'],
+  shiftDown: ['KeyQ'],
   recover: ['KeyR'],
   pause: ['Escape', 'KeyP'],
 });
 
-export const defaultPad = (): PadBindings => ({ throttle: 7, brake: 6, boost: 0, handbrake: 1, recover: 3, pause: 9 });
+export const defaultPad = (): PadBindings => ({ throttle: 7, brake: 6, boost: 4, handbrake: 0, shiftUp: 1, shiftDown: 2, recover: 3, pause: 9 });
 
 export const VOLUMES = ['master', 'engine', 'effects', 'ambience', 'music'] as const;
 export type Volume = (typeof VOLUMES)[number];
+
+export const STEERING_HELP = ['assisted', 'normal', 'simulation'] as const;
+export type SteeringHelp = (typeof STEERING_HELP)[number];
+
+/** Driving aids. The defaults suit a keyboard. */
+export interface Assists {
+  abs: boolean;
+  traction: boolean;
+  stability: boolean;
+  /** assisted: steers into slides and straightens up by itself. normal: limits the angle at speed. simulation: neither. */
+  steering: SteeringHelp;
+  /** The gearbox changes by itself. */
+  automatic: boolean;
+}
+
+export const defaultAssists = (): Assists => ({ abs: true, traction: true, stability: true, steering: 'assisted', automatic: true });
 
 export interface Preferences {
   version: typeof PREFERENCES_VERSION;
@@ -51,6 +69,9 @@ export interface Preferences {
   volume: Record<Volume, number>;
   /** 0..0.4 of the stick's travel. */
   stickDeadzone: number;
+  assists: Assists;
+  /** 0..1, vibration of the gamepad. */
+  rumble: number;
   keys: KeyBindings;
   pad: PadBindings;
   /** The driving hint has been shown. */
@@ -70,6 +91,8 @@ export function defaultPreferences(): Preferences {
     reducedMotion: 'system',
     volume: { master: 0.8, engine: 0.8, effects: 0.8, ambience: 0.8, music: 0.6 },
     stickDeadzone: 0.12,
+    assists: defaultAssists(),
+    rumble: 1,
     keys: defaultKeys(),
     pad: defaultPad(),
     hintSeen: false,
@@ -97,6 +120,10 @@ export function parsePreferences(input: unknown): Preferences {
   for (const key of ['cameraShake', 'fovEffect', 'motionBlur'] as const) out[key] = between(raw[key], 1, out[key]);
   for (const key of ['lensDrops', 'dynamicResolution', 'hintSeen'] as const) out[key] = flag(raw[key], out[key]);
   out.stickDeadzone = between(raw['stickDeadzone'], 0.4, out.stickDeadzone);
+  out.rumble = between(raw['rumble'], 1, out.rumble);
+  const assists = record(raw['assists']);
+  for (const key of ['abs', 'traction', 'stability', 'automatic'] as const) out.assists[key] = flag(assists[key], out.assists[key]);
+  out.assists.steering = oneOf(assists['steering'], STEERING_HELP, out.assists.steering);
   const volume = record(raw['volume']);
   for (const key of VOLUMES) out.volume[key] = between(volume[key], 1, out.volume[key]);
   const keys = record(raw['keys']);

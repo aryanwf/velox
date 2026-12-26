@@ -1,0 +1,217 @@
+import type { Controls } from '../controls';
+import { TUNING } from '../tuning';
+import type { Wheels } from './drivetrain';
+import type { CarSpec } from './spec';
+import { slipFor, type Tyre } from './tyre';
+
+const G = 9.81;
+/** Below this speed the wheels are steered by angle alone, m/s. */
+const WALKING = 7;
+/** Seconds for which stability control stays out of the way after the handbrake. */
+const SLIDE_WINDOW = 1.6;
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const approach = (from: number, to: number, step: number) => from + clamp(to - from, -step, step);
+
+export interface AssistLevels {
+  readonly abs: boolean;
+  readonly traction: boolean;
+  readonly stability: boolean;
+  /** assisted: steers into slides and straightens up by itself. normal: limits the angle at speed. simulation: neither. */
+  readonly steering: 'assisted' | 'normal' | 'simulation';
+  /** The gearbox changes by itself. */
+  readonly automatic: boolean;
+}
+
+export const DEFAULT_ASSISTS: AssistLevels = { abs: true, traction: true, stability: true, steering: 'assisted', automatic: true };
+
+/** What the aids know about the car. Speeds are along the nose and to its right. */
+export interface CarView {
+  spec: CarSpec;
+  u: number;
+  w: number;
+  yaw: number;
+  yawRate: number;
+  /** Speed across the road, m/s, + is right. */
+  across: number;
+  /** Friction of the ground times that of the tyres. */
+  grip: number;
+  /** Mean Ground.peak and Ground.shape under the wheels: on snow slides are normal, and the aids allow them. */
+  peak: number;
+  shape: number;
+  gear: number;
+  tyres: readonly Tyre[];
+}
+
+export interface Order {
+  /** Angle of the front wheels, radians, + points right. */
+  angle: number;
+  steer: number;
+  throttle: number;
+  brake: number;
+  /** Torque per wheel. */
+  brakes: Wheels;
+  /** A gear to change to, or null. */
+  gear: number | null;
+}
+
+/** Everything between the driver's hands and feet and the car: ramps for keys, steering help, ABS, traction and stability control. */
+export class Aids {
+  /** Whether ABS or traction and stability control are working right now, for the dashboard. */
+  absActive = false;
+  tractionActive = false;
+  private steer = 0;
+  private throttle = 0;
+  private brake = 0;
+  private angle = 0;
+  private cut = 1;
+  private slideTime = 0;
+  private readonly release: Wheels = [1, 1, 1, 1];
+  private readonly held = { up: false, down: false };
+  private readonly order: Order = { angle: 0, steer: 0, throttle: 0, brake: 0, brakes: [0, 0, 0, 0], gear: null };
+
+  reset(): void {
+    this.steer = this.throttle = this.brake = this.angle = this.slideTime = 0;
+    this.cut = 1;
+    this.release.fill(1);
+    this.absActive = this.tractionActive = false;
+  }
+
+  drive(dt: number, input: Controls, assists: AssistLevels, car: CarView): Order {
+    const { order } = this;
+    order.gear = this.gears(input, assists, car);
+    this.pedals(dt, input, assists, car);
+    order.angle = this.wheel(dt, input, assists, car);
+    order.steer = this.steer;
+    this.brakes(dt, input, assists, car);
+    return order;
+  }
+
+  private gears(input: Controls, { automatic }: AssistLevels, { gear, u }: CarView): number | null {
+    const { held } = this;
+    const up = input.shiftUp && !held.up;
+    const down = input.shiftDown && !held.down;
+    held.up = input.shiftUp;
+    held.down = input.shiftDown;
+    if (up) return gear + 1;
+    if (down && (gear > 1 || u < 3)) return gear - 1;
+    if (!automatic) return null;
+    // Holding the brake at a standstill backs up; the throttle goes forward again.
+    if (gear > 0 && u < 0.6 && input.brake > 0.5 && input.throttle < 0.1) return -1;
+    if (gear < 1 && u > -1.5 && input.throttle > 0.1) return 1;
+    return null;
+  }
+
+  private pedals(dt: number, input: Controls, { automatic, traction, stability }: AssistLevels, car: CarView): void {
+    const { order } = this;
+    // In reverse the automatic swaps the pedals, as the keys mean direction there.
+    const swap = automatic && car.gear < 0;
+    const go = swap ? input.brake : input.throttle;
+    const stop = swap ? input.throttle : input.brake;
+    // Keys press the pedals progressively; analogue pedals pass through almost unchanged.
+    const rise = input.digital ? 1 / TUNING.pedalTime : 12;
+    this.throttle = approach(this.throttle, go, dt * (go > this.throttle ? rise : 9));
+    this.brake = approach(this.brake, stop, dt * (stop > this.brake ? rise * 1.3 : 10));
+
+    const { tyres, u, w, yawRate, spec } = car;
+    const front = spec.drive.front;
+    const driven = tyres.filter((_, i) => (i < 2 ? front > 0 : front < 1));
+    let cut = 1;
+    if (traction) {
+      // Lets the tyres work a little past their peak, more of it at low speed for a lively launch.
+      const spinning = Math.max(...driven.map((t) => (t.ratio > 0 ? t.rho * Math.min(1, Math.abs(t.ratio) / (spec.tyres.peakRatio * car.peak) + 0.35) : 0)));
+      cut = clamp(1 - (spinning - 1.05) * 0.9, 0.06, 1);
+    }
+    if (stability && this.slideTime === 0 && u > 8) {
+      const rear = Math.abs(Math.atan2(w + yawRate * spec.toRear, u));
+      cut = Math.min(cut, clamp(1 - (rear - 0.17 * car.peak) * 5, 0.15, 1));
+    }
+    this.cut += (cut - this.cut) * Math.min(1, dt * (cut < this.cut ? 40 : 9));
+    this.tractionActive = this.cut < 0.9 && this.throttle > 0.2;
+    order.throttle = this.throttle * this.cut;
+    order.brake = this.brake;
+  }
+
+  private wheel(dt: number, input: Controls, { steering }: AssistLevels, car: CarView): number {
+    const { spec, u, w, yaw, yawRate, across, grip } = car;
+    const speed = Math.abs(u);
+    const fast = clamp(speed / 70, 0, 1);
+    // Keys turn the wheel at a human pace, slower at speed, and let go of it faster.
+    const letGo = input.steer === 0 || input.steer * this.steer < 0;
+    const rate = input.digital ? (letGo ? TUNING.steerBack : TUNING.steerIn * (1 - 0.55 * fast)) : 14;
+    this.steer = approach(this.steer, input.steer, dt * rate);
+
+    const walking = clamp(1 - (speed - WALKING * 0.5) / WALKING, 0, 1);
+    const direct = this.steer * spec.lock * (steering === 'simulation' ? 1 : 0.85);
+    let wanted = direct;
+    if (steering !== 'simulation' && u > 0) {
+      const peak = spec.tyres.peakAngle * car.peak;
+      const wheelbase = spec.toFront + spec.toRear;
+      // Angle at which the front tyres give their best in a steady corner at this speed.
+      const useful = Math.min(spec.lock, (wheelbase * grip * G) / Math.max(25, u * u) + peak * TUNING.steerPeak);
+      if (steering === 'normal') {
+        const slide = Math.atan2(w, Math.max(4, u));
+        const help = Math.sign(slide) * Math.max(0, Math.abs(slide) - 0.05) * 0.6;
+        wanted = this.steer * useful + help;
+      } else {
+        // Aim the front wheels relative to where the front axle is really going. That is countersteering by itself:
+        // the driver only says how hard to turn, and the car can be caught in any slide.
+        const going = Math.atan2(w - yawRate * spec.toFront, Math.max(4, u));
+        const most = grip * G;
+        const hard = this.steer * TUNING.steerPeak * (1 - TUNING.steerCalm * fast);
+        let share = hard;
+        const idle = 1 - Math.min(1, Math.abs(this.steer) * 5);
+        if (idle > 0) {
+          // Hands off, or an autopilot: bring the car to the wanted speed across the road, by default none.
+          const target = input.across ?? 0;
+          const limit = input.across === undefined ? TUNING.holdRoad : 0.88;
+          const pull = clamp(((target - across) * TUNING.holdSpeed) / most, -limit, limit);
+          const heading = yaw + Math.atan2(target, Math.max(6, u));
+          share += (pull + clamp(heading * 0.9, -limit, limit) * 0.5) * idle;
+        }
+        // Rotation beyond what the corner needs is the start of a spin.
+        const turning = -(clamp(share, -1, 1) * most) / Math.max(8, u);
+        const spin = yawRate - turning;
+        share = clamp(share + (spin * TUNING.spinDamping) / car.peak, -1, 1);
+        wanted = going + slipFor(share * 0.985, car.shape) * peak;
+      }
+      wanted = wanted * (1 - walking) + direct * walking;
+    }
+    const quick = steering === 'simulation' ? 2.2 : 4.5;
+    this.angle = approach(this.angle, clamp(wanted, -spec.lock, spec.lock), dt * quick);
+    return this.angle;
+  }
+
+  private brakes(dt: number, input: Controls, { abs, stability }: AssistLevels, car: CarView): void {
+    const { spec, tyres, u, w, yawRate } = car;
+    const { order, release } = this;
+    const { torque, bias, handbrake } = spec.brakes;
+    this.absActive = false;
+    for (let i = 0; i < 4; i++) {
+      const front = i < 2;
+      let press = (this.brake * torque * TUNING.brakes * (front ? bias : 1 - bias)) / 2;
+      const t = tyres[i]!;
+      if (abs && Math.abs(u) > 2) {
+        // Eases off as the wheel starts to lock, and sooner while it also has to steer.
+        const locking = t.ratio < 0 ? t.rho : 0;
+        const wanted = clamp(1 - (locking - 0.95) * 1.5, 0.08, 1);
+        release[i]! += (wanted - release[i]!) * Math.min(1, dt * (wanted < release[i]! ? 60 : 22));
+        if (release[i]! < 0.85 && this.brake > 0.2) this.absActive = true;
+        press *= release[i]!;
+      }
+      if (input.handbrake && !front) press += handbrake / 2;
+      order.brakes[i] = press;
+    }
+
+    this.slideTime = input.handbrake ? SLIDE_WINDOW : Math.max(0, this.slideTime - dt);
+    if (!stability || this.slideTime > 0 || u < 8) return;
+    const rear = Math.atan2(w + yawRate * spec.toRear, u);
+    const over = Math.abs(rear) - 0.15 * car.peak;
+    if (over > 0) {
+      // The tail steps out to the side it slides to; braking the front wheel on that side turns the nose back.
+      const outer = rear > 0 ? 1 : 0;
+      order.brakes[outer]! += Math.min(2600, over * 16000);
+      this.tractionActive = true;
+    }
+  }
+}

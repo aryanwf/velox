@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import { SIM_DT } from '../../src/core/config';
+import { EventBus } from '../../src/core/events';
+import { DEFAULT_ASSISTS, type AssistLevels } from '../../src/game/car/aids';
+import { Car, type Surface } from '../../src/game/car/car';
+import { H7, withDrive, type CarSpec } from '../../src/game/car/spec';
+import { neutral, type Controls } from '../../src/game/controls';
+import { Simulation } from '../../src/game/simulation';
+import { pad } from '../../src/game/surface';
+
+const NONE: AssistLevels = { abs: false, traction: false, stability: false, steering: 'simulation', automatic: true };
+
+/** One car on an endless pad. */
+function testPad(speed: number, { assists = DEFAULT_ASSISTS, spec = H7, surface = pad() }: { assists?: AssistLevels; spec?: CarSpec; surface?: Surface } = {}) {
+  const { player } = new Simulation(1, new EventBus());
+  Object.assign(player, { speed, x: 0, s: 0, yaw: 0 });
+  const car = new Car(player, spec);
+  car.reset();
+  const drive = (seconds: number, input: Partial<Controls>, each?: (t: number) => void) => {
+    for (let i = 0; i < Math.round(seconds / SIM_DT); i++) {
+      car.step(SIM_DT, { ...neutral(), ...input }, assists, surface);
+      if (!Number.isFinite(player.s + player.x + player.yaw + player.speed + player.roll + player.pitch + player.bob + player.rpm)) throw new Error('not finite');
+      each?.(i * SIM_DT);
+    }
+    return player;
+  };
+  return { car, player, drive };
+}
+
+describe('Car on dry asphalt', () => {
+  it('reaches 100 km/h in about 4 s and about 300 km/h at the top', () => {
+    const { player, drive } = testPad(0);
+    let to100 = 0;
+    drive(40, { throttle: 1 }, (t) => (to100 ||= player.speed > 27.8 ? t : 0));
+    expect(to100).toBeGreaterThan(3.4);
+    expect(to100).toBeLessThan(5);
+    expect(player.speed * 3.6).toBeGreaterThan(280);
+    expect(player.speed * 3.6).toBeLessThan(320);
+  });
+
+  it('stops from 100 km/h in 32 to 42 m, sooner with ABS than with locked wheels', () => {
+    const stop = (assists: AssistLevels) => {
+      const { player, drive } = testPad(27.8, { assists });
+      let at = 0;
+      drive(4, { brake: 1 }, () => (at = Math.max(at, player.s)));
+      return at;
+    };
+    const abs = stop(DEFAULT_ASSISTS);
+    expect(abs).toBeGreaterThan(32);
+    expect(abs).toBeLessThan(42);
+    expect(stop(NONE)).toBeGreaterThan(abs);
+  });
+
+  it('corners at about 1.1 g and stays in control on full keyboard steering', () => {
+    const { car, player, drive } = testPad(28);
+    let sum = 0;
+    let n = 0;
+    drive(4, { steer: 1, throttle: 0.5 }, (t) => t > 2 && ((sum += car.lateral / 9.81), n++));
+    expect(sum / n).toBeGreaterThan(0.95);
+    expect(sum / n).toBeLessThan(1.25);
+    expect(Math.abs(player.slip)).toBeLessThan(0.15);
+  });
+
+  it('full throttle in a corner turns a rear-wheel drive in, and pushes a front-wheel drive wide', () => {
+    const slip = (front: number) => {
+      const { player, drive } = testPad(22, { assists: NONE, spec: withDrive(H7, front) });
+      drive(2, { steer: 0.13, throttle: 0.25, digital: false });
+      const { yawRate } = { yawRate: Math.abs(player.slip) };
+      drive(1.2, { steer: 0.13, throttle: 1, digital: false });
+      return Math.abs(player.slip) - yawRate;
+    };
+    const [rear, all, frontDriven] = [slip(0), slip(0.4), slip(1)];
+    expect(rear).toBeGreaterThan(all);
+    expect(all).toBeGreaterThan(frontDriven);
+    expect(rear).toBeGreaterThan(0.5);
+  });
+
+  it('stands still, and recovers from a handbrake slide', () => {
+    const still = testPad(0);
+    still.drive(5, {});
+    expect(Math.abs(still.player.speed)).toBeLessThan(0.02);
+    expect(Math.abs(still.player.x)).toBeLessThan(0.01);
+
+    const { player, drive } = testPad(25);
+    let most = 0;
+    drive(0.7, { steer: 1, handbrake: true }, () => (most = Math.max(most, Math.abs(player.slip))));
+    drive(3, { throttle: 0.6 }, () => (most = Math.max(most, Math.abs(player.slip))));
+    expect(most).toBeGreaterThan(0.3);
+    expect(Math.abs(player.slip)).toBeLessThan(0.05);
+    expect(player.speed).toBeGreaterThan(15);
+  });
+});
+
+describe('Car on other ground', () => {
+  it('grips less on snow than on asphalt, and least on ice', () => {
+    const stop = (kind: Parameters<typeof pad>[0]) => {
+      const { player, drive } = testPad(20, { surface: pad(kind) });
+      let at = 0;
+      drive(20, { brake: 1 }, () => (at = Math.max(at, player.s)));
+      return at;
+    };
+    const [asphalt, snow, ice] = [stop('asphalt'), stop('packedSnow'), stop('ice')];
+    expect(snow).toBeGreaterThan(asphalt * 2);
+    expect(ice).toBeGreaterThan(snow * 1.8);
+  });
+
+  it('takes off over a crest and lands without harm; a bend turns the road, not the car', () => {
+    const crest: Surface = { ...pad(), dip: (s) => (s > 20 && s < 45 ? -0.011 : 0) };
+    const jump = testPad(36, { surface: crest });
+    let air = 0;
+    jump.drive(4, { throttle: 0.4 }, () => (air += jump.player.wheels.every((w) => w.load === 0) ? SIM_DT : 0));
+    expect(air).toBeGreaterThan(0.1);
+    expect(Math.abs(jump.player.bob)).toBeLessThan(0.05);
+    expect(Math.abs(jump.player.yaw)).toBeLessThan(0.05);
+
+    const bend: Surface = { ...pad(), curvature: () => 1 / 200 };
+    const straight = testPad(20, { surface: bend, assists: NONE });
+    straight.drive(2, { throttle: 0.1 });
+    expect(straight.player.x).toBeCloseTo(-(38 ** 2) / 400, -0.5);
+    expect(straight.player.yaw).toBeGreaterThan(0.15);
+  });
+});

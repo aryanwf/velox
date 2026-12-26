@@ -126,7 +126,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
         speedBlock.style.transform = step === 0 ? '' : `scale(${1 + (0.07 * step) / STEPS})`;
       }
 
-      hidden.boost.set(session === null);
+      hidden.boost.set(session === null || player.boostCharge === 0);
       hidden.place.set(!session?.place && !session?.lap);
       hidden.placeRow.set(!session?.place);
       hidden.lapRow.set(!session?.lap);

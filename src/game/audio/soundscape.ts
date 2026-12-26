@@ -43,11 +43,12 @@ export class Soundscape {
   private readonly slide;
   private readonly voices: PassingVoice[] = [];
   private lastPost = 0;
-  private boosting = false;
+  private gas = 0;
+  private lastGas = 0;
+  private lastGear = 1;
+  private lastPop = 0;
   private lastHit = -1;
   private scraping = 0;
-  /** Smoothed turbine speed, 0..1.3. */
-  private spin = 0.3;
 
   constructor(
     private readonly synth: Synth,
@@ -56,20 +57,26 @@ export class Soundscape {
     const s = synth;
     const { engine, effects, ambience } = buses;
 
-    // Jets: a low growl, a turbine whine above it, and roaring air. The pods add a steady hum.
-    const growl = s.gain(0, engine);
-    const growlTone = s.filter('lowpass', 300, 1.5, growl);
+    // Six cylinders: the firing order gives a note at three times the crankshaft speed, with a rougher half order below
+    // it and harmonics above. The exhaust opens up with the throttle; intake noise rides on top.
+    const exhaust = s.gain(0, engine);
+    const exhaustTone = s.filter('lowpass', 500, 0.9, exhaust);
+    const rasp = s.gain(0, engine);
+    const raspBand = s.filter('bandpass', 1400, 0.8, rasp);
+    const intake = s.gain(0, engine);
+    const intakeBand = s.filter('bandpass', 500, 0.7, intake);
     const whine = s.gain(0, engine);
-    const roar = s.gain(0, engine);
-    const roarBand = s.filter('bandpass', 300, 0.5, roar);
-    const hum = s.gain(0, engine);
     this.engine = {
-      growl, growlTone, whine, roar, roarBand, hum,
-      saws: [s.tone('sawtooth', 55, growlTone, -7), s.tone('sawtooth', 55, growlTone, 8), s.tone('square', 27.5, growlTone)],
-      whines: [s.tone('sine', 600, whine), s.tone('triangle', 906, s.gain(0.35, whine))],
-      hums: [s.tone('triangle', 92, hum), s.tone('sine', 184, hum, 5)],
+      exhaust, exhaustTone, rasp, raspBand, intake, intakeBand, whine,
+      /** Each oscillator with its multiple of the crankshaft speed. */
+      orders: [
+        [s.tone('sawtooth', 45, exhaustTone, -4), 3], [s.tone('sawtooth', 45, exhaustTone, 5), 3],
+        [s.tone('square', 22, s.gain(0.45, exhaustTone)), 1.5], [s.tone('triangle', 15, s.gain(0.6, exhaustTone)), 1],
+        [s.tone('sawtooth', 90, raspBand, 3), 6], [s.tone('square', 135, s.gain(0.5, raspBand)), 9],
+      ] as const,
+      gear: s.tone('sine', 400, whine),
     };
-    s.hiss(roarBand, 0.8);
+    s.hiss(intakeBand, 0.8);
 
     const wind = s.gain(0, ambience);
     const windBand = s.filter('bandpass', 500, 0.6, wind);
@@ -96,13 +103,19 @@ export class Soundscape {
     s.hiss(s.filter('bandpass', 3700, 9, scrape), 1.3);
     this.scrape = { level: scrape, band: scrapeBand };
 
-    // The pods' field losing its hold in a slide: a strained electric growl.
-    const slide = s.gain(0, effects);
-    const slideBand = s.filter('bandpass', 700, 3, slide);
-    s.tone('sawtooth', 118, slideBand);
-    s.tone('sawtooth', 123, slideBand);
-    s.hiss(slideBand, 0.7);
-    this.slide = { level: slide, band: slideBand };
+    // Tyres at their limit: a squeal on dry ground, mostly hiss on a wet one.
+    const squeal = s.gain(0, effects);
+    const squealBand = s.filter('bandpass', 900, 9, squeal);
+    s.tone('sawtooth', 640, squealBand);
+    s.tone('sawtooth', 677, squealBand);
+    s.hiss(squealBand, 0.9);
+    const scrub = s.gain(0, effects);
+    const scrubBand = s.filter('bandpass', 1500, 0.8, scrub);
+    s.hiss(scrubBand, 0.7);
+    // Tread on asphalt, always there while rolling.
+    const tread = s.gain(0, ambience);
+    s.hiss(s.filter('bandpass', 420, 0.7, tread), 0.5);
+    this.slide = { squeal, squealBand, scrub, scrubBand, tread };
 
     for (let i = 0; i < VOICES; i++) {
       const pan = s.pan(effects);
@@ -122,24 +135,32 @@ export class Soundscape {
     const on = live ? 1 : 0;
     const speed = Math.abs(player.speed);
 
-    const wanted = 0.22 + 0.45 * clamp(speed / 70, 0, 1.2) + 0.3 * player.thrust + 0.25 * player.boost;
-    this.spin += (wanted - this.spin) * (1 - Math.exp(-dt * 5));
-    const { spin, engine, wind, rain } = this;
-    // Bumps load the pods, and the engine note strains with them.
-    const load = player.pods.reduce((sum, pod) => sum + pod.load, 0) / Math.max(1, player.pods.length);
-    const strain = clamp((load - 1) * 0.06, -0.05, 0.08);
-    const pitch = 38 + 78 * spin * (1 + strain);
-    engine.saws.forEach((osc, i) => to(osc.frequency, i === 2 ? pitch / 2 : pitch));
-    to(engine.growlTone.frequency, 160 + 900 * player.thrust * spin + 900 * player.boost);
-    to(engine.growl.gain, on * (0.045 + 0.075 * player.thrust + 0.07 * feel.speed + 0.08 * player.boost));
-    const whine = 420 + 1500 * spin ** 1.4;
-    to(engine.whines[0]!.frequency, whine);
-    to(engine.whines[1]!.frequency, whine * 1.51);
-    to(engine.whine.gain, on * (0.008 + 0.022 * feel.speed + 0.012 * player.thrust));
-    to(engine.roarBand.frequency, 220 + 700 * spin + 500 * player.boost);
-    to(engine.roar.gain, on * (0.04 + 0.35 * player.thrust * (0.25 + feel.speed) + 0.45 * player.boost));
-    engine.hums.forEach((osc, i) => to(osc.frequency, (88 + 26 * clamp(speed / 70, 0, 1)) * (i + 1) * (1 + strain)));
-    to(engine.hum.gain, on * 0.05 * clamp(load, 0.4, 2));
+    const { engine, wind, rain } = this;
+    // The crankshaft follows the simulation directly: gear changes, wheelspin and the limiter are all audible.
+    const revs = Math.max(500, player.rpm) / 60;
+    const high = clamp(player.rpm / player.redline, 0, 1.05);
+    this.gas += (player.throttle * (player.gear === 0 ? 0.25 : 1) - this.gas) * (1 - Math.exp(-dt * 18));
+    const { gas } = this;
+    // At the limiter the ignition cuts in and out.
+    const cut = player.rpm > player.redline && Math.floor(sim.time * 22) % 2 === 0 ? 0.35 : 1;
+    for (const [osc, order] of engine.orders) to(osc.frequency, revs * order, 0.012);
+    to(engine.exhaustTone.frequency, 260 + 900 * high + 2100 * gas * high, 0.03);
+    to(engine.exhaust.gain, on * cut * (0.05 + 0.05 * high + 0.13 * gas), 0.025);
+    to(engine.raspBand.frequency, 700 + 2200 * high, 0.03);
+    to(engine.rasp.gain, on * cut * (0.006 + 0.09 * gas * high * high + 0.02 * high), 0.025);
+    to(engine.intakeBand.frequency, 260 + 900 * high, 0.03);
+    to(engine.intake.gain, on * (0.02 + 0.22 * gas * high), 0.04);
+    // Straight-cut gears sing with the road speed.
+    to(engine.gear.frequency, 180 + 26 * speed);
+    to(engine.whine.gain, on * 0.012 * clamp(speed / 40, 0, 1) * (0.4 + 0.6 * gas));
+    // Overrun: a few pops when the throttle shuts at high revs.
+    if (live && this.lastGas > 0.6 && player.throttle < 0.2 && high > 0.55 && now - this.lastPop > 0.5) {
+      this.lastPop = now;
+      for (let i = 0; i < 4; i++) this.synth.burst(this.buses.engine, now + 0.08 + i * 0.085 * (1 + (i % 2) * 0.6), 0.07, 0.3, 420, 130, 1.1, 0.002);
+    }
+    if (live && player.gear === 0 && this.lastGear !== 0) this.synth.ping(this.buses.engine, now, 0.06, 0.12, 240, 90, 'triangle');
+    this.lastGear = player.gear;
+    this.lastGas = player.throttle;
 
     // Air grows with the square of speed; the ear hears it take over from the engine above 150 km/h.
     const air = clamp(speed / 80, 0, 1.1) ** 2;
@@ -153,24 +174,22 @@ export class Soundscape {
     to(rain.spray.gain, on * weather.puddle * clamp(speed / 50, 0, 1.3) * 0.13, 0.04);
     to(rain.sprayBand.frequency, 1100 + 1800 * clamp(speed / 80, 0, 1));
 
-    const skid = clamp((Math.abs(player.slip) - 0.09) / 0.35, 0, 1) * clamp(speed / 15, 0, 1);
-    to(this.slide.level.gain, on * skid * 0.16);
-    to(this.slide.band.frequency, 450 + 25 * speed);
+    const { slide } = this;
+    const sliding = player.wheels.reduce((sum, wheel) => sum + wheel.slide * Math.min(1.5, wheel.load), 0) / 4;
+    const skid = clamp(sliding * 1.8, 0, 1) * clamp((speed + 4) / 12, 0, 1);
+    const wet = clamp(weather.rain, 0, 1);
+    to(slide.squeal.gain, on * skid * (0.3 - 0.22 * wet), 0.05);
+    to(slide.squealBand.frequency, 760 + 260 * skid + 3 * speed);
+    to(slide.scrub.gain, on * skid * (0.1 + 0.2 * wet), 0.05);
+    to(slide.scrubBand.frequency, 900 + 22 * speed);
+    to(slide.tread.gain, on * 0.16 * clamp(speed / 60, 0, 1.2));
 
     this.scraping *= Math.exp(-dt * 14);
     to(this.scrape.level.gain, on * clamp(this.scraping, 0, 1) * 0.5, 0.015);
     to(this.scrape.band.frequency, 1500 + 28 * speed);
 
-    if (live && player.boost > 0.3 && !this.boosting) this.ignite(now);
-    this.boosting = player.boost > 0.3;
     this.pass(sim, on, now);
     if (live) this.posts(player.s, player.x, feel.speed, speed, now);
-  }
-
-  private ignite(at: number): void {
-    const { engine } = this.buses;
-    this.synth.burst(engine, at, 0.9, 0.7, 180, 1500, 0.7, 0.05);
-    this.synth.ping(engine, at, 0.55, 0.6, 95, 34);
   }
 
   private pass(sim: SimState, on: number, now: number): void {

@@ -5,13 +5,18 @@ export interface Controls {
   steer: number;
   throttle: number;
   brake: number;
-  boost: boolean;
   handbrake: boolean;
+  shiftUp: boolean;
+  shiftDown: boolean;
   /** Puts the car back in the nearest lane. */
   recover: boolean;
+  /** From keys, which are only on or off: the car then steers and presses the pedals progressively. */
+  digital: boolean;
+  /** An autopilot asks for a speed across the road (m/s, + is right) instead of steering. */
+  across?: number;
 }
 
-export const neutral = (): Controls => ({ steer: 0, throttle: 0, brake: 0, boost: false, handbrake: false, recover: false });
+export const neutral = (): Controls => ({ steer: 0, throttle: 0, brake: 0, handbrake: false, shiftUp: false, shiftDown: false, recover: false, digital: true });
 
 /** D-pad left and right in the standard layout. */
 const PAD_LEFT = 14;
@@ -27,6 +32,7 @@ export class Input {
   usingPad = false;
   private readonly down = new Set<string>();
   private padPause = false;
+  private lastRumble = 0;
 
   constructor(
     target: Window,
@@ -55,6 +61,21 @@ export class Input {
     });
   }
 
+  /** Shakes the pad: `rough` for the body, `fine` for the tyres, and the triggers where the browser supports them. 0..1 each. */
+  rumble(rough: number, fine: number, left: number, right: number): void {
+    const strength = this.preferences.rumble;
+    const now = performance.now();
+    if (!this.usingPad || strength === 0 || now - this.lastRumble < 60) return;
+    const pad = navigator.getGamepads().find((p) => p?.connected);
+    const actuator = pad?.vibrationActuator as (GamepadHapticActuator & { effects?: string[] }) | undefined;
+    if (!actuator || rough + fine + left + right < 0.02) return;
+    this.lastRumble = now;
+    const cap = (v: number) => Math.min(1, Math.max(0, v * strength));
+    const effect = { duration: 90, strongMagnitude: cap(rough), weakMagnitude: cap(fine), leftTrigger: cap(left), rightTrigger: cap(right) };
+    const kind = actuator.effects?.includes('trigger-rumble') ? 'trigger-rumble' : 'dual-rumble';
+    actuator.playEffect(kind as GamepadHapticEffectType, effect).catch(() => {});
+  }
+
   /** Once per rendered frame: gamepads have no events. */
   poll(): void {
     if (navigator.getGamepads().some((p) => p?.connected)) this.refresh();
@@ -71,8 +92,10 @@ export class Input {
     c.steer = on('right') - on('left');
     c.throttle = on('throttle');
     c.brake = on('brake');
-    c.boost = on('boost') === 1;
     c.handbrake = on('handbrake') === 1;
+    c.shiftUp = on('shiftUp') === 1;
+    c.shiftDown = on('shiftDown') === 1;
+    c.digital = true;
     c.recover = on('recover') === 1;
 
     const pad = navigator.getGamepads().find((p) => p?.connected && p.mapping === 'standard');
@@ -82,13 +105,15 @@ export class Input {
     const travel = Math.max(0, Math.abs(stick) - stickDeadzone) / (1 - stickDeadzone);
     if (travel > 0 || PAD_ACTIONS.some((action) => held(action) > 0.5)) this.usingPad = true;
     // Gentle around the centre, full at the edge.
-    if (travel > 0) c.steer = Math.sign(stick) * Math.min(1, travel) ** 1.6;
+    if (travel > 0) c.steer = Math.sign(stick) * Math.min(1, travel) ** 1.7;
     const across = (pad.buttons[PAD_RIGHT]?.value ?? 0) - (pad.buttons[PAD_LEFT]?.value ?? 0);
     if (across !== 0) c.steer = across;
     c.throttle = Math.max(c.throttle, held('throttle'));
     c.brake = Math.max(c.brake, held('brake'));
-    c.boost ||= held('boost') > 0.5;
     c.handbrake ||= held('handbrake') > 0.5;
+    c.shiftUp ||= held('shiftUp') > 0.5;
+    c.shiftDown ||= held('shiftDown') > 0.5;
+    c.digital = !this.usingPad || across !== 0;
     c.recover ||= held('recover') > 0.5;
     const pause = held('pause') > 0.5;
     if (pause && !this.padPause) this.onPress('pause');

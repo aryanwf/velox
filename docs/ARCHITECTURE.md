@@ -194,6 +194,15 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - Gameplay sets `damage` on every vehicle, and `indicator` and `wrecked` on traffic; it may set `podTilt` on `PlayerState`. Heave is `bob`. While `podTilt` is missing, Vehicles derives it.
 - Flyers are scenery owned by Vehicles. The simulation does not know about them.
 
+### The player's car has wheels
+
+The physics are those of a car on four tyres (`src/game/car/`). The hover models stay until Vehicles replaces them.
+
+- `PlayerState.wheels` holds, in the order front left, front right, rear left, rear right: `angle` (turn of the rim), `speed` of the tread, `steer`, `travel` of the suspension, `load` and `slide` (0 grips, 1 slides, for smoke, spray and marks). `rpm`, `redline` and `gear` are for the dashboard and sound.
+- `bob`, `roll` and `pitch` move the body; the wheels stay on the road by `travel`.
+- The car asks a `Surface` (`src/game/car/car.ts`) for height, ground, curvature, slope, bank and dip at `x` and `s`. Ground kinds and tyre compounds are in `src/game/car/ground.ts`.
+- Axles are 1.33 m ahead of and 1.32 m behind the centre, wheels 0.8 m to each side, with a radius of 0.335 m.
+
 ## Camera and framing
 
 Horizon at 42.5 % from the top, in portrait and landscape. The camera is owned by Gameplay and is a pure function of simulation state, so a stepped frame looks like a live one. Any smoothing belongs in `game.step`.

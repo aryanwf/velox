@@ -34,20 +34,19 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
     before = await state();
     after = await hold('ArrowUp', 1500);
     check('up arrow accelerates', after.speedKmh > before.speedKmh + 8, `${before.speedKmh.toFixed(0)} to ${after.speedKmh.toFixed(0)} km/h`);
+    // A car first has to turn before it moves across the road, so look a moment after the key press.
     before = await state();
-    after = await hold('ArrowLeft', 500);
+    await hold('ArrowLeft', 500);
+    await page.waitForTimeout(700);
+    after = await state();
     check('left arrow steers left', after.position.x < before.position.x - 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
-    // The car carries its sideways speed on for a moment.
-    await page.waitForTimeout(1000);
-    before = await state();
-    after = await hold('ArrowRight', 500);
+    before = after;
+    await hold('ArrowRight', 500);
+    await page.waitForTimeout(700);
+    after = await state();
     check('right arrow steers right', after.position.x > before.position.x + 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
     await page.screenshot({ path: 'shots/play-live.png' });
 
-    before = await state();
-    after = await hold('ShiftLeft', 1000);
-    await page.screenshot({ path: 'shots/play-boost.png' });
-    check('Shift boosts', after.speedKmh > before.speedKmh, `${before.speedKmh.toFixed(0)} to ${after.speedKmh.toFixed(0)} km/h`);
     before = await state();
     await page.keyboard.down('Space');
     const slideKey = before.position.x > 0 ? 'ArrowLeft' : 'ArrowRight';
