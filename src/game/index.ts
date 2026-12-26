@@ -2,18 +2,16 @@ import type { GameContext, GameModule } from '../core/types';
 import { updateChaseCamera } from './chaseCamera';
 import { Input } from './controls';
 import { createSession } from './session';
-import { createHud } from './hud';
 import { Simulation } from './simulation';
 import { createTunePanel } from './tunePanel';
 
-export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
+export function createGame(ctx: GameContext): GameModule {
   const { params, bus, stage } = ctx;
   // The road is wet from stage 3 on, and grips accordingly.
   const road = { wet: 0, puddleAt: (x: number, s: number) => ctx.wetness.puddleAt(x, s) };
   const sim = new Simulation(params.seed, bus, road);
   const scripted = params.autodrive || params.t !== null;
   if (scripted) sim.mode = 'playing';
-  const updateHud = createHud(hudRoot, params.hud);
   const session = createSession(ctx, sim);
 
   const input = new Input(window, (code) => {
@@ -50,7 +48,6 @@ export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
       input.poll();
       updateChaseCamera(ctx, frame, sim.camera);
       updatePanel();
-      updateHud(sim);
     },
     reset(seed) {
       sim.reset(seed);

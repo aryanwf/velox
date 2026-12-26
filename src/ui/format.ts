@@ -1,0 +1,41 @@
+import type { Preferences } from '../core/preferences';
+import type { Figure } from '../core/ui';
+
+export type Units = Preferences['units'];
+
+const MILE = 1609.344;
+
+export const speedValue = (metresPerSecond: number, units: Units): number =>
+  Math.round(Math.abs(metresPerSecond) * (units === 'mph' ? 3600 / MILE : 3.6));
+
+export const speedUnit = (units: Units): string => (units === 'mph' ? 'mph' : 'km/h');
+
+export const thousands = (value: number): string => Math.floor(value).toLocaleString('en-US');
+
+export const longDistance = (metres: number, units: Units): string =>
+  units === 'mph' ? `${(metres / MILE).toFixed(1)} mi` : `${(metres / 1000).toFixed(1)} km`;
+
+/** 1:23.4, or 1:23 without tenths. */
+export function clock(seconds: number, tenths = true): string {
+  const t = Math.max(0, tenths ? Math.floor(seconds * 10 + 1e-6) / 10 : Math.floor(seconds));
+  const minutes = Math.floor(t / 60);
+  const rest = t - minutes * 60;
+  return `${minutes}:${tenths ? rest.toFixed(1).padStart(4, '0') : String(Math.floor(rest)).padStart(2, '0')}`;
+}
+
+export function ordinal(n: number): string {
+  const tail = n % 100 >= 11 && n % 100 <= 13 ? 0 : n % 10;
+  return `${n}${tail === 1 ? 'st' : tail === 2 ? 'nd' : tail === 3 ? 'rd' : 'th'}`;
+}
+
+export function figure({ value, unit }: Figure, units: Units): string {
+  switch (unit) {
+    case 'metres': return longDistance(value, units);
+    case 'seconds': return clock(value);
+    case 'speed': return `${speedValue(value, units)} ${speedUnit(units)}`;
+    case 'percent': return `${Math.round(value * 100)} %`;
+    case 'place': return ordinal(value);
+    case 'credits': return `${thousands(value)} cr`;
+    default: return thousands(value);
+  }
+}

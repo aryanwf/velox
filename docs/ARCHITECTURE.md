@@ -20,8 +20,8 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/world/` | City | `createWorld(ctx): WorldModule` |
 | `src/vehicles/` | Vehicles | `createVehicles(ctx): VehiclesModule` |
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
-| `src/game/` | Gameplay | `createGame(ctx, hudRoot): GameModule` |
-| `src/ui/` | UI | everything drawn over the game: HUD, menus, garage, settings |
+| `src/game/` | Gameplay | `createGame(ctx): GameModule` |
+| `src/ui/` | UI | `createUi(ctx, root, game.ui, preferences): UiModule`: HUD, menus, garage, settings |
 | `src/core/`, `src/main.ts`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
 
 - Teams import from `src/core/` and their own folder only, never from each other. `main.ts` connects the modules.
@@ -79,7 +79,8 @@ FixedClock   game.step(1/120 s), zero or more times
 RoadSpace    recentre, then follow
 World        world.update(frame)
 Vehicles     vehicles.update(frame)
-Game         game.update(frame)     camera, HUD, audio
+Game         game.update(frame)     camera, audio
+UI           ui.update(frame)       writes to the page only what changed
 Render       render.render(frame)   once, or twice during a wipe
 ```
 
@@ -201,6 +202,7 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - **A null or empty part of the view is not drawn.** A mode with laps sets `session.lap`; when the economy ships, `garage.credits` becomes a number. No UI change is needed.
 - `SHIPPED` in the same file lists systems that UI cannot detect, such as motion blur or liveries. Flip yours in the PR that ships it and its controls appear.
 - UI never shows invented data. `?mock=1` fills every part for design work, in development builds only.
+- Type, colours, spacing, motion and the tick bank are defined once in `src/ui/ui.css`. Sizes are multiples of `--u`, one pixel at 1600x900.
 - The player's choices are in `src/core/preferences.ts`. Races, cars and credits are saved by Gameplay.
 
 ## Events
@@ -235,6 +237,7 @@ URL parameters:
 | `stage=0..6` | starting stage; development builds only, 6 otherwise |
 | `t=12` | step to this second and freeze |
 | `autodrive=1` | the game drives |
+| `mock=1` | invented values in every display; development builds only |
 | `hud=1`, `speed` or `0` | everything, km/h only (as in the reel), nothing |
 | `quality=low`, `medium`, `high` or `ultra` | preset |
 | `wipe=0.5&wipeFrom=0` | hold the wipe line there, `stage` on the left; development builds only |
