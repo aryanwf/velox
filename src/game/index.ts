@@ -3,12 +3,11 @@ import { createAudio } from './audio';
 import { updateChaseCamera } from './chaseCamera';
 import { Input } from './controls';
 import { createSession } from './session';
-import { createHud } from './hud';
 import { Simulation } from './simulation';
 import { createSparks } from './sparks';
 import { createTunePanel } from './tunePanel';
 
-export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
+export function createGame(ctx: GameContext): GameModule {
   const { params, bus, stage } = ctx;
   // The road is wet from stage 3 on, and grips accordingly.
   const road = { wet: 0, puddleAt: (x: number, s: number) => ctx.wetness.puddleAt(x, s) };
@@ -25,7 +24,6 @@ export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
     return weather;
   });
   const updateSparks = createSparks(ctx);
-  const updateHud = createHud(hudRoot, params.hud);
   const session = createSession(ctx, sim);
 
   const input = new Input(window, ctx.preferences, (press) => {
@@ -70,7 +68,6 @@ export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
       updateSparks(frame);
       updateAudio(frame);
       updatePanel();
-      updateHud(sim);
     },
     reset(seed) {
       sim.reset(seed);
