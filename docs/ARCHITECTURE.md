@@ -207,7 +207,7 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - **A null or empty part of the view is not drawn.** A mode with laps sets `session.lap`; when the economy ships, `garage.credits` becomes a number. No UI change is needed.
 - `SHIPPED` in the same file lists systems that UI cannot detect, such as motion blur or liveries. Flip yours in the PR that ships it and its controls appear.
 - UI never shows invented data. `?mock=1` fills every part for design work, in development builds only.
-- The player's choices are in `src/core/preferences.ts`. Races, cars and credits are saved by Gameplay.
+- The player's choices are in `ctx.preferences` (`src/core/preferences.ts`), one live object. Change it in place and call `savePreferences`; key bindings, volumes, camera effects and stick dead zone follow at once. For blur, drops and resolution also call `usePreferences(ctx.settings, ...)`. The game ignores keys typed into inputs and buttons. Races, cars and credits are saved by Gameplay.
 
 ## Events
 

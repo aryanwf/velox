@@ -1,3 +1,5 @@
+import type { Preferences } from './preferences';
+
 export const WEATHERS = ['clear', 'drizzle', 'rain', 'storm'] as const;
 export type Weather = (typeof WEATHERS)[number];
 
@@ -30,4 +32,13 @@ export function parseSettings(search: string): GraphicsSettings {
     weather: WEATHERS.find((name) => name === q.get('weather')) ?? 'rain',
     timeOfDay: TIMES_OF_DAY.find((name) => name === q.get('time')) ?? 'night',
   };
+}
+
+/** Copies the player's saved choices into the live settings. Values given in the address win. Call it again after a change. */
+export function usePreferences(settings: GraphicsSettings, preferences: Preferences, search: string): GraphicsSettings {
+  const q = new URLSearchParams(search);
+  if (!q.has('blur')) settings.motionBlur = preferences.motionBlur;
+  if (!q.has('drops')) settings.lensDrops = preferences.lensDrops;
+  if (!q.has('dynres')) settings.dynamicResolution = preferences.dynamicResolution;
+  return settings;
 }
