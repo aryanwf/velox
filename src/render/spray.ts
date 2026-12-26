@@ -113,7 +113,7 @@ uniform float uGroundY[${MAX_VEHICLES}];
           float radius = 0.16 + age * (hero ? 0.75 : 1.5) * (0.6 + 0.8 * seed) * (1.0 + 0.5 * powder);
           view.xy += vCorner * vec2(radius * 1.25, radius);
           gl_Position = projectionMatrix * view;
-          vAlpha = water * fade * (1.0 - age) * seen * smoothstep(1.2, 3.0, far) * (hero ? 0.5 + 0.35 * uFeel : 0.95);
+          vAlpha = water * fade * (1.0 - age) * seen * smoothstep(1.2, 3.0, far) * (hero ? 0.8 + 0.5 * uFeel : 1.1) * (1.0 + 0.7 * powder);
         } else {
           // A streak along the path that the camera sees while its shutter is open.
           vec3 drift = turned(kick - vec3(0.0, 9.8 * t, 0.0), place) + vec3(0.0, 0.0, uBox[0].w - box.w);
@@ -122,11 +122,11 @@ uniform float uGroundY[${MAX_VEHICLES}];
           vec2 along = normalize((b.xy / b.w - a.xy / a.w) * uResolution + vec2(0.001, 0.0));
           vec4 clip = mix(a, b, position.y);
           // Snow flies in clumps, a few of them as big as a fist.
-          float width = (0.0025 + 0.004 * seed * seed + powder * (0.006 + 0.05 * pow(other, 9.0))) * projectionMatrix[1][1] * uResolution.y / max(clip.w, 0.1);
+          float width = (0.0025 + 0.004 * seed * seed + powder * (0.01 + 0.06 * pow(other, 5.0))) * projectionMatrix[1][1] * uResolution.y / max(clip.w, 0.1);
           float shown = max(width, 1.1);
           clip.xy += vec2(-along.y, along.x) * position.x * shown / uResolution * clip.w;
           gl_Position = clip;
-          vAlpha = min(1.0, water * 1.6) * fade * seen * smoothstep(0.8, 1.8, far) * (width / shown) * (0.35 + 0.65 * other);
+          vAlpha = min(1.0, water * 1.6) * fade * seen * smoothstep(0.8, 1.8, far) * (width / shown) * mix(0.35 + 0.65 * other, 1.0, powder);
           // Drops are little lenses: some catch a lamp fully.
           vLight = mix(vLight, vec3(dot(vLight, vec3(0.33))), 0.55) * mix(1.1 + 1.6 * step(0.9, seed), 1.0, powder);
         }

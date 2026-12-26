@@ -70,7 +70,9 @@ void main() {
     float shade = mix(1.0, 0.4, uWetness);
     for (int i = 0; i < ${MAX_VEHICLES}; i++) {
       if (i >= uCount) break;
-      if (abs(p.y - uGroundY[i]) > 0.05) continue;
+      // Snow is not flat: anything below the floor of the car counts as ground.
+      float above = p.y - uGroundY[i];
+      if (above > max(0.04, uWheels[i].w * 0.8) || above < -0.4) continue;
       vec2 d = p.xz - uPlace[i].xy;
       vec2 local = abs(vec2(d.x * uPlace[i].w - d.y * uPlace[i].z, d.x * uPlace[i].z + d.y * uPlace[i].w));
       vec2 q = local - uBox[i].xz + 0.35;
