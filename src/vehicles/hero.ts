@@ -42,7 +42,7 @@ export function createHero(ctx: GameContext): Hero {
     if (pod) {
       // Pods tilt about their own centre.
       const pivot = new Group();
-      pivot.position.fromArray(HERO_ATTACH[`pod_${pod[1] as (typeof POD_KEYS)[number]}`]);
+      pivot.position.set(pod[1]!.endsWith('L') ? -0.72 : 0.72, 0.38, pod[1]!.startsWith('F') ? -1.75 : 1.77);
       node.position.sub(pivot.position);
       pivot.add(node);
       group.add(pivot);
