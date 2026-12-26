@@ -1,6 +1,6 @@
 import { ROAD } from '../core/config';
 import type { SurfaceExtension } from '../core/types';
-import { around, CITY_NOISE, LAMP_LIGHT } from './glsl';
+import { around, bindZones, CITY_NOISE, LAMP_LIGHT } from './glsl';
 import { DASH } from './layout';
 import { ASPHALT_TILE_METRES, ROAD_MASK_TILE_METRES, type SurfaceTextures } from './surfaceTextures';
 
@@ -105,6 +105,7 @@ export function roadExtension(textures: SurfaceTextures): SurfaceExtension {
   return {
     key: 'city-road',
     patch(shader) {
+      bindZones(shader);
       Object.assign(shader.uniforms, {
         uAsphaltAlbedo: { value: textures.asphaltAlbedo },
         uAsphaltDetail: { value: textures.asphaltDetail },
