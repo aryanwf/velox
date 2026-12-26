@@ -25,7 +25,7 @@ export function createFlyers(ctx: GameContext, materials: TrafficMaterials): (fr
     const lane = LANES[i % LANES.length]!;
     return {
       fleet: fleets[i % fleets.length]!,
-      white: rng.chance(0.65) ? 0 : 1,
+      signal: rng.chance(0.65) ? (0 as const) : (4 as const),
       x: lane[0] + rng.range(-1, 1),
       y: lane[1] + rng.range(-2, 2),
       s: rng.range(0, SPAN),
@@ -48,7 +48,7 @@ export function createFlyers(ctx: GameContext, materials: TrafficMaterials): (fr
       matrix.makeRotationZ(sway * 0.03).scale(size.setScalar(f.size * scale));
       matrix.setPosition(f.x + sway * 0.4, f.y + 0.3 * Math.sin(time * 0.9 + f.seed * 9), ctx.space.toZ(s));
       // Lamps at brake brightness: they are small, far away and have to read through the haze.
-      f.fleet.add(matrix, f.paint, 0.4, 1, f.seed, f.white);
+      f.fleet.add(matrix, f.paint, 0.4, 1, f.seed, f.signal);
     }
     for (const fleet of fleets) fleet.end();
   };

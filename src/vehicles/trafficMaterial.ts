@@ -39,7 +39,7 @@ const FRAGMENT_HEAD = /* glsl */ `
 varying vec4 vCarCol;
 varying vec4 vCarMat;
 varying vec4 vCarPaint; // linear paint colour, wear 0..1
-varying vec4 vCarState; // brake, seed, white lamps, model scale
+varying vec4 vCarState; // brake (-1: dead lights), seed, lamp signal, model scale
 varying vec3 vCarPos;
 varying vec3 vCarNormal;
 varying vec2 vCarSpill;
@@ -137,14 +137,18 @@ diffuseColor.rgb = carKind == 7 || carKind == 8 ? vec3(0.004) : carAlbedo;
 `;
 
 const EMISSION = /* glsl */ `
-float carBrake = vCarState.x;
-vec3 carLamp = mix(vec3(1.0, 0.055, 0.016), vec3(1.0, 0.92, 0.80), vCarState.z);
+float carBrake = max(0.0, vCarState.x);
+float carAlive = step(-0.5, vCarState.x);
+// Signal: 1 left, 2 right, 3 both flashing amber, 4 white lamps.
+int carSignal = int(vCarState.z + 0.5);
+bool carFlash = carSignal == 3 || (carSignal == 1 && vCarPos.x < -0.3) || (carSignal == 2 && vCarPos.x > 0.3);
+vec3 carLamp = carSignal == 4 ? vec3(1.0, 0.92, 0.80) : vec3(1.0, 0.055, 0.016);
 vec3 carGlow = vec3(0.0);
 if (carKind == 1) carGlow = carLamp * (4.2 + 3.6 * carBrake);
-else if (carKind == 2) carGlow = carLamp * mix(1.1, 11.0, carBrake);
+else if (carKind == 2) carGlow = carFlash ? vec3(1.0, 0.34, 0.03) * 9.0 : carLamp * mix(1.1, 11.0, carBrake);
 else if (carKind == 3) carGlow = vec3(0.16, 0.66, 1.0) * 2.4;
 else if (carKind == 4) carGlow = vec3(1.0, 0.78, 0.50) * 2.2;
-else if (carKind == 5) carGlow = vec3(1.0, 0.34, 0.04) * 3.0;
+else if (carKind == 5) carGlow = vec3(1.0, 0.34, 0.04) * (carFlash ? 9.0 : 2.2);
 else if (carKind == 6) carGlow = vec3(0.86, 0.92, 1.0) * 0.8;
 else if (carKind == 8) {
   // A lit cabin seen from too far away to model: bright ceiling, dark seats and heads.
@@ -154,7 +158,8 @@ else if (carKind == 8) {
 // The glow of the lamps on the paint around them, and of the pods on the wells and the floor.
 vec2 carSpill = vCarSpill * vCarSpill * 4.0;
 carGlow += (carAlbedo + 0.02) * (carLamp * carSpill.x * (0.55 + 0.9 * carBrake) + vec3(0.16, 0.66, 1.0) * carSpill.y * 0.6);
-totalEmissiveRadiance = carGlow;
+// Hazard lights run on their own battery.
+totalEmissiveRadiance = carGlow * (carFlash && carKind != 0 ? 1.0 : carAlive);
 `;
 
 const REFLECTION = /* glsl */ `
@@ -236,6 +241,9 @@ export function createTrafficMaterials({ surfaces }: GameContext): TrafficMateri
   };
 }
 
+/** 0 none, 1 left, 2 right, 3 hazards; 4 turns the red lamps white. */
+export type Signal = 0 | 1 | 2 | 3 | 4;
+
 /** Instances of one model that share the paint and state of their vehicles. */
 export class Fleet {
   readonly mesh: InstancedMesh;
@@ -257,11 +265,12 @@ export class Fleet {
     this.mesh.count = 0;
   }
 
-  add(matrix: Matrix4, paint: Color, wear: number, brake: number, seed: number, white = 0): void {
+  /** `brake` 0..1, or -1 when the lights have failed. */
+  add(matrix: Matrix4, paint: Color, wear: number, brake: number, seed: number, signal: Signal = 0): void {
     const i = this.mesh.count++;
     this.mesh.setMatrixAt(i, matrix);
     this.paint.setXYZW(i, paint.r, paint.g, paint.b, wear);
-    this.state.setXYZW(i, brake, seed, white, this.scale);
+    this.state.setXYZW(i, brake, seed, signal, this.scale);
   }
 
   begin(): void {

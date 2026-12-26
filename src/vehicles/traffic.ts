@@ -3,7 +3,7 @@ import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { TRAFFIC_MODELS } from './assets/traffic';
-import { Fleet, type TrafficMaterials } from './trafficMaterial';
+import { Fleet, type Signal, type TrafficMaterials } from './trafficMaterial';
 
 /** Metres from the player's car. */
 const NEAR = 20;
@@ -72,9 +72,13 @@ export function createTraffic(ctx: GameContext, materials: TrafficMaterials, max
       turn.compose(position.set(x, bob, z), rotation.setFromEuler(euler.set(car.pitch - 0.012 * car.brake, yaw, -roll, 'YXZ')), ONE);
       matrix.copy(turn).scale(type.scale);
       color.set(type.paint[Math.floor(car.variant * type.paint.length)] ?? type.paint[0]!);
-      const wear = 0.35 + 0.65 * fraction(car.variant * 17.3);
+      const wear = Math.min(1, 0.35 + 0.65 * fraction(car.variant * 17.3) + 0.5 * car.damage);
+      const flash = fraction(frame.time * 1.5 + seed) < 0.5;
+      const signal: Signal = !flash ? 0 : car.wrecked ? 3 : car.indicator < 0 ? 1 : car.indicator > 0 ? 2 : 0;
+      // A wreck's lamps stutter instead of going out for good.
+      const brake = car.wrecked && Math.sin(frame.time * 31 + car.id) + Math.sin(frame.time * 12.7) < 1.1 ? -1 : car.brake;
       const distance = Math.abs(s - player);
-      for (const fleet of distance < NEAR ? type.near : distance < MID ? type.mid : type.far) fleet.add(matrix, color, wear, car.brake, seed);
+      for (const fleet of distance < NEAR ? type.near : distance < MID ? type.mid : type.far) fleet.add(matrix, color, wear, brake, seed, signal);
     }
     for (const type of types) for (const fleet of type.all) fleet.end();
   };
