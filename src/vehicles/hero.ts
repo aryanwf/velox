@@ -2,8 +2,9 @@ import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Group, Mesh, Toru
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LightEmitter } from '../core/lights';
 import { LAYER } from '../core/stages';
-import type { GameContext, PlayerState } from '../core/types';
-import { HERO_SPEC } from '../core/vehicleSpecs';
+import type { AttachPoint, GameContext, PlayerState } from '../core/types';
+import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
+import { HERO_ATTACH, HERO_SPEC } from '../core/vehicleSpecs';
 
 const box = (w: number, h: number, l: number, x: number, y: number, z: number) => new BoxGeometry(w, h, l).translate(x, y, z);
 const merge = (parts: BufferGeometry[]) => mergeGeometries(parts) as BufferGeometry;
@@ -36,6 +37,9 @@ function digits(): BufferGeometry {
 
 export interface Hero {
   readonly group: Group;
+  readonly config: VehicleConfig;
+  applyConfig(config: VehicleConfig): void;
+  attachPoint(name: AttachPoint, out: Vector3): Vector3;
   update(player: PlayerState, x: number, z: number, yaw: number): void;
 }
 
@@ -92,11 +96,29 @@ export function createHero(ctx: GameContext): Hero {
   /** Keeps the paint readable in the dark. */
   const fill = emitter(0xffe2b8, 7, 14);
 
+  let config = defaultVehicleConfig();
   return {
     group,
+    get config() {
+      return config;
+    },
+    applyConfig(next) {
+      config = structuredClone(next);
+      yellow.color.set(next.paint.primary.color);
+      bare.color.set(next.paint.secondary.color);
+      black.color.set(next.paint.trim.color);
+      red.emissive.set(next.lights);
+      tail.color.set(next.lights);
+      cyan.emissive.set(next.glow);
+      thruster.color.set(next.glow);
+    },
+    attachPoint(name, out) {
+      return out.fromArray(HERO_ATTACH[name]).applyEuler(group.rotation).add(group.position);
+    },
     update(player, x, z, yaw) {
       group.position.set(x, player.bob, z);
-      group.rotation.set(0, yaw, -player.roll);
+      const pitch = player.pitch ?? 0.012 * player.throttle - 0.03 * player.brake;
+      group.rotation.set(pitch, yaw, -player.roll, 'YXZ');
       red.emissiveIntensity = 5 + 6 * player.brake;
       cyan.emissiveIntensity = 5 + 5 * player.boost;
       tail.intensity = 1 + 4 * player.brake;

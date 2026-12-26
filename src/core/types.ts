@@ -10,6 +10,7 @@ import type {
   Scene,
   Texture,
   Vector2,
+  Vector3,
   WebGLProgramParametersWithUniforms,
 } from 'three';
 import type { QualitySettings } from './config';
@@ -19,6 +20,7 @@ import type { UrlParams } from './params';
 import type { Rng } from './rng';
 import type { RoadSpace } from './space';
 import type { Stage, StageMaterials } from './stages';
+import type { VehicleConfig } from './vehicleConfig';
 import type { WetnessField } from './wetness';
 
 /* ---------- Simulation state: written by game, read by everyone ---------- */
@@ -52,6 +54,15 @@ export interface PlayerState extends VehicleState {
   bob: number;
   /** 0..1, decays after a crash. */
   damageFlash: number;
+  /**
+   * The rest are optional until Gameplay writes them; Vehicles then stops deriving its own.
+   * Body pitch in radians, + is nose up.
+   */
+  pitch?: number;
+  /** How far the pods lean into a turn, radians, + leans right. Follows `steer` when absent. */
+  podTilt?: number;
+  /** 0 intact .. 1 wrecked, lasting. Drives scratches, dents and loose parts. */
+  damage?: number;
 }
 
 export interface TrafficCarState extends VehicleState {
@@ -101,6 +112,27 @@ export interface VehicleSpec {
   readonly pods: readonly Vec3[];
   /** Centres of the tail jets, facing +Z. */
   readonly thrusters: readonly Vec3[];
+  /** Kilograms, for collisions. */
+  readonly mass: number;
+}
+
+/**
+ * Named points on the hero; rest positions are in HERO_ATTACH.
+ * They move with the body, so effects follow roll, pitch and heave.
+ */
+export type AttachPoint =
+  | 'thruster_L' | 'thruster_R'
+  | 'pod_FL' | 'pod_FR' | 'pod_RL' | 'pod_RR'
+  | 'tail_L' | 'tail_R'
+  | 'spark_FL' | 'spark_FR' | 'spark_RL' | 'spark_RR' | 'spark_L' | 'spark_R';
+
+export interface GarageShowroom {
+  readonly active: boolean;
+  /** Shows the car on the turntable instead of the street. */
+  enter(): void;
+  exit(): void;
+  /** Camera around the car: radians, and metres from its centre. */
+  orbit(yaw: number, pitch: number, distance: number): void;
 }
 
 /* ---------- Shared services ---------- */
@@ -195,6 +227,14 @@ export interface WorldModule {
 /** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero, ground traffic and the flyers in the sky. */
 export interface VehiclesModule {
   readonly hero: Object3D;
+  /** The config now shown. Change it with applyConfig, not in place. */
+  readonly config: VehicleConfig;
+  /** Restyles the hero at once: cheap enough to call while a colour slider moves. */
+  applyConfig(config: VehicleConfig): void;
+  /** Render-space position of a point on the hero as of the last update, without the road bend. Returns `out`. */
+  attachPoint(name: AttachPoint, out: Vector3): Vector3;
+  /** Null until the showroom ships. */
+  readonly garage: GarageShowroom | null;
   update(frame: FrameInfo): void;
 }
 
