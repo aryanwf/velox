@@ -8,7 +8,7 @@ import { clamp, HeroDynamics, type Surroundings } from './dynamics';
 import { TUNING } from './tuning';
 
 const TRAFFIC_COUNT = 13;
-const SLOWEST_TRAFFIC = 29;
+const SLOWEST_TRAFFIC = 24;
 const SPAWN_AHEAD = 380;
 const DESPAWN_BEHIND = 60;
 const CRUISE = 56;
@@ -51,6 +51,9 @@ export class Simulation implements SimState {
   readonly feel: SpeedFeel = { speed: 0, boost: 0, accel: 0 };
   readonly dynamics = new HeroDynamics(this.player);
   readonly camera: CameraMotion = { x: 0, pull: 0, shake: 0, prevX: 0, prevPull: 0, prevShake: 0 };
+
+  /** Fixes the speed along the road in m/s and passes through traffic, for comparing stills. */
+  heldSpeed: number | null = null;
 
   private jolt = 0;
   private recoverTimer = 0;
@@ -129,10 +132,12 @@ export class Simulation implements SimState {
     this.rememberCamera();
     const follow = (rate: number) => 1 - Math.exp(-rate * dt);
     c.x += (p.x * 0.9 - c.x) * follow(TUNING.cameraLag);
-    c.pull += (clamp(this.dynamics.accel * TUNING.cameraPull, -0.9, 1.1) - c.pull) * follow(3);
+    c.pull += (this.feel.accel * TUNING.cameraPull + this.feel.boost * TUNING.cameraSurge - c.pull) * follow(4);
     this.jolt *= Math.exp(-dt * 5);
-    const rattle = 0.0025 * clamp((p.speed - 45) / 40, 0, 1) + 0.09 * this.jolt;
-    c.shake = TUNING.cameraShake * rattle * (Math.sin(this.time * 71) + 0.6 * Math.sin(this.time * 113));
+    // Fixed wavelengths on the road, so the buzz rises in pitch with speed as well as in strength.
+    const buzz = (0.009 * this.feel.speed + 0.006 * this.feel.boost) * (Math.sin(p.s * 0.83) + 0.6 * Math.sin(p.s * 1.37 + 1));
+    const knock = 0.09 * this.jolt * (Math.sin(this.time * 71) + 0.6 * Math.sin(this.time * 113));
+    c.shake = TUNING.cameraShake * (buzz + knock);
   }
 
   private movePlayer(dt: number, c: Controls, assist: number): void {
@@ -144,7 +149,9 @@ export class Simulation implements SimState {
     const lost = Math.abs(p.yaw) > 2 && Math.abs(this.dynamics.yawRate) < 0.6 && Math.abs(p.speed) < 6;
     if ((c.recover || lost) && this.recoverTimer === 0) this.recover();
 
+    this.dynamics.strain = this.feel.speed;
     this.dynamics.step(dt, c, assist, this.road);
+    if (this.heldSpeed !== null) p.speed = this.heldSpeed;
     const impact = this.dynamics.hitBarriers();
     if (impact > 0.8) this.jolt = Math.max(this.jolt, clamp(impact / 12, 0, 1));
     if (impact > 4) this.crash(impact, p.x + Math.sign(p.x), p.s);
@@ -207,7 +214,7 @@ export class Simulation implements SimState {
       const gap = Math.abs(car.x - p.x) - (spec.width + HERO_SPEC.width) / 2;
       const reach = (spec.length + HERO_SPEC.length) / 2;
       const ds = car.s - p.s;
-      if (gap < 0 && Math.abs(ds) < reach) {
+      if (this.heldSpeed === null && gap < 0 && Math.abs(ds) < reach) {
         this.collide(car, reach - Math.abs(ds), -gap);
       } else if (gap >= 0 && gap < NEAR_MISS_GAP && car.prevS >= p.prevS && ds < 0) {
         this.combo++;
@@ -292,7 +299,7 @@ export class Simulation implements SimState {
     const ahead = this.clearance(this.targetLane);
     const wanted = Math.min(CRUISE, SLOWEST_TRAFFIC + ahead * 1.1);
     c.throttle = clamp((wanted - p.speed) * 0.4 + 0.3, 0, 1);
-    c.brake = clamp((p.speed - wanted - 1) * 0.15, 0, 1);
+    c.brake = this.heldSpeed === null ? clamp((p.speed - wanted - 1) * 0.15, 0, 1) : 0;
     return c;
   }
 
