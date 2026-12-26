@@ -1,6 +1,7 @@
 import type { CarOffer, Figure, GameUi, ModeInfo, ResultsView, SessionView } from '../core/ui';
 import type { GameContext } from '../core/types';
 import { parseVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
+import { createDashboard } from './dashboard';
 import { COMBO_SECONDS, type Simulation } from './simulation';
 
 const STORE = 'nsr-save';
@@ -41,15 +42,17 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     }
   };
 
+  const dashboard = createDashboard(() => sim.dynamics);
   const distance = { now: 0, of: null };
   const session: Mutable<SessionView> = {
     modeId: FREE_RUN, place: null, lap: null, distance, clock: null, scored: true, comboLeft: 0, damage: false, heat: null,
+    dashboard: dashboard.view,
   };
   const best = (): Figure | null => (save.bestScore > 0 ? { label: 'Best score', value: save.bestScore, unit: 'points' } : null);
   const mode: Mutable<ModeInfo> = {
     id: FREE_RUN,
     name: 'Free run',
-    summary: 'No finish line. Pass traffic close to build a combo.',
+    summary: 'No finish line. Near misses build a combo.',
     best: best(),
   };
   const cars: CarOffer[] = [
@@ -81,6 +84,7 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     step() {
       if (sim.mode !== 'playing' || !view.session) return;
       distance.now = sim.player.s;
+      dashboard.update(sim.assists);
       session.comboLeft = Math.max(0, sim.comboTimer / COMBO_SECONDS);
       session.damage = sim.player.damage !== undefined;
       topSpeed = Math.max(topSpeed, sim.player.speed);

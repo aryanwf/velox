@@ -31,6 +31,98 @@ const boulevard: TrackDefinition = {
   ],
 };
 
+/** Through the bright part of town: medium bends that run into each other, one hard stop. */
+const lanternMile: TrackDefinition = {
+  id: 'lantern-mile',
+  name: 'Lantern Mile',
+  map: 'city',
+  closed: true,
+  segments: [
+    straight(230),
+    bend(90, 55, { ease: 24 }),
+    straight(170, { ease: 24 }),
+    bend(-42, 75, { ease: 28 }),
+    straight(30, { ease: 24 }),
+    bend(42, 75, { ease: 28 }),
+    straight(150, { ease: 28 }),
+    bend(60, 48, { ease: 22 }),
+    straight(210, { ease: 22 }),
+    bend(-50, 85, { ease: 30 }),
+    straight(90, { ease: 28 }),
+    bend(80, 42, { ease: 20 }),
+    straight(190, { ease: 20 }),
+    bend(70, 95, { ease: 34 }),
+    straight(150, { ease: 28 }),
+    bend(-30, 110, { ease: 30 }),
+    straight(110, { ease: 28 }),
+    bend(50, 65, { ease: 26 }),
+    straight(170, { ease: 26 }),
+    bend(90, 28, { ease: 16 }),
+    straight(160, { ease: 16 }),
+  ],
+};
+
+/** Between warehouses and back streets: street corners, a chicane, hardly a straight. */
+const copperyard: TrackDefinition = {
+  id: 'copperyard',
+  name: 'Copperyard',
+  map: 'city',
+  closed: true,
+  segments: [
+    straight(110, { district: 'industrial' }),
+    bend(90, 20, { ease: 12, district: 'industrial' }),
+    straight(110, { ease: 12, district: 'industrial' }),
+    bend(-90, 17, { ease: 10, district: 'industrial' }),
+    straight(120, { ease: 10, district: 'industrial' }),
+    bend(90, 24, { ease: 14 }),
+    straight(50, { ease: 14 }),
+    bend(-35, 32, { ease: 14 }),
+    bend(35, 32, { ease: 14 }),
+    straight(60, { ease: 14 }),
+    bend(90, 18, { ease: 10 }),
+    straight(130, { ease: 10 }),
+    bend(-90, 22, { ease: 12 }),
+    straight(110, { ease: 12 }),
+    bend(90, 30, { ease: 16 }),
+    straight(140, { ease: 16 }),
+    bend(90, 19, { ease: 12, district: 'industrial' }),
+    straight(340, { ease: 12, district: 'industrial' }),
+    bend(90, 26, { ease: 14, district: 'industrial' }),
+    straight(90, { ease: 14, district: 'industrial' }),
+  ],
+};
+
+/** Out along the elevated road and back through the tunnel: long bends, taken fast or just lifted for. */
+const ringway: TrackDefinition = {
+  id: 'ringway',
+  name: 'Ringway Nine',
+  map: 'city',
+  closed: true,
+  segments: [
+    straight(800),
+    bend(80, 170, { ease: 60 }),
+    straight(260, { ease: 60 }),
+    bend(-45, 240, { ease: 80 }),
+    straight(120, { ease: 70 }),
+    bend(75, 200, { ease: 70 }),
+    straight(100, { ease: 70 }),
+    straight(640, { ease: 40, district: 'elevated' }),
+    straight(80),
+    bend(100, 130, { ease: 50 }),
+    straight(340, { ease: 50 }),
+    bend(-60, 280, { ease: 90 }),
+    straight(140, { ease: 80 }),
+    bend(70, 220, { ease: 80 }),
+    straight(170, { ease: 70 }),
+    straight(448, { district: 'tunnel' }),
+    straight(200),
+    bend(50, 260, { ease: 90 }),
+    straight(720, { ease: 80 }),
+    bend(90, 95, { ease: 40 }),
+    straight(740, { ease: 40 }),
+  ],
+};
+
 /** For development: each kind of bend, from wide to as tight as a street corner. */
 const proving: TrackDefinition = {
   id: 'proving',
@@ -57,9 +149,9 @@ const LEFT = -0.06;
 const RIGHT = 0.06;
 
 /** Through the forest, down to the lake, across the ice and up the other side. About 4 km. */
-const tarnwood: TrackDefinition = {
-  id: 'tarnwood',
-  name: 'Tarnwood',
+const whitepine: TrackDefinition = {
+  id: 'whitepine',
+  name: 'Whitepine',
   map: 'snow',
   closed: false,
   halfWidth: 4.5,
@@ -154,7 +246,15 @@ const varnmoor: TrackDefinition = {
   ],
 };
 
-export const TRACKS: Readonly<Record<string, TrackDefinition>> = { boulevard, proving, tarnwood, varnmoor };
+export const TRACKS: Readonly<Record<string, TrackDefinition>> = {
+  boulevard,
+  'lantern-mile': lanternMile,
+  copperyard,
+  ringway,
+  proving,
+  whitepine,
+  varnmoor,
+};
 export const DEFAULT_TRACK = 'boulevard';
 
 const built = new Map<string, Track>();
