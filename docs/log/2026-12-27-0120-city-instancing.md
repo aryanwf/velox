@@ -26,3 +26,21 @@ Issue #2. Replaces the placeholder blocks in `src/world/`.
 
 - A shader type error on the first run, fixed.
 - One screenshot failed on the page-load timeout (issue #19) and was not repeated for that time.
+- `planChunk` measured 2.7 ms once while other jobs filled the laptop. On the next run the median was 0.25 ms (p95 23 ms, still under load), so the test checks the median.
+- One gameplay test ("keeps traffic in view") failed in one full run under load and passed in the runs before and after it. Not investigated.
+
+## Checks
+
+- `npm run build`: passes. `npm test`: 84 of 84 pass.
+- `npm run shot -- --stage all --t 12 --size portrait`: no console errors.
+- 1920x1080, quality high, stage 6, whole game: 4.5 ms mean, 6.1 ms p95, 110 draw calls, 309 k triangles, including the mirror. The placeholder was about 3.7 ms in portrait, so not directly comparable.
+- Live for 4 s: 163 fps, longest frame 17.8 ms.
+
+![Stages 1, 2, 4 and 6](images/2026-12-27-city-stages.webp)
+![Stage 6 in landscape](images/2026-12-27-city-landscape.webp)
+
+## Not done
+
+- `npm run play`, the wipe and quality `low`, `medium` and `ultra` were not run for this change. Pop-in at speed was not watched in motion.
+- No photographic textures yet (issue #3), no districts, no parked vehicles.
+- Next: textures, then roadside rhythm for the feeling of speed, then districts.

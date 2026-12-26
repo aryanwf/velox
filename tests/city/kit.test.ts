@@ -43,7 +43,7 @@ const WALL: KitName[] = ['pipeBracket', 'acUnit', 'balcony', 'fireEscape', 'louv
 
 /** Strongest emissive value of each lit part. */
 const LIT: Partial<Record<KitName, number>> = {
-  antenna: 3, lamp: 9, bollard: 5, gantry: 5, footbridge: 5, barrier: 4, adPanel: 2.6, shelter: 4, kiosk: 1.5,
+  antenna: 3, lamp: 9, bollard: 5, gantry: 3, footbridge: 5, barrier: 4, adPanel: 2.6, shelter: 4, kiosk: 1.5,
 };
 
 const kit = createKit();
