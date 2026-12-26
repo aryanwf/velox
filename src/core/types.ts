@@ -84,6 +84,12 @@ export interface PodState {
 }
 
 export interface PlayerState extends VehicleState {
+  /** In the order of VehicleSpec.wheels. */
+  readonly wheels: readonly WheelState[];
+  rpm: number;
+  redline: number;
+  /** -1 reverse, 0 neutral or changing, 1 and up. */
+  gear: number;
   /** 0..1, how hard the boost is firing. */
   boost: number;
   /** 0..1, boost left. */
@@ -99,8 +105,6 @@ export interface PlayerState extends VehicleState {
   /** 0..1, decays after a crash. */
   damageFlash: number;
   /* Optional until Gameplay writes them; Vehicles then stops deriving its own. */
-  /** In the order of VehicleSpec.wheels. While absent, wheels follow `podSteer`, `pods` and the distance driven. */
-  readonly wheels?: readonly WheelState[];
   /** In reverse gear: white lights at the back. */
   reversing?: boolean;
   /** 0..1, flame at the exhausts: overrun pops, gear changes, boost. */
