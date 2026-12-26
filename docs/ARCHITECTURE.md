@@ -186,8 +186,13 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - The real-light pool is small (4 at `low`, 8 at `high`) and the hero already takes 3. Traffic must not register one light per car: use emissive surfaces and reflections instead.
 - Emitters are cheap, but register groups: one per lamp or large sign, none per window.
 
-## Reflections and wetness
+## Reflections and lights on vehicles
 
+- `nsrStreet(dir, rough)` is available in the fragment shader of every `ctx.surfaces.standard` material. It returns the real street in that direction (a cube map around the player, projected onto the walls) and 1 in alpha, or 0 where there is none, as in the garage. Use it for paint and glass; `rough` 0 is a mirror.
+- Headlight pools and the red glow behind each car are drawn by render for the player and the five nearest vehicles, from `VehicleState.brake` and `uNight`. Do not add emitters for them.
+- Contact shade under bodies and tyres comes from `VehicleSpec` too: size, ground clearance and wheel positions.
+
+## Reflections and wetness
 - The mirror is a second render of the scene from below y = 0, at `quality.reflectionScale` of the screen size. **Everything reflected is drawn twice.** Put small or low props on `DETAIL_NO_REFLECT`.
 - The mirror has no clipping plane: a reflected mesh that reaches below y = 0 can cover the reflection. Keep it above.
 - There is one puddle map (`ctx.wetness`), a 32 m tile. Shaders sample `uPuddleMap` at straight world `xz / 32`; the simulation calls `ctx.wetness.puddleAt(x, s)`. Both read the same data, so spray and grip match what is on screen.
@@ -231,6 +236,8 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - Gameplay keeps `game.ui.view` up to date, changing it in place. UI reads it once per frame and asks for things only through `game.ui.actions`.
 - **A null or empty part of the view is not drawn.** A mode with laps sets `session.lap`; when the economy ships, `garage.credits` becomes a number. No UI change is needed.
 - `SHIPPED` in the same file lists systems that UI cannot detect, such as motion blur or liveries. Flip yours in the PR that ships it and its controls appear.
+- The state of the game picks the menu: `menu` shows the title, `paused` the pause menu, and a non-null `results` the results. UI alone handles Enter, Escape, the pause key and the gamepad in menus.
+- `src/boot.ts` runs first and shows real progress from `src/core/progress.ts`. Wrap downloads in `loading.track()`; `main.ts` announces the blocking steps after them.
 - Races: `view.events`, `tracks` and `difficulties` fill the screens before a race, `session.grid` the starting grid, `session.dashboard`, `timing` and `map` the instruments, `results.standings` the final order. Assists, gearbox and camera view are in `ctx.preferences`.
 - Ratings run from 0 to 1000 in the classes of `RATING_CLASSES`.
 - UI never shows invented data. `?mock=1` fills every part for design work, in development builds only.

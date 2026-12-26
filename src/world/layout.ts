@@ -64,6 +64,7 @@ export interface PlannedLight {
 export const FACADE_EXTRA = 16;
 export const PART_EXTRA = 4;
 export const SIGN_EXTRA = 8;
+export const PERSON_EXTRA = 8;
 export const MAX_SIGN_LIGHTS = 8;
 export const LAMPS_PER_CHUNK = (2 * CHUNK_LENGTH) / LAMP.spacing;
 
@@ -72,6 +73,9 @@ export class ChunkPlan {
   index = Number.NaN;
   readonly facades = new InstanceList(FACADE_EXTRA);
   readonly signs = new InstanceList(SIGN_EXTRA);
+  /** Without and with an umbrella. */
+  readonly people = [new InstanceList(PERSON_EXTRA), new InstanceList(PERSON_EXTRA)] as const;
+  readonly air = new InstanceList(PART_EXTRA);
   readonly parts = new Map<KitName, InstanceList>();
   readonly lights: PlannedLight[] = Array.from({ length: MAX_SIGN_LIGHTS }, () => ({ x: 0, y: 0, z: 0, color: 0, intensity: 0 }));
   lightCount = 0;
@@ -84,6 +88,8 @@ export class ChunkPlan {
   clear(): void {
     this.facades.clear();
     this.signs.clear();
+    for (const list of this.people) list.clear();
+    this.air.clear();
     for (const list of this.parts.values()) list.clear();
     this.lightCount = 0;
     this.parked.length = 0;
@@ -597,6 +603,8 @@ function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number, indu
   banners(plan, side, rng, lampAt, industrial || roadworks ? 0 : density);
   const taken = roadworks ? null : parkedRow(plan, side, rng.fork('parked'), lampAt, industrial);
   const free = (z: number) => !taken || -z < taken[0] - 3 || -z > taken[1] + 3;
+  /** Stretches of the walking line that something stands in, in metres from the start of the chunk. */
+  const blocked: [number, number][] = taken ? [[taken[0] - 1, taken[1] + 1]] : [];
   // One larger object per third of the chunk, then small ones against the wall.
   for (let i = 0; i < 3; i++) {
     const keep = rng.next() < 0.75 * density;
@@ -608,8 +616,17 @@ function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number, indu
       if (roll < 0.4) plan.part('barrier', kerb(1.2), y, z, 1, 1, 1, Math.PI / 2);
       else if (roll < 0.6) plan.part('container', kerb(2.2), y, z, 0.9, 0.95, 0.9, 0, rng.fork(`box-${i}`).pick(CONTAINERS));
     } else if (roll < 0.4) plan.part('adPanel', kerb(1.7), y, z, 1, 1, 1, 0, tint);
-    else if (roll < 0.55) plan.part('shelter', kerb(1.75), y, z, 1, 1, 1, yaw);
-    else if (roll < 0.68) plan.part('kiosk', kerb(2.2), y, z, 1, 1, 1, yaw);
+    else if (roll < 0.55) {
+      plan.part('shelter', kerb(1.75), y, z, 1, 1, 1, yaw);
+      blocked.push([-z - 2.6, -z + 2.6]);
+      const waiting = rng.fork('waiting', i);
+      for (let k = waiting.int(4); k > 0; k--) person(plan, waiting, kerb(waiting.range(1.1, 1.7)), z + waiting.range(-1.8, 1.8), 0, side * -Math.PI / 2);
+    } else if (roll < 0.68) {
+      plan.part('kiosk', kerb(2.2), y, z, 1, 1, 1, yaw);
+      blocked.push([-z - 1.8, -z + 1.8]);
+      const buying = rng.fork('buying', i);
+      for (let k = buying.int(3); k > 0; k--) person(plan, buying, kerb(0.75), z + buying.range(-0.9, 0.9), 0, side * Math.PI / 2);
+    }
     else if (roll < 0.84) plan.part('treePlanter', kerb(1.6), y, z, 1, 1, 1, rng.range(0, 6));
     else plan.part('barrier', kerb(1.2), y, z, 1, 1, 1, Math.PI / 2);
   }
@@ -617,10 +634,82 @@ function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number, indu
     const keep = rng.next() < 0.7 * density;
     const name = rng.pick(['bin', 'cabinet', 'cabinet', 'newsbox', 'standpipe', 'dumpster', 'bin'] as const);
     const z = -rng.range(1, CHUNK_LENGTH - 1);
+    if (keep && free(z) && name === 'dumpster') blocked.push([-z - 1.5, -z + 1.5]);
     if (keep && free(z)) plan.part(name, kerb(name === 'dumpster' ? 2.6 : 2.95), y, z, 1, 1, 1, yaw);
+  }
+  walkers(plan, side, rng.fork('walkers'), blocked, density * (industrial ? 0.25 : roadworks ? 0 : 1));
+  steam(plan, side, rng.fork('steam'), density);
+}
+
+const COATS: readonly Rgb[] = [
+  [0.025, 0.027, 0.032], [0.045, 0.05, 0.06], [0.09, 0.075, 0.055], [0.03, 0.05, 0.075], [0.14, 0.13, 0.11],
+  [0.05, 0.06, 0.045], [0.16, 0.035, 0.025], [0.3, 0.2, 0.03], [0.02, 0.022, 0.025], [0.07, 0.065, 0.06],
+];
+
+/** `walk` is how far the person goes to each side of z; 0 stands still, facing `yaw`. */
+function person(plan: ChunkPlan, rng: Rng, x: number, z: number, walk: number, yaw: number, phase = 0, pace = 0): void {
+  const coat = rng.pick(COATS);
+  const size = rng.range(0.9, 1.06);
+  const list = plan.people[rng.chance(0.55) ? 1 : 0];
+  const o = list.add(x, ROAD.kerbHeight, z, size * rng.range(0.95, 1.15), size, size, yaw);
+  list.data.set([phase, walk, pace, rng.next(), ...coat, rng.range(0.015, 0.07)], o);
+}
+
+/** People walk in the free stretches between shelters, kiosks and parked vehicles, at least 1.9 m behind the kerb. */
+function walkers(plan: ChunkPlan, side: number, rng: Rng, blocked: [number, number][], density: number): void {
+  const rolls = Array.from({ length: 9 }, () => ({ keep: rng.next(), seed: rng.int(4096), at: rng.next() }));
+  let from = 0.5;
+  const free: [number, number][] = [];
+  for (const [a, b] of [...blocked].sort((p, q) => p[0] - q[0]).concat([[CHUNK_LENGTH - 0.5, CHUNK_LENGTH]])) {
+    if (a - from > 5) free.push([from, a]);
+    from = Math.max(from, b);
+  }
+  if (free.length === 0) return;
+  const crowd = free.map(() => 0);
+  for (const { keep, seed, at } of rolls) {
+    if (keep > density * 0.8) continue;
+    const spot = seed % free.length;
+    const [a, b] = free[spot]!;
+    // One group for every 6 m, so nobody walks through anybody all the time.
+    if (++crowd[spot]! > Math.ceil((b - a) / 6)) continue;
+    const own = rng.fork('person', seed);
+    const half = Math.min((b - a) / 2, own.range(4, 14));
+    const middle = a + half + at * (b - a - 2 * half);
+    const x = side * (ROAD.halfWidth + own.range(1.95, 2.65));
+    const pair = own.chance(0.3);
+    const [phase, pace] = [own.next(), own.range(1.1, 1.7)];
+    person(plan, own.fork('a'), x, -middle, half, 0, phase, pace);
+    // A companion keeps the same pace, one step to the side.
+    if (pair) person(plan, own.fork('b'), x - side * 0.62, -middle, half, 0, phase, pace);
   }
 }
 
+/** Steam from some gully grates and wall vents, and drips from awnings. */
+function steam(plan: ChunkPlan, side: number, rng: Rng, density: number): void {
+  const add = (kind: number, x: number, y: number, z: number, w: number, h: number) => {
+    const o = plan.air.add(x, y, z, 1, 1, 1);
+    plan.air.data.set([kind, rng.next(), w, h], o);
+  };
+  for (let i = 0; i < CHUNK_LENGTH / 16; i++) {
+    const keep = rng.next() < 0.2 * density;
+    const [w, h] = [rng.range(1.8, 3), rng.range(3, 5.5)];
+    // The grates of the road shader lie in the middle of every 16 m.
+    if (keep) add(0, side * 6.24, 0.02, -(i * 16 + 8), w, h);
+  }
+  const vents = plan.parts.get('louvre');
+  const awnings = plan.parts.get('awning');
+  for (const [list, kind] of [[vents, 0], [awnings, 1]] as const) {
+    for (let i = 0; list && i < list.count; i++) {
+      const at = i * list.stride + 12;
+      const [x, y, z] = [list.data[at]!, list.data[at + 1]!, list.data[at + 2]!];
+      if (x * side < 0) continue;
+      const keep = rng.next() < (kind === 0 ? 0.45 : 0.7) * density;
+      if (!keep) continue;
+      if (kind === 0) add(0, x - side * 0.5, y - 0.2, z, 1.5, 2.6);
+      else add(1, x - side * 1.12, 0.2, z, 3.1 * list.data[at - 2]! , 2.9);
+    }
+  }
+}
 function overhead(plan: ChunkPlan, index: number, { kind }: District, rng: Rng, density: number): void {
   const gantryZ = -rng.range(20, 44);
   const bridgeZ = -rng.range(8, 56);

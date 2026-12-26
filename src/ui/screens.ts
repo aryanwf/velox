@@ -1,0 +1,107 @@
+import type { Preferences } from '../core/preferences';
+import type { ModeInfo, ResultsView, UiActions, UiView } from '../core/ui';
+import { h, Ticks } from './dom';
+import { figure, ordinal } from './format';
+
+/** One full-screen menu. */
+export interface Screen {
+  readonly el: HTMLElement;
+  /** Fills the screen with current values, before it appears. */
+  open(): void;
+  /** Runs when the screen is left. */
+  close?(): void;
+  /** What to highlight when the screen appears, if not its first control. */
+  focus?(): void;
+  tab?(step: -1 | 1): void;
+}
+
+export interface MenuHost {
+  readonly view: UiView;
+  readonly actions: UiActions;
+  readonly preferences: Preferences;
+  /** Whether that screen exists. */
+  has(name: string): boolean;
+  show(name: string): void;
+  back(): void;
+}
+
+/** A line in a menu list. While focused it is a yellow stripe that enters from the edge of the screen. */
+export function item(label: string, run: () => void, note = ''): HTMLButtonElement {
+  const el = h('button', { type: 'button', class: 'item' }, h('span', {}, label));
+  if (note) el.append(h('small', {}, note));
+  el.addEventListener('click', run);
+  return el;
+}
+
+const heading = (text: string) => h('h2', { class: 'heading' }, text);
+
+/** The tail light of the car: a thin bar over two banks of ticks. */
+export function tailLight(): HTMLElement {
+  const banks = [new Ticks(14), new Ticks(14)];
+  for (const bank of banks) bank.set(1);
+  return h('div', { class: 'tail-light', 'aria-hidden': 'true' }, ...banks.map((bank) => bank.el));
+}
+
+export function titleScreen(host: MenuHost): Screen {
+  const best = h('p', { class: 'note' });
+  const drive = item('Drive', () => {
+    const { modes } = host.view;
+    // With one mode there is nothing to choose.
+    if (modes.length === 1) host.actions.start(modes[0]!.id);
+    else host.show('modes');
+  });
+  const list = h('nav', { class: 'list' }, drive);
+  if (host.has('garage')) list.append(item('Garage', () => host.show('garage')));
+  if (host.has('settings')) list.append(item('Settings', () => host.show('settings')));
+  const el = h('section', { class: 'screen title', 'aria-label': 'Title' }, h('header', {}, h('h1', {}, 'Neon Street Racer'), tailLight()), h('div', {}, best, list));
+  return {
+    el,
+    open() {
+      const only = host.view.modes.length === 1 ? host.view.modes[0]!.best : null;
+      best.textContent = only ? `${only.label} ${figure(only, host.preferences.units)}` : '';
+    },
+  };
+}
+
+export function modesScreen(host: MenuHost): Screen {
+  const list = h('nav', { class: 'list modes' });
+  const row = (mode: ModeInfo) => {
+    const el = item(mode.name, () => host.actions.start(mode.id), mode.summary);
+    if (mode.best) el.append(h('small', { class: 'best' }, `${mode.best.label} ${figure(mode.best, host.preferences.units)}`));
+    return el;
+  };
+  return {
+    el: h('section', { class: 'screen', 'aria-label': 'Choose a mode' }, heading('Choose a mode'), list),
+    open: () => list.replaceChildren(...host.view.modes.map(row)),
+  };
+}
+
+export function pauseScreen(host: MenuHost): Screen {
+  const { actions } = host;
+  const list = h('nav', { class: 'list' },
+    item('Resume', () => actions.resume()),
+    item('Restart', () => actions.restart()),
+    ...(host.has('settings') ? [item('Settings', () => host.show('settings'))] : []),
+    item('End run', () => actions.finish()),
+  );
+  return { el: h('section', { class: 'screen', 'aria-label': 'Paused' }, heading('Paused'), list), open() {} };
+}
+
+export function resultsScreen(host: MenuHost): Screen {
+  const { actions } = host;
+  const summary = h('div', { class: 'results' });
+  const list = h('nav', { class: 'list' }, item('Drive again', () => actions.restart()), item('Title screen', () => actions.quit()));
+  const fill = (r: ResultsView) => {
+    const { units } = host.preferences;
+    const rows = [...r.figures, ...r.rewards].map((f) => h('div', {}, h('dt', {}, f.label), h('dd', {}, figure(f, units))));
+    summary.replaceChildren(
+      heading(r.place ? `${ordinal(r.place.now)} of ${r.place.of}` : r.title),
+      h('p', { class: 'headline' }, h('small', {}, r.headline.label), h('span', {}, figure(r.headline, units)), ...(r.headline.record ? [h('b', {}, 'New best')] : [])),
+      h('dl', {}, ...rows),
+    );
+  };
+  return {
+    el: h('section', { class: 'screen', 'aria-label': 'Results' }, summary, list),
+    open: () => host.view.results && fill(host.view.results),
+  };
+}
