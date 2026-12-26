@@ -5,6 +5,7 @@ import { HERO_SPEC } from '../../src/core/vehicleSpecs';
 import { neutral, type Controls } from '../../src/game/controls';
 import { BARRIER } from '../../src/game/dynamics';
 import { Simulation } from '../../src/game/simulation';
+import { TUNING, TUNING_DEFAULTS } from '../../src/game/tuning';
 
 /** An empty road, or one car on it, with a trace of what the player did. */
 function track(speed: number, car?: { type: number; s: number; x: number; speed: number }) {
@@ -58,13 +59,12 @@ describe('Vehicle dynamics', () => {
     expect(metres).toBeLessThan(150);
   });
 
-  it('changes lane, leans in and straightens when the key is released', () => {
+  it.each([0.1, 0.25, 0.5])('a %s s tap is one clean lane change', (tap) => {
     const { sim, drive, max } = track(56);
-    drive(0.45, { throttle: 1, steer: 1 });
-    expect(sim.dynamics.vx).toBeGreaterThan(3);
-    drive(1.5, { throttle: 1 });
-    expect(sim.player.x).toBeGreaterThan(2);
-    expect(sim.player.x).toBeLessThan(5.9);
+    drive(tap, { throttle: 1, steer: 1 });
+    drive(2, { throttle: 1 });
+    expect(sim.player.x).toBeCloseTo(4, 0);
+    expect(max.x).toBeLessThan(4.8);
     expect(Math.abs(sim.dynamics.vx)).toBeLessThan(0.5);
     expect(Math.abs(sim.player.yaw)).toBeLessThan(0.03);
     expect(max.roll).toBeGreaterThan(0.03);
@@ -100,7 +100,9 @@ describe('Contact with traffic', () => {
   it('counts a close pass as a near miss', () => {
     const { sim, drive, events } = track(56, { type: 0, s: 40, x: 0, speed: 30 });
     sim.player.x = 2.5;
+    TUNING.laneAssist = 0;
     drive(3, { throttle: 1 });
+    TUNING.laneAssist = TUNING_DEFAULTS.laneAssist;
     expect(events).toEqual({ crashes: 0, nearMisses: 1 });
   });
 });
