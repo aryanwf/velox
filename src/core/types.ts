@@ -331,6 +331,8 @@ export interface WorldModule {
   readonly parked: readonly ParkedVehicle[];
   update(frame: FrameInfo): void;
   readonly stats: { readonly chunks: number };
+  /** Frees everything the map made. Needed once maps change without a page reload. */
+  dispose?(): void;
 }
 
 /** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero, ground traffic and the flyers in the sky. */
