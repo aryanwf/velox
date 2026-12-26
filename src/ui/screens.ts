@@ -13,6 +13,8 @@ export interface Screen {
   /** What to highlight when the screen appears, if not its first control. */
   focus?(): void;
   tab?(step: -1 | 1): void;
+  /** Every frame while it is open. `stick` is the right stick, -1..1. */
+  update?(now: number, seconds: number, stick: { readonly x: number; readonly y: number }): void;
 }
 
 /** A key or gamepad button, as handed to a screen that waits for one. */

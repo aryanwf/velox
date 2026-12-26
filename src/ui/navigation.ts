@@ -52,6 +52,8 @@ function nearest(from: HTMLElement, all: readonly HTMLElement[], direction: Dire
 export class Navigator {
   /** Which device was used last, for the hints. */
   onPad = false;
+  /** The right stick, for turning the car in the garage. */
+  readonly stick = { x: 0, y: 0 };
   private held: Direction | null = null;
   private nextRepeat = 0;
   private buttons: boolean[] = [];
@@ -143,7 +145,9 @@ export class Navigator {
       this.held = null;
       return;
     }
-    const [x = 0, y = 0] = pad.axes;
+    const [x = 0, y = 0, turn = 0, tilt = 0] = pad.axes;
+    this.stick.x = turn;
+    this.stick.y = tilt;
     const on = (i: number) => this.buttons[i] === true;
     const direction: Direction | null =
       on(12) || y < -0.6 ? 'up' : on(13) || y > 0.6 ? 'down' : on(14) || x < -0.6 ? 'left' : on(15) || x > 0.6 ? 'right' : null;

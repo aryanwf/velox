@@ -1,5 +1,5 @@
 import type { Preferences } from '../core/preferences';
-import type { FrameInfo, GameContext } from '../core/types';
+import type { FrameInfo, GameContext, VehiclesModule } from '../core/types';
 import { usePreferences } from '../core/settings';
 import { SHIPPED, type GameUi } from '../core/ui';
 import { createHud } from './hud';
@@ -14,7 +14,7 @@ export interface UiModule {
 
 const prefersCalm = matchMedia('(prefers-reduced-motion: reduce)');
 
-export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, preferences: Preferences): UiModule {
+export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, vehicles: VehiclesModule, preferences: Preferences): UiModule {
   const { params } = ctx;
   if (params.hud === 'off') return { update() {} };
   const mocked = import.meta.env.DEV && new URLSearchParams(location.search).get('mock') === '1';
@@ -37,7 +37,10 @@ export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, pref
     hud.relabel();
     usePreferences(ctx.settings, preferences, location.search);
   };
-  const menus = scripted ? null : createMenus(root, { view, actions: mocked ? mockActions(game.actions) : game.actions }, preferences, shipped, calm, changed);
+  const menus = scripted ? null : createMenus(ctx, vehicles, root, { view, actions: mocked ? mockActions(game.actions) : game.actions }, preferences, shipped, calm, changed);
+
+  // Screenshots keep the standard car.
+  if (!scripted) vehicles.applyConfig(game.view.garage.config);
 
   return {
     update(frame) {

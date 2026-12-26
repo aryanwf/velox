@@ -1,5 +1,5 @@
 import type { SimState } from '../core/types';
-import { SHIPPED, type Dashboard, type EventInfo, type MapMarker, type ResultsView, type SessionView, type TrackInfo, type UiActions, type UiView } from '../core/ui';
+import { SHIPPED, type CarStat, type Dashboard, type EventInfo, type MapMarker, type ResultsView, type SessionView, type TrackInfo, type TuningGroup, type UiActions, type UiView } from '../core/ui';
 
 /**
  * Invented values for every part of the contract, so that a screen can be designed before its system exists.
@@ -94,6 +94,8 @@ export const mockActions = (real: UiActions): UiActions => ({
     real.quit();
   },
   bonus: () => 0.15,
+  tune() {},
+  resetTuning() {},
 });
 
 function raceResults(real: ResultsView): ResultsView {
@@ -110,6 +112,37 @@ function raceResults(real: ResultsView): ResultsView {
     ],
   };
 }
+
+const LABELS = ['Top speed', 'Acceleration', 'Braking', 'Cornering'];
+const carStats = (speed: number, sprint: number, stop: number, grip: number): CarStat[] => [
+  { label: LABELS[0]!, value: speed / 340, text: `${speed} km/h` },
+  { label: LABELS[1]!, value: 1 - sprint / 10, text: `${sprint.toFixed(1)} s` },
+  { label: LABELS[2]!, value: 1 - stop / 60, text: `${stop} m` },
+  { label: LABELS[3]!, value: grip / 1.8, text: `${grip.toFixed(2)} g` },
+];
+const base = carStats(248, 5.1, 36, 1.02);
+const kits = (id: string, label: string, summary: string, names: readonly string[], step: readonly [number, number, number, number]) => ({
+  id, label, summary,
+  options: names.map((name, i) => ({
+    id: `${id}${i}`, label: name, fitted: i === 0, price: i === 0 ? null : 900 * i * i + 600, rating: 372 + i * 34,
+    stats: carStats(248 + step[0] * i, 5.1 - step[1] * i, 36 - step[2] * i, 1.02 + step[3] * i),
+  })),
+});
+const upgrades = [
+  kits('engine', 'Engine', 'More power, higher revs.', ['Stock', 'Street camshaft', 'Race engine'], [14, 0.5, 0, 0]),
+  kits('tyres', 'Tyres', 'Grip everywhere, wet or dry.', ['Stock', 'Sport', 'Semi-slick', 'Slick'], [0, 0.2, 2, 0.09]),
+  kits('brakes', 'Brakes', 'Shorter stops, less fading.', ['Stock', 'Vented', 'Carbon'], [0, 0, 4, 0]),
+  kits('suspension', 'Suspension', 'Less roll, and more to tune.', ['Stock', 'Sport', 'Coilovers'], [0, 0, 1, 0.05]),
+  kits('drivetrain', 'Drivetrain', 'Faster shifts, less loss.', ['Stock', 'Close ratio', 'Sequential'], [3, 0.3, 0, 0]),
+  kits('weight', 'Weight', 'Takes out what a race car does not need.', ['Stock', 'Stripped', 'Carbon panels'], [2, 0.3, 2, 0.04]),
+];
+const tuned = (id: string, label: string, unit: string, min: number, max: number, step: number, value: number, low: string, high: string, locked: string | null = null) =>
+  ({ id, label, unit, min, max, step, value, stock: value, ends: [low, high] as const, locked });
+const tuning: TuningGroup[] = [
+  { id: 'tyres', label: 'Tyre pressure', help: 'Lower grips better when cold and wears faster.', items: [tuned('pf', 'Front', 'bar', 1.4, 3, 0.05, 2.1, 'More grip', 'Less drag'), tuned('pr', 'Rear', 'bar', 1.4, 3, 0.05, 2.05, 'More grip', 'Less drag')] },
+  { id: 'gears', label: 'Gearing', help: 'Short gears pull harder. Long gears reach a higher speed.', items: [tuned('final', 'Final drive', '', 2.5, 5.5, 0.05, 3.7, 'Top speed', 'Acceleration'), tuned('g1', 'First gear', '', 2, 4.5, 0.05, 3.2, 'Longer', 'Shorter', 'Needs a close ratio gearbox.')] },
+  { id: 'springs', label: 'Springs', help: 'Stiff springs react faster and dislike bumps.', items: [tuned('sf', 'Front', 'N/mm', 40, 180, 2, 78, 'Softer', 'Stiffer'), tuned('sr', 'Rear', 'N/mm', 40, 180, 2, 84, 'Softer', 'Stiffer')] },
+];
 
 export function mockView(real: UiView): UiView {
   return {
@@ -137,7 +170,19 @@ export function mockView(real: UiView): UiView {
       return real.results && raceResults(real.results);
     },
     get garage() {
-      return real.garage;
+      return {
+        ...real.garage,
+        credits: 12_450,
+        rating: 372,
+        stats: base,
+        upgrades,
+        tuning,
+        cars: [
+          ...real.garage.cars.map((c) => ({ ...c, rating: 372 })),
+          { model: 'sprinter' as const, name: 'Halden R', summary: 'Light and nervous.', stats: base, rating: 388, price: 9800 },
+          { model: 'muscle' as const, name: 'Atlas 4', summary: 'Heavy, loud and very fast in a straight line.', stats: base, rating: 410, price: 14500 },
+        ],
+      };
     },
   };
 }

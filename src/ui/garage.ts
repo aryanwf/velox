@@ -1,0 +1,317 @@
+import type { PerspectiveCamera } from 'three';
+import type { VehiclesModule } from '../core/types';
+import type { CarStat, SHIPPED, TuningItem, UpgradeOption } from '../core/ui';
+import {
+  LIVERIES, PAINT_FINISHES, PART_CATALOG, PART_SLOTS,
+  type HexColor, type PaintZone, type PartSlot, type VehicleConfig,
+} from '../core/vehicleConfig';
+import { choice, slider, stepper, Tabs, type Control } from './controls';
+import { h, Ticks } from './dom';
+import { ratingText, thousands } from './format';
+import { heading, item, type MenuHost, type Screen } from './screens';
+
+const ZONES: readonly (readonly [PaintZone, string])[] = [['primary', 'Body'], ['secondary', 'Panels'], ['accent', 'Stripes'], ['trim', 'Trim']];
+
+/** Chosen to look right under the street lamps: nothing fluorescent. */
+const COLORS: readonly HexColor[] = [
+  '#e6ad0c', '#d9761a', '#c23a1e', '#7d1a1f', '#8a4a5e', '#4d3a63',
+  '#24407a', '#2f7fa3', '#1f6f68', '#2c5b34', '#7c8a3c', '#b39b6b',
+  '#e9e4d8', '#b8bdbf', '#7f878b', '#454b4f', '#1c2023', '#0b0c0e',
+];
+const LAMPS: readonly HexColor[] = ['#ff2a10', '#ff5a1e', '#ffb03a', '#ff3b6b', '#ffffff'];
+
+const word = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
+const slotName = (slot: string): string => word(slot.replace(/([A-Z])/g, (c) => ` ${c.toLowerCase()}`));
+
+/** A row of colours, the last one for any other colour. */
+function swatches(label: string, colors: readonly HexColor[], get: () => HexColor, set: (color: HexColor) => void): Control {
+  const el = h('div', { class: 'swatches', role: 'group', 'aria-label': label });
+  const buttons = colors.map((color) => {
+    const button = h('button', { type: 'button', class: 'swatch', style: `--color:${color}`, 'aria-label': color });
+    button.addEventListener('click', () => {
+      set(color);
+      refresh();
+    });
+    return button;
+  });
+  const other = h('input', { type: 'color', class: 'swatch', 'aria-label': 'Another colour' });
+  other.addEventListener('input', () => {
+    set(other.value as HexColor);
+    refresh();
+  });
+  el.append(...buttons, other);
+  const refresh = () => {
+    const now = get();
+    buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(colors[i] === now)));
+    other.value = now;
+  };
+  refresh();
+  return { el: h('div', { class: 'color-row' }, h('span', { class: 'name' }, label), el), refresh };
+}
+
+/** The car's figures, and what a kit would change about them. */
+class Stats {
+  readonly el = h('div', { class: 'stats' });
+
+  show(rating: number | null, stats: readonly CarStat[], next: UpgradeOption | null): void {
+    const rows = stats.map((stat, i) => {
+      const after = next?.stats[i] ?? stat;
+      const ticks = new Ticks(24);
+      ticks.set(Math.max(stat.value, after.value));
+      const change = after.value - stat.value;
+      const kept = Math.round(Math.min(stat.value, after.value) * 24);
+      ticks.el.style.setProperty('--kept', String(kept));
+      if (Math.abs(change) > 0.001) ticks.el.setAttribute('data-change', change > 0 ? 'up' : 'down');
+      return h('div', {}, h('span', {}, stat.label), ticks.el, h('span', {}, after.text === stat.text ? stat.text : `${stat.text} → ${after.text}`));
+    });
+    const title = rating === null ? [] : [h('h3', {}, next && next.rating !== rating ? `${ratingText(rating)} → ${ratingText(next.rating)}` : ratingText(rating))];
+    this.el.replaceChildren(...title, ...rows);
+  }
+}
+
+export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: PerspectiveCamera, shipped: typeof SHIPPED, calm: () => boolean): Screen {
+  const { view, actions } = host;
+  const stats = new Stats();
+  const credits = h('p', { class: 'credits' });
+  const buy = h('button', { type: 'button', class: 'item buy' });
+  const header = h('header', {});
+  const aside = h('aside', { class: 'garage-side' }, credits, stats.el, buy);
+  const body = h('div', { class: 'garage-body' });
+  let tabs = new Tabs();
+  let controls: Control[] = [];
+  let draft: VehicleConfig = structuredClone(view.garage.config);
+  let purchase: (() => boolean) | null = null;
+  buy.addEventListener('click', () => {
+    if (!purchase?.()) return;
+    build();
+  });
+
+  /* The car turns slowly until the player takes hold of it. */
+  let yaw = 2.5;
+  let pitch = 0.16;
+  let distance = 6.2;
+  let heldUntil = 0;
+  const hold = (now: number) => (heldUntil = now + 6000);
+
+  const offer = (price: number | null, name: string, run: (() => boolean) | null) => {
+    purchase = run;
+    buy.hidden = run === null;
+    if (run === null) return;
+    const short = price !== null && view.garage.credits !== null && price > view.garage.credits;
+    buy.replaceChildren(h('span', {}, `Buy ${name}`), h('small', {}, short ? `${thousands(price)} cr, more than you have` : `${thousands(price ?? 0)} cr`));
+    buy.toggleAttribute('disabled', short);
+  };
+  const showStats = (next: UpgradeOption | null = null) =>
+    stats.show(view.garage.rating ?? null, view.garage.stats ?? [], next);
+
+  /** The first part on the car that is not paid for. */
+  const unpaid = () => view.garage.parts.find((p) => p.price !== null && draft.parts[p.slot] === p.id);
+  const partName = (slot: PartSlot, id: string) => PART_CATALOG[slot].find((o) => o.id === id)?.label ?? id;
+  const apply = () => {
+    vehicles.applyConfig(draft);
+    const open = unpaid();
+    if (!open) {
+      actions.saveConfig(draft);
+      offer(null, '', null);
+      return;
+    }
+    offer(open.price, partName(open.slot, open.id), () => {
+      const bought = actions.buyPart(open.slot, open.id);
+      if (bought) actions.saveConfig(draft);
+      return bought;
+    });
+  };
+  const edit = <T>(set: (value: T) => void) => (value: T) => {
+    set(value);
+    apply();
+  };
+
+  const page = (name: string, parts: readonly Control[]) => {
+    if (parts.length === 0) return;
+    controls.push(...parts);
+    tabs.add(name, h('div', { class: 'page' }, ...parts.map((p) => p.el)));
+  };
+
+  function carPage(): Control[] {
+    const { cars } = view.garage;
+    if (!shipped.models || cars.length < 2) return [];
+    return cars.map((car) => {
+      const el = item(car.name, () => {
+        if (car.price === null) actions.selectCar?.(car.model);
+        else if (!actions.buyCar(car.model)) return;
+        build();
+      }, [car.summary, car.rating == null ? '' : ratingText(car.rating), car.price === null ? '' : `${thousands(car.price)} cr`].filter(Boolean).join('  '));
+      el.addEventListener('focus', () => vehicles.applyConfig(car.model === draft.model ? draft : { ...draft, model: car.model }));
+      return { el, refresh() {} };
+    });
+  }
+
+  function paintPage(): Control[] {
+    if (!shipped.paint) return [];
+    let zone: PaintZone = 'primary';
+    const color = swatches('Colour', COLORS, () => draft.paint[zone].color, edit((v) => (draft.paint[zone].color = v)));
+    const finish = choice('Finish', PAINT_FINISHES.map((f) => [f, word(f)] as const), () => draft.paint[zone].finish, edit((v) => (draft.paint[zone].finish = v)));
+    return [
+      choice('Paint', ZONES, () => zone, (v) => {
+        zone = v;
+        color.refresh();
+        finish.refresh();
+      }),
+      color,
+      ...(shipped.finish ? [finish] : []),
+      swatches('Tail lamps', LAMPS, () => draft.lights, edit((v) => (draft.lights = v))),
+      ...(shipped.wear ? [slider('Wear', () => draft.wear, edit((v) => (draft.wear = v)), { note: 'Scratches and rust, for looks only.' })] : []),
+    ];
+  }
+
+  function liveryPage(): Control[] {
+    return [
+      ...(shipped.livery ? [choice('Livery', LIVERIES.map((l) => [l, l === 'none' ? 'Plain' : word(l)] as const), () => draft.livery, edit((v) => (draft.livery = v)))] : []),
+      ...(shipped.number
+        ? [stepper('Number', { min: -1, max: 99, step: 1 }, () => (draft.number === '' ? -1 : Number(draft.number)), edit((v) => (draft.number = v < 0 ? '' : String(v).padStart(2, '0'))),
+            (v) => (v < 0 ? 'None' : String(v).padStart(2, '0')))]
+        : []),
+    ];
+  }
+
+  function partsPage(): Control[] {
+    if (!shipped.parts) return [];
+    return PART_SLOTS.map((slot) =>
+      choice(slotName(slot), PART_CATALOG[slot].map((o) => {
+        const price = view.garage.parts.find((p) => p.slot === slot && p.id === o.id)?.price ?? null;
+        return [o.id as string, price === null ? o.label : `${o.label}, ${thousands(price)} cr`] as const;
+      }), () => draft.parts[slot], edit((id) => ((draft.parts as Record<PartSlot, string>)[slot] = id))),
+    );
+  }
+
+  function upgradesPage(): Control[] {
+    return view.garage.upgrades.map((track) => {
+      let shown = track.options.find((o) => o.fitted) ?? track.options[0]!;
+      const show = () => {
+        showStats(shown.fitted ? null : shown);
+        if (shown.price !== null) offer(shown.price, shown.label, () => actions.fitUpgrade?.(track.id, shown.id) ?? false);
+        else offer(null, '', null);
+      };
+      const control = choice(track.label, track.options.map((o) => [o.id, o.label] as const), () => shown.id, (id) => {
+        shown = track.options.find((o) => o.id === id)!;
+        // What is paid for goes straight on the car.
+        if (shown.price === null && !shown.fitted && actions.fitUpgrade?.(track.id, id)) {
+          build();
+          return;
+        }
+        show();
+      }, track.summary);
+      control.el.addEventListener('focus', show);
+      return control;
+    });
+  }
+
+  function tuningPage(): void {
+    const groups = view.garage.tuning ?? [];
+    if (groups.length === 0 || !actions.tune) return;
+    let at = groups[0]!.id;
+    const help = h('p', { class: 'help' });
+    const holder = h('div', { class: 'page' });
+    const fill = () => {
+      const group = (view.garage.tuning ?? []).find((g) => g.id === at)!;
+      help.textContent = group.help;
+      const reset = item('Back to stock', () => {
+        actions.resetTuning?.(at);
+        fill();
+      });
+      holder.replaceChildren(...group.items.map((i) => tuningLine(i, () => showStats())), ...(actions.resetTuning ? [reset] : []));
+    };
+    const pick = choice('Adjust', groups.map((g) => [g.id, g.label] as const), () => at, (id) => {
+      at = id;
+      fill();
+    });
+    fill();
+    controls.push(pick);
+    tabs.add('Tuning', h('div', { class: 'page' }, pick.el, help, holder));
+  }
+
+  function tuningLine(t: TuningItem, changed: () => void): HTMLElement {
+    const digits = Math.max(0, Math.ceil(-Math.log10(t.step)));
+    const live = () => (view.garage.tuning ?? []).flatMap((g) => g.items).find((i) => i.id === t.id) ?? t;
+    if (t.locked !== null) return h('div', { class: 'line locked' }, h('span', { class: 'name' }, t.label), h('span', {}, t.locked));
+    return stepper(t.label, t, () => live().value, (v) => {
+      actions.tune!(t.id, v);
+      changed();
+    }, (v) => `${v.toFixed(digits)}${t.unit ? ` ${t.unit}` : ''}`, t.ends).el;
+  }
+
+  function build(): void {
+    const before = tabs.names.length > 0 ? tabs.current : '';
+    const focused = tabs.focusedIndex();
+    draft = structuredClone(view.garage.config);
+    controls = [];
+    tabs = new Tabs(() => {
+      offer(null, '', null);
+      showStats();
+      if (unpaid()) apply();
+    });
+    page('Cars', carPage());
+    page('Paint', paintPage());
+    page('Livery', liveryPage());
+    page('Parts', partsPage());
+    page('Upgrades', upgradesPage());
+    tuningPage();
+    const money = view.garage.credits;
+    credits.textContent = money === null ? '' : `${thousands(money)} cr`;
+    header.replaceChildren(heading('Garage'), tabs.bar);
+    body.replaceChildren(tabs.body);
+    vehicles.applyConfig(draft);
+    showStats();
+    if (tabs.names.length > 0) tabs.show(Math.max(0, tabs.names.indexOf(before)));
+    tabs.focusAt(focused);
+  }
+
+  /** Moves the car out from behind the panel: right in landscape, up in portrait. */
+  const frame = () => {
+    const { innerWidth: w, innerHeight: tall } = window;
+    if (w > tall) camera.setViewOffset(w, tall, -w * 0.17, 0, w, tall);
+    else camera.setViewOffset(w, tall, 0, tall * 0.2, w, tall);
+  };
+
+  const el = h('section', { class: 'screen garage', 'aria-label': 'Garage' }, header, body, aside);
+  el.addEventListener('pointerdown', (e) => {
+    if (e.target !== el && e.target !== body) return;
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!el.hasPointerCapture(e.pointerId)) return;
+    hold(performance.now());
+    yaw -= e.movementX * 0.006;
+    pitch = Math.min(0.8, Math.max(0.02, pitch + e.movementY * 0.004));
+  });
+  el.addEventListener('wheel', (e) => {
+    if (e.target !== el && e.target !== body) return;
+    distance = Math.min(9, Math.max(4, distance + Math.sign(e.deltaY) * 0.4));
+  }, { passive: true });
+
+  return {
+    el,
+    open() {
+      vehicles.garage?.enter();
+      frame();
+      window.addEventListener('resize', frame);
+      build();
+    },
+    focus: () => tabs.focus(),
+    close() {
+      window.removeEventListener('resize', frame);
+      camera.clearViewOffset();
+      vehicles.garage?.exit();
+      vehicles.applyConfig(view.garage.config);
+    },
+    tab: (step) => tabs.step(step),
+    update(now, seconds, stick) {
+      if (Math.abs(stick.x) > 0.15 || Math.abs(stick.y) > 0.15) {
+        hold(now);
+        yaw += stick.x * seconds * 2.2;
+        pitch = Math.min(0.8, Math.max(0.02, pitch + stick.y * seconds));
+      } else if (now > heldUntil && !calm()) yaw += seconds * 0.12;
+      vehicles.garage?.orbit(yaw, pitch, window.innerWidth > window.innerHeight ? distance : distance * 1.5);
+    },
+  };
+}

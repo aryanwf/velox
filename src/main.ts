@@ -57,7 +57,7 @@ await loading.step('Fuelling the car', 0.68);
 const vehicles = createVehicles(ctx);
 vehicles.setParked(world.parked);
 const game = createGame(ctx);
-const ui = createUi(ctx, uiRoot, game.ui, preferences);
+const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences);
 const clock = new FixedClock((dt) => game.step(dt));
 
 let frozen = params.t !== null;

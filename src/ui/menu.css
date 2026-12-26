@@ -200,6 +200,43 @@ kbd {
 .results[data-race] .headline span { margin-left: 0; letter-spacing: 0; }
 .results[data-race] dl div { padding: calc(6 * var(--u)) 0; }
 
+/* Garage: the panel on the left, the car on the right. */
+.menu[data-garage]::before { background: linear-gradient(90deg, rgb(5 7 9 / 0.92) 36%, rgb(5 7 9 / 0.5) 46%, transparent 58%); }
+.garage { justify-content: flex-start; padding-block: 7vh 12vh; gap: calc(26 * var(--u)); touch-action: none; cursor: grab; }
+.garage .heading { font-size: calc(46 * var(--u)); }
+.garage header, .garage .tabs { width: calc(610 * var(--u)); max-width: 100%; }
+.garage .tabs { gap: var(--s1) calc(22 * var(--u)); }
+.garage-body { flex: 1; min-height: 0; display: flex; margin-left: calc(-1 * var(--edge)); width: calc(610 * var(--u) + var(--edge)); max-width: calc(100% + var(--edge)); cursor: default; }
+.garage-body .pages { margin-left: 0; }
+.garage .line { width: calc(100% + var(--edge)); gap: var(--s2); }
+.garage .choice output { min-width: 8.5em; }
+.garage .slider .ticks { --pitch: round(9 * var(--u), 1px); --tick: round(up, 3 * var(--u), 1px); }
+.line.locked { color: rgb(255 255 255 / 0.66); font-weight: 500; }
+.line.locked span:last-child { font-size: calc(17 * var(--u)); }
+.help { margin: var(--s1) 0; color: rgb(255 255 255 / 0.84); }
+
+.color-row { padding: calc(8 * var(--u)) 0 calc(12 * var(--u)); font-size: calc(21 * var(--u)); font-weight: 600; }
+.swatches { display: grid; grid-template-columns: repeat(10, calc(44 * var(--u))); gap: calc(8 * var(--u)); margin-top: calc(8 * var(--u)); }
+.swatch { position: relative; box-sizing: border-box; width: 100%; height: calc(44 * var(--u)); padding: 0; border: 1px solid rgb(255 255 255 / 0.3); background: var(--color); cursor: pointer; }
+.swatch[aria-pressed='true']::after { content: ''; position: absolute; inset: auto 0 calc(-6 * var(--u)); height: calc(3 * var(--u)); background: #fff; }
+.swatch:focus { outline: calc(3 * var(--u)) solid var(--yellow); outline-offset: calc(2 * var(--u)); }
+input.swatch { background: conic-gradient(#c23a1e, #e6ad0c, #2c5b34, #2f7fa3, #4d3a63, #c23a1e); }
+input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper { opacity: 0; }
+
+.garage-side { position: absolute; right: var(--edge); bottom: 12vh; width: calc(440 * var(--u)); pointer-events: none; text-shadow: 0 0 calc(6 * var(--u)) #000; }
+.garage-side .buy { pointer-events: auto; margin: var(--s3) 0 0; padding: calc(12 * var(--u)) var(--s3); width: 100%; background: rgb(9 11 13 / 0.86); }
+.credits { position: fixed; top: 7vh; right: var(--edge); margin: 0; font-size: calc(26 * var(--u)); font-weight: 700; }
+.stats h3 { margin: 0 0 var(--s2); font-size: calc(30 * var(--u)); line-height: 1.2; }
+.stats > div { display: grid; grid-template-columns: 6.4em 1fr auto; align-items: center; gap: var(--s2); padding: calc(5 * var(--u)) 0; font-weight: 600; }
+.stats .ticks { --kept: 24; --pitch: round(7 * var(--u), 1px); --tick: round(up, 3 * var(--u), 1px); height: calc(14 * var(--u)); }
+/* What a kit adds or takes away, at the end of the bar. */
+.stats .ticks[data-change='up'] { --change: var(--yellow); }
+.stats .ticks[data-change='down'] { --change: var(--ember); }
+.stats .ticks[data-change]::after {
+  background: linear-gradient(90deg, #fff calc(var(--kept) * var(--pitch)), var(--change) 0);
+  mask: repeating-linear-gradient(90deg, #000 0 var(--tick), transparent var(--tick) var(--pitch));
+}
+
 /* The loading screen is the title screen with the lights still off. */
 #boot { position: fixed; inset: 0; background: var(--ink); color: var(--text); font: 500 var(--t-body) / 1.35 'Space Grotesk', system-ui, sans-serif; transition: opacity 600ms; }
 #boot[data-done] { opacity: 0; }
@@ -208,6 +245,9 @@ kbd {
 #boot[data-failed] .tail-light { display: none; }
 
 @media (orientation: portrait) {
+  .menu[data-garage]::before { background: linear-gradient(transparent 42%, rgb(5 7 9 / 0.92) 54%); }
+  .garage header { padding-bottom: 38vh; }
+  .garage-side { bottom: auto; top: 33vh; width: calc(440 * var(--u)); }
   .split-view { display: flex; flex-direction: column; gap: var(--s4); }
   .split-view .pages { flex: none; max-height: 45%; }
   .detail .track-map { height: calc(220 * var(--u)); }
