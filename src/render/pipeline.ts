@@ -13,11 +13,14 @@ import {
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { layerMask, stageFeatures, type Stage } from '../core/stages';
-import type { GameContext } from '../core/types';
+import type { FrameInfo, GameContext } from '../core/types';
 import { Bloom, BLOOM_TIGHT, BLOOM_WIDE } from './bloom';
 import type { RoadUniforms } from './surfaces';
 import { STAGE_LOOKS } from './looks';
+import { MotionBlur } from './motionBlur';
 import { FULLSCREEN_VERTEX, OUTPUT_FRAGMENT } from './postShaders';
+import type { Particles } from './particles';
+import type { VehicleBoxes } from './vehicleBoxes';
 import { Volumetrics } from './volumetrics';
 
 /** Horizontal slice of the screen in pixels. */
@@ -35,6 +38,7 @@ export class Pipeline {
   private readonly size = new Vector2(1, 1);
   private readonly sceneTarget: WebGLRenderTarget;
   private readonly postTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
+  private readonly blurTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
   private readonly mirrorTarget = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType,
     generateMipmaps: true,
@@ -46,6 +50,7 @@ export class Pipeline {
   private readonly bloom = new Bloom();
   private readonly quad = new FullScreenQuad();
   private readonly volumetrics: Volumetrics;
+  private readonly motionBlur: MotionBlur;
   private readonly output = new ShaderMaterial({
     vertexShader: FULLSCREEN_VERTEX,
     fragmentShader: OUTPUT_FRAGMENT,
@@ -62,6 +67,7 @@ export class Pipeline {
       uTime: { value: 0 },
       uSize: { value: this.size },
       uWipeX: { value: -1 },
+      uBoost: { value: 0 },
     },
   });
   private readonly uvToWorld = new Matrix4();
@@ -72,6 +78,8 @@ export class Pipeline {
     private readonly renderer: WebGLRenderer,
     private readonly ctx: GameContext,
     private readonly road: RoadUniforms,
+    boxes: VehicleBoxes,
+    private readonly particles: Particles,
   ) {
     this.sceneTarget = new WebGLRenderTarget(1, 1, {
       type: HalfFloatType,
@@ -79,6 +87,7 @@ export class Pipeline {
       depthTexture: new DepthTexture(1, 1, UnsignedIntType),
     });
     this.volumetrics = new Volumetrics(renderer, ctx);
+    this.motionBlur = new MotionBlur(renderer, ctx, boxes);
     ctx.uniforms.uReflectionMap.value = this.mirrorTarget.texture;
     road.uReflectionDepth.value = this.mirrorTarget.depthTexture;
   }
@@ -87,6 +96,8 @@ export class Pipeline {
     this.size.set(width, height);
     this.sceneTarget.setSize(width, height);
     this.postTarget.setSize(width, height);
+    this.blurTarget.setSize(width, height);
+    this.motionBlur.setSize(width, height);
     const scale = this.ctx.quality.reflectionScale;
     this.mirrorTarget.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
     this.volumetrics.setSize(width, height, this.mirrorTarget.width, this.mirrorTarget.height);
@@ -99,7 +110,7 @@ export class Pipeline {
     this.renderer.compile(this.ctx.scene, this.ctx.camera);
   }
 
-  render(stage: Stage, slice: Slice, wipeX: number, time: number, exposure: number): void {
+  render(stage: Stage, slice: Slice, wipeX: number, frame: FrameInfo, exposure: number): void {
     const { renderer, ctx, size } = this;
     const { scene, camera } = ctx;
     const features = stageFeatures(stage);
@@ -118,6 +129,8 @@ export class Pipeline {
       this.uvToWorld.multiplyMatrices(BIAS, camera.projectionMatrix).multiply(camera.matrixWorldInverse).invert();
       this.volumetrics.apply(this.sceneTarget, this.uvToWorld, this.postTarget);
       lit = this.postTarget;
+      this.motionBlur.apply(this.sceneTarget, this.postTarget, this.blurTarget, this.uvToWorld, frame);
+      this.particles.draw(renderer, camera, this.sceneTarget.depthTexture, this.postTarget);
     }
     const o = this.output.uniforms as Record<string, { value: any }>;
     o['uBloom']!.value = features.bloom ? 1 : 0;
@@ -132,7 +145,8 @@ export class Pipeline {
     o['uExposure']!.value = exposure;
     o['uGrade']!.value = features.grade ? 1 : 0;
     (o['uLift']!.value as Vector3).fromArray(STAGE_LOOKS[stage].lift);
-    o['uTime']!.value = time;
+    o['uTime']!.value = frame.time;
+    o['uBoost']!.value = features.grade ? frame.sim.feel.boost : 0;
     o['uWipeX']!.value = wipeX;
     renderer.setRenderTarget(null);
     const ratio = renderer.getPixelRatio();

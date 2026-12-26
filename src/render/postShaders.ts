@@ -19,6 +19,15 @@ uniform float uTime;
 uniform vec2 uSize;
 /** Wipe line in pixels, negative when there is none. */
 uniform float uWipeX;
+uniform float uBoost;
+
+const vec2 VANISHING = vec2(0.5, 0.575);
+
+vec3 light(vec2 uv) {
+  vec3 c = texture2D(tColor, uv).rgb;
+  if (uBloom > 0.0) c += texture2D(tBloom, uv).rgb * uBloom;
+  return c;
+}
 
 vec3 aces(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -44,8 +53,18 @@ vec3 grade(vec3 c) {
 }
 
 void main() {
-  vec3 color = texture2D(tColor, vUv).rgb;
-  if (uBloom > 0.0) color += texture2D(tBloom, vUv).rgb * uBloom;
+  vec2 uv = vUv;
+  vec3 color;
+  if (uBoost > 0.01) {
+    // Boost pulls the picture towards the vanishing point and lets the lens fringe a little at the edges.
+    vec2 out_ = vUv - VANISHING;
+    float r2 = dot(out_, out_);
+    uv -= out_ * r2 * 0.09 * uBoost;
+    vec2 fringe = out_ * r2 * 0.014 * uBoost;
+    color = vec3(light(uv - fringe).r, light(uv).g, light(uv + fringe).b);
+  } else {
+    color = light(uv);
+  }
   color *= uExposure;
   if (uToneMap > 0.0) {
     // A little crosstalk lets very bright colours burn out to white instead of to a pure hue.
