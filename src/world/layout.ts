@@ -48,7 +48,7 @@ const SKINS: readonly (readonly [Rgb, number])[] = [
   [[0.13, 0.15, 0.16], 2],
 ];
 const METAL: Rgb = [0.055, 0.06, 0.062];
-const RUST: Rgb = [0.24, 0.15, 0.09];
+const RUST: Rgb = [0.15, 0.115, 0.085];
 
 export interface PlannedLight {
   x: number;
@@ -455,6 +455,53 @@ function towers(plan: ChunkPlan, side: number, rng: Rng): void {
 }
 
 const BOLLARD_PITCH = CHUNK_LENGTH / 18;
+const RAIL_MODULE = 4;
+
+/**
+ * What stands right at the lane edge. Things this close carry the feeling of speed, so every chunk
+ * has a regular row. No row repeats more often than every 3.5 m: at 60 frames a second, a closer
+ * one would seem to stand still or run backwards below 380 km/h.
+ */
+function kerbLine(plan: ChunkPlan, side: number, rng: Rng, lampAt: number): void {
+  const y = ROAD.kerbHeight;
+  const kerb = (d: number) => side * (ROAD.halfWidth + d);
+  const yaw = walkYaw(side);
+  const kind = rng.next();
+  const from = rng.int(6);
+  const length = 6 + rng.int(5);
+  const missing = Array.from({ length: 18 }, () => rng.chance(0.05));
+  const modules = CHUNK_LENGTH / RAIL_MODULE;
+  // Bollards as in the reel wherever nothing heavier stands.
+  const [first, last] = kind < 0.5 ? [0, 0] : kind < 0.72 ? [0, modules] : [from, from + length];
+  missing.forEach((gone, i) => {
+    const z = (i + 0.5) * BOLLARD_PITCH;
+    const nearLamp = Math.abs(((z - lampAt + LAMP.spacing / 2) % LAMP.spacing) - LAMP.spacing / 2) < 0.8;
+    const covered = z > first * RAIL_MODULE - 1 && z < last * RAIL_MODULE + 1;
+    if (!gone && !nearLamp && !covered) plan.part('bollard', kerb(0.55), y, -z);
+  });
+  const part = kind < 0.72 ? 'guardRail' : kind < 0.87 ? 'jersey' : 'hoarding';
+  for (let i = first; i < last; i++) plan.part(part, kerb(0.36), y, -(i + 0.5) * RAIL_MODULE, 1, 1, 1, yaw);
+  if (kind >= 0.72) {
+    // Cones lead up to it on the shoulder.
+    for (let i = 1; i <= 4; i++) {
+      const z = first * RAIL_MODULE - i * 3.6;
+      if (z > 0) plan.part('cone', side * (ROAD.halfWidth - 0.2 + i * 0.03), 0, -z);
+    }
+  }
+}
+
+/** Small lit banners on the lamp posts, always at the same height. */
+function banners(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, density: number): void {
+  const keep = rng.next() < 0.42 * density;
+  const color = rng.pick(SIGN_MIX);
+  const seed = rng.int(4096);
+  if (!keep) return;
+  for (let z = lampAt; z < CHUNK_LENGTH; z += LAMP.spacing) {
+    const x = side * (LAMP.poleX + 0.55);
+    addSign(plan, x, 5, -z, 0.72, 2.3, 0.08, SIGN.lightbox, color, seed, 0.6);
+    for (const y of [3.95, 6.05]) plan.part('box', side * (LAMP.poleX + 0.4), y, -z, 0.8, 0.05, 0.05, 0, METAL, 4);
+  }
+}
 
 function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number): void {
   const y = ROAD.kerbHeight;
@@ -462,12 +509,8 @@ function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number): voi
   const kerb = (d: number) => side * (ROAD.halfWidth + d);
   const lampAt = side < 0 ? LAMP.zLeft : LAMP.zRight;
   for (let z = lampAt; z < CHUNK_LENGTH; z += LAMP.spacing) plan.part('lamp', side * LAMP.poleX, y, -z, 1, 1, 1, yaw);
-  for (let i = 0; i < 18; i++) {
-    const missing = rng.chance(0.05);
-    const z = (i + 0.5) * BOLLARD_PITCH;
-    const nearLamp = Math.abs(((z - lampAt + LAMP.spacing / 2) % LAMP.spacing) - LAMP.spacing / 2) < 0.8;
-    if (!missing && !nearLamp) plan.part('bollard', kerb(0.55), y, -z);
-  }
+  kerbLine(plan, side, rng, lampAt);
+  banners(plan, side, rng, lampAt, density);
   // One larger object per third of the chunk, then small ones against the wall.
   for (let i = 0; i < 3; i++) {
     const keep = rng.next() < 0.75 * density;
@@ -492,9 +535,14 @@ function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number): voi
 function overhead(plan: ChunkPlan, index: number, rng: Rng, density: number): void {
   const gantryZ = -rng.range(20, 44);
   const bridgeZ = -rng.range(8, 56);
+  // Something heavy passes overhead in every chunk: gantry, footbridge, gantry, pipes.
   const phase = ((index % 4) + 4) % 4;
   if (phase % 2 === 0) plan.part('gantry', 0, 0, gantryZ);
-  if (phase === 1) plan.part('footbridge', 0, rng.range(0, 3), bridgeZ);
+  if (phase === 3) plan.part('pipeBridge', 0, rng.range(0, 1.5), bridgeZ);
+  const strings = rng.chance(0.3);
+  if (strings) for (let i = 0; i < 3; i++) plan.part('lightString', 0, 9.5, -(i + 0.5) * (CHUNK_LENGTH / 3), 1.05);
+  const lift = rng.range(0, 3);
+  if (phase === 1) plan.part('footbridge', 0, lift, bridgeZ);
   for (let i = 0; i < 4; i++) {
     const keep = rng.next() < density * 0.8;
     const y = rng.range(11, 21);
