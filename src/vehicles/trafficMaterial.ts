@@ -168,6 +168,15 @@ float carDamage = vCarMore.x;
 // Lamps that are off are dark red plastic.
 if (carKind == 1 || carKind == 2) carAlbedo *= 0.12;
 if (carKind == 10) carAlbedo = mix(carAlbedo, vec3(0.008, 0.010, 0.012), carPlate(vCarSpill, vCarState.y));
+if (vCarMore.z > 0.0 && length(vCarPos.yz) > vCarMore.z * 0.955) {
+  // Tread: grooves round the tyre and slanted cuts across it, faded out before they are finer than a pixel.
+  float turn = atan(vCarPos.y, vCarPos.z) * 11.459; // 72 cuts
+  vec2 tread = vec2(vCarPos.x * 26.0, turn + abs(vCarPos.x) * 9.0);
+  vec2 grain = fwidth(tread);
+  float groove = smoothstep(0.34, 0.42, abs(fract(tread.x) - 0.5)) * smoothstep(0.7, 0.3, grain.x);
+  float cut = smoothstep(0.36, 0.44, abs(fract(tread.y) - 0.5)) * smoothstep(0.7, 0.3, min(grain.y, 1.0));
+  carAlbedo *= 1.0 - 0.75 * max(groove, cut * 0.8);
+}
 float carAo = vCarMat.b;
 // A turning wheel cannot carry baked shade: darken whatever is up in the arch.
 if (vCarMore.z > 0.0) carAo *= mix(1.0, 0.45, smoothstep(1.1, 1.9, vNsrStraight.y / vCarMore.z));

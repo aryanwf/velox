@@ -155,10 +155,12 @@ def rounded(points, radius, seg=4):
         if radii[i] <= 0 or half > 1.55:
             out.append(tuple(p))
             continue
+        # Small corners do not earn many points.
+        steps = min(seg, 1 if radii[i] < 0.015 else 2 if radii[i] < 0.05 else 3 if radii[i] < 0.15 else seg)
         cut = min(radii[i] / math.tan(half), la * 0.49, lb * 0.49)
         p0, p1 = p + a * cut, p + b * cut
-        for k in range(seg + 1):
-            t = k / seg
+        for k in range(steps + 1):
+            t = k / steps
             out.append(tuple((1 - t) ** 2 * p0 + 2 * t * (1 - t) * p + t * t * p1))
     return out
 
@@ -414,6 +416,8 @@ class Shell:
         self.obj = to_object(self.verts, faces, mat, self.corner)
         self.parts = [self.obj]
         self.layers, self.pending = {}, {}
+        # Lighter copy of the same surface, for the inside of the cabin.
+        self.coarse = None
         self.bvh = BVHTree.FromPolygons([Vector(v) for v in self.verts], faces)
 
     def layer(self, depth, mat):
@@ -435,7 +439,7 @@ class Shell:
         boolean(self.obj, to_object(*join(solids), wall), 'DIFFERENCE')
 
     def hollow(self, thickness, box, mat='cabin'):
-        inner = self.layer(thickness, mat)
+        inner = self.coarse.layer(thickness, mat) if self.coarse else self.layer(thickness, mat)
         boolean(inner, to_object(*join([box]), mat), 'INTERSECT')
         boolean(self.obj, inner, 'DIFFERENCE')
 
@@ -472,7 +476,10 @@ class Shell:
 # ---------- small parts ----------
 
 class Parts:
-    """Collects simple hard-surface pieces into one mesh."""
+    """
+    Collects simple hard-surface pieces into one mesh. The callers say how round a piece may be; the limits here keep
+    it from being rounder than anybody can see from the next lane.
+    """
 
     def __init__(self):
         self.verts, self.faces, self.mats = [], [], []
@@ -490,6 +497,9 @@ class Parts:
 
     def box(self, size, at, mat, bevel=0.0, seg=1, rot=None, mirror=False, taper=None):
         """`taper` = (x, y) scale of the top."""
+        if bevel < 0.005 or sorted(size)[1] < 0.05:
+            bevel = 0
+        seg = 2 if seg >= 3 and min(size) > 0.08 else 1
         bm = bmesh.new()
         bmesh.ops.create_cube(bm, size=1)
         for v in bm.verts:
@@ -504,6 +514,8 @@ class Parts:
 
     def lathe(self, profile, at, mat, seg=24, rot=None, mirror=False, start=0.0, sweep=math.tau):
         """`profile` = [(radius, height)], spun around local z."""
+        if abs(sweep - math.tau) < 1e-6:
+            seg = max(5, min(seg, int(8 + 55 * max(q for q, _ in profile))))
         full = abs(sweep - math.tau) < 1e-6
         cols = seg if full else seg + 1
         verts, faces = [], []
@@ -520,6 +532,7 @@ class Parts:
     def tube(self, path, radius, mat, seg=6, mirror=False, caps=True):
         pts = [Vector(p) for p in path]
         verts, faces = [], []
+        seg = min(seg, 4 if radius < 0.012 else 5 if radius < 0.03 else 7)
         up = Vector((0, 0, 1))
         for i, p in enumerate(pts):
             t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
@@ -538,6 +551,7 @@ class Parts:
         self.add(verts, faces, mat, None, mirror)
 
     def ball(self, size, at, mat, seg=12, mirror=False, rot=None):
+        seg = min(seg, 8)
         bm = bmesh.new()
         bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=max(4, seg // 2 + 1), radius=0.5)
         for v in bm.verts:
@@ -706,9 +720,35 @@ def barycentric(p, a, b, c):
     return 1 - v - w, v, w
 
 
-def thin_panels(objects, keep=0.35):
-    """Drops part of the triangles inside smooth areas; seams, material borders and sharp edges stay exact."""
-    source = weld(objects)
+def dissolve(objects, angle=1.5):
+    """Merges triangles that lie in one plane: the subdivision grid on flats, floors and walls of cuts."""
+    out = []
+    for ob in objects:
+        if len(ob.data.polygons) == 0:
+            continue
+        bpy.context.scene.collection.objects.link(ob)
+        mod = ob.modifiers.new('p', 'DECIMATE')
+        mod.decimate_type, mod.angle_limit, mod.delimit = 'DISSOLVE', math.radians(angle), {'MATERIAL', 'SHARP'}
+        dg = bpy.context.evaluated_depsgraph_get()
+        me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+        ob.modifiers.clear()
+        ob.data = me
+        bpy.context.scene.collection.objects.unlink(ob)
+        out.append(ob)
+    return out
+
+
+def triangles(objects):
+    return sum(len(p.vertices) - 2 for ob in objects for p in ob.data.polygons)
+
+
+def fit(objects, budget, name=''):
+    """
+    One object of at most `budget` triangles. The insides of smooth areas go first. Edges on a seam, a material border
+    or a sharp corner carry a penalty by length, so they only go when the budget asks for more, shortest first.
+    """
+    before = triangles(objects)
+    source = weld(dissolve(objects))
     verts, faces, mat, _ = source
     normal = np.cross(verts[faces[:, 1]] - verts[faces[:, 0]], verts[faces[:, 2]] - verts[faces[:, 0]])
     normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
@@ -721,9 +761,12 @@ def thin_panels(objects, keep=0.35):
     hold = (uses != 2) | (mat[a] != mat[b]) | ((normal[a] * normal[b]).sum(1) < 0.94)
     fixed = np.zeros(len(verts), bool)
     fixed[edges[hold].ravel()] = True
-    open_faces = int((~fixed[faces].any(axis=1)).sum())
-    ob = collapse(*source, 1 - (1 - keep) * open_faces / len(faces), ~fixed)
-    print(f'   panels: {len(faces)} -> {len(ob.data.polygons)} tris', flush=True)
+    seams = int(fixed[faces].any(axis=1).sum())
+    ob = collapse(*source, budget / len(faces), ~fixed)
+    restore_normals(ob.data, *source)
+    print(f'   {name}: {before} -> {len(faces)} flat areas merged -> {len(ob.data.polygons)} tris (budget {budget})', flush=True)
+    if seams > budget:
+        print(f'   WARNING {name}: {seams} triangles touch seams, more than the budget; look at the panel gaps', flush=True)
     return ob
 
 
