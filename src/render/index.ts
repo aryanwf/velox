@@ -1,0 +1,163 @@
+import {
+  DataTexture,
+  DirectionalLight,
+  FogExp2,
+  HemisphereLight,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  Matrix4,
+  PointLight,
+  RedFormat,
+  RepeatWrapping,
+  Vector2,
+  WebGLRenderer,
+} from 'three';
+import type { LightEmitter } from '../core/lights';
+import type { UrlParams } from '../core/params';
+import type { Stage } from '../core/stages';
+import type { GameContext, RenderModule, SharedUniforms } from '../core/types';
+import type { WetnessField } from '../core/wetness';
+import { STAGE_LOOKS, type StageLook } from './looks';
+import { Pipeline } from './pipeline';
+import { QUALITY_PRESETS } from './quality';
+import { createRain } from './rain';
+import { createSky } from './sky';
+import { StageManager } from './stageManager';
+import { createSurfaces } from './surfaces';
+
+export { QUALITY_PRESETS };
+
+export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetness: WetnessField): RenderModule {
+  const quality = QUALITY_PRESETS[params.quality];
+  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.info.autoReset = false;
+  const gl = renderer.getContext();
+  const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+  const gpu = String(gl.getParameter(debugInfo ? debugInfo.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+
+  const puddles = new DataTexture(wetness.data, wetness.size, wetness.size, RedFormat);
+  puddles.wrapS = puddles.wrapT = RepeatWrapping;
+  puddles.magFilter = LinearFilter;
+  puddles.minFilter = LinearMipmapLinearFilter;
+  puddles.generateMipmaps = true;
+  puddles.anisotropy = 8;
+  puddles.needsUpdate = true;
+
+  const uniforms: SharedUniforms = {
+    uTime: { value: 0 },
+    uBend: { value: 0 },
+    uBendZ: { value: 0 },
+    uNight: { value: 0 },
+    uRain: { value: 0 },
+    uRipple: { value: 0 },
+    uRoadRoughness: { value: 1 },
+    uWetness: { value: 0 },
+    uPuddleMap: { value: puddles },
+    uReflectionMap: { value: null },
+    uReflectionMatrix: { value: new Matrix4() },
+    uReflectionStrength: { value: 0 },
+    uEmissiveScale: { value: 1 },
+    uResolution: { value: new Vector2(1, 1) },
+  };
+
+  let ctx: GameContext | null = null;
+  let pipeline: Pipeline | null = null;
+  const stage = new StageManager(params, () => ctx?.bus ?? null);
+  const stats = { drawCalls: 0, triangles: 0, textures: 0, programs: 0 };
+
+  const hemi = new HemisphereLight(0xb8c8d8, 0x3a3f48, 1);
+  const sun = new DirectionalLight(0xfff0dc, 1);
+  sun.position.set(-0.5, 1, 0.8);
+  const fog = new FogExp2(0, 0);
+  // The pool size never changes: a different light count would recompile every material.
+  const pool = Array.from({ length: quality.maxDynamicLights }, () => new PointLight(0xffffff, 0, 1, 2));
+  const selected: LightEmitter[] = [];
+  let setSky: (look: StageLook) => void = () => {};
+
+  function applyStage(target: Stage): void {
+    const look = STAGE_LOOKS[target];
+    setSky(look);
+    fog.color.set(look.fogColor);
+    fog.density = look.fogDensity;
+    hemi.intensity = look.hemi;
+    sun.intensity = look.sun;
+    uniforms.uEmissiveScale.value = look.emissive;
+    uniforms.uWetness.value = look.wetness;
+    uniforms.uReflectionStrength.value = look.reflection;
+    uniforms.uNight.value = look.night;
+    uniforms.uRain.value = look.rain;
+    uniforms.uRipple.value = look.ripple;
+    uniforms.uRoadRoughness.value = look.roadRoughness;
+    pool.forEach((light, i) => {
+      const e = selected[i];
+      light.intensity = e ? e.intensity * look.lamps : 0;
+    });
+    ctx!.stageMaterials.apply(target);
+  }
+
+  return {
+    surfaces: createSurfaces(uniforms),
+    uniforms,
+    stage,
+    gpu,
+    stats,
+
+    attach(context) {
+      ctx = context;
+      ctx.scene.fog = fog;
+      ctx.scene.add(hemi, sun, ...pool);
+      pipeline = new Pipeline(renderer, ctx);
+      createRain(ctx);
+      setSky = createSky(ctx);
+    },
+
+    resize(width, height) {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.pixelRatioCap));
+      renderer.setSize(width, height, false);
+      const size = renderer.getDrawingBufferSize(uniforms.uResolution.value);
+      pipeline?.resize(size.x, size.y);
+      if (ctx) {
+        ctx.camera.aspect = width / height;
+        ctx.camera.updateProjectionMatrix();
+      }
+    },
+
+    render(frame) {
+      if (!ctx || !pipeline) return;
+      renderer.info.reset();
+      stage.update(frame.dt);
+      uniforms.uTime.value = frame.time;
+      uniforms.uBend.value = ctx.space.bend;
+      uniforms.uBendZ.value = ctx.space.pivotZ;
+      ctx.camera.updateMatrixWorld();
+      ctx.scene.updateMatrixWorld();
+
+      ctx.lights.select(ctx.camera.position, pool.length, selected);
+      pool.forEach((light, i) => {
+        const e = selected[i];
+        if (!e) return;
+        light.position.copy(e.position);
+        light.position.x += ctx!.space.bendX(e.position.z);
+        light.updateMatrixWorld();
+        light.color.copy(e.color);
+        light.distance = e.range;
+      });
+
+      const width = uniforms.uResolution.value.x;
+      const split = stage.wiping ? Math.round(stage.line * width) : width;
+      if (split > 0) {
+        applyStage(stage.current);
+        pipeline.render(stage.current, { x: 0, width: split }, stage.wiping ? split : -1, frame.time, STAGE_LOOKS[stage.current].exposure);
+      }
+      if (split < width) {
+        applyStage(stage.previous);
+        pipeline.render(stage.previous, { x: split, width: width - split }, split, frame.time, STAGE_LOOKS[stage.previous].exposure);
+      }
+
+      stats.drawCalls = renderer.info.render.calls;
+      stats.triangles = renderer.info.render.triangles;
+      stats.textures = renderer.info.memory.textures;
+      stats.programs = renderer.info.programs?.length ?? 0;
+    },
+  };
+}

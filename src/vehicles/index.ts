@@ -1,0 +1,25 @@
+import { lerpState, type GameContext, type VehiclesModule } from '../core/types';
+import { createFlyers } from './flyers';
+import { createHero } from './hero';
+import { createTraffic } from './traffic';
+
+const MAX_TRAFFIC = 64;
+
+export function createVehicles(ctx: GameContext): VehiclesModule {
+  const hero = createHero(ctx);
+  ctx.scene.add(hero.group);
+  const updateTraffic = createTraffic(ctx, MAX_TRAFFIC);
+
+  const updateFlyers = createFlyers(ctx);
+
+  return {
+    hero: hero.group,
+    update(frame) {
+      const { player } = frame.sim;
+      const { s, x, yaw } = lerpState(player, frame.alpha);
+      hero.update(player, x, ctx.space.toZ(s), yaw);
+      updateTraffic(frame);
+      updateFlyers(frame);
+    },
+  };
+}

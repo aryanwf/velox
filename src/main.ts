@@ -1,0 +1,162 @@
+import { PerspectiveCamera, Scene } from 'three';
+import { SIM_DT } from './core/config';
+import { captureErrors, type DebugState } from './core/debug';
+import { EventBus } from './core/events';
+import { LightRegistry } from './core/lights';
+import { FixedClock } from './core/loop';
+import { parseParams } from './core/params';
+import { Rng } from './core/rng';
+import { RoadSpace } from './core/space';
+import { StageMaterials, toStage } from './core/stages';
+import { lerpState, type FrameInfo, type GameContext } from './core/types';
+import { WetnessField } from './core/wetness';
+import { createGame } from './game';
+import { createRender, QUALITY_PRESETS } from './render';
+import { createVehicles } from './vehicles';
+import { createWorld } from './world';
+
+const errors = captureErrors();
+const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
+const hudRoot = document.querySelector<HTMLElement>('#hud')!;
+
+const params = parseParams(location.search);
+const rng = new Rng(params.seed);
+const wetness = new WetnessField(rng.fork('wetness'));
+const render = createRender(canvas, params, wetness);
+const quality = QUALITY_PRESETS[params.quality];
+
+const ctx: GameContext = {
+  scene: new Scene(),
+  camera: new PerspectiveCamera(60, 1, 0.3, quality.drawDistance + 200),
+  params,
+  quality,
+  rng,
+  bus: new EventBus(),
+  space: new RoadSpace(),
+  lights: new LightRegistry(),
+  stageMaterials: new StageMaterials(),
+  wetness,
+  uniforms: render.uniforms,
+  surfaces: render.surfaces,
+  stage: render.stage,
+};
+
+render.attach(ctx);
+const world = createWorld(ctx);
+const vehicles = createVehicles(ctx);
+const game = createGame(ctx, hudRoot);
+const clock = new FixedClock((dt) => game.step(dt));
+
+let frozen = params.t !== null;
+let dirty = true;
+let ready = false;
+let lastFrameTime = 0;
+let lastReal = performance.now();
+let fps = 0;
+
+function drawFrame(): void {
+  const dz = ctx.space.recentre(game.sim.player.s);
+  if (dz !== 0) ctx.bus.emit('origin:shift', { dz });
+  ctx.space.follow(lerpState(game.sim.player, clock.alpha).s);
+  const time = clock.time + clock.alpha * SIM_DT;
+  const frame: FrameInfo = { time, dt: Math.max(0, time - lastFrameTime), alpha: clock.alpha, sim: game.sim };
+  lastFrameTime = time;
+  world.update(frame);
+  vehicles.update(frame);
+  game.update(frame);
+  render.render(frame);
+  dirty = false;
+}
+
+function stepTo(t: number): DebugState {
+  frozen = true;
+  if (t < clock.time) {
+    clock.reset();
+    lastFrameTime = 0;
+    game.reset(params.seed);
+  }
+  clock.stepTo(t);
+  drawFrame();
+  return state();
+}
+
+function state(): DebugState {
+  const { sim } = game;
+  return {
+    ready,
+    frozen,
+    time: clock.time,
+    mode: sim.mode,
+    stage: render.stage.current,
+    wiping: render.stage.wiping,
+    speedKmh: sim.player.speed * 3.6,
+    position: { s: sim.player.s, x: sim.player.x },
+    traffic: sim.traffic.map(({ id, s, x, type }) => ({ id, s, x, type })),
+    score: sim.score,
+    crashes: sim.crashes,
+    fps,
+    ...render.stats,
+    gpu: render.gpu,
+    errors: [...errors],
+  };
+}
+
+function resize(): void {
+  render.resize(window.innerWidth, window.innerHeight);
+  dirty = true;
+}
+
+function loop(now: number): void {
+  requestAnimationFrame(loop);
+  const elapsed = (now - lastReal) / 1000;
+  lastReal = now;
+  if (frozen) {
+    if (dirty) drawFrame();
+    return;
+  }
+  if (elapsed > 0) fps += (1 / elapsed - fps) * (fps === 0 ? 1 : 0.05);
+  clock.advance(elapsed);
+  drawFrame();
+}
+
+window.addEventListener('resize', resize);
+canvas.addEventListener('webglcontextlost', () => console.error('WebGL context lost'));
+ctx.bus.on('stage:changed', () => (dirty = true));
+
+window.__game = {
+  get state() {
+    return state();
+  },
+  stepTo,
+  resume() {
+    frozen = false;
+    lastReal = performance.now();
+  },
+  setStage(stage, wipe = false) {
+    render.stage.request(toStage(stage), wipe);
+    if (frozen) drawFrame();
+  },
+  bench(frames = 120) {
+    const gl = canvas.getContext('webgl2')!;
+    const pixel = new Uint8Array(4);
+    const times: number[] = [];
+    for (let i = 0; i < frames; i++) {
+      const start = performance.now();
+      clock.stepTo(clock.time + 1 / 60);
+      drawFrame();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      times.push(performance.now() - start);
+    }
+    const sorted = [...times].sort((a, b) => a - b);
+    return {
+      frames,
+      msMean: times.reduce((a, b) => a + b, 0) / frames,
+      msP95: sorted[Math.floor(frames * 0.95)] ?? 0,
+    };
+  },
+};
+
+resize();
+if (params.t !== null) stepTo(params.t);
+ready = true;
+requestAnimationFrame(loop);

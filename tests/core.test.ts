@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { CHUNK_LENGTH, ORIGIN_STEP, SIM_DT } from '../src/core/config';
+import { FixedClock } from '../src/core/loop';
+import { parseParams } from '../src/core/params';
+import { Rng } from '../src/core/rng';
+import { RoadSpace } from '../src/core/space';
+import { LAYER, layerMask } from '../src/core/stages';
+import { PUDDLE_TILE, WetnessField } from '../src/core/wetness';
+
+describe('Rng', () => {
+  it('repeats for a seed, and forks do not depend on use', () => {
+    const a = new Rng(7);
+    const b = new Rng(7);
+    b.next();
+    expect(a.fork('x', 3).next()).toBe(b.fork('x', 3).next());
+    expect(a.fork('x', 3).next()).not.toBe(a.fork('x', 4).next());
+  });
+});
+
+describe('FixedClock', () => {
+  it('takes the same number of steps at any frame rate', () => {
+    let steps = 0;
+    const clock = new FixedClock(() => steps++);
+    clock.stepTo(12);
+    expect(steps).toBe(1440);
+    clock.advance(SIM_DT * 2.5);
+    expect(steps).toBe(1442);
+    expect(clock.alpha).toBeCloseTo(0.5);
+    expect(() => clock.stepTo(1)).toThrow();
+  });
+});
+
+describe('RoadSpace', () => {
+  it('keeps the player near the origin and positions continuous', () => {
+    const space = new RoadSpace();
+    const s = 1_000_000.25;
+    const before = space.toZ(s);
+    const dz = space.recentre(s);
+    expect(space.toZ(s)).toBeCloseTo(before + dz, 6);
+    expect(Math.abs(space.toZ(s))).toBeLessThanOrEqual(ORIGIN_STEP);
+    expect(space.recentre(s + 1)).toBe(0);
+  });
+
+  it('shifts by whole chunks and texture tiles', () => {
+    expect(ORIGIN_STEP % CHUNK_LENGTH).toBe(0);
+    expect(ORIGIN_STEP % PUDDLE_TILE).toBe(0);
+  });
+});
+
+describe('stages', () => {
+  it('never reflects the ground and swaps flat for detail geometry', () => {
+    const has = (mask: number, layer: number) => (mask & (1 << layer)) !== 0;
+    expect(has(layerMask(6, 'mirror'), LAYER.GROUND)).toBe(false);
+    expect(has(layerMask(0, 'main'), LAYER.FLAT)).toBe(true);
+    expect(has(layerMask(0, 'main'), LAYER.DETAIL)).toBe(false);
+    expect(has(layerMask(1, 'main'), LAYER.FLAT)).toBe(false);
+    expect(has(layerMask(1, 'main'), LAYER.STAGE1)).toBe(true);
+    expect(has(layerMask(2, 'main'), LAYER.STAGE1)).toBe(false);
+    expect(has(layerMask(4, 'main'), LAYER.FX)).toBe(false);
+    expect(has(layerMask(5, 'main'), LAYER.FX)).toBe(true);
+  });
+});
+
+describe('parseParams', () => {
+  it('has defaults and clamps', () => {
+    expect(parseParams('')).toMatchObject({ seed: 1, stage: 6, t: null, hud: 'full', autodrive: false, quality: 'high' });
+    expect(parseParams('?stage=99&t=12&hud=0&wipe=2&quality=nope')).toMatchObject({
+      stage: 6, t: 12, hud: 'off', wipe: 1, wipeFrom: 5, quality: 'high',
+    });
+  });
+});
+
+describe('WetnessField', () => {
+  it('tiles and has both dry and wet areas', () => {
+    const field = new WetnessField(new Rng(1));
+    expect(field.puddleAt(3, 10)).toBe(field.puddleAt(3 + PUDDLE_TILE, 10 + PUDDLE_TILE));
+    const share = field.data.filter((v) => v > 128).length / field.data.length;
+    expect(share).toBeGreaterThan(0.1);
+    expect(share).toBeLessThan(0.9);
+  });
+});

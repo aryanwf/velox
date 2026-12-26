@@ -1,0 +1,51 @@
+import type { Stage } from '../core/stages';
+
+/** Everything about the environment that depends on the stage. Post effects are switched in pipeline.ts. */
+export interface StageLook {
+  readonly skyTop: number;
+  readonly skyHorizon: number;
+  readonly fogColor: number;
+  readonly fogDensity: number;
+  readonly hemi: number;
+  readonly sun: number;
+  /** Multiplier on the LightRegistry pool. */
+  readonly lamps: number;
+  readonly emissive: number;
+  readonly night: number;
+  readonly wetness: number;
+  readonly reflection: number;
+  readonly ripple: number;
+  readonly rain: number;
+  readonly roadRoughness: number;
+  readonly exposure: number;
+}
+
+const FLAT: StageLook = {
+  skyTop: 0x1d3a5c, skyHorizon: 0x3f8296, fogColor: 0x3f8296, fogDensity: 0.0004,
+  hemi: 2.4, sun: 1.2, lamps: 0, emissive: 0.2, night: 0,
+  wetness: 0, reflection: 0, ripple: 0, rain: 0, roadRoughness: 1, exposure: 1,
+};
+
+const DUSK: StageLook = {
+  ...FLAT, skyTop: 0x2c4562, skyHorizon: 0x6a7f90, fogColor: 0x66747f, fogDensity: 0.0055,
+  hemi: 2, sun: 0.5, emissive: 0.08, roadRoughness: 0.95,
+};
+
+const NIGHT: StageLook = {
+  ...DUSK, skyTop: 0x10161c, skyHorizon: 0x1a1d20, fogColor: 0x14171a, fogDensity: 0.004,
+  hemi: 0.3, sun: 0.05, lamps: 1, emissive: 1, night: 1, wetness: 1, reflection: 1, roadRoughness: 0.8,
+};
+
+const HAZE: StageLook = {
+  ...NIGHT, skyTop: 0x1a242a, skyHorizon: 0x3a332b, fogColor: 0x2e2820, fogDensity: 0.0075, ripple: 1, rain: 1,
+};
+
+export const STAGE_LOOKS: Readonly<Record<Stage, StageLook>> = {
+  0: FLAT,
+  1: DUSK,
+  2: DUSK,
+  3: { ...DUSK, wetness: 1, reflection: 1, roadRoughness: 0.8 },
+  4: NIGHT,
+  5: HAZE,
+  6: HAZE,
+};
