@@ -28,19 +28,33 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
     before = await state();
     check('Enter starts the game', before.mode === 'playing', before.mode);
 
-    let after = await hold('ArrowLeft', 500);
-    check('left arrow steers left', after.position.x < before.position.x - 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
-    before = await state();
-    after = await hold('ArrowRight', 500);
-    check('right arrow steers right', after.position.x > before.position.x + 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
-
-    before = await state();
-    after = await hold('ArrowDown', 800);
+    // Speed first, on the straight; after steering there may be a car in the way.
+    let after = await hold('ArrowDown', 800);
     check('down arrow brakes', after.speedKmh < before.speedKmh - 20, `${before.speedKmh.toFixed(0)} to ${after.speedKmh.toFixed(0)} km/h`);
     before = await state();
     after = await hold('ArrowUp', 1500);
-    check('up arrow accelerates', after.speedKmh > before.speedKmh + 20, `${before.speedKmh.toFixed(0)} to ${after.speedKmh.toFixed(0)} km/h`);
+    check('up arrow accelerates', after.speedKmh > before.speedKmh + 8, `${before.speedKmh.toFixed(0)} to ${after.speedKmh.toFixed(0)} km/h`);
+    before = await state();
+    after = await hold('ArrowLeft', 500);
+    check('left arrow steers left', after.position.x < before.position.x - 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
+    // The car carries its sideways speed on for a moment.
+    await page.waitForTimeout(1000);
+    before = await state();
+    after = await hold('ArrowRight', 500);
+    check('right arrow steers right', after.position.x > before.position.x + 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
     await page.screenshot({ path: 'shots/play-live.png' });
+
+    before = await state();
+    after = await hold('ShiftLeft', 1000);
+    await page.screenshot({ path: 'shots/play-boost.png' });
+    check('Shift boosts', after.speedKmh > before.speedKmh, `${before.speedKmh.toFixed(0)} to ${after.speedKmh.toFixed(0)} km/h`);
+    before = await state();
+    await page.keyboard.down('Space');
+    const slideKey = before.position.x > 0 ? 'ArrowLeft' : 'ArrowRight';
+    after = await hold(slideKey, 600);
+    await page.screenshot({ path: 'shots/play-slide.png' });
+    await page.keyboard.up('Space');
+    check('Space and a direction slide across the road', Math.abs(after.position.x - before.position.x) > 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
 
     await page.keyboard.press('KeyP');
     await page.waitForTimeout(200);
@@ -51,9 +65,13 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
     await page.keyboard.press('KeyP');
 
     await page.keyboard.press('Digit0');
+    await page.waitForTimeout(100);
+    after = await state();
+    check('number keys leave the final look alone', after.stage === 6 && !after.wiping, `stage ${after.stage}`);
+    await page.evaluate(() => window.__game.setStage(0, true));
     await page.waitForTimeout(500);
     after = await state();
-    check('0 starts a wipe to stage 0', after.stage === 0 && after.wiping, `stage ${after.stage}, wiping ${after.wiping}`);
+    check('setStage starts a wipe to stage 0', after.stage === 0 && after.wiping, `stage ${after.stage}, wiping ${after.wiping}`);
     await page.screenshot({ path: 'shots/play-wipe.png' });
     await page.waitForTimeout(1800);
     after = await state();

@@ -1,25 +1,172 @@
+import { BoxGeometry, Color, Vector3 } from 'three';
 import { CHUNK_LENGTH } from '../core/config';
+import type { LightEmitter } from '../core/lights';
+import { LAYER } from '../core/stages';
 import type { GameContext, WorldModule } from '../core/types';
-import { Chunk, createWorldAssets } from './chunk';
+import { FACADE_ATTRIBUTES, facadeExtension } from './facade';
+import { createGround } from './ground';
+import { createKit, type KitName } from './kit';
+import { ChunkPlan, LAMP, MAX_SIGN_LIGHTS, planChunk, SIGN_COLORS } from './layout';
+import { PART_ATTRIBUTES, partExtension } from './parts';
+import { Pool } from './pools';
+import { glyphAtlas, SIGN_ATTRIBUTES, signExtension } from './signs';
+import { loadSurfaceTextures } from './surfaceTextures';
+
+// Loaded before anything is built, so the first frame is already complete.
+const textures = await loadSurfaceTextures();
 
 /** Metres of street kept behind the player, for the chase camera and mirrors. */
 const BEHIND = CHUNK_LENGTH;
 
+interface PartSetup {
+  /** Room per chunk, averaged over all chunks in reach. */
+  max: number;
+  /** Metres ahead at which the part is still drawn. */
+  reach: number;
+  reflect?: boolean;
+}
+
+/** Small parts end where haze and distance hide them. Tall and lit ones go all the way. */
+const PARTS: Readonly<Record<KitName, PartSetup>> = {
+  box: { max: 420, reach: 1000, reflect: true },
+  pipe: { max: 40, reach: 400, reflect: true },
+  pipeBracket: { max: 4, reach: 64 },
+  acUnit: { max: 90, reach: 256 },
+  balcony: { max: 60, reach: 384, reflect: true },
+  fireEscape: { max: 50, reach: 320, reflect: true },
+  louvre: { max: 30, reach: 192 },
+  duct: { max: 60, reach: 320 },
+  awning: { max: 20, reach: 256 },
+  waterTank: { max: 8, reach: 384 },
+  roofUnit: { max: 18, reach: 256 },
+  roofHut: { max: 8, reach: 384 },
+  antenna: { max: 16, reach: 512 },
+  lamp: { max: 4, reach: 1000, reflect: true },
+  bollard: { max: 36, reach: 448 },
+  gantry: { max: 1, reach: 1000, reflect: true },
+  footbridge: { max: 1, reach: 1000, reflect: true },
+  cables: { max: 4, reach: 384 },
+  bin: { max: 10, reach: 192 },
+  cabinet: { max: 10, reach: 192 },
+  standpipe: { max: 8, reach: 128 },
+  newsbox: { max: 8, reach: 192 },
+  dumpster: { max: 10, reach: 256 },
+  barrier: { max: 8, reach: 256 },
+  adPanel: { max: 6, reach: 1000, reflect: true },
+  shelter: { max: 6, reach: 384, reflect: true },
+  kiosk: { max: 6, reach: 384, reflect: true },
+  treePlanter: { max: 6, reach: 320 },
+  guardRail: { max: 32, reach: 256 },
+  jersey: { max: 32, reach: 320 },
+  hoarding: { max: 32, reach: 384, reflect: true },
+  cone: { max: 24, reach: 192 },
+  pipeBridge: { max: 1, reach: 512, reflect: true },
+  lightString: { max: 3, reach: 384, reflect: true },
+};
+
+interface Slot {
+  readonly plan: ChunkPlan;
+  readonly lamps: LightEmitter[];
+  readonly signs: LightEmitter[];
+}
+
 export function createWorld(ctx: GameContext): WorldModule {
-  const assets = createWorldAssets(ctx);
-  const count = Math.ceil((ctx.quality.drawDistance + BEHIND) / CHUNK_LENGTH) + 1;
-  const chunks = Array.from({ length: count }, () => new Chunk(ctx, assets));
+  const { surfaces, scene, quality } = ctx;
+  const count = Math.ceil((quality.drawDistance + BEHIND) / CHUNK_LENGTH) + 1;
+  const reach = (metres: number) => Math.min(count, Math.ceil((metres + BEHIND) / CHUNK_LENGTH) + 1);
+  const box = () => new BoxGeometry(1, 1, 1);
+
+  const facadeMaterials = {
+    flat: surfaces.standard({ roughness: 1 }, 'none', facadeExtension('flat', textures)),
+    clay: surfaces.standard({ roughness: 1 }, 'none', facadeExtension('clay', textures)),
+    pbr: surfaces.standard({ roughness: 1 }, 'surface', facadeExtension('pbr', textures)),
+  };
+  const facades = new Pool(scene, box(), facadeMaterials.pbr, LAYER.SHARED, 24, count, FACADE_ATTRIBUTES);
+  ctx.stageMaterials.bind(facades.mesh, facadeMaterials);
+
+  const glyphs = glyphAtlas(ctx.rng.fork('glyphs'));
+  const signMaterials = {
+    clay: surfaces.standard({ roughness: 1 }, 'none', signExtension(glyphs, 'clay')),
+    pbr: surfaces.standard({ roughness: 0.45 }, 'none', signExtension(glyphs, 'pbr')),
+  };
+  const signs = new Pool(scene, box(), signMaterials.pbr, LAYER.DETAIL, 48, count, SIGN_ATTRIBUTES);
+  ctx.stageMaterials.bind(signs.mesh, signMaterials);
+
+  const partMaterials = {
+    clay: surfaces.standard({ roughness: 1, vertexColors: true }, 'none', partExtension('clay', textures)),
+    pbr: surfaces.standard({ roughness: 0.95, vertexColors: true }, 'surface', partExtension('pbr', textures)),
+  };
+  const kit = createKit();
+  const parts = new Map<KitName, Pool>();
+  for (const [name, setup] of Object.entries(PARTS) as [KitName, PartSetup][]) {
+    const layer = setup.reflect ? LAYER.DETAIL : LAYER.DETAIL_NO_REFLECT;
+    const pool = new Pool(scene, kit[name], partMaterials.pbr, layer, setup.max, reach(setup.reach), PART_ATTRIBUTES);
+    pool.mesh.name = name;
+    ctx.stageMaterials.bind(pool.mesh, partMaterials);
+    parts.set(name, pool);
+  }
+
+  const emitter = (kind: LightEmitter['kind'], color: Color, intensity: number, range: number, volumetric: number) =>
+    ctx.lights.add({ kind, position: new Vector3(), color, intensity, range, volumetric, priority: 1, enabled: true });
+  const slots: Slot[] = Array.from({ length: count }, () => ({
+    plan: new ChunkPlan(),
+    lamps: Array.from({ length: (2 * CHUNK_LENGTH) / LAMP.spacing }, () => emitter('lamp', new Color(1, 0.74, 0.44), LAMP.intensity, 40, 1)),
+    signs: Array.from({ length: MAX_SIGN_LIGHTS }, () => emitter('sign', new Color(), 0, 24, 0.5)),
+  }));
+  const placeGround = createGround(ctx, count, textures);
+
+  let drawnFirst = Number.NaN;
+  let drawnOrigin = Number.NaN;
+
+  /** Copies every chunk in reach into the pools. Runs when a chunk is replaced or the origin moves. */
+  function pack(first: number): void {
+    const pools = [facades, signs, ...parts.values()];
+    for (const pool of pools) pool.begin();
+    for (let i = 0; i < count; i++) {
+      const { plan } = slots[(((first + i) % count) + count) % count] as Slot;
+      const z = ctx.space.toZ(plan.index * CHUNK_LENGTH);
+      facades.append(plan.facades, z);
+      signs.append(plan.signs, z);
+      for (const [name, list] of plan.parts) {
+        const pool = parts.get(name)!;
+        if (i < pool.reach) pool.append(list, z);
+      }
+    }
+    for (const pool of pools) pool.commit();
+  }
+
+  function placeLights({ plan, lamps, signs: signLights }: Slot): void {
+    const base = ctx.space.toZ(plan.index * CHUNK_LENGTH);
+    lamps.forEach((lamp, i) => {
+      const side = i % 2 === 0 ? -1 : 1;
+      const offset = (side < 0 ? LAMP.zLeft : LAMP.zRight) + (i >> 1) * LAMP.spacing;
+      lamp.position.set(side * LAMP.headX, LAMP.headY - 0.25, base - offset);
+    });
+    signLights.forEach((light, i) => {
+      const planned = plan.lights[i]!;
+      light.enabled = i < plan.lightCount;
+      if (!light.enabled) return;
+      light.position.set(planned.x, planned.y, base + planned.z);
+      light.color.setRGB(...(SIGN_COLORS[planned.color] as [number, number, number]));
+      light.intensity = planned.intensity;
+    });
+  }
 
   return {
     stats: { chunks: count },
     update({ sim }) {
       const first = Math.floor((sim.player.s - BEHIND) / CHUNK_LENGTH);
+      if (first === drawnFirst && ctx.space.originS === drawnOrigin) return;
       // Driving makes at most one chunk stale per frame. A restart or stepTo makes many, and they must all be there at once.
       for (let index = first; index < first + count; index++) {
-        const chunk = chunks[((index % count) + count) % count] as Chunk;
-        if (chunk.index !== index) chunk.populate(index, ctx.rng.fork('chunk', index));
+        const slot = slots[((index % count) + count) % count] as Slot;
+        if (slot.plan.index !== index) planChunk(slot.plan, index, ctx.rng.fork('chunk', index), quality.propDensity);
+        placeLights(slot);
       }
-      for (const chunk of chunks) chunk.place(ctx.space.toZ(chunk.index * CHUNK_LENGTH));
+      pack(first);
+      placeGround(ctx.space.toZ(first * CHUNK_LENGTH));
+      drawnFirst = first;
+      drawnOrigin = ctx.space.originS;
     },
   };
 }
