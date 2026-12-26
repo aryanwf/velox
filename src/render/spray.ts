@@ -90,7 +90,7 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
         // Light of the street on this side and above, very blurred.
         vec3 sky = textureLod(uStreetB, vec3(side * 0.8, 0.5, -0.35), 5.0).rgb + textureLod(uStreetB, vec3(side * 0.25, 0.45, -1.0), 4.0).rgb;
         vec3 tail = vec3(1.0, 0.16, 0.06) * exp(-3.0 * max(local.z - box.z, 0.0)) * smoothstep(1.1, 0.3, abs(local.y - 0.5));
-        vLight = min(sky, vec3(2.5)) * 0.55 + vec3(0.018, 0.022, 0.024) + tail * (hero ? 0.35 : 0.55);
+        vLight = min(sky, vec3(2.5)) * 0.9 + vec3(0.1, 0.105, 0.1) + tail * (hero ? 0.35 : 0.55);
 
         float water = uWet[id] * pace * pace;
         float fade = smoothstep(0.0, 0.1, age) * (1.0 - age);
