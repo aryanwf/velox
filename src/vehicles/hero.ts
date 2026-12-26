@@ -1,4 +1,4 @@
-import { Group, Mesh, type Object3D, type Vector3 } from 'three';
+import { Group, Mesh, type IUniform, type Object3D, type Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LAYER } from '../core/stages';
@@ -14,6 +14,8 @@ const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync
 
 export interface Hero {
   readonly group: Group;
+  /** 0 on the street, 1 in the showroom: what the paint reflects. */
+  readonly studio: IUniform<number>;
   readonly config: VehicleConfig;
   applyConfig(config: VehicleConfig): void;
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
@@ -72,6 +74,7 @@ export function createHero(ctx: GameContext): Hero {
 
   return {
     group,
+    studio: materials.uniforms.uStudio,
     get config() {
       return config;
     },
