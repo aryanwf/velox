@@ -18,6 +18,7 @@ import type { EventBus } from './events';
 import type { LightRegistry } from './lights';
 import type { UrlParams } from './params';
 import type { Rng } from './rng';
+import type { GraphicsSettings } from './settings';
 import type { RoadSpace } from './space';
 import type { Stage, StageMaterials } from './stages';
 import type { VehicleConfig } from './vehicleConfig';
@@ -226,6 +227,8 @@ export interface GameContext {
   readonly camera: PerspectiveCamera;
   readonly params: UrlParams;
   readonly quality: QualitySettings;
+  /** Changeable while running; the object itself stays the same. */
+  readonly settings: GraphicsSettings;
   readonly rng: Rng;
   readonly bus: EventBus;
   readonly space: RoadSpace;

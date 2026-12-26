@@ -226,6 +226,16 @@ URL parameters:
 | `quality=low`, `medium`, `high` or `ultra` | preset |
 | `wipe=0.5&wipeFrom=0` | hold the wipe line there, `stage` on the left |
 
+Player settings that apply at once live in `ctx.settings` (`src/core/settings.ts`), and can be set in the URL too:
+
+| | |
+|---|---|
+| `blur=0..1` | motion blur strength, 0 is off |
+| `drops=0` | no raindrops on the lens |
+| `dynres=0` | fixed resolution |
+| `weather=clear`, `drizzle`, `rain` or `storm` | stages 5 and 6 |
+| `time=dusk`, `night` or `dawn` | stages 5 and 6 |
+
 `window.__game` (types in `src/core/debug.ts`): `state`, `stepTo(t)`, `resume()`, `setStage(n, wipe)`, `bench(frames)`.
 
 ```
