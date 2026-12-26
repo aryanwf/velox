@@ -98,9 +98,18 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     ctx!.stageMaterials.apply(target);
   }
 
-  /** Builds every stage's shaders before the first frame, so that switching stages never stalls. */
+  /**
+   * Builds the shaders before the first frame, so that nothing stalls while driving.
+   * Development builds can switch stages, so they build every stage.
+   */
   function warmUp(time: number): void {
     warm = true;
+    if (!import.meta.env.DEV) {
+      applyStage(MAX_STAGE);
+      pipeline!.compile();
+      pipeline!.render(MAX_STAGE, { x: 0, width: 1 }, -1, time, 1);
+      return;
+    }
     // Each stage from 2 up uses the same materials. Compiling comes first because the driver does it in parallel.
     for (const s of [0, 1, 2] as const) {
       applyStage(s);
