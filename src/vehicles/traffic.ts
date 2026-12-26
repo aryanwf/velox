@@ -70,8 +70,7 @@ export function createTraffic(ctx: GameContext, max: number): (frame: FrameInfo)
 
   return (frame) => {
     for (const type of types) type.count = 0;
-    // Rivals borrow a traffic model until they have their own.
-    for (const car of [...frame.sim.traffic, ...frame.sim.rivals]) {
+    for (const car of frame.sim.traffic) {
       const type = types[car.type];
       if (!type) continue;
       const { s, x, yaw } = lerpState(car, frame.alpha);

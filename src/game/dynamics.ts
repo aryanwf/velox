@@ -3,7 +3,7 @@ import type { PlayerState, PodState } from '../core/types';
 import { HERO_SPEC } from '../core/vehicleSpecs';
 import type { Body } from './contact';
 import type { Controls } from './controls';
-import { TUNING, type TuningKey } from './tuning';
+import { TUNING } from './tuning';
 
 const G = 9.81;
 const TRACK = HERO_SPEC.pods[1]![0];
@@ -33,9 +33,6 @@ function slipCurve(angle: number): number {
   return Math.sign(angle) * force;
 }
 
-/** Factors on the tuning values, for upgrades and for cars with a character of their own. 1 or absent changes nothing. */
-export type CarSetup = Partial<Record<TuningKey, number>>;
-
 export interface Surroundings {
   /** 0..1 standing water. */
   puddleAt(x: number, s: number): number;
@@ -59,21 +56,13 @@ export class HeroDynamics implements Body {
   pitchRate = 0;
   /** Acceleration along the nose in the last step, m/s². */
   accel = 0;
-  /** Share of the air drag that is left in someone's slipstream. */
-  airShare = 1;
-  /** The shared tuning with this car's factors applied. */
-  private readonly tuning = { ...TUNING };
-  private age = 0;
   /** SpeedFeel.speed: steering gets heavier, grip thinner and the road rougher with it. */
   strain = 0;
   /** Lane the assist settles into after a tap; null while steering. */
   private laneGoal: number | null = null;
   private readonly ground = HERO_SPEC.pods.map(() => 0);
 
-  constructor(
-    readonly state: PlayerState,
-    public setup: CarSetup = {},
-  ) {}
+  constructor(readonly state: PlayerState) {}
 
   get s(): number {
     return this.state.s;
@@ -100,16 +89,15 @@ export class HeroDynamics implements Body {
     this.state.speed = v;
   }
   get mass(): number {
-    return TUNING.mass * (this.setup.mass ?? 1);
+    return TUNING.mass;
   }
   get inertia(): number {
-    return TUNING.yawInertia * (this.setup.yawInertia ?? 1);
+    return TUNING.yawInertia;
   }
 
   reset(): void {
     this.vx = this.yawRate = this.heaveRate = this.rollRate = this.pitchRate = this.accel = this.strain = 0;
     this.laneGoal = null;
-    this.age = 0;
     const p = this.state;
     HERO_SPEC.pods.forEach(([px, , pz], i) => {
       this.ground[i] = groundHeight(p.x + px, p.s - pz);
@@ -118,8 +106,7 @@ export class HeroDynamics implements Body {
   }
 
   step(dt: number, input: Controls, assist: number, around: Surroundings): void {
-    const T = this.tuning;
-    if (this.age++ % 60 === 0) for (const key of Object.keys(TUNING) as TuningKey[]) T[key] = TUNING[key] * (this.setup[key] ?? 1);
+    const T = TUNING;
     const p = this.state;
     const sin = Math.sin(p.yaw);
     const cos = Math.cos(p.yaw);
@@ -169,7 +156,7 @@ export class HeroDynamics implements Body {
     const coast = T.mass * T.coastDrag * (1 - p.thrust * 0.75) * clamp(u / 3, -1, 1);
     const wading = (waterFront + waterRear) * 180 * clamp(u / 30, -1, 1);
     const reverse = reversing && u > -REVERSE_SPEED ? -4000 * p.brake : 0;
-    const along = jets + reverse - brakes - coast - wading - T.drag * this.airShare * u * Math.abs(u);
+    const along = jets + reverse - brakes - coast - wading - T.drag * u * Math.abs(u);
     const across = frontForce + rearForce - T.drag * 2 * w * Math.abs(w);
 
     const ax = (along - frontForce * Math.sin(p.podSteer) * 0.5) / T.mass;
@@ -192,7 +179,7 @@ export class HeroDynamics implements Body {
   }
 
   private readControls(dt: number, input: Controls): void {
-    const T = this.tuning;
+    const T = TUNING;
     const p = this.state;
     const rate = T.steerSpeed * (1 - T.speedSteerLoss * this.strain) * dt;
     p.steer += clamp(input.steer - p.steer, -rate, rate);
@@ -210,7 +197,7 @@ export class HeroDynamics implements Body {
   /** How hard the front pods should turn the car, -1..1. */
   private steering(p: PlayerState, assist: number): number {
     if (p.handbrake) return p.steer * 0.7;
-    const T = this.tuning;
+    const T = TUNING;
     const fast = Math.max(6, Math.abs(p.speed));
     // Steering sets a direction of travel. The assist brings the car there, and back along the road on release.
     const reach = Math.min(T.laneSpeed, fast * 0.6);
@@ -238,7 +225,7 @@ export class HeroDynamics implements Body {
     if (this.laneGoal === null || Math.abs(this.laneGoal - p.x) > ROAD.laneWidth * 1.1) {
       const heading = Math.abs(this.vx) > 0.8 ? Math.sign(this.vx) : 0;
       // The first lane ahead of the drift that the car can still stop in; otherwise the nearest.
-      const stop = p.x + (heading * this.vx * this.vx) / (2.6 * this.tuning.cornering);
+      const stop = p.x + (heading * this.vx * this.vx) / (2.6 * TUNING.cornering);
       const ahead = ROAD.lanes.filter((x) => heading !== 0 && (x - stop) * heading > -0.6 && (x - p.x) * heading > 0.3);
       const choices = ahead.length > 0 ? ahead : ROAD.lanes;
       this.laneGoal = choices.reduce((near, x) => (Math.abs(x - stop) < Math.abs(near - stop) ? x : near));
@@ -248,7 +235,7 @@ export class HeroDynamics implements Body {
   }
 
   private suspend(dt: number, ax: number, ay: number): void {
-    const T = this.tuning;
+    const T = TUNING;
     const p = this.state;
     const omega = 2 * Math.PI * T.heaveHz;
     const spring = (T.mass * omega * omega) / 4;

@@ -100,18 +100,6 @@ export interface TrafficCarState extends VehicleState {
   wrecked: boolean;
 }
 
-export type RivalKind = 'racer' | 'police' | 'ghost';
-
-/**
- * Another hero-class car: an opponent, the police, or the ghost of an earlier run (no collisions; draw it see-through).
- * It has everything the player's car has. `type` and `variant` are for a traffic model as a stand-in.
- */
-export interface RivalState extends PlayerState, TrafficCarState {
-  readonly name: string;
-  readonly kind: RivalKind;
-  readonly config: VehicleConfig;
-}
-
 /** How fast it should feel, for everything that sells speed: camera, motion blur, rain, wind. Written once per step. */
 export interface SpeedFeel {
   /** 0..1, not linear: nearly 0 up to 100 km/h, about 0.2 at 150, 0.6 at 200 and 1 at full boost. */
@@ -129,8 +117,6 @@ export interface SimState {
   mode: GameMode;
   readonly player: PlayerState;
   readonly traffic: readonly TrafficCarState[];
-  /** Empty outside races and pursuits. The list is replaced when a run starts. */
-  readonly rivals: readonly RivalState[];
   readonly feel: Readonly<SpeedFeel>;
   score: number;
   combo: number;

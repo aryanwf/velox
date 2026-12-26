@@ -1,5 +1,4 @@
-import { ROAD, SIM_DT } from '../core/config';
-import { Rng } from '../core/rng';
+import { ROAD } from '../core/config';
 import type { Body } from './contact';
 import { neutral, type Controls } from './controls';
 import { TUNING } from './tuning';
@@ -13,7 +12,7 @@ const CHANGE = 4;
 /** Steps that must be free to keep a speed. */
 const SOON = 13;
 /** Simulation steps between two plans. */
-const REPLAN = 14;
+const REPLAN = 10;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -24,9 +23,6 @@ export interface PilotStyle {
   caution: number;
   /** Uses the boost on free stretches. */
   boosts?: boolean;
-  /** Lapses of attention per minute: for up to a second and a half it drives on without looking. */
-  slips?: number;
-  seed?: number;
 }
 
 /** Something on the road. Traffic also shows where it is about to go. */
@@ -49,7 +45,6 @@ export class Pilot {
   private speed = 0;
   private clear = STEPS;
   private wait = 0;
-  private rng = new Rng(1);
   /** Bit per lane and step: taken by someone else. */
   private readonly taken = new Uint8Array(STEPS + CHANGE + 1);
 
@@ -58,7 +53,6 @@ export class Pilot {
   reset(x: number): void {
     this.goal = nearestLane(x);
     this.wait = 0;
-    this.rng = new Rng(this.style.seed ?? 1).fork('pilot');
     this.speed = this.style.pace;
     Object.assign(this.controls, neutral());
   }
@@ -67,7 +61,6 @@ export class Pilot {
     const { pace, boosts } = this.style;
     if (this.wait-- <= 0) {
       this.wait = REPLAN;
-      if (this.rng.chance(((this.style.slips ?? 0) * REPLAN * SIM_DT) / 60)) this.wait = Math.round(this.rng.range(70, 180));
       this.decide(self, others);
     }
 
