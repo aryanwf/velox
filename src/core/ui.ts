@@ -144,13 +144,13 @@ export const SHIPPED = {
   lensDrops: false,
   dynamicResolution: false,
   /** Gameplay: sound that follows Preferences.volume. */
-  audio: false,
+  audio: true,
   /** Vehicles: the parts of VehicleConfig that are visible on the car. */
   paint: true,
-  finish: false,
-  wear: false,
-  livery: false,
-  number: false,
+  finish: true,
+  wear: true,
+  livery: true,
+  number: true,
   parts: false,
   models: false,
 };

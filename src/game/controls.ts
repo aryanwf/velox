@@ -1,3 +1,5 @@
+import { KEY_ACTIONS, PAD_ACTIONS, type KeyAction, type PadAction, type Preferences } from '../core/preferences';
+
 export interface Controls {
   /** -1..1, + is right. */
   steer: number;
@@ -11,28 +13,37 @@ export interface Controls {
 
 export const neutral = (): Controls => ({ steer: 0, throttle: 0, brake: 0, boost: false, handbrake: false, recover: false });
 
-const DRIVING_KEYS = new Set([
-  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyR',
-]);
+/** D-pad left and right in the standard layout. */
+const PAD_LEFT = 14;
+const PAD_RIGHT = 15;
 
-const STICK_DEADZONE = 0.12;
-
-/** Keyboard and gamepad. The simulation only ever sees the resulting Controls, so a run can be replayed from them. */
+/**
+ * Keyboard and gamepad, with the player's own bindings. The simulation only ever sees the resulting Controls,
+ * so a run can be replayed from them.
+ */
 export class Input {
   readonly controls = neutral();
+  /** The gamepad was touched last. */
+  usingPad = false;
   private readonly down = new Set<string>();
-  private padStart = false;
+  private padPause = false;
 
   constructor(
     target: Window,
-    private readonly onPress: (code: string) => void,
+    private readonly preferences: Preferences,
+    private readonly onPress: (press: 'pause' | 'start') => void,
   ) {
     target.addEventListener('keydown', (e) => {
-      if (DRIVING_KEYS.has(e.code)) e.preventDefault();
+      // Typing in a field or working a menu control is not driving.
+      if ((e.target as Element | null)?.closest?.('input, select, textarea, button')) return;
+      const action = this.action(e.code);
+      if (action) e.preventDefault();
       if (e.repeat) return;
+      this.usingPad = false;
       this.down.add(e.code);
       this.refresh();
-      onPress(e.code);
+      if (action === 'pause') onPress('pause');
+      else if (e.code === 'Enter') onPress('start');
     });
     target.addEventListener('keyup', (e) => {
       this.down.delete(e.code);
@@ -49,30 +60,38 @@ export class Input {
     if (navigator.getGamepads().some((p) => p?.connected)) this.refresh();
   }
 
+  private action(code: string): KeyAction | undefined {
+    return KEY_ACTIONS.find((action) => this.preferences.keys[action].includes(code));
+  }
+
   private refresh(): void {
     const c = this.controls;
-    const on = (...codes: string[]) => (codes.some((code) => this.down.has(code)) ? 1 : 0);
-    c.steer = on('ArrowRight', 'KeyD') - on('ArrowLeft', 'KeyA');
-    c.throttle = on('ArrowUp', 'KeyW');
-    c.brake = on('ArrowDown', 'KeyS');
-    c.boost = on('ShiftLeft', 'ShiftRight') === 1;
-    c.handbrake = on('Space') === 1;
-    c.recover = on('KeyR') === 1;
+    const { keys, pad: buttons, stickDeadzone } = this.preferences;
+    const on = (action: KeyAction) => (keys[action].some((code) => this.down.has(code)) ? 1 : 0);
+    c.steer = on('right') - on('left');
+    c.throttle = on('throttle');
+    c.brake = on('brake');
+    c.boost = on('boost') === 1;
+    c.handbrake = on('handbrake') === 1;
+    c.recover = on('recover') === 1;
 
     const pad = navigator.getGamepads().find((p) => p?.connected && p.mapping === 'standard');
     if (!pad) return;
-    const button = (i: number) => pad.buttons[i]?.value ?? 0;
+    const held = (action: PadAction) => pad.buttons[buttons[action]]?.value ?? 0;
     const stick = pad.axes[0] ?? 0;
-    const travel = Math.max(0, Math.abs(stick) - STICK_DEADZONE) / (1 - STICK_DEADZONE);
+    const travel = Math.max(0, Math.abs(stick) - stickDeadzone) / (1 - stickDeadzone);
+    if (travel > 0 || PAD_ACTIONS.some((action) => held(action) > 0.5)) this.usingPad = true;
     // Gentle around the centre, full at the edge.
     if (travel > 0) c.steer = Math.sign(stick) * Math.min(1, travel) ** 1.6;
-    c.throttle = Math.max(c.throttle, button(7));
-    c.brake = Math.max(c.brake, button(6));
-    c.boost ||= button(0) > 0.5;
-    c.handbrake ||= button(1) > 0.5 || button(5) > 0.5;
-    c.recover ||= button(3) > 0.5;
-    const start = button(9) > 0.5;
-    if (start && !this.padStart) this.onPress('PadStart');
-    this.padStart = start;
+    const across = (pad.buttons[PAD_RIGHT]?.value ?? 0) - (pad.buttons[PAD_LEFT]?.value ?? 0);
+    if (across !== 0) c.steer = across;
+    c.throttle = Math.max(c.throttle, held('throttle'));
+    c.brake = Math.max(c.brake, held('brake'));
+    c.boost ||= held('boost') > 0.5;
+    c.handbrake ||= held('handbrake') > 0.5;
+    c.recover ||= held('recover') > 0.5;
+    const pause = held('pause') > 0.5;
+    if (pause && !this.padPause) this.onPress('pause');
+    this.padPause = pause;
   }
 }

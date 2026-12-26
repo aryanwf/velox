@@ -7,7 +7,7 @@ import { FixedClock } from './core/loop';
 import { parseParams } from './core/params';
 import { loadPreferences } from './core/preferences';
 import { Rng } from './core/rng';
-import { parseSettings } from './core/settings';
+import { parseSettings, usePreferences } from './core/settings';
 import { RoadSpace } from './core/space';
 import { StageMaterials, toStage } from './core/stages';
 import { lerpState, type FrameInfo, type GameContext } from './core/types';
@@ -22,7 +22,10 @@ const errors = captureErrors();
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const uiRoot = document.querySelector<HTMLElement>('#ui')!;
 
-const params = parseParams(location.search);
+const preferences = loadPreferences();
+const asked = parseParams(location.search);
+// The address wins over the saved choice, for screenshots and checks.
+const params = new URLSearchParams(location.search).has('quality') ? asked : { ...asked, quality: preferences.quality };
 const rng = new Rng(params.seed);
 const wetness = new WetnessField(rng.fork('wetness'));
 const render = createRender(canvas, params, wetness);
@@ -33,7 +36,8 @@ const ctx: GameContext = {
   camera: new PerspectiveCamera(60, 1, 0.3, quality.drawDistance + 200),
   params,
   quality,
-  settings: parseSettings(location.search),
+  settings: usePreferences(parseSettings(location.search), preferences, location.search),
+  preferences,
   rng,
   bus: new EventBus(),
   space: new RoadSpace(),
@@ -49,7 +53,7 @@ render.attach(ctx);
 const world = createWorld(ctx);
 const vehicles = createVehicles(ctx);
 const game = createGame(ctx);
-const ui = createUi(ctx, uiRoot, game.ui, loadPreferences());
+const ui = createUi(ctx, uiRoot, game.ui, preferences);
 const clock = new FixedClock((dt) => game.step(dt));
 
 let frozen = params.t !== null;

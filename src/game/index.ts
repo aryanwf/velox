@@ -1,4 +1,5 @@
 import type { GameContext, GameModule } from '../core/types';
+import { createAudio } from './audio';
 import { updateChaseCamera } from './chaseCamera';
 import { Input } from './controls';
 import { createSession } from './session';
@@ -16,16 +17,21 @@ export function createGame(ctx: GameContext): GameModule {
   if (held > 0) sim.heldSpeed = held / 3.6;
   const scripted = params.autodrive || params.t !== null;
   if (scripted) sim.mode = 'playing';
+  const weather = { rain: 0, puddle: 0 };
+  const updateAudio = createAudio(ctx, () => ctx.preferences.volume, () => {
+    weather.rain = ctx.uniforms.uRain.value;
+    weather.puddle = ctx.uniforms.uWetness.value * ctx.wetness.puddleAt(sim.player.x, sim.player.s);
+    return weather;
+  });
   const updateSparks = createSparks(ctx);
   const session = createSession(ctx, sim);
 
-  const input = new Input(window, (code) => {
-    if ((code === 'Enter' || code === 'PadStart') && sim.mode === 'menu') {
-      session.actions.start('free');
-    } else if (code === 'KeyP' || code === 'PadStart') {
+  const input = new Input(window, ctx.preferences, (press) => {
+    if (press === 'pause') {
       if (sim.mode === 'playing') session.actions.pause();
-      else session.actions.resume();
-    }
+      else if (sim.mode === 'paused') session.actions.resume();
+      else if (input.usingPad && sim.mode === 'menu') session.actions.start('free');
+    } else if (sim.mode === 'menu') session.actions.start('free');
   });
 
   const degrees = (radians: number) => ((radians * 180) / Math.PI).toFixed(1);
@@ -41,6 +47,13 @@ export function createGame(ctx: GameContext): GameModule {
       })
     : () => {};
 
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const comfort = () => {
+    const { reducedMotion, cameraShake, fovEffect } = ctx.preferences;
+    const reduce = reducedMotion === 'on' || (reducedMotion === 'system' && calm.matches);
+    return { shake: reduce ? 0 : cameraShake, fov: reduce ? fovEffect * 0.4 : fovEffect };
+  };
+
   return {
     sim,
     ui: session,
@@ -51,8 +64,9 @@ export function createGame(ctx: GameContext): GameModule {
     },
     update(frame) {
       input.poll();
-      updateChaseCamera(ctx, frame, sim.camera);
+      updateChaseCamera(ctx, frame, sim.camera, comfort());
       updateSparks(frame);
+      updateAudio(frame);
       updatePanel();
     },
     reset(seed) {

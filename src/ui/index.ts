@@ -40,7 +40,7 @@ export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, pref
       noPrompt.set(sim.mode === 'playing' || params.hud === 'speed');
       if (sim.mode === last) return;
       last = sim.mode;
-      prompt.textContent = sim.mode === 'paused' ? 'Paused. P to continue.' : 'Enter to drive. Arrows or WASD drive, Space slides, Shift boosts, P pauses.';
+      prompt.textContent = sim.mode === 'paused' ? 'Paused. P to continue.' : 'Enter to drive. Arrows or WASD drive, Space slides, Shift boosts, R resets the car, P pauses, M mutes.';
     },
   };
 }
