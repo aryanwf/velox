@@ -40,17 +40,24 @@ export function updateChaseCamera(ctx: GameContext, frame: FrameInfo, motion: Ca
   const mix = (a: number, b: number) => a + (b - a) * frame.alpha;
   const view = camera.aspect < 1 ? PORTRAIT : LANDSCAPE;
   const { speed } = feel;
-  camera.fov = view.fov + (view.widen * speed + view.widenLate * speed * speed + 5 * feel.boost) * TUNING.cameraFov * comfort.fov;
+  camera.fov = view.fov + (view.widen * speed + view.widenLate * speed * speed) * TUNING.cameraFov * comfort.fov;
   const height = view.height - view.drop * speed;
   const gap = Math.max(closestGap(camera.fov, height), view.gap + view.stretch * speed + mix(motion.prevPull, motion.pull));
+  // Swings around the middle of the car, so that the tail stays in the frame in a slide.
+  const yaw = mix(motion.prevYaw, motion.yaw);
+  const arm = HERO_SPEC.length / 2 + gap;
+  // On a slope the camera climbs and tilts with the road.
+  const behind = { x: 0, y: 0, z: space.toZ(s - arm) };
+  space.place(behind);
+  const grade = ctx.track.sample(s).grade;
   camera.position.set(
-    mix(motion.prevX, motion.x),
-    height + mix(motion.prevShake, motion.shake) * comfort.shake,
-    space.toZ(s) + HERO_SPEC.length / 2 + gap,
+    mix(motion.prevX, motion.x) + Math.sin(yaw) * arm,
+    behind.y + height + mix(motion.prevShake, motion.shake) * comfort.shake,
+    space.toZ(s) + Math.cos(yaw) * arm,
   );
   const pitch = Math.atan((1 - 2 * HORIZON) * Math.tan((camera.fov * Math.PI) / 360));
   // Looks into the bend.
-  const ahead = { x: 0, y: 0, z: space.toZ(s + 16) };
-  camera.rotation.set(-pitch, -0.45 * space.place(ahead), 0, 'YXZ');
+  const into = -0.45 * space.place({ x: 0, y: 0, z: space.toZ(s + 16) });
+  camera.rotation.set(-pitch + Math.atan(grade), yaw + into, 0, 'YXZ');
   camera.updateProjectionMatrix();
 }
