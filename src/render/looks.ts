@@ -19,13 +19,15 @@ export interface StageLook extends Haze {
   readonly rain: number;
   readonly roadRoughness: number;
   readonly exposure: number;
+  /** Display colour that black turns into. */
+  readonly lift: readonly [number, number, number];
 }
 
 const FLAT: StageLook = {
   skyTop: 0x1d3a5c, skyHorizon: 0x3f8296, fogColor: 0x3f8296, fogDensity: 0.0004,
   hemi: 2.4, sun: 1.2, lamps: 0, emissive: 0.2, night: 0,
   wetness: 0, reflection: 0, ripple: 0, rain: 0, roadRoughness: 1, exposure: 1,
-  haze: 0, mist: 0, scatter: 0,
+  haze: 0, mist: 0, scatter: 0, lift: [0, 0, 0],
 };
 
 const DUSK: StageLook = {
@@ -49,6 +51,6 @@ export const STAGE_LOOKS: Readonly<Record<Stage, StageLook>> = {
   2: DUSK,
   3: { ...DUSK, wetness: 1, reflection: 1, roadRoughness: 0.8 },
   4: { ...NIGHT, hemi: 0.45, exposure: 0.75 },
-  5: { ...HAZE, exposure: 0.85 },
-  6: { ...HAZE, exposure: 0.6 },
+  5: { ...HAZE, exposure: 0.42, lift: [0.18, 0.145, 0.13] },
+  6: { ...HAZE, exposure: 0.62 },
 };

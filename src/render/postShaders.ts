@@ -14,6 +14,7 @@ uniform float uBloom;
 uniform float uToneMap;
 uniform float uExposure;
 uniform float uGrade;
+uniform vec3 uLift;
 uniform float uTime;
 uniform vec2 uSize;
 /** Wipe line in pixels, negative when there is none. */
@@ -27,24 +28,37 @@ vec3 toSrgb(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
 
+/** Values from docs/ART_BIBLE.md, section 10. */
+vec3 grade(vec3 c) {
+  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  // Cream belongs to warm light; cyan jets and signs keep their colour.
+  float cool = smoothstep(0.0, 0.12, c.b - c.r);
+  vec3 high = mix(vec3(1.06, 0.98, 0.86), vec3(0.98, 1.0, 1.02), cool);
+  c *= mix(vec3(0.72, 0.98, 1.16), high, smoothstep(0.1, 0.72, luma));
+  c = mix(vec3(luma), c, mix(0.72, 1.05, smoothstep(0.05, 0.45, luma)));
+  c = max(c - 0.022, 0.0) / 0.978;
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.55);
+  vec2 p = (vUv - vec2(0.5, 0.56)) * vec2(1.0, 1.05);
+  c *= 1.0 - 0.95 * smoothstep(0.08, 0.62, dot(p, p));
+  return c;
+}
+
 void main() {
   vec3 color = texture2D(tColor, vUv).rgb;
   if (uBloom > 0.0) color += texture2D(tBloom, vUv).rgb * uBloom;
   color *= uExposure;
-  color = mix(clamp(color, 0.0, 1.0), aces(color), uToneMap);
-  color = toSrgb(color);
-
-  if (uGrade > 0.0) {
-    float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    vec3 graded = color * mix(vec3(0.82, 1.03, 1.05), vec3(1.10, 1.0, 0.82), smoothstep(0.05, 0.65, luma));
-    graded = mix(graded, graded * graded * (3.0 - 2.0 * graded), 0.45);
-    vec2 p = vUv - 0.5;
-    graded *= 1.0 - 0.9 * dot(p, p);
-    float grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
-    graded += (grain - 0.5) * 0.02;
-    color = mix(color, graded, uGrade);
+  if (uToneMap > 0.0) {
+    // A little crosstalk lets very bright colours burn out to white instead of to a pure hue.
+    color = aces(mix(color, vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), 0.06));
   }
+  color = toSrgb(clamp(color, 0.0, 1.0));
+  // Ungraded haze is milky: its black is a warm grey.
+  color = uLift + color * (1.0 - uLift);
+  if (uGrade > 0.0) color = grade(color);
 
+  // One noise value per pixel hides the steps of an 8-bit screen; the grade adds film grain on top.
+  float grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  color += grain * (uToneMap / 255.0 + uGrade * 0.022 * (1.0 - 0.6 * color));
   if (uWipeX >= 0.0) {
     float d = abs(gl_FragCoord.x - uWipeX) / uSize.y * 1080.0;
     color += vec3(smoothstep(2.0, 1.0, d) + 0.35 * exp(-d / 6.0));

@@ -137,13 +137,13 @@ if (uReflectionStrength > 0.0) {
   vec2 nsrPos = vNsrStraight.xz;
   vec3 nsrWater = vec3(0.0);
   float nsrChop = mix(0.35, 1.0, nsrPuddle);
-  nsrWaves(nsrWater, nsrPos / 4.0 + uTime * vec2(0.13, 0.21), 0.026 * uRipple * nsrChop);
+  nsrWaves(nsrWater, nsrPos / 2.0 + uTime * vec2(0.13, 0.21), 0.026 * uRipple * nsrChop);
   nsrWaves(nsrWater, nsrPos.yx / 8.0 - uTime * vec2(0.05, 0.03), mix(0.0025, 0.022, uRipple));
   float nsrPixel = max(length(dFdx(nsrPos)), length(dFdy(nsrPos)));
   float nsrNear = uRipple * smoothstep(0.035, 0.006, nsrPixel);
   if (nsrNear > 0.0) nsrWater.xy += (nsrRings(nsrPos, 2.0) + nsrRings(nsrPos + 0.37, 3.0)) * 0.3 * nsrNear;
   // Damp asphalt is rough at a scale far below a pixel.
-  nsrWater.z += pow(mix(0.11, 0.004 + 0.013 * uRipple, nsrPuddle), 2.0);
+  nsrWater.z += pow(mix(0.11, 0.004 + 0.018 * uRipple, nsrPuddle), 2.0);
 
   // Twice, because the bent ray usually ends on a different object than the straight one.
   float nsrReach = nsrReachAt(nsrMirrorUv(nsrView, vec2(0.0), 1.0));
@@ -163,7 +163,7 @@ if (uReflectionStrength > 0.0) {
       + textureGrad(uReflectionMap, nsrMid + 1.6 * nsrStep, nsrWide, nsrLong).rgb);
 
   float nsrFacing = clamp(dot(nsrView, normalize(vec3(-nsrWater.x, 1.0, -nsrWater.y))), 0.0, 1.0);
-  float nsrFresnel = 0.05 + 0.95 * pow(1.0 - nsrFacing, 3.0);
+  float nsrFresnel = 0.035 + 0.965 * pow(1.0 - nsrFacing, 3.3);
   // The mirror already shows the lamps; their analytic highlight would draw them a second time as a pale round patch.
   outgoingLight -= totalSpecular * uReflectionStrength;
   outgoingLight = mix(outgoingLight, nsrMirror, nsrFresnel * mix(nsrWet, uWetness, 0.6 * nsrFresnel) * uReflectionStrength);
