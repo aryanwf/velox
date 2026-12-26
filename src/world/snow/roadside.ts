@@ -1,9 +1,9 @@
-import { Color } from 'three';
+import { Color, type BufferGeometry } from 'three';
 import type { Rng } from '../../core/rng';
 import { LAYER } from '../../core/stages';
 import type { GameContext, SurfaceExtension } from '../../core/types';
+import { Batch, type Placed } from '../shared/batch';
 import type { SnowField } from './field';
-import { Batch, type Placed, type SnowModels } from './forest';
 import { SNOW_LIGHT_GLSL, type SunUniforms } from './light';
 
 interface Prop extends Placed {
@@ -120,7 +120,7 @@ const REFILL = 8;
 const SIMPLER = 34;
 const SHADOWS = 130;
 
-export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUniforms, { nodes }: SnowModels): (playerS: number) => void {
+export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUniforms, nodes: ReadonlyMap<string, BufferGeometry>): (playerS: number) => void {
   const props = planProps(ctx, field);
   const material = ctx.surfaces.standard({ roughness: 1 }, 'none', EXTENSION(sun), 'rigid');
   const depth = ctx.surfaces.depth(undefined, 'rigid');

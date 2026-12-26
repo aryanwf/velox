@@ -2,15 +2,18 @@ import { Color } from 'three';
 import { createEnvironment } from '../../core/environment';
 import { trackPoint } from '../../core/track';
 import { lerpState, type GameContext, type WorldModule } from '../../core/types';
+import { loadGeometry } from '../shared/batch';
+import { createConifers, loadConifers } from '../shared/conifers';
+import { SNOW_MODELS } from './assets';
 import { SnowField } from './field';
-import { createForest, loadModels } from './forest';
+import { planTrees } from './forest';
 import { createGround, loadGround } from './ground';
 import { createSunUniforms } from './light';
 import { createRoadside } from './roadside';
 import { createSky, loadSky, skyLight } from './sky';
 
 // Loaded before anything is built, so the first frame is already complete.
-const [groundTextures, skyTexture, models] = await Promise.all([loadGround(), loadSky(), loadModels()]);
+const [groundTextures, skyTexture, conifers, roadside] = await Promise.all([loadGround(), loadSky(), loadConifers(), loadGeometry(SNOW_MODELS)]);
 
 /** Evening: the sun stands a little right of where the route ends, just above the mountains. Radians. */
 const SUN_TURN = 0.36;
@@ -38,8 +41,8 @@ export function createWorld(ctx: GameContext): WorldModule {
 
   const movers = [
     createGround(ctx, field, sun, groundTextures),
-    createForest(ctx, field, sun, models),
-    createRoadside(ctx, field, sun, models),
+    createConifers(ctx, conifers, planTrees(ctx, field), { glow: sun.uGlowColor, shadows: 230 }),
+    createRoadside(ctx, field, sun, roadside),
   ];
   const lake = findLake(ctx);
   const here = trackPoint();
