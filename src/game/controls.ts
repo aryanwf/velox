@@ -63,7 +63,7 @@ export class Input {
 
   /** Shakes the pad: `rough` for the body, `fine` for the tyres, and the triggers where the browser supports them. 0..1 each. */
   rumble(rough: number, fine: number, left: number, right: number): void {
-    const strength = this.preferences.rumble;
+    const strength = this.preferences.vibration;
     const now = performance.now();
     if (!this.usingPad || strength === 0 || now - this.lastRumble < 60) return;
     const pad = navigator.getGamepads().find((p) => p?.connected);
@@ -87,7 +87,7 @@ export class Input {
 
   private refresh(): void {
     const c = this.controls;
-    const { keys, pad: buttons, stickDeadzone } = this.preferences;
+    const { keys, pad: buttons, stickDeadzone, throttleDeadzone, brakeDeadzone, steeringSensitivity, steeringCurve } = this.preferences;
     const on = (action: KeyAction) => (keys[action].some((code) => this.down.has(code)) ? 1 : 0);
     c.steer = on('right') - on('left');
     c.throttle = on('throttle');
@@ -104,12 +104,13 @@ export class Input {
     const stick = pad.axes[0] ?? 0;
     const travel = Math.max(0, Math.abs(stick) - stickDeadzone) / (1 - stickDeadzone);
     if (travel > 0 || PAD_ACTIONS.some((action) => held(action) > 0.5)) this.usingPad = true;
-    // Gentle around the centre, full at the edge.
-    if (travel > 0) c.steer = Math.sign(stick) * Math.min(1, travel) ** 1.7;
+    // Gentle around the centre, full at the edge. More sensitivity reaches full lock before the end of the travel.
+    if (travel > 0) c.steer = Math.sign(stick) * Math.min(1, travel * (0.5 + steeringSensitivity)) ** (1 + 1.4 * steeringCurve);
     const across = (pad.buttons[PAD_RIGHT]?.value ?? 0) - (pad.buttons[PAD_LEFT]?.value ?? 0);
     if (across !== 0) c.steer = across;
-    c.throttle = Math.max(c.throttle, held('throttle'));
-    c.brake = Math.max(c.brake, held('brake'));
+    const pedal = (action: PadAction, dead: number) => Math.max(0, held(action) - dead) / (1 - dead);
+    c.throttle = Math.max(c.throttle, pedal('throttle', throttleDeadzone));
+    c.brake = Math.max(c.brake, pedal('brake', brakeDeadzone));
     c.handbrake ||= held('handbrake') > 0.5;
     c.shiftUp ||= held('shiftUp') > 0.5;
     c.shiftDown ||= held('shiftDown') > 0.5;

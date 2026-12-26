@@ -1,6 +1,7 @@
 import type { SurfaceExtension } from '../core/types';
 import { around, bindZones, bindMaterialLayers, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
 import { SIGN_COLORS } from './layout';
+import { SHOPS } from './shops';
 import type { SurfaceTextures } from './surfaceTextures';
 
 /** Which look of the same facade: coloured blocks, untextured, or final. */
@@ -59,25 +60,10 @@ float facMetal;
 float edge(float d, float w) { return clamp(d / max(w, 1e-4) + 0.5, 0.0, 1.0); }
 float rectCover(vec2 q, vec2 h, vec2 w) { return edge(h.x - abs(q.x), w.x) * edge(h.y - abs(q.y), w.y); }
 
-/** Rows of goods on a unit against a wall; q is metres along it and up. */
-vec3 shelves(vec3 c, vec2 q, float seed) {
-  if (q.y < 0.0 || q.y > 2.5) return c;
-  float pitch = 0.4;
-  float shelf = floor(q.y / pitch);
-  float up = fract(q.y / pitch) * pitch;
-  float cell = q.x * (4.0 + 3.0 * fract(seed)) + shelf * 0.37;
-  vec4 item = cityHash4(vec2(floor(cell), shelf + seed * 91.0));
-  float goods = step(up, 0.1 + 0.24 * item.x) * step(abs(fract(cell) - 0.5), 0.3 + 0.17 * item.y) * step(0.14, item.z);
-  vec3 good = mix(vec3(0.75, 0.62, 0.42), mix(vec3(0.6, 0.16, 0.08), vec3(0.16, 0.3, 0.3), item.w), step(0.62, item.y));
-  c = mix(c * 0.55, good * (0.35 + item.w * 0.9), goods);
-  c = mix(c, vec3(0.07, 0.045, 0.03), step(pitch - 0.045, up));
-  return mix(c, vec3(0.05, 0.035, 0.025), step(abs(mod(q.x, 1.15) - 0.575), 0.022));
-}
-
+${SHOPS}
 /** Light arriving from a room. g: point on the glass, from the room's lower left corner. d: ray, z into the room. */
-vec3 room(vec2 g, vec3 d, vec2 size, float depth, vec4 h, bool shop) {
-  vec3 warm = shop ? mix(vec3(1.0, 0.72, 0.4), vec3(1.0, 0.86, 0.66), h.x)
-    : h.x < 0.62 ? vec3(1.0, 0.62, 0.27) : h.x < 0.86 ? vec3(1.0, 0.82, 0.56) : vec3(0.62, 0.8, 1.0);
+vec3 room(vec2 g, vec3 d, vec2 size, float depth, vec4 h) {
+  vec3 warm = h.x < 0.62 ? vec3(1.0, 0.62, 0.27) : h.x < 0.86 ? vec3(1.0, 0.82, 0.56) : vec3(0.62, 0.8, 1.0);
   vec2 wall = (mix(vec2(0.0), size, step(0.0, d.xy)) - g) / (abs(d.xy) + 1e-4) * sign(d.xy + 1e-6);
   float tBack = depth / d.z;
   float t = min(tBack, min(wall.x, wall.y));
@@ -100,18 +86,11 @@ vec3 room(vec2 g, vec3 d, vec2 size, float depth, vec4 h, bool shop) {
   c *= 0.25 + 2.2 / (1.0 + dot(lamp, lamp));
 
   // Things standing in the room, as flat layers in front of the back wall.
-  if (shop) {
-    float z = 0.7 + 0.7 * h.y;
-    vec2 q = g + d.xy / d.z * z;
-    if (z < t * d.z && q.x > size.x * 0.06 && q.x < size.x * (0.7 + 0.24 * h.z)) c = shelves(c, q, h.w);
-    else if (t < tBack && wall.x <= wall.y) c = shelves(c, p.zy, h.w + 0.3);
-  } else {
-    float z = 0.5 + h.w;
-    vec2 q = g + d.xy / d.z * z;
-    float x = (q.x / size.x - 0.2 - 0.5 * h.y) * 4.0;
-    float shape = step(abs(x), 1.0) * step(q.y, 0.75 + 0.8 * cityHash(vec2(floor(x * 2.0), h.z * 57.0)));
-    if (z < t * d.z) c = mix(c, vec3(0.045, 0.03, 0.02), shape);
-  }
+  float z = 0.5 + h.w;
+  vec2 q = g + d.xy / d.z * z;
+  float x = (q.x / size.x - 0.2 - 0.5 * h.y) * 4.0;
+  float shape = step(abs(x), 1.0) * step(q.y, 0.75 + 0.8 * cityHash(vec2(floor(x * 2.0), h.z * 57.0)));
+  if (z < t * d.z) c = mix(c, vec3(0.045, 0.03, 0.02), shape);
   return c * warm;
 }
 
@@ -188,6 +167,11 @@ void facade(vec3 toEye) {
   }
   vec2 q = p - centre;
   float cover = opening ? rectCover(q, halfSize, fw) : 0.0;
+
+  // One shop fills two bays. Its neighbour is never of the same kind.
+  float shopPair = floor(cell.x * 0.5);
+  int shopKind = int(mod(floor(cityHash(vec2(sideSeed, 31.0)) * 8.0) + shopPair * (1.0 + 2.0 * floor(cityHash(vec2(sideSeed, 47.0)) * 3.0)), 8.0));
+  float shopSeed = cityHash(vec2(shopPair + 3.0, sideSeed));
 
   // Lit windows come in clumps: neighbouring rooms, sometimes a whole floor.
   float group = floor((cell.x + cell.y * 1.7) / 3.0);
@@ -276,6 +260,7 @@ void facade(vec3 toEye) {
         #ifdef FACADE_PBR
           col *= 0.6 + 0.8 * cityNoise(vec2(at.x * 5.0 + seed, at.y * 0.8));
         #endif
+        if (shutter < 1.5 && h.w > (works ? 0.55 : 0.25)) col = mix(col, graffiti(col, vec2(p.x, p.y), fract(h.w * 9.0 + shopSeed)), 1.0 - 0.6 * distant);
         rough = 0.55;
       } else {
         // Frame and glazing bars.
@@ -302,8 +287,8 @@ void facade(vec3 toEye) {
           float blind = step((halfSize.y - at.y) / (2.0 * halfSize.y), drop);
           if (lit) {
             vec4 rh = vec4(g4.y, h.yx, fract(h.w * 13.7));
-            vec3 inside = room(fromCorner, rd, cellSize, shop ? 3.2 : 3.8, rh, shop);
-            vec3 average = vec3(0.75, 0.52, 0.28) * (g4.y > 0.86 && !shop ? vec3(0.6, 1.1, 2.4) : vec3(1.0));
+            vec3 inside = shop ? shopRoom(shopKind, fromCorner, rd, cellSize, shopSeed) : room(fromCorner, rd, cellSize, 3.8, rh);
+            vec3 average = shop ? SHOP_LIGHT[shopKind] * 0.6 : vec3(0.75, 0.52, 0.28) * (g4.y > 0.86 ? vec3(0.6, 1.1, 2.4) : vec3(1.0));
             inside = mix(inside, average, distant);
             vec3 cloth = average * mix(0.35, 0.95, curtain < 0.35 ? edge(abs(fract(at.y * 14.0) - 0.5) - 0.12, fw.y * 14.0) : 0.6 + 0.4 * sin(at.x * 38.0) * (1.0 - distant));
             inside = mix(inside, cloth, blind);

@@ -1,5 +1,6 @@
 import type { GameContext, GameModule } from '../core/types';
 import { createAudio } from './audio';
+import { assistLevels } from './car/aids';
 import { updateChaseCamera } from './chaseCamera';
 import { Input } from './controls';
 import { createSession } from './session';
@@ -62,7 +63,7 @@ export function createGame(ctx: GameContext): GameModule {
     step(dt) {
       // The road is wet from stage 3 on, and grips accordingly.
       road.wet = stage.current >= 3 ? 1 : 0;
-      sim.assists = ctx.preferences.assists;
+      sim.assists = assistLevels(ctx.preferences.assists);
       sim.step(dt, input.controls, params.autodrive);
       session.step();
     },

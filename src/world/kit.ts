@@ -860,10 +860,8 @@ function hoarding(b: Builder): void {
   b.box(-0.03, 0.06, -half, 0.03, 2.3, half, board, 'xXY');
   for (const z of [-half + 0.06, 0]) b.box(-0.09, 0, z - 0.05, -0.03, 2.4, z + 0.05, STEEL, 'xYzZ');
   // Slanted warning blocks along the board.
-  for (let i = 0; i < 4; i++) {
-    const z = -half + i;
-    const m = i % 2 ? white : red;
-    b.face([[-0.035, 0.95, z], [-0.035, 0.95, z + 1], [-0.035, 1.25, z + 1], [-0.035, 1.25, z]], m);
+  for (const [z, m] of [[-half, red], [0, white]] as const) {
+    b.face([[-0.035, 0.95, z], [-0.035, 0.95, z + 2], [-0.035, 1.25, z + 2], [-0.035, 1.25, z]], m);
   }
   b.bar([0.03, 0.1, half - 0.1], [0.9, 0.05, half - 0.1], 0.06, 0.06, IRON);
   b.box(-0.09, 2.4, -0.08, 0.05, 2.56, 0.08, light(1, 0.42, 0.08, 4), 'xXYzZ');
@@ -1042,7 +1040,11 @@ function fence(b: Builder): void {
   const half = MODULE / 2;
   b.box(-0.04, 0, -half - 0.04, 0.04, 2.5, -half + 0.04, STEEL, 'xXYzZ');
   for (const y of [0.15, 1.2, 2.3]) b.bar([0, y, -half], [0, y, half], 0.035, 0.035, STEEL);
-  for (let i = 1; i < 8; i++) b.bar([0, 0.15, -half + i * 0.5], [0, 2.45, -half + i * 0.5], 0.03, 0.03, IRON);
+  // Braces and razor wire instead of pickets: a close row of bars seems to run backwards at speed.
+  b.bar([0, 0.15, -half], [0, 2.3, 0], 0.03, 0.03, IRON);
+  b.bar([0, 2.3, 0], [0, 0.15, half], 0.03, 0.03, IRON);
+  b.sheet([[0.01, 0.15, half], [0.01, 0.15, -half], [0.01, 0.95, -half], [0.01, 0.95, half]], paint(LAYER_OF.corrugated, 0.12, 0.125, 0.12));
+  b.bar([-0.1, 2.62, -half], [-0.1, 2.62, half], 0.12, 0.12, STEEL);
 }
 
 function container(b: Builder): void {

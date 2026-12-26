@@ -2,13 +2,17 @@ import type { QualityName } from './config';
 
 /** The player's choices, kept in this browser. Saves of races and cars belong to Gameplay and live elsewhere. */
 
-export const PREFERENCES_VERSION = 1;
+export const PREFERENCES_VERSION = 2;
 const STORE = 'nsr-preferences';
 
 /** Held or pressed while driving. Steering on a gamepad is always the left stick or the d-pad. */
-export const KEY_ACTIONS = ['throttle', 'brake', 'left', 'right', 'boost', 'handbrake', 'shiftUp', 'shiftDown', 'recover', 'pause'] as const;
+export const KEY_ACTIONS = [
+  'throttle', 'brake', 'left', 'right', 'handbrake', 'shiftUp', 'shiftDown', 'clutch', 'camera', 'lookBack', 'rewind', 'recover', 'pause', 'boost',
+] as const;
 export type KeyAction = (typeof KEY_ACTIONS)[number];
-export const PAD_ACTIONS = ['throttle', 'brake', 'boost', 'handbrake', 'shiftUp', 'shiftDown', 'recover', 'pause'] as const;
+export const PAD_ACTIONS = [
+  'throttle', 'brake', 'handbrake', 'shiftUp', 'shiftDown', 'clutch', 'camera', 'lookBack', 'rewind', 'recover', 'pause', 'boost',
+] as const;
 export type PadAction = (typeof PAD_ACTIONS)[number];
 
 /** KeyboardEvent.code values: a main key and a spare one. */
@@ -21,34 +25,42 @@ export const defaultKeys = (): KeyBindings => ({
   brake: ['ArrowDown', 'KeyS'],
   left: ['ArrowLeft', 'KeyA'],
   right: ['ArrowRight', 'KeyD'],
-  boost: ['ShiftLeft', 'ShiftRight'],
   handbrake: ['Space'],
   shiftUp: ['KeyE'],
   shiftDown: ['KeyQ'],
+  clutch: ['KeyF'],
+  camera: ['KeyC'],
+  lookBack: ['KeyV'],
+  rewind: ['Backspace'],
   recover: ['KeyR'],
   pause: ['Escape', 'KeyP'],
+  boost: ['ShiftLeft', 'ShiftRight'],
 });
 
-export const defaultPad = (): PadBindings => ({ throttle: 7, brake: 6, boost: 4, handbrake: 0, shiftUp: 1, shiftDown: 2, recover: 3, pause: 9 });
+export const defaultPad = (): PadBindings => ({
+  throttle: 7, brake: 6, handbrake: 0, shiftUp: 5, shiftDown: 4, clutch: 10, camera: 11, lookBack: 1, rewind: 3, recover: 2, pause: 9, boost: 12,
+});
+
+export const CAMERA_VIEWS = ['chase', 'far', 'cockpit', 'hood', 'bumper'] as const;
+export type CameraView = (typeof CAMERA_VIEWS)[number];
+
+/** Driving aids, each the player's own choice. The first value of every list is the easiest. */
+export const ASSISTS = {
+  abs: ['on', 'off'],
+  traction: ['on', 'off'],
+  stability: ['on', 'off'],
+  braking: ['full', 'light', 'off'],
+  steering: ['assisted', 'normal', 'simulation'],
+  line: ['full', 'braking', 'off'],
+  gearbox: ['automatic', 'manual', 'clutch'],
+  damage: ['none', 'looks', 'full'],
+  rewind: ['on', 'off'],
+} as const;
+export type Assist = keyof typeof ASSISTS;
+export type Assists = { [A in Assist]: (typeof ASSISTS)[A][number] };
 
 export const VOLUMES = ['master', 'engine', 'effects', 'ambience', 'music'] as const;
 export type Volume = (typeof VOLUMES)[number];
-
-export const STEERING_HELP = ['assisted', 'normal', 'simulation'] as const;
-export type SteeringHelp = (typeof STEERING_HELP)[number];
-
-/** Driving aids. The defaults suit a keyboard. */
-export interface Assists {
-  abs: boolean;
-  traction: boolean;
-  stability: boolean;
-  /** assisted: steers into slides and straightens up by itself. normal: limits the angle at speed. simulation: neither. */
-  steering: SteeringHelp;
-  /** The gearbox changes by itself. */
-  automatic: boolean;
-}
-
-export const defaultAssists = (): Assists => ({ abs: true, traction: true, stability: true, steering: 'assisted', automatic: true });
 
 export interface Preferences {
   version: typeof PREFERENCES_VERSION;
@@ -67,11 +79,18 @@ export interface Preferences {
   reducedMotion: 'system' | 'on' | 'off';
   /** 0..1 each */
   volume: Record<Volume, number>;
-  /** 0..0.4 of the stick's travel. */
-  stickDeadzone: number;
   assists: Assists;
-  /** 0..1, vibration of the gamepad. */
-  rumble: number;
+  cameraView: CameraView;
+  /** 0..1; 0.5 is standard. */
+  steeringSensitivity: number;
+  /** 0 straight .. 1 gentle around the centre. */
+  steeringCurve: number;
+  /** 0..1 */
+  vibration: number;
+  /** 0..0.4 of the travel. */
+  stickDeadzone: number;
+  throttleDeadzone: number;
+  brakeDeadzone: number;
   keys: KeyBindings;
   pad: PadBindings;
   /** The driving hint has been shown. */
@@ -90,9 +109,16 @@ export function defaultPreferences(): Preferences {
     dynamicResolution: true,
     reducedMotion: 'system',
     volume: { master: 0.8, engine: 0.8, effects: 0.8, ambience: 0.8, music: 0.6 },
+    assists: {
+      abs: 'on', traction: 'on', stability: 'on', braking: 'off', steering: 'assisted', line: 'braking', gearbox: 'automatic', damage: 'looks', rewind: 'on',
+    },
+    cameraView: 'chase',
+    steeringSensitivity: 0.5,
+    steeringCurve: 0.5,
+    vibration: 1,
     stickDeadzone: 0.12,
-    assists: defaultAssists(),
-    rumble: 1,
+    throttleDeadzone: 0.04,
+    brakeDeadzone: 0.04,
     keys: defaultKeys(),
     pad: defaultPad(),
     hintSeen: false,
@@ -119,13 +145,17 @@ export function parsePreferences(input: unknown): Preferences {
   out.reducedMotion = oneOf(raw['reducedMotion'], ['system', 'on', 'off'], out.reducedMotion);
   for (const key of ['cameraShake', 'fovEffect', 'motionBlur'] as const) out[key] = between(raw[key], 1, out[key]);
   for (const key of ['lensDrops', 'dynamicResolution', 'hintSeen'] as const) out[key] = flag(raw[key], out[key]);
-  out.stickDeadzone = between(raw['stickDeadzone'], 0.4, out.stickDeadzone);
-  out.rumble = between(raw['rumble'], 1, out.rumble);
+  for (const key of ['stickDeadzone', 'throttleDeadzone', 'brakeDeadzone'] as const) out[key] = between(raw[key], 0.4, out[key]);
+  for (const key of ['steeringSensitivity', 'steeringCurve', 'vibration'] as const) out[key] = between(raw[key], 1, out[key]);
+  out.cameraView = oneOf(raw['cameraView'], CAMERA_VIEWS, out.cameraView);
   const assists = record(raw['assists']);
-  for (const key of ['abs', 'traction', 'stability', 'automatic'] as const) out.assists[key] = flag(assists[key], out.assists[key]);
-  out.assists.steering = oneOf(assists['steering'], STEERING_HELP, out.assists.steering);
+  for (const name of Object.keys(ASSISTS) as Assist[]) {
+    (out.assists as Record<Assist, string>)[name] = oneOf(assists[name], ASSISTS[name] as readonly string[], out.assists[name]);
+  }
   const volume = record(raw['volume']);
   for (const key of VOLUMES) out.volume[key] = between(volume[key], 1, out.volume[key]);
+  // Version 1 had the hovercar's keys, which would now collide with the gears.
+  if (raw['version'] !== PREFERENCES_VERSION) return out;
   const keys = record(raw['keys']);
   for (const action of KEY_ACTIONS) {
     const codes = keys[action];

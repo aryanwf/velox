@@ -1,3 +1,4 @@
+import type { Assists } from '../../core/preferences';
 import type { Controls } from '../controls';
 import { TUNING } from '../tuning';
 import type { Wheels } from './drivetrain';
@@ -22,6 +23,15 @@ export interface AssistLevels {
   /** The gearbox changes by itself. */
   readonly automatic: boolean;
 }
+
+/** The aids that belong to the player's choices in the settings. */
+export const assistLevels = (a: Assists): AssistLevels => ({
+  abs: a.abs === 'on',
+  traction: a.traction === 'on',
+  stability: a.stability === 'on',
+  steering: a.steering,
+  automatic: a.gearbox === 'automatic',
+});
 
 export const DEFAULT_ASSISTS: AssistLevels = { abs: true, traction: true, stability: true, steering: 'assisted', automatic: true };
 

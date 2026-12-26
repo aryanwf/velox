@@ -19,6 +19,117 @@ export interface Figure {
   readonly record?: boolean;
 }
 
+/** Performance classes, slowest first, and the highest rating that still fits. Ratings run from 0 to 1000. */
+export const RATING_CLASSES = [
+  { name: 'Commuter', upTo: 250 },
+  { name: 'Street', upTo: 400 },
+  { name: 'Club', upTo: 550 },
+  { name: 'Sport', upTo: 700 },
+  { name: 'Works', upTo: 850 },
+  { name: 'Open', upTo: 1000 },
+] as const;
+
+export type RatingClass = (typeof RATING_CLASSES)[number]['name'];
+
+export const ratingClass = (rating: number): RatingClass => (RATING_CLASSES.find((c) => rating <= c.upTo) ?? RATING_CLASSES.at(-1)!).name;
+
+/** Seen from above: metres, +x right, +z down the page. The last point joins the first when `closed`. */
+export interface TrackShape {
+  readonly points: readonly (readonly [x: number, z: number])[];
+  readonly closed: boolean;
+}
+
+export interface TrackInfo {
+  readonly id: string;
+  readonly name: string;
+  /** One sentence about how it drives. */
+  readonly summary: string;
+  readonly metres: number;
+  readonly shape: TrackShape;
+}
+
+export interface EventInfo {
+  readonly id: string;
+  readonly name: string;
+  readonly summary: string;
+  readonly modeId: string;
+  readonly trackId: string;
+  /** Null for a sprint or an open end. */
+  readonly laps: number | null;
+  readonly opponents: number;
+  /** Highest rating allowed; null when any car may enter. */
+  readonly ratingLimit: number | null;
+  /** Credits for first place; null until there is an economy. */
+  readonly reward: number | null;
+  readonly best: Figure | null;
+  /** Why it cannot be entered yet, as a sentence. Null when it can. */
+  readonly locked: string | null;
+}
+
+export interface Difficulty {
+  readonly id: string;
+  readonly name: string;
+  readonly summary: string;
+}
+
+/** What the player chooses before a race. Assists are in Preferences. */
+export interface RaceSetup {
+  readonly eventId: string;
+  readonly difficultyId: string | null;
+}
+
+export interface Entrant {
+  readonly place: number;
+  readonly name: string;
+  readonly car: string;
+  readonly rating: number | null;
+  readonly player: boolean;
+}
+
+/** Everything the dashboard needs. Engine speeds in revolutions per minute. */
+export interface Dashboard {
+  readonly rpm: number;
+  /** Where the red zone starts, and the end of the scale. */
+  readonly redline: number;
+  readonly maxRpm: number;
+  /** Best moment to shift up; the shift light comes on here. */
+  readonly shiftAt: number;
+  /** -1 reverse, 0 neutral, 1 and up. */
+  readonly gear: number;
+  /** True while the assist is working, not just switched on. Null when switched off. */
+  readonly abs: boolean | null;
+  readonly traction: boolean | null;
+  readonly stability: boolean | null;
+  /** Front left, front right, rear left, rear right. */
+  readonly tyres: readonly TyreView[];
+}
+
+export interface TyreView {
+  /** Degrees Celsius. */
+  readonly temperature: number;
+  /** The range in which it grips best. */
+  readonly ideal: readonly [from: number, to: number];
+  /** 0 new .. 1 worn out. */
+  readonly wear: number;
+  /** 0 gripping .. 1 sliding. */
+  readonly slip: number;
+}
+
+export interface LapTiming {
+  /** Seconds in this lap. */
+  readonly current: number;
+  readonly last: number | null;
+  readonly best: number | null;
+  /** The split passed last; UI shows it for a few seconds after `number` or `lap` changes. Negative delta is faster. */
+  readonly split: { readonly lap: number; readonly number: number; readonly seconds: number; readonly delta: number | null } | null;
+}
+
+export interface MapMarker {
+  /** 0..1 along the track. */
+  readonly at: number;
+  readonly kind: 'player' | 'rival' | 'ghost' | 'police';
+}
+
 export interface ModeInfo {
   readonly id: string;
   readonly name: string;
@@ -30,6 +141,16 @@ export interface ModeInfo {
 /** What the running mode tracks. Speed, boost and combo come from SimState. */
 export interface SessionView {
   readonly modeId: string;
+  /* Optional until the wheeled car and the circuits ship. Absent is the same as null. */
+  readonly dashboard?: Dashboard | null;
+  readonly timing?: LapTiming | null;
+  /** The track being driven, with everybody on it. `markers` keeps its order; the player is drawn on top. */
+  readonly map?: { readonly track: TrackInfo; readonly markers: readonly MapMarker[] } | null;
+  /** The field before the start. Not null while the cars wait on the grid for UiActions.launch(). */
+  readonly grid?: { readonly event: EventInfo; readonly entrants: readonly Entrant[] } | null;
+  /** Not null when rewinding is allowed. `left` is null when unlimited; `suggested` after a crash or leaving the road. */
+  readonly rewind?: { readonly left: number | null; readonly suggested: boolean; readonly active: boolean } | null;
+  readonly wrongWay?: boolean;
   readonly place: { readonly now: number; readonly of: number } | null;
   readonly lap: { readonly now: number; readonly of: number } | null;
   /** Metres. `of` is null when the road has no end. */
@@ -53,6 +174,8 @@ export interface ResultsView {
   readonly place: { readonly now: number; readonly of: number } | null;
   /** The figure that decides the mode, shown large. */
   readonly headline: Figure;
+  /** Final order. Seconds are null for a car that did not finish. */
+  readonly standings?: readonly (Entrant & { readonly seconds: number | null; readonly bestLap: number | null })[];
   readonly figures: readonly Figure[];
   /** Credits earned, by reason. Empty until there is an economy. */
   readonly rewards: readonly Figure[];
@@ -70,6 +193,7 @@ export interface CarOffer {
   readonly name: string;
   readonly summary: string;
   readonly stats: readonly CarStat[];
+  readonly rating?: number | null;
   /** Null once owned. */
   readonly price: number | null;
 }
@@ -81,16 +205,48 @@ export interface PartOffer {
   readonly price: number | null;
 }
 
+/** One place on the car that can be improved, such as the brakes, with the kits that fit. The first is stock. */
 export interface UpgradeTrack {
   readonly id: string;
   readonly label: string;
   readonly summary: string;
-  readonly level: number;
-  readonly maxLevel: number;
-  /** Null at the highest level. */
+  readonly options: readonly UpgradeOption[];
+}
+
+export interface UpgradeOption {
+  readonly id: string;
+  readonly label: string;
+  readonly fitted: boolean;
+  /** Null once owned. */
   readonly price: number | null;
-  /** `now` and `next` are what the car does before and after buying the next level. */
-  readonly effects: readonly { readonly label: string; readonly now: CarStat; readonly next: CarStat | null }[];
+  /** The rating of the car with this fitted. */
+  readonly rating: number;
+  /** The car's figures with this fitted, in the order of GarageView.stats. */
+  readonly stats: readonly CarStat[];
+}
+
+export interface TuningItem {
+  readonly id: string;
+  readonly label: string;
+  readonly unit: string;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly value: number;
+  readonly stock: number;
+  /** What moving it does, in the player's words: ['Softer', 'Stiffer']. */
+  readonly ends: readonly [low: string, high: string];
+  /** The part it needs, as a sentence. Null when it can be changed. */
+  readonly locked: string | null;
+}
+
+/** One page of the tuning screen, such as gearing or springs. */
+export interface TuningGroup {
+  readonly id: string;
+  readonly label: string;
+  /** One or two sentences on what it changes about the driving. */
+  readonly help: string;
+  readonly items: readonly TuningItem[];
 }
 
 export interface GarageView {
@@ -100,11 +256,19 @@ export interface GarageView {
   readonly credits: number | null;
   readonly cars: readonly CarOffer[];
   readonly parts: readonly PartOffer[];
+  /** The selected car as it stands. */
+  readonly rating?: number | null;
+  readonly stats?: readonly CarStat[];
   readonly upgrades: readonly UpgradeTrack[];
+  readonly tuning?: readonly TuningGroup[];
 }
 
 export interface UiView {
   readonly modes: readonly ModeInfo[];
+  /** With events, UI leads through track, event, car, assists and grid. Without, it lists the modes. */
+  readonly events?: readonly EventInfo[];
+  readonly tracks?: readonly TrackInfo[];
+  readonly difficulties?: readonly Difficulty[];
   /** Null outside a run. */
   readonly session: SessionView | null;
   /** Set from the end of a run until the next one starts or the player quits. */
@@ -115,6 +279,14 @@ export interface UiView {
 /** Everything UI may ask for. Buying returns false when the rules refuse. */
 export interface UiActions {
   start(modeId: string): void;
+  /** Puts the cars on the grid of an event, or starts at once if the mode has no grid. */
+  enter?(setup: RaceSetup): void;
+  /** Extra reward for this difficulty and the chosen assists: 0.25 is 25 % more. Null without an economy. */
+  bonus?(setup: RaceSetup): number | null;
+  /** From the grid into the countdown. */
+  launch?(): void;
+  /** Held down to go back in time. */
+  rewind?(on: boolean): void;
   pause(): void;
   resume(): void;
   /** Starts the current or the last mode again. */
@@ -126,7 +298,12 @@ export interface UiActions {
   saveConfig(config: VehicleConfig): void;
   buyCar(model: VehicleModelId): boolean;
   buyPart(slot: PartSlot, id: string): boolean;
-  buyUpgrade(id: string): boolean;
+  /** Buys the kit if needed and fits it. */
+  fitUpgrade?(trackId: string, optionId: string): boolean;
+  tune?(itemId: string, value: number): void;
+  /** Back to stock: one page, or everything. */
+  resetTuning?(groupId?: string): void;
+  selectCar?(model: VehicleModelId): void;
 }
 
 export interface GameUi {
@@ -153,4 +330,22 @@ export const SHIPPED = {
   number: true,
   parts: false,
   models: false,
+  /** Gameplay: driving aids and controls that do something. UI hides the switch and the key until then. */
+  abs: false,
+  traction: false,
+  stability: false,
+  brakingAssist: false,
+  steeringAssist: false,
+  racingLine: false,
+  damageLevel: false,
+  gearbox: false,
+  clutch: false,
+  cameraViews: false,
+  lookBack: false,
+  rewind: false,
+  steeringResponse: false,
+  pedalDeadzones: false,
+  vibration: false,
+  /** Left over from the hovercar. */
+  boost: false,
 };

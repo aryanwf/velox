@@ -228,7 +228,7 @@ def split_sides(bm):
     return left, right
 
 
-def panel(name, bm, zone, part="body", gap=0.0035, thick=0.014, edge=0.0035, dents=0.0, seed=0, segments=2):
+def panel(name, bm, zone, part="body", gap=0.0025, thick=0.014, edge=0.0035, dents=0.0, seed=0, segments=2):
     """Sheet metal: shrinks the border for the gap, folds the edge inwards and rounds it."""
     if gap > 0:
         ring = bmesh.ops.inset_region(bm, faces=bm.faces[:], thickness=gap, use_boundary=True, use_even_offset=True)
