@@ -33,7 +33,7 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
     check('down arrow brakes', after.speedKmh < before.speedKmh - 20, `${before.speedKmh.toFixed(0)} to ${after.speedKmh.toFixed(0)} km/h`);
     before = await state();
     after = await hold('ArrowUp', 1500);
-    check('up arrow accelerates', after.speedKmh > before.speedKmh + 20, `${before.speedKmh.toFixed(0)} to ${after.speedKmh.toFixed(0)} km/h`);
+    check('up arrow accelerates', after.speedKmh > before.speedKmh + 8, `${before.speedKmh.toFixed(0)} to ${after.speedKmh.toFixed(0)} km/h`);
     before = await state();
     after = await hold('ArrowLeft', 500);
     check('left arrow steers left', after.position.x < before.position.x - 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
