@@ -41,15 +41,36 @@ export interface VehicleState {
   throttle: number;
   /** 0..1 */
   brake: number;
+  /** Body motion from the suspension, around the rest pose. Apply as rotation.set(pitch, yaw, -roll, 'YXZ'). */
+  /** Radians, + leans right. */
+  roll: number;
+  /** Radians, + lifts the nose. */
+  pitch: number;
+  /** Heave, metres around the rest height. */
+  bob: number;
+}
+
+/** One hover pod, in the order of VehicleSpec.pods. */
+export interface PodState {
+  /** Metres closer to the ground than at rest; negative when stretched. */
+  compression: number;
+  /** Lift relative to rest: 1 at rest, 0 with no lift. */
+  load: number;
 }
 
 export interface PlayerState extends VehicleState {
-  /** 0..1 */
+  /** 0..1, how hard the boost is firing. */
   boost: number;
-  /** Radians, + leans right. */
-  roll: number;
-  /** Hover bob, metres around the rest height. */
-  bob: number;
+  /** 0..1, boost left. */
+  boostCharge: number;
+  /** Main jet output after spool-up, 0..1. */
+  thrust: number;
+  /** Angle between the nose and the direction of travel, radians, + when sliding to the right of the nose. */
+  slip: number;
+  /** Front pod steering angle, radians, + points right. */
+  podSteer: number;
+  handbrake: boolean;
+  readonly pods: readonly PodState[];
   /** 0..1, decays after a crash. */
   damageFlash: number;
 }
