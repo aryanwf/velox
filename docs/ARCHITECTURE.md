@@ -47,15 +47,26 @@ The origin moves forward in steps of `ORIGIN_STEP` (1024 m), so render positions
 
 ### Curves
 
-The street is **simulated and built straight**. Shaders then bend it sideways ahead of the player: `x += bend * (z - pivotZ)²`. Height is untouched, so the planar mirror stays exact.
+Content is **built on a straight street**: `x` across, `y` up, `z = ctx.space.toZ(s)`. The shared vertex shader lays it along the track, corners, slopes and banking included. `RoadSpace` writes the curve from 192 m behind the player to 1.85 km ahead into a small texture each frame, and `space.place(point)` does the same on the CPU.
 
-- Every material placed along the street must come from `ctx.surfaces` (`standard`, `flat`) or go through `ctx.surfaces.bend(material)`. Anything else drifts off the road in a curve.
-- A custom `ShaderMaterial` has to apply the bend itself, using `uBend` and `uBendZ`.
-- Positions used on the CPU (a label, a particle) add `ctx.space.bendX(z)`. Registered lights are bent for you.
-- Bounding spheres do not know about the bend. If something disappears at the edge of the screen, enlarge its sphere.
-- `material.clone()` drops the bend and the wetness, because three.js does not copy shader hooks. Ask `ctx.surfaces` for a second material instead.
-- Shadow maps do not follow the bend. There are none now; Graphics would have to add the bend to the depth material first.
-- The bend is visual only: there is no sideways force in the physics.
+What is drawn is measured **in the player's own frame**: at the player, forward is -Z and nothing is moved. The hero and anything within a few metres of it can ignore the curve.
+
+Pick a placement when you create a material, as the last argument of `standard`, `flat` and `bend`:
+
+| `Placement` | For |
+|---|---|
+| `road` (default) | what joins up along the road: ground, walls, rails. Needs a vertex every 2 to 4 m along the road, or it cuts the corner. |
+| `rigid` | props, trees, signs: turned as a whole about the origin of the instance, and kept upright |
+| `vehicle` | traffic: like `rigid`, and tilted with slope and banking |
+| `fixed` | the player's car, and scenes away from the road such as the garage |
+
+- Any other material, such as a `ShaderMaterial`, gets CPU positions from `space.place()`. It returns the direction of the road there; turn an object with `rotation.y -= direction`. Registered lights are placed for you.
+- In a `SurfaceExtension`, `vNsrStraight` is on the straight street and `vNsrWorld` is as drawn. Turn a direction with `nsrAlongRoad(v)` before you use it as a normal, and turn the direction to the camera back with `nsrStraighten(v)` before you use it on the straight street.
+- **Deep inside a tight bend, content is squeezed**, so that it never passes through the centre of the bend. Buildings there come out narrower. Use `track.room(s, side)` to keep large things out.
+- Bounding spheres do not know about the curve. Turn off `frustumCulled` on anything placed along the road.
+- `material.clone()` drops the placement and the wetness, because three.js does not copy shader hooks. Ask `ctx.surfaces` for a second material instead.
+- Shadow maps do not follow the curve. There are none now; Graphics would have to add the placement to the depth material first.
+- The frame turns with the player. Anything that compares two moments (motion blur, temporal smoothing) must turn by `space.curvature` times the distance driven.
 
 ## Road
 
@@ -184,7 +195,7 @@ ctx.surfaces.bend(material)          // any other built-in material
 
 - `'road'` gets puddles and the planar reflection. Use it only for flat surfaces at y ≈ 0 on `LAYER.GROUND`.
 - `'surface'` gets darker and glossier in the wet. `'none'` ignores wetness.
-- Do not set `onBeforeCompile` on these materials: it would replace ours. Pass a `SurfaceExtension` (`src/core/types.ts`) to add your own shader code, for example an atlas lookup per instance. `uTime`, `uWetness`, `uRipple`, `uRoadRoughness`, `uEmissiveScale`, `vNsrStraight` and `vNsrWorld` are already declared in the fragment shader, and `uBend` and `uBendZ` in the vertex shader; do not declare them again.
+- Do not set `onBeforeCompile` on these materials: it would replace ours. Pass a `SurfaceExtension` (`src/core/types.ts`) to add your own shader code, for example an atlas lookup per instance. `uTime`, `uWetness`, `uRipple`, `uRoadRoughness`, `uEmissiveScale`, `vNsrStraight`, `vNsrWorld` and `vNsrTurn` are already declared in the fragment shader, and `uPath` and `uPathZ` in the vertex shader; do not declare them again.
 - Give an instanced mesh its `instanceColor` before the first frame. One that appears later recompiles the material.
 - Vertex and instance colours also tint `emissive`, so one instanced mesh can hold signs of many colours.
 
@@ -221,7 +232,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - Traffic is instanced per type: draw calls must not grow with the number of cars.
 - The hero has three models: simple (`FLAT`), in between (`STAGE1`) and final (`FULL`).
 - `VehicleConfig` (`src/core/vehicleConfig.ts`) is how a car looks: paint, lights, wear, livery, number and parts. It is plain JSON. Save it as is, load it through `parseVehicleConfig`, show it with `vehicles.applyConfig(config)`. `PART_CATALOG` lists the options with labels for the garage UI.
-- `vehicles.attachPoint(name, out)` gives thrusters, pods, tail lamps and spark points on the moving body. Add `ctx.space.bendX(z)` for effects that do not bend themselves.
+- `vehicles.attachPoint(name, out)` gives thrusters, pods, tail lamps and spark points on the moving body. The curve does not move anything this close to the player.
 - Gameplay sets `damage` on every vehicle, and `indicator` and `wrecked` on traffic; it may set `podTilt` on `PlayerState`. Heave is `bob`. While `podTilt` is missing, Vehicles derives it.
 - Flyers are scenery owned by Vehicles. The simulation does not know about them.
 
@@ -275,6 +286,7 @@ URL parameters:
 | `t=12` | step to this second and freeze |
 | `autodrive=1` | the game drives |
 | `mock=1` | invented values in every display; development builds only |
+| `track=proving&start=240` | a track from `src/core/tracks.ts`, and the metres along it at which to start |
 | `speed=150` | holds this speed in km/h, to compare stills |
 | `tune=1` | sliders for the driving and camera values |
 | `hud=1`, `speed` or `0` | everything, km/h only (as in the reel), nothing |

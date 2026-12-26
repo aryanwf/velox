@@ -2,7 +2,7 @@ import { BoxGeometry, Color, Vector3 } from 'three';
 import { CHUNK_LENGTH } from '../core/config';
 import type { LightEmitter } from '../core/lights';
 import { LAYER } from '../core/stages';
-import type { GameContext, WorldModule } from '../core/types';
+import type { GameContext, Placement, WorldModule } from '../core/types';
 import { FACADE_ATTRIBUTES, facadeExtension } from './facade';
 import { createGround } from './ground';
 import { findStretch } from './districts';
@@ -80,6 +80,9 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   crane: { max: 2, reach: 1000 },
 };
 
+/** Parts that join up along the road, so they have to bend with it. */
+const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence']);
+
 interface Slot {
   readonly plan: ChunkPlan;
   readonly lamps: LightEmitter[];
@@ -90,7 +93,8 @@ export function createWorld(ctx: GameContext): WorldModule {
   const { surfaces, scene, quality } = ctx;
   const count = Math.ceil((quality.drawDistance + BEHIND) / CHUNK_LENGTH) + 1;
   const reach = (metres: number) => Math.min(count, Math.ceil((metres + BEHIND) / CHUNK_LENGTH) + 1);
-  const box = () => new BoxGeometry(1, 1, 1);
+  // Cut along the road, so that long pieces follow a bend.
+  const box = () => new BoxGeometry(1, 1, 1, 1, 1, 8);
 
   const facadeMaterials = {
     flat: surfaces.standard({ roughness: 1 }, 'none', facadeExtension('flat', textures)),
@@ -102,23 +106,26 @@ export function createWorld(ctx: GameContext): WorldModule {
 
   const glyphs = glyphAtlas(ctx.rng.fork('glyphs'));
   const signMaterials = {
-    clay: surfaces.standard({ roughness: 1 }, 'none', signExtension(glyphs, 'clay')),
-    pbr: surfaces.standard({ roughness: 0.45 }, 'none', signExtension(glyphs, 'pbr')),
+    clay: surfaces.standard({ roughness: 1 }, 'none', signExtension(glyphs, 'clay'), 'rigid'),
+    pbr: surfaces.standard({ roughness: 0.45 }, 'none', signExtension(glyphs, 'pbr'), 'rigid'),
   };
   const signs = new Pool(scene, box(), signMaterials.pbr, LAYER.DETAIL, 48, count, SIGN_ATTRIBUTES);
   ctx.stageMaterials.bind(signs.mesh, signMaterials);
 
-  const partMaterials = {
-    clay: surfaces.standard({ roughness: 1, vertexColors: true }, 'none', partExtension('clay', textures)),
-    pbr: surfaces.standard({ roughness: 0.95, vertexColors: true }, 'surface', partExtension('pbr', textures)),
-  };
+  const partMaterials = (placement: Placement) => ({
+    clay: surfaces.standard({ roughness: 1, vertexColors: true }, 'none', partExtension('clay', textures), placement),
+    pbr: surfaces.standard({ roughness: 0.95, vertexColors: true }, 'surface', partExtension('pbr', textures), placement),
+  });
+  const upright = partMaterials('rigid');
+  const along = partMaterials('road');
   const kit = createKit();
   const parts = new Map<KitName, Pool>();
   for (const [name, setup] of Object.entries(PARTS) as [KitName, PartSetup][]) {
     const layer = setup.reflect ? LAYER.DETAIL : LAYER.DETAIL_NO_REFLECT;
-    const pool = new Pool(scene, kit[name], partMaterials.pbr, layer, setup.max, reach(setup.reach), PART_ATTRIBUTES);
+    const set = ALONG.has(name) ? along : upright;
+    const pool = new Pool(scene, kit[name], set.pbr, layer, setup.max, reach(setup.reach), PART_ATTRIBUTES);
     pool.mesh.name = name;
-    ctx.stageMaterials.bind(pool.mesh, partMaterials);
+    ctx.stageMaterials.bind(pool.mesh, set);
     parts.set(name, pool);
   }
 
@@ -171,7 +178,7 @@ export function createWorld(ctx: GameContext): WorldModule {
   /** Tells the shaders where the tunnel and the elevated road are. */
   function placeZones(first: number): void {
     for (const [kind, zone] of [['tunnel', ZONES.uTunnel], ['elevated', ZONES.uDeck]] as const) {
-      const stretch = findStretch(kind, first, first + count - 1);
+      const stretch = findStretch(kind, first, first + count - 1, ctx.track);
       if (stretch) zone.value.set(ctx.space.toZ((stretch[1] + 1) * CHUNK_LENGTH), ctx.space.toZ(stretch[0] * CHUNK_LENGTH));
       else zone.value.set(1, 0);
     }
@@ -186,7 +193,12 @@ export function createWorld(ctx: GameContext): WorldModule {
       // Driving makes at most one chunk stale per frame. A restart or stepTo makes many, and they must all be there at once.
       for (let index = first; index < first + count; index++) {
         const slot = slots[((index % count) + count) % count] as Slot;
-        if (slot.plan.index !== index) planChunk(slot.plan, index, ctx.rng.fork('chunk', index), quality.propDensity);
+        if (slot.plan.index !== index) {
+          // The same street on every lap.
+          const place = ctx.track.chunk(index);
+          planChunk(slot.plan, place, ctx.rng.fork('chunk', place), quality.propDensity, ctx.track);
+          slot.plan.index = index;
+        }
         placeLights(slot);
       }
       pack(first);

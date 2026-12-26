@@ -1,3 +1,4 @@
+import type { Track } from '../core/track';
 import type { TrafficCarState } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import type { Body } from './contact';
@@ -95,7 +96,7 @@ export class TrafficCar implements TrafficCarState, Body {
   }
 
   /** `accel` in m/s² and `aim` (m, across the road) are what the driver wants. */
-  step(dt: number, accel: number, aim: number): void {
+  step(dt: number, accel: number, aim: number, track?: Track): void {
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     let u = this.speed * cos - this.vx * sin;
@@ -127,7 +128,16 @@ export class TrafficCar implements TrafficCarState, Body {
     this.speed = u * cos + w * sin;
     this.vx = w * cos - u * sin;
 
-    this.s += this.speed * dt;
+    const along = this.speed * (track?.progress(this.s, this.x) ?? 1);
+    // Drivers steer along the road; a car out of control goes straight on.
+    if (!held && track) {
+      const turning = track.curvature(this.s) * along;
+      const { speed } = this;
+      this.speed += turning * this.vx * dt;
+      this.vx -= turning * speed * dt;
+      this.yaw += turning * dt;
+    }
+    this.s += along * dt;
     this.x += this.vx * dt;
     this.yaw += this.yawRate * dt;
     this.stopped = Math.abs(this.speed) < 0.5 ? this.stopped + dt : 0;

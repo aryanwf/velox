@@ -1,6 +1,7 @@
 import {
   DataTexture,
   DirectionalLight,
+  FloatType,
   FogExp2,
   HemisphereLight,
   LinearFilter,
@@ -8,6 +9,7 @@ import {
   Matrix4,
   PointLight,
   RedFormat,
+  RGBAFormat,
   RepeatWrapping,
   Vector2,
   WebGLRenderer,
@@ -15,6 +17,7 @@ import {
 import type { LightEmitter } from '../core/lights';
 import type { UrlParams } from '../core/params';
 import { Rng } from '../core/rng';
+import { PATH_SAMPLES } from '../core/space';
 import { MAX_STAGE, type Stage } from '../core/stages';
 import type { GameContext, RenderModule, SharedUniforms } from '../core/types';
 import type { WetnessField } from '../core/wetness';
@@ -48,6 +51,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
 
   const uniforms: SharedUniforms = {
     uTime: { value: 0 },
+    uPath: { value: null },
+    uPathZ: { value: 0 },
     uBend: { value: 0 },
     uBendZ: { value: 0 },
     uNight: { value: 0 },
@@ -139,6 +144,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
 
     attach(context) {
       ctx = context;
+      uniforms.uPath.value = new DataTexture(ctx.space.path, PATH_SAMPLES, 2, RGBAFormat, FloatType);
       ctx.scene.fog = fog;
       ctx.scene.add(hemi, sun, ...pool);
       pipeline = new Pipeline(renderer, ctx, road);
@@ -162,7 +168,9 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       renderer.info.reset();
       stage.update(frame.dt);
       uniforms.uTime.value = frame.time;
-      uniforms.uBend.value = ctx.space.bend;
+      uniforms.uPath.value!.needsUpdate = true;
+      uniforms.uPathZ.value = ctx.space.pathZ;
+      uniforms.uBend.value = ctx.space.curvature / 2;
       uniforms.uBendZ.value = ctx.space.pivotZ;
       ctx.camera.updateMatrixWorld();
       ctx.scene.updateMatrixWorld();
@@ -172,7 +180,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
         const e = selected[i]?.emitter;
         if (!e) return;
         light.position.copy(e.position);
-        light.position.x += ctx!.space.bendX(e.position.z);
+        ctx!.space.place(light.position);
         light.updateMatrixWorld();
         light.color.copy(e.color);
         light.distance = e.range;

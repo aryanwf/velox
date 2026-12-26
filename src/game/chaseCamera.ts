@@ -32,6 +32,8 @@ export function updateChaseCamera(ctx: GameContext, frame: FrameInfo, motion: Ca
     space.toZ(s) + HERO_SPEC.length / 2 + gap,
   );
   const pitch = Math.atan((1 - 2 * HORIZON) * Math.tan((camera.fov * Math.PI) / 360));
-  camera.rotation.set(-pitch, 0, 0);
+  // Looks into the bend.
+  const ahead = { x: 0, y: 0, z: space.toZ(s + 16) };
+  camera.rotation.set(-pitch, -0.45 * space.place(ahead), 0, 'YXZ');
   camera.updateProjectionMatrix();
 }

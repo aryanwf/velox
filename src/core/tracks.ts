@@ -7,21 +7,21 @@ export function bend(degrees: number, radius: number, more: Omit<TrackSegment, '
 
 export const straight = (length: number, more: Omit<TrackSegment, 'length' | 'radius'> = {}): TrackSegment => ({ length, ...more });
 
-/** The long street of the free drive: bends too wide to need braking. */
+/** The long street of the free drive: bends too wide to need braking. Two rounds of City's districts long. */
 const boulevard: TrackDefinition = {
   id: 'boulevard',
   map: 'city',
   name: 'Boulevard',
   closed: true,
   segments: [
-    straight(600),
+    straight(500),
     bend(30, 900, { ease: 200 }),
     bend(-30, 900, { ease: 200 }),
     straight(400, { ease: 200 }),
     bend(90, 800, { ease: 200 }),
     straight(500, { ease: 200 }),
     bend(90, 800, { ease: 200 }),
-    straight(700, { ease: 200 }),
+    straight(500, { ease: 200 }),
     bend(-20, 1100, { ease: 200 }),
     bend(20, 1100, { ease: 200 }),
     straight(500, { ease: 200 }),

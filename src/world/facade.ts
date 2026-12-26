@@ -370,12 +370,12 @@ export function facadeExtension(look: FacadeLook, textures: SurfaceTextures): Su
       fragment = around(
         fragment,
         'map_fragment',
-        /* glsl */ `facade(normalize(cameraPosition - vNsrWorld));
+        /* glsl */ `facade(nsrStraighten(normalize(cameraPosition - vNsrWorld)));
         diffuseColor.rgb = facAlbedo;`,
       );
       fragment = around(fragment, 'roughnessmap_fragment', '', '');
       fragment = around(fragment, 'metalnessmap_fragment', '', 'roughnessFactor *= facRough; metalnessFactor = facMetal;');
-      fragment = around(fragment, 'normal_fragment_maps', '', 'normal = normalize((viewMatrix * vec4(facNormal, 0.0)).xyz);');
+      fragment = around(fragment, 'normal_fragment_maps', '', 'normal = normalize((viewMatrix * vec4(nsrAlongRoad(facNormal), 0.0)).xyz);');
       fragment = around(fragment, 'emissivemap_fragment', 'totalEmissiveRadiance = facEmissive;');
       shader.fragmentShader = `#define FACADE_${look.toUpperCase()}\n${CITY_NOISE}\n${look === 'pbr' ? MATERIAL_LAYERS : ''}\n${FRAGMENT.replace('uniform float uNight;', () => `uniform float uNight;\n${LAMP_LIGHT}`)}\n${fragment}`;
     },
