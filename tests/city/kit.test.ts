@@ -5,7 +5,8 @@ import { TUNNEL } from '../../src/world/districts';
 import { createKit, kitTriangles, LAMP_HEAD, type KitName } from '../../src/world/kit';
 
 const LIMITS: Record<KitName, number> = {
-  box: 36,
+  box: 12,
+  strip: 68,
   pipe: 16,
   pipeBracket: 60,
   acUnit: 140,

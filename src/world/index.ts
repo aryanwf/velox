@@ -7,7 +7,7 @@ import { FACADE_ATTRIBUTES, facadeExtension } from './facade';
 import { createGround } from './ground';
 import { findStretch } from './districts';
 import { ZONES } from './glsl';
-import { createKit, type KitName } from './kit';
+import { createKit, SLICES, type KitName } from './kit';
 import { AIR_ATTRIBUTES, airExtension, airGeometry, PEOPLE_ATTRIBUTES, peopleExtension, personGeometry } from './life';
 import { ChunkPlan, LAMP, LAMPS_PER_CHUNK, MAX_SIGN_LIGHTS, planChunk, SIGN_COLORS } from './layout';
 import { PART_ATTRIBUTES, partExtension } from './parts';
@@ -32,7 +32,8 @@ interface PartSetup {
 
 /** Small parts end where haze and distance hide them. Tall and lit ones go all the way. */
 const PARTS: Readonly<Record<KitName, PartSetup>> = {
-  box: { max: 420, reach: 1000, reflect: true },
+  box: { max: 300, reach: 1000, reflect: true },
+  strip: { max: 190, reach: 1000, reflect: true },
   pipe: { max: 40, reach: 400, reflect: true },
   pipeBracket: { max: 4, reach: 64 },
   acUnit: { max: 90, reach: 256 },
@@ -99,7 +100,7 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
 const PARKED_REACH = 256;
 const PEOPLE_REACH = 160;
 /** Parts that join up along the road, so they have to bend with it. */
-const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence', 'scaffold', 'rumble', 'tyreWall', 'catchFence']);
+const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'strip', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence', 'scaffold', 'rumble', 'tyreWall', 'catchFence']);
 
 interface Slot {
   readonly plan: ChunkPlan;
@@ -112,7 +113,7 @@ export function createWorld(ctx: GameContext): WorldModule {
   const count = Math.ceil((quality.drawDistance + BEHIND) / CHUNK_LENGTH) + 1;
   const reach = (metres: number) => Math.min(count, Math.ceil((metres + BEHIND) / CHUNK_LENGTH) + 1);
   // Cut along the road, so that long pieces follow a bend.
-  const box = () => new BoxGeometry(1, 1, 1, 1, 1, 8);
+  const box = () => new BoxGeometry(1, 1, 1, 1, 1, SLICES);
 
   const facadeMaterials = {
     flat: surfaces.standard({ roughness: 1 }, 'none', facadeExtension('flat', textures)),
