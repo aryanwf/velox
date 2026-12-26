@@ -23,7 +23,13 @@ export function mockView(real: UiView): UiView {
   };
   return {
     get modes() {
-      return real.modes;
+      const more = (id: string, name: string, summary: string) => ({ id, name, summary, best: null });
+      return [
+        ...real.modes,
+        more('race', 'Street race', 'Three laps against seven drivers.'),
+        more('time', 'Time trial', 'Alone against the clock.'),
+        more('pursuit', 'Pursuit', 'Stay ahead of the police for as long as you can.'),
+      ];
     },
     get session() {
       return real.session && { ...real.session, ...session };

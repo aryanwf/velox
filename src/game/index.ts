@@ -19,14 +19,7 @@ export function createGame(ctx: GameContext): GameModule {
   const updateSparks = createSparks(ctx);
   const session = createSession(ctx, sim);
 
-  const input = new Input(window, (code) => {
-    if ((code === 'Enter' || code === 'PadStart') && sim.mode === 'menu') {
-      session.actions.start('free');
-    } else if (code === 'KeyP' || code === 'PadStart') {
-      if (sim.mode === 'playing') session.actions.pause();
-      else session.actions.resume();
-    }
-  });
+  const input = new Input(window);
 
   const degrees = (radians: number) => ((radians * 180) / Math.PI).toFixed(1);
   const updatePanel = query.get('tune') === '1'

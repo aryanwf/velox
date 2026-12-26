@@ -49,7 +49,7 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
   const mode: Mutable<ModeInfo> = {
     id: FREE_RUN,
     name: 'Free run',
-    summary: 'No finish line. Pass traffic close to build a combo.',
+    summary: 'No finish line. Near misses build a combo.',
     best: best(),
   };
   const cars: CarOffer[] = [

@@ -21,18 +21,13 @@ const STICK_DEADZONE = 0.12;
 export class Input {
   readonly controls = neutral();
   private readonly down = new Set<string>();
-  private padStart = false;
 
-  constructor(
-    target: Window,
-    private readonly onPress: (code: string) => void,
-  ) {
+  constructor(target: Window) {
     target.addEventListener('keydown', (e) => {
       if (DRIVING_KEYS.has(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.down.add(e.code);
       this.refresh();
-      onPress(e.code);
     });
     target.addEventListener('keyup', (e) => {
       this.down.delete(e.code);
@@ -71,8 +66,5 @@ export class Input {
     c.boost ||= button(0) > 0.5;
     c.handbrake ||= button(1) > 0.5 || button(5) > 0.5;
     c.recover ||= button(3) > 0.5;
-    const start = button(9) > 0.5;
-    if (start && !this.padStart) this.onPress('PadStart');
-    this.padStart = start;
   }
 }

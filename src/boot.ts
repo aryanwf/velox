@@ -1,0 +1,43 @@
+import { loading } from './core/progress';
+import './ui/ui.css';
+import './ui/menu.css';
+
+// Small on purpose: it runs before the game has been downloaded. The markup is in index.html.
+const screen = document.querySelector<HTMLElement>('#boot')!;
+const label = screen.querySelector<HTMLElement>('[role="status"]')!;
+const banks = [...screen.querySelectorAll<HTMLElement>('.ticks')];
+
+const light = screen.querySelector<HTMLElement>('.tail-light')!;
+
+const BANK = 14;
+
+loading.listen((share, text) => {
+  const lit = Math.round(share * BANK * banks.length);
+  light.style.setProperty('--share', String(share));
+  banks.forEach((bank, i) => bank.style.setProperty('--lit', String(Math.min(BANK, Math.max(0, lit - i * BANK)))));
+  if (label.textContent !== text) label.textContent = text;
+});
+
+try {
+  await import('./main');
+  // A frozen frame is there to be photographed.
+  if (new URLSearchParams(location.search).has('t')) screen.remove();
+  else {
+    screen.inert = true;
+    screen.toggleAttribute('data-done', true);
+    setTimeout(() => screen.remove(), 700);
+  }
+} catch (error) {
+  console.error(error);
+  const reason = String(error);
+  screen.toggleAttribute('data-failed', true);
+  label.textContent = /webgl/i.test(reason)
+    ? 'This browser cannot start WebGL 2, which the game needs. Turn on hardware acceleration in the browser settings, or try a current version of Chrome.'
+    : 'The game could not be loaded. Check the connection and try again.';
+  const retry = document.createElement('button');
+  retry.className = 'item';
+  retry.textContent = 'Try again';
+  retry.addEventListener('click', () => location.reload());
+  label.after(retry);
+  retry.focus();
+}

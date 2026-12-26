@@ -6,6 +6,7 @@ import { LightRegistry } from './core/lights';
 import { FixedClock } from './core/loop';
 import { parseParams } from './core/params';
 import { loadPreferences } from './core/preferences';
+import { loading } from './core/progress';
 import { Rng } from './core/rng';
 import { parseSettings } from './core/settings';
 import { RoadSpace } from './core/space';
@@ -46,7 +47,9 @@ const ctx: GameContext = {
 };
 
 render.attach(ctx);
+await loading.step('Building the city', 0.58);
 const world = createWorld(ctx);
+await loading.step('Fuelling the car', 0.68);
 const vehicles = createVehicles(ctx);
 const game = createGame(ctx);
 const ui = createUi(ctx, uiRoot, game.ui, loadPreferences());
@@ -164,6 +167,10 @@ window.__game = {
 };
 
 resize();
+await loading.step('Compiling shaders', 0.76);
 if (params.t !== null) stepTo(params.t);
+else drawFrame();
+await loading.step('Ready', 1);
+lastReal = performance.now();
 ready = true;
 requestAnimationFrame(loop);
