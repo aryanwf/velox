@@ -158,7 +158,11 @@ export const airExtension: SurfaceExtension = {
       '',
       /* glsl */ `
       vec3 airAt = instanceMatrix[3].xyz;
-      vec2 airView = normalize(cameraPosition.xz - airAt.xz + vec2(0.001));
+      // Turned to the camera as drawn, then back by the heading of the road, which is added afterwards.
+      NsrRoad airRoad = nsrRoad((modelMatrix * vec4(airAt, 1.0)).z);
+      vec2 airFrom = cameraPosition.xz - airRoad.at - airAt.x * vec2(airRoad.turn.y, airRoad.turn.x);
+      airFrom = vec2(airFrom.x * airRoad.turn.y + airFrom.y * airRoad.turn.x, airFrom.y * airRoad.turn.y - airFrom.x * airRoad.turn.x);
+      vec2 airView = normalize(airFrom + vec2(0.001));
       vec3 airRight = aAir.x < 0.5 ? transpose(mat3(instanceMatrix)) * vec3(airView.y, 0.0, -airView.x) : vec3(0.0, 0.0, 1.0);
       transformed = airRight * position.x * aAir.z + vec3(0.0, position.y * aAir.w, 0.0);
       vAir = vec4(position.x + 0.5, position.y, aAir.xy);

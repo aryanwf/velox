@@ -184,7 +184,7 @@ const walkYaw = (side: number) => (side < 0 ? Math.PI : 0);
 export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: number, track?: Track): ChunkPlan {
   plan.index = index;
   plan.clear();
-  const district = districtAt(index);
+  const district = districtAt(index, track);
   streetLamps(plan);
   const zones = raceZones(track, index);
   planRace(plan, track, index, rng.fork('race'), zones, (own, x, z, yaw) => person(plan, own, x, z, 0, yaw));
@@ -202,13 +202,20 @@ export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: num
     if (industrial) {
       industry(plan, side, rng.fork(name), density);
     } else {
-      streetWall(plan, side, rng.fork(name), density);
-      towers(plan, side, rng.fork(`towers-${name}`));
+      /** Free depth beside the road over a stretch of the chunk. */
+      const room: Room = (z, width) => {
+        if (!track) return 200;
+        let least = 200;
+        for (let d = -0.5; d <= 0.5; d += 0.25) least = Math.min(least, track.room(index * CHUNK_LENGTH - z + d * width, side as -1 | 1));
+        return least;
+      };
+      streetWall(plan, side, rng.fork(name), density, room, zones.stands(side) ? 9 : 0);
+      towers(plan, side, rng.fork(`towers-${name}`), room);
     }
     if (zones.stands(side)) streetLampPosts(plan, side);
     else pavement(plan, side, rng.fork(`walk-${name}`), density, industrial, zones === NO_RACE && isRoadworks(index, district), zones);
   }
-  if (district.kind !== 'tunnel') overhead(plan, index, district, rng.fork('overhead'), density);
+  if (district.kind !== 'tunnel') overhead(plan, index, district, rng.fork('overhead'), density, zones);
   return plan;
 }
 
@@ -233,7 +240,9 @@ function streetLamps(plan: ChunkPlan): void {
   });
 }
 
-function streetWall(plan: ChunkPlan, side: number, rng: Rng, density: number): void {
+type Room = (z: number, width: number) => number;
+
+function streetWall(plan: ChunkPlan, side: number, rng: Rng, density: number, room: Room, setback = 0): void {
   const widths = Array.from({ length: rng.chance(0.55) ? 3 : 4 }, () => rng.range(0.75, 1.35));
   const alley = rng.chance(0.28) ? rng.int(widths.length) : -1;
   const alleyWidth = rng.range(4.5, 8);
@@ -266,6 +275,7 @@ function streetWall(plan: ChunkPlan, side: number, rng: Rng, density: number): v
       lit: rng.chance(0.2) ? rng.range(0.4, 0.6) : rng.range(0.12, 0.34),
       seed: rng.int(4096),
     };
+    b.depth = Math.min(b.depth, Math.max(3, room(b.z, width) - b.front - 1));
     dress(plan, b, floors, rng, density);
     addFacade(plan, b, signs(plan, b, rng, density));
     z -= width;
@@ -478,7 +488,7 @@ function signs(plan: ChunkPlan, b: Building, rng: Rng, density: number): Glow {
 }
 
 /** The second row: taller buildings behind the street wall, seen above it. */
-function towers(plan: ChunkPlan, side: number, rng: Rng): void {
+function towers(plan: ChunkPlan, side: number, rng: Rng, room: Room): void {
   let z = -rng.range(0, 8);
   for (let i = 0; i < 3; i++) {
     const width = rng.range(15, 27);
@@ -494,7 +504,7 @@ function towers(plan: ChunkPlan, side: number, rng: Rng): void {
       skin: [skin[0] * 0.8, skin[1] * 0.8, skin[2] * 0.85], layer, lit: rng.range(0.08, 0.24), seed: rng.int(4096),
     };
     const steps = rng.int(3);
-    if (present && z - width > -CHUNK_LENGTH - 6) {
+    if (present && z - width > -CHUNK_LENGTH - 6 && front + b.depth < room(b.z, width)) {
       addFacade(plan, b, NO_GLOW);
       const tint: Rgb = [b.skin[0] * 1.2, b.skin[1] * 1.2, b.skin[2] * 1.2];
       plan.part('box', side * (front + b.depth / 2), height, b.z, b.depth + 0.8, 1.2, width + 0.8, 0, tint, layer);
@@ -721,7 +731,7 @@ function steam(plan: ChunkPlan, side: number, rng: Rng, density: number): void {
     }
   }
 }
-function overhead(plan: ChunkPlan, index: number, { kind }: District, rng: Rng, density: number): void {
+function overhead(plan: ChunkPlan, index: number, { kind }: District, rng: Rng, density: number, zones: RaceZones): void {
   const gantryZ = -rng.range(20, 44);
   const bridgeZ = -rng.range(8, 56);
   // Something heavy passes overhead in every chunk: gantry, footbridge, gantry, pipes.
@@ -736,7 +746,8 @@ function overhead(plan: ChunkPlan, index: number, { kind }: District, rng: Rng, 
     if (phase === 0) plan.part('gantry', 0, 0, gantryZ);
     else plan.part('pipeBridge', 0, lift * 0.6, bridgeZ);
   } else {
-    if (phase % 2 === 0) plan.part('gantry', 0, 0, gantryZ);
+    // The start has a gantry of its own.
+    if (phase % 2 === 0 && !zones.stands(1)) plan.part('gantry', 0, 0, gantryZ);
     if (phase === 1) plan.part('footbridge', 0, lift, bridgeZ);
     if (phase === 3) plan.part('pipeBridge', 0, lift * 0.5, bridgeZ);
     if (strings) for (let i = 0; i < 3; i++) plan.part('lightString', 0, 9.5, -(i + 0.5) * (CHUNK_LENGTH / 3), 1.05);
@@ -811,8 +822,8 @@ const mark = (plan: ChunkPlan) => ({
 /** Beside the elevated road: the street wall further away and lower, with large signs on the roofs. */
 function skyline(plan: ChunkPlan, side: number, rng: Rng, towerRng: Rng, density: number): void {
   const marks = mark(plan);
-  streetWall(plan, side, rng, density);
-  towers(plan, side, towerRng);
+  streetWall(plan, side, rng, density, () => 200);
+  towers(plan, side, towerRng, () => 200);
   const away = rng.range(5, 9);
   shiftSince(plan, marks, side * away, -DROP);
   for (let i = 0; i < 2; i++) {

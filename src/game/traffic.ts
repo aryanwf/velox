@@ -1,6 +1,7 @@
 import { ROAD } from '../core/config';
 import type { EventBus } from '../core/events';
 import type { Rng } from '../core/rng';
+import type { Track } from '../core/track';
 import { TRAFFIC_SPECS, TRAFFIC_WEIGHTS } from '../core/vehicleSpecs';
 import { collide, hitBarriers, type Body } from './contact';
 import { TrafficCar } from './trafficCar';
@@ -40,7 +41,12 @@ export class Traffic {
   private readonly drivers = new Map<TrafficCar, Driver>();
   private rng!: Rng;
 
-  constructor(private readonly bus: EventBus) {}
+  constructor(
+    private readonly bus: EventBus,
+    private readonly track?: Track,
+    /** Speed at which a driver takes the road ahead of s, m/s. */
+    private readonly bends: (s: number) => number = () => Infinity,
+  ) {}
 
   reset(rng: Rng, count: number, s: number): void {
     this.rng = rng;
@@ -72,12 +78,12 @@ export class Traffic {
       const driver = this.drivers.get(car)!;
       driver.startled = Math.max(0, driver.startled - dt);
       if (car.wrecked) {
-        car.step(dt, 0, car.x);
+        car.step(dt, 0, car.x, this.track);
         continue;
       }
       this.steer(dt, car, driver, racers);
       const flinch = driver.startled > 0 ? 1 : 0;
-      car.step(dt, this.pedals(car, driver, racers) - flinch * 2.5, LANES[car.lane]! + car.offset);
+      car.step(dt, this.pedals(car, driver, racers) - flinch * 2.5, LANES[car.lane]! + car.offset, this.track);
     }
   }
 
@@ -137,7 +143,7 @@ export class Traffic {
 
   /** Intelligent Driver Model, with the free road and the car ahead taken separately: a smooth acceleration that settles at the cruising speed or at a safe distance. */
   private pedals(car: TrafficCar, driver: Driver, racers: readonly Body[]): number {
-    let cruise = driver.cruise;
+    let cruise = Math.min(driver.cruise, this.bends(car.s));
     const behind = this.nearest(car, car.x, -1, racers);
     // When cars side by side fill the road, the slow one falls back and the fast one pulls away, so it always opens up.
     // With someone on the bumper and nowhere to go, most people drive a little faster.
