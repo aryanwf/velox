@@ -156,6 +156,50 @@ kbd {
 .key[data-waiting] { background: #fff; color: var(--ink); }
 @media (forced-colors: active) { .line:focus, .key:focus, .tab:focus { outline: 3px solid; } }
 
+/* Before and after a race */
+.split-view { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.15fr 1fr; gap: var(--s5); }
+.split-view .pages { overflow: hidden auto; }
+.events { gap: var(--s1); }
+.events .item { padding-block: calc(12 * var(--u)); }
+.item[aria-disabled='true'] { color: rgb(255 255 255 / 0.66); }
+.item[aria-disabled='true']:focus { color: var(--ink); }
+.item[aria-disabled='true']:focus::before { background: rgb(255 255 255 / 0.82); }
+.item[disabled] { opacity: 0.5; cursor: default; }
+.detail { align-self: start; max-width: calc(520 * var(--u)); }
+.detail .track-map { display: block; width: calc(330 * var(--u)); height: calc(250 * var(--u)); margin-left: calc(-14 * var(--u)); }
+.detail h3 { margin: var(--s3) 0 0; font-size: calc(30 * var(--u)); line-height: 1.2; }
+.detail p { margin: 0 0 var(--s3); color: rgb(255 255 255 / 0.84); }
+.facts { margin: 0; width: calc(430 * var(--u)); max-width: 100%; }
+.facts div { display: flex; justify-content: space-between; padding: calc(8 * var(--u)) 0; border-top: 1px solid rgb(255 255 255 / 0.25); }
+.facts dt { color: rgb(255 255 255 / 0.84); }
+.facts dd { margin: 0; font-weight: 600; }
+.wide > .page { flex: 1; min-height: 0; margin-left: calc(-1 * var(--edge)); padding-left: var(--edge); overflow: hidden auto; scrollbar-width: none; }
+.note[data-bad] { color: var(--ember); font-weight: 600; }
+
+.grid-field { list-style: none; margin: var(--s4) 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, calc(330 * var(--u))); gap: calc(8 * var(--u)) var(--s3); }
+/* Staggered, like the painted boxes on the road. */
+.grid-field li { display: grid; grid-template-columns: 1.6em 1fr; column-gap: var(--s2); padding: calc(10 * var(--u)) var(--s2); background: rgb(9 11 13 / 0.72); border-top: max(2px, calc(3 * var(--u))) solid #fff; }
+.grid-field li:nth-child(even) { position: relative; top: calc(30 * var(--u)); }
+.grid-field b { grid-row: 1 / 3; font-size: calc(34 * var(--u)); line-height: 1.2; }
+.grid-field span { font-size: calc(21 * var(--u)); font-weight: 600; }
+.grid-field small { font-size: calc(17 * var(--u)); color: rgb(255 255 255 / 0.84); }
+.grid-field .you { border-color: var(--yellow); }
+.grid-field .you b { color: var(--yellow); }
+
+.standings { border-collapse: collapse; margin-bottom: var(--s3); font-size: calc(19 * var(--u)); }
+.standings th { font-weight: 500; font-size: calc(17 * var(--u)); color: rgb(255 255 255 / 0.84); }
+.standings th, .standings td { padding: calc(6 * var(--u)) var(--s3) calc(6 * var(--u)) 0; text-align: left; white-space: nowrap; }
+.standings tbody tr { border-top: 1px solid rgb(255 255 255 / 0.25); }
+.standings td:first-child, .standings .you td { font-weight: 700; }
+.standings th:nth-child(n + 4), .standings td:nth-child(n + 4) { text-align: right; }
+.standings .you td { color: var(--yellow); }
+/* In a race the place is the result, and the time comes second. */
+.results[data-race] h2 { font-size: calc(76 * var(--u)); font-weight: 700; letter-spacing: -0.02em; line-height: 0.9; }
+.results[data-race] .headline { margin: var(--s3) 0; }
+.results[data-race] .headline span, .results[data-race] .headline b { font-size: calc(32 * var(--u)); }
+.results[data-race] .headline span { margin-left: 0; letter-spacing: 0; }
+.results[data-race] dl div { padding: calc(6 * var(--u)) 0; }
+
 /* The loading screen is the title screen with the lights still off. */
 #boot { position: fixed; inset: 0; background: var(--ink); color: var(--text); font: 500 var(--t-body) / 1.35 'Space Grotesk', system-ui, sans-serif; transition: opacity 600ms; }
 #boot[data-done] { opacity: 0; }
@@ -164,6 +208,12 @@ kbd {
 #boot[data-failed] .tail-light { display: none; }
 
 @media (orientation: portrait) {
+  .split-view { display: flex; flex-direction: column; gap: var(--s4); }
+  .split-view .pages { flex: none; max-height: 45%; }
+  .detail .track-map { height: calc(220 * var(--u)); }
+  .grid-field { grid-template-columns: repeat(2, 1fr); }
+  .menu:has(.screen:not([hidden]) .results[data-race])::before { background: linear-gradient(rgb(5 7 9 / 0.84) 46%, rgb(5 7 9 / 0.4) 62%, rgb(5 7 9 / 0.88) 76%); }
+  .standings td:nth-child(3), .standings th:nth-child(3) { display: none; }
   .slider output { width: 3.6em; }
   .slider .ticks { --pitch: round(9 * var(--u), 1px); --tick: round(up, 3 * var(--u), 1px); }
   .choice output { min-width: 7em; }

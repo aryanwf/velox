@@ -4,6 +4,7 @@ import { savePreferences, type Preferences } from '../core/preferences';
 import { Flag, h } from './dom';
 import { drivingHints, keyLabel, padLabel } from './labels';
 import { Navigator } from './navigation';
+import { eventsScreen, gridScreen, setupScreen, type Plan } from './race';
 import { modesScreen, pauseScreen, resultsScreen, titleScreen, type MenuHost, type Press, type Screen } from './screens';
 import { settingsScreen } from './settings';
 import './menu.css';
@@ -56,7 +57,7 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
         stack.pop();
         present();
       } else if (base === 'pause') actions.resume();
-      else if (base === 'results') actions.quit();
+      else if (base === 'results' || base === 'grid') actions.quit();
     },
   };
 
@@ -86,6 +87,10 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
     },
   );
 
+  const plan: Plan = { event: null, difficultyId: null };
+  screens.set('events', eventsScreen(host, plan));
+  screens.set('setup', setupScreen(host, plan, shipped));
+  screens.set('grid', gridScreen(host));
   screens.set('settings', settingsScreen(host, shipped));
   screens.set('modes', modesScreen(host));
   screens.set('pause', pauseScreen(host));
@@ -166,7 +171,7 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
     update({ sim, time }) {
       navigator.poll(performance.now());
       mode = sim.mode;
-      const wanted = view.results ? 'results' : mode === 'paused' ? 'pause' : mode === 'menu' ? 'title' : null;
+      const wanted = view.results ? 'results' : view.session?.grid ? 'grid' : mode === 'paused' ? 'pause' : mode === 'menu' ? 'title' : null;
       if (wanted !== base) {
         if (mode === 'playing' && !preferences.hintSeen) {
           preferences.hintSeen = true;

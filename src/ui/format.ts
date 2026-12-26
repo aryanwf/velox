@@ -1,5 +1,5 @@
 import type { Preferences } from '../core/preferences';
-import type { Figure } from '../core/ui';
+import { ratingClass, type Figure } from '../core/ui';
 
 export type Units = Preferences['units'];
 
@@ -31,6 +31,9 @@ export function lapTime(seconds: number): string {
 
 /** Against another time: -0.214 is faster. */
 export const delta = (seconds: number, digits = 3): string => `${seconds < 0 ? '-' : '+'}${Math.abs(seconds).toFixed(digits)}`;
+
+/** The class and the rating within it: Street 372 */
+export const ratingText = (rating: number): string => `${ratingClass(rating)} ${Math.round(rating)}`;
 
 export function ordinal(n: number): string {
   const tail = n % 100 >= 11 && n % 100 <= 13 ? 0 : n % 10;

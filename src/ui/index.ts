@@ -4,7 +4,7 @@ import { usePreferences } from '../core/settings';
 import { SHIPPED, type GameUi } from '../core/ui';
 import { createHud } from './hud';
 import { createMenus } from './menus';
-import { mockShipped, mockSim, mockView } from './mock';
+import { mockActions, mockShipped, mockSim, mockView } from './mock';
 import './ui.css';
 
 export interface UiModule {
@@ -37,7 +37,7 @@ export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, pref
     hud.relabel();
     usePreferences(ctx.settings, preferences, location.search);
   };
-  const menus = scripted ? null : createMenus(root, { view, actions: game.actions }, preferences, shipped, calm, changed);
+  const menus = scripted ? null : createMenus(root, { view, actions: mocked ? mockActions(game.actions) : game.actions }, preferences, shipped, calm, changed);
 
   return {
     update(frame) {

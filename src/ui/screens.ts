@@ -1,7 +1,7 @@
 import type { Preferences } from '../core/preferences';
 import type { ModeInfo, ResultsView, UiActions, UiView } from '../core/ui';
 import { h, Ticks } from './dom';
-import { figure, ordinal } from './format';
+import { delta, figure, lapTime, ordinal } from './format';
 
 /** One full-screen menu. */
 export interface Screen {
@@ -54,7 +54,8 @@ export function titleScreen(host: MenuHost): Screen {
   const drive = item('Drive', () => {
     const { modes } = host.view;
     // With one mode there is nothing to choose.
-    if (modes.length === 1) host.actions.start(modes[0]!.id);
+    if (host.view.events?.length) host.show('events');
+    else if (modes.length === 1) host.actions.start(modes[0]!.id);
     else host.show('modes');
   });
   const list = h('nav', { class: 'list' }, drive);
@@ -98,14 +99,31 @@ export function resultsScreen(host: MenuHost): Screen {
   const { actions } = host;
   const summary = h('div', { class: 'results' });
   const list = h('nav', { class: 'list' }, item('Drive again', () => actions.restart()), item('Title screen', () => actions.quit()));
+  /** The winner's time, then the distance behind the winner. */
+  const order = (r: ResultsView) => {
+    const cars = r.standings ?? [];
+    if (cars.length === 0) return [];
+    const first = cars[0]!.seconds;
+    const cell = (text: string) => h('td', {}, text);
+    const rows = cars.map((c) =>
+      h('tr', c.player ? { class: 'you' } : {},
+        cell(String(c.place)), cell(c.name), cell(c.car),
+        cell(c.seconds === null ? 'Out' : c.place === 1 || first === null ? lapTime(c.seconds) : delta(c.seconds - first)),
+        cell(c.bestLap === null ? '' : lapTime(c.bestLap)),
+      ));
+    const head = h('tr', {}, ...['', 'Driver', 'Car', 'Time', 'Best lap'].map((t) => h('th', { scope: 'col' }, t)));
+    return [h('table', { class: 'standings' }, h('thead', {}, head), h('tbody', {}, ...rows))];
+  };
   const fill = (r: ResultsView) => {
     const { units } = host.preferences;
     const rows = [...r.figures, ...r.rewards].map((f) => h('div', {}, h('dt', {}, f.label), h('dd', {}, figure(f, units))));
     summary.replaceChildren(
       heading(r.place ? `${ordinal(r.place.now)} of ${r.place.of}` : r.title),
-      h('p', { class: 'headline' }, h('small', {}, r.headline.label), h('span', {}, figure(r.headline, units)), ...(r.headline.record ? [h('b', {}, 'New best')] : [])),
+      h('p', { class: 'headline' }, h('small', {}, r.headline.label), h('span', {}, r.headline.unit === 'seconds' ? lapTime(r.headline.value) : figure(r.headline, units)), ...(r.headline.record ? [h('b', {}, 'New best')] : [])),
+      ...order(r),
       h('dl', {}, ...rows),
     );
+    summary.toggleAttribute('data-race', (r.standings?.length ?? 0) > 0);
   };
   return {
     el: h('section', { class: 'screen', 'aria-label': 'Results' }, summary, list),

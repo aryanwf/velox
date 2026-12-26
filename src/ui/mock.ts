@@ -1,5 +1,5 @@
 import type { SimState } from '../core/types';
-import { SHIPPED, type Dashboard, type EventInfo, type MapMarker, type SessionView, type TrackInfo, type UiView } from '../core/ui';
+import { SHIPPED, type Dashboard, type EventInfo, type MapMarker, type ResultsView, type SessionView, type TrackInfo, type UiActions, type UiView } from '../core/ui';
 
 /**
  * Invented values for every part of the contract, so that a screen can be designed before its system exists.
@@ -70,6 +70,47 @@ function race(real: SessionView, state: SimState): SessionView {
   };
 }
 
+const field: readonly (readonly [string, string, number])[] = [
+  ['Ines Varga', 'Corsair GT', 398], ['Tomas Brandt', 'Halden R', 391], ['You', 'Seven', 372], ['Aiko Moreau', 'Halden R', 388],
+  ['Sam Okafor', 'Meridian', 365], ['Lena Fischer', 'Corsair GT', 379], ['Nuno Reis', 'Meridian', 351], ['Petra Lind', 'Atlas 4', 340],
+];
+const entrants = field.map(([name, car, rating], i) => ({ place: i + 1, name, car, rating, player: name === 'You' }));
+
+/** Pretends to be the race rules: the grid stands until it is launched. */
+let gridUp = false;
+export const mockActions = (real: UiActions): UiActions => ({
+  ...real,
+  enter() {
+    real.start('free');
+    real.pause();
+    gridUp = true;
+  },
+  launch() {
+    gridUp = false;
+    real.resume();
+  },
+  quit() {
+    gridUp = false;
+    real.quit();
+  },
+  bonus: () => 0.15,
+});
+
+function raceResults(real: ResultsView): ResultsView {
+  return {
+    ...real,
+    title: 'Opening night',
+    place: { now: 3, of: 8 },
+    headline: { label: 'Race time', value: 268.914, unit: 'seconds', record: true },
+    standings: entrants.map((e, i) => ({ ...e, seconds: i === 7 ? null : 264.02 + i * 2.447, bestLap: 86.9 + i * 0.41 })),
+    figures: real.figures.slice(2, 3),
+    rewards: [
+      { label: 'Third place', value: 2200, unit: 'credits' },
+      { label: 'Assists and difficulty', value: 330, unit: 'credits' },
+    ],
+  };
+}
+
 export function mockView(real: UiView): UiView {
   return {
     get modes() {
@@ -83,11 +124,17 @@ export function mockView(real: UiView): UiView {
     },
     events,
     tracks,
+    difficulties: [
+      { id: 'calm', name: 'Calm', summary: '' },
+      { id: 'fast', name: 'Fast', summary: '' },
+      { id: 'ruthless', name: 'Ruthless', summary: '' },
+    ],
     get session() {
-      return real.session && sim ? race(real.session, sim) : real.session;
+      if (!real.session || !sim) return real.session;
+      return { ...race(real.session, sim), grid: gridUp ? { event: events[0]!, entrants } : null };
     },
     get results() {
-      return real.results;
+      return real.results && raceResults(real.results);
     },
     get garage() {
       return real.garage;
