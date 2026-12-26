@@ -37,7 +37,10 @@ roadColor *= 1.0 - 0.75 * roadMask.r;
 roadColor *= 1.0 - 0.35 * roadOil;
 roadColor = mix(roadColor, vec3(0.008), roadTar * 0.85);
 float roadRough = roadDetail.b * mix(1.0, 0.7, roadTar) * (1.0 - 0.2 * roadOil);
-vec2 roadSlope = (roadDetail.rg * 2.0 - 1.0) * (1.0 - 0.6 * roadPatch);
+// Fine grain turns into a shiny surface with distance; full strength would sparkle in motion.
+float roadGrain = 1.0 - smoothstep(0.004, 0.03, roadPixel);
+vec2 roadSlope = (roadDetail.rg * 2.0 - 1.0) * (1.0 - 0.6 * roadPatch) * mix(0.15, 0.55, roadGrain);
+roadRough = max(roadRough, 0.45);
 
 // Worn paint: white dashes, a white edge line and a thin yellow one outside it.
 float lineX = abs(roadAt.x);

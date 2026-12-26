@@ -11,18 +11,6 @@ export function around(source: string, include: string, before: string, after = 
   return source.replace(token, () => `${before}\n${token}\n${after}`);
 }
 
-/** The haze thins upward, so the towers stay visible above the glow at street level. */
-export function hazeByHeight(shader: Patchable): void {
-  shader.vertexShader = around(
-    shader.vertexShader,
-    'fog_vertex',
-    '',
-    /* glsl */ `#ifdef USE_FOG
-      vFogDepth *= mix(1.0, 0.5, smoothstep(12.0, 90.0, nsrWorld.y));
-    #endif`,
-  );
-}
-
 const f = (n: number) => n.toFixed(3);
 const floats = (values: readonly number[]) => `float[](${values.map(f).join(', ')})`;
 

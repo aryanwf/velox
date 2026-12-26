@@ -56,7 +56,7 @@ const pavementExtension = (textures: SurfaceTextures): SurfaceExtension => ({
       // Warning paint on the kerb in one stretch of four.
       float kerbPainted = kerbStone * step(0.75, cityHash(vec2(mod(floor(slab.y / 32.0), 32.0), sign(vNsrStraight.x) + 5.0)));
       float kerbBand = smoothstep(-0.02, 0.02, (abs(fract(slab.y / 4.0) - 0.5) - 0.25) * 4.0);
-      float kerbWear = smoothstep(0.25, 0.6, cityNoise(vNsrStraight.xz * vec2(9.0, 5.0)));
+      float kerbWear = smoothstep(0.25, 0.6, cityNoise(vec2(vNsrStraight.x, slab.y) * vec2(9.0, 5.0)));
       diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.36, 0.2, 0.03), vec3(0.03), kerbBand), kerbPainted * kerbWear);
       // Grime: large stains, gum near the kerb, a dark line where the walls start.
       diffuseColor.rgb *= 0.55 + 0.75 * cityNoise(vec2(vNsrStraight.x, slab.y) * vec2(0.6, 0.5));

@@ -48,7 +48,7 @@ const SKINS: readonly (readonly [Rgb, number])[] = [
   [[0.13, 0.15, 0.16], 2],
 ];
 const METAL: Rgb = [0.055, 0.06, 0.062];
-const RUST: Rgb = [0.24, 0.15, 0.09];
+const RUST: Rgb = [0.15, 0.115, 0.085];
 
 export interface PlannedLight {
   x: number;

@@ -1,5 +1,5 @@
 import type { SurfaceExtension } from '../core/types';
-import { around, bindMaterialLayers, CITY_NOISE, hazeByHeight, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
+import { around, bindMaterialLayers, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
 import { SIGN_COLORS } from './layout';
 import type { SurfaceTextures } from './surfaceTextures';
 
@@ -340,6 +340,14 @@ void facade(vec3 toEye) {
       facEmissive += facAlbedo * (1.0 - 0.8 * cover) * SIGN_COLORS[int(vGlow.z)] * vGlow.w * uNight * 5.0 / (1.6 + r2);
     }
     facEmissive += facAlbedo * cityLampLight(vNsrStraight, facNormal, distance(vNsrWorld, cameraPosition));
+    // Light from the street rises along the walls and the overcast sky returns a little, so the upper floors keep their shape.
+    float rise = exp(-max(p.y - groundH, 0.0) / 13.0);
+    facEmissive += facAlbedo * (1.0 - cover) * uNight * (vec3(0.24, 0.17, 0.09) * rise * (0.55 + 0.45 * abs(n.x)) + vec3(0.03, 0.042, 0.046));
+    // A lit window catches its own reveal, sill and the wall next to it.
+    if (opening && lit && !isGround && kind != 3.0) {
+      vec2 outside = max(abs(q) - halfSize, 0.0);
+      facEmissive += facAlbedo * (1.0 - cover) * uNight * vec3(0.9, 0.58, 0.28) * exp(-length(outside) * 3.2) * (1.0 - 0.6 * distant);
+    }
     // Shop light spilling back onto the piers and the cornice.
     if (isGround) facEmissive += facAlbedo * uNight * vec3(0.5, 0.32, 0.16) * (0.35 + 0.65 * cityNoise(vec2(p.x * 0.35 + seed, 0.0))) * (1.0 - cover);
   #endif
@@ -352,7 +360,6 @@ export function facadeExtension(look: FacadeLook, textures: SurfaceTextures): Su
     patch(shader) {
       shader.vertexShader = VERTEX + around(shader.vertexShader, 'begin_vertex', '', VERTEX_MAIN);
       if (look === 'pbr') {
-        hazeByHeight(shader);
         bindMaterialLayers(shader, textures);
       }
       let fragment = shader.fragmentShader;
