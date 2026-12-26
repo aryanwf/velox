@@ -154,7 +154,7 @@ ctx.surfaces.bend(material)          // any other built-in material
 **Light on other objects and volumetric glow** come from registered emitters:
 
 ```ts
-const lamp = ctx.lights.add({ position, color, intensity, range, volumetric, priority, enabled });
+const lamp = ctx.lights.add({ kind: 'lamp', position, color, intensity, range, volumetric, priority, enabled });
 lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 ```
 
