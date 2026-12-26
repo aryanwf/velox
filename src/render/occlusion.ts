@@ -69,7 +69,7 @@ void main() {
       if (edge > 1.0) continue;
       // The lower the car, the darker and sharper its shade.
       float gap = uWheels[i].w;
-      open_ *= 1.0 - mix(0.9, 0.62, smoothstep(0.1, 0.35, gap)) * smoothstep(0.35 + gap, -0.45, edge);
+      open_ *= 1.0 - mix(0.78, 0.62, smoothstep(0.1, 0.35, gap)) * smoothstep(0.25 + gap, -0.5, edge);
       // Where a tyre meets the road there is no light at all.
       vec2 tyre = vec2(local.x - uWheels[i].x, 0.0);
       float along = d.x * uPlace[i].z + d.y * uPlace[i].w;

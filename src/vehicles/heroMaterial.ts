@@ -23,7 +23,7 @@ const FINISH: Record<PaintFinish, [number, number, number, number]> = {
 const FIXED: Partial<Record<Zone, [color: number, ...surface: [number, number, number, number]]>> = {
   metal: [0x35383b, 0.45, 0.85, 0, 0],
   steel: [0x5e5f5e, 0.36, 1, 0, 0],
-  rubber: [0x131416, 0.82, 0, 0, 0],
+  rubber: [0x232527, 0.7, 0, 0, 0],
   rust: [0x5a2c14, 0.9, 0.2, 0, 0],
   interior: [0x1c1a18, 0.8, 0, 0, 0],
   plate: [0xb4bba8, 0.5, 0, 0.2, 0],
@@ -345,6 +345,11 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   reflectedLight.indirectSpecular += base * (f0 + (1.0 - f0) * grazing * (1.0 - roughnessFactor)) * open_ * (1.0 - 0.5 * roughnessFactor);
   vec3 lacquer = streetReflection(vNsrStraight, mirrored, 0.02 + 0.10 * (1.0 - coat), uNight);
   reflectedLight.indirectSpecular += lacquer * coat * (0.05 + 0.16 * uWetness * (1.0 - uStudio) + 0.87 * grazing) * open_;
+  // Wet rubber catches the street on its shoulders, which keeps the tyres apart from the shade they stand in.
+  if (zone == 6) {
+    float shoulder = pow(1.0 - abs(dot(smoothNormal, toEye)), 2.0);
+    reflectedLight.indirectSpecular += vec3(0.95, 0.86, 0.72) * (0.02 + 0.22 * shoulder) * (0.4 + 0.6 * uWetness) * uNight * (1.0 - uStudio);
+  }
   // Light from the street as a whole, so the car never sinks into the dark.
   vec3 around = streetReflection(vNsrStraight, normalize(worldNormal + vec3(0.0, 0.25, 0.0)), 1.0, uNight);
   reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * mix(mix(0.10, 0.35, smoothstep(0.15, 0.85, vPlace.y)) * (zone == 6 ? 5.0 : 1.0), 0.25, uStudio);
