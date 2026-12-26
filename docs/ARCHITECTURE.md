@@ -21,6 +21,7 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/vehicles/` | Vehicles | `createVehicles(ctx): VehiclesModule` |
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
 | `src/game/` | Gameplay | `createGame(ctx, hudRoot): GameModule` |
+| `src/ui/` | UI | everything drawn over the game: HUD, menus, garage, settings |
 | `src/core/`, `src/main.ts`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
 
 - Teams import from `src/core/` and their own folder only, never from each other. `main.ts` connects the modules.
@@ -99,6 +100,8 @@ Render       render.render(frame)   once, or twice during a wipe
 - `place(z)` runs every frame and moves the group and its light emitters.
 
 ## Stages
+
+Players only ever see stage 6. The others are for development (`npm run dev`, `npm run shot`): a production build ignores `stage` and `wipe`, and no key switches stages.
 
 | Stage | Adds | Environment |
 |---|---|---|
@@ -190,9 +193,19 @@ Horizon at 42.5 % from the top, in portrait and landscape. The camera is owned b
 
 Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`, not `player.speed`, so that it all changes together: `feel.speed` 0..1, `feel.boost` 0..1, `feel.accel` -1..1.
 
+## UI
+
+`src/core/ui.ts` is the contract between Gameplay and UI.
+
+- Gameplay keeps `game.ui.view` up to date, changing it in place. UI reads it once per frame and asks for things only through `game.ui.actions`.
+- **A null or empty part of the view is not drawn.** A mode with laps sets `session.lap`; when the economy ships, `garage.credits` becomes a number. No UI change is needed.
+- `SHIPPED` in the same file lists systems that UI cannot detect, such as motion blur or liveries. Flip yours in the PR that ships it and its controls appear.
+- UI never shows invented data. `?mock=1` fills every part for design work, in development builds only.
+- The player's choices are in `src/core/preferences.ts`. Races, cars and credits are saved by Gameplay.
+
 ## Events
 
-`ctx.bus` carries `stage:changed`, `game:started`, `game:reset`, `game:crash`, `game:contact`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.
+`ctx.bus` carries `stage:changed`, `game:started`, `game:reset`, `game:crash`, `game:contact`, `game:honk`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.
 
 ## Budgets
 
@@ -219,14 +232,24 @@ URL parameters:
 | | |
 |---|---|
 | `seed=1` | world and traffic |
-| `stage=0..6` | starting stage |
+| `stage=0..6` | starting stage; development builds only, 6 otherwise |
 | `t=12` | step to this second and freeze |
 | `autodrive=1` | the game drives |
 | `speed=150` | holds this speed in km/h, to compare stills |
 | `tune=1` | sliders for the driving and camera values |
 | `hud=1`, `speed` or `0` | everything, km/h only (as in the reel), nothing |
 | `quality=low`, `medium`, `high` or `ultra` | preset |
-| `wipe=0.5&wipeFrom=0` | hold the wipe line there, `stage` on the left |
+| `wipe=0.5&wipeFrom=0` | hold the wipe line there, `stage` on the left; development builds only |
+
+Player settings that apply at once live in `ctx.settings` (`src/core/settings.ts`), and can be set in the URL too:
+
+| | |
+|---|---|
+| `blur=0..1` | motion blur strength, 0 is off |
+| `drops=0` | no raindrops on the lens |
+| `dynres=0` | fixed resolution |
+| `weather=clear`, `drizzle`, `rain` or `storm` | stages 5 and 6 |
+| `time=dusk`, `night` or `dawn` | stages 5 and 6 |
 
 `window.__game` (types in `src/core/debug.ts`): `state`, `stepTo(t)`, `resume()`, `setStage(n, wipe)`, `bench(frames)`.
 

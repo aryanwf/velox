@@ -32,11 +32,18 @@ const LIMITS: Record<KitName, number> = {
   shelter: 180,
   kiosk: 200,
   treePlanter: 250,
+  guardRail: 120,
+  jersey: 50,
+  hoarding: 70,
+  cone: 70,
+  pipeBridge: 300,
+  lightString: 200,
 };
 
 const GROUND: KitName[] = [
   'pipe', 'duct', 'waterTank', 'roofUnit', 'antenna', 'roofHut', 'lamp', 'bollard', 'gantry', 'footbridge',
   'bin', 'cabinet', 'standpipe', 'newsbox', 'dumpster', 'barrier', 'adPanel', 'shelter', 'kiosk', 'treePlanter',
+  'guardRail', 'jersey', 'hoarding', 'cone', 'pipeBridge',
 ];
 
 const WALL: KitName[] = ['pipeBracket', 'acUnit', 'balcony', 'fireEscape', 'louvre', 'duct', 'awning'];
@@ -44,6 +51,7 @@ const WALL: KitName[] = ['pipeBracket', 'acUnit', 'balcony', 'fireEscape', 'louv
 /** Strongest emissive value of each lit part. */
 const LIT: Partial<Record<KitName, number>> = {
   antenna: 3, lamp: 9, bollard: 5, gantry: 3, footbridge: 5, barrier: 4, adPanel: 2.6, shelter: 4, kiosk: 1.5,
+  guardRail: 1.6, jersey: 3, hoarding: 4, lightString: 6,
 };
 
 const kit = createKit();

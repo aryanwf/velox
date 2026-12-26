@@ -65,9 +65,13 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
     await page.keyboard.press('KeyP');
 
     await page.keyboard.press('Digit0');
+    await page.waitForTimeout(100);
+    after = await state();
+    check('number keys leave the final look alone', after.stage === 6 && !after.wiping, `stage ${after.stage}`);
+    await page.evaluate(() => window.__game.setStage(0, true));
     await page.waitForTimeout(500);
     after = await state();
-    check('0 starts a wipe to stage 0', after.stage === 0 && after.wiping, `stage ${after.stage}, wiping ${after.wiping}`);
+    check('setStage starts a wipe to stage 0', after.stage === 0 && after.wiping, `stage ${after.stage}, wiping ${after.wiping}`);
     await page.screenshot({ path: 'shots/play-wipe.png' });
     await page.waitForTimeout(1800);
     after = await state();

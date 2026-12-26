@@ -11,6 +11,8 @@ export interface GameEvents {
    * `slide` the scraping speed, m/s. `player` tells whether the hero is involved.
    */
   'game:contact': { impact: number; slide: number; x: number; s: number; player: boolean };
+  /** A driver uses the horn after a near miss or behind a slow player. */
+  'game:honk': { trafficId: number; x: number; s: number };
   'game:nearMiss': { trafficId: number; gap: number; combo: number };
   /** Add `dz` to any cached render-space z. */
   'origin:shift': { dz: number };
