@@ -44,6 +44,9 @@ uniform float uHaze;
 uniform float uMist;
 uniform vec3 uGlow;
 uniform vec3 uGlowHigh;
+/** Slow, tileable noise; borrowed from the puddles. */
+uniform sampler2D uNoise;
+uniform float uTime;
 
 const float REACH = 17.0;
 
@@ -56,6 +59,13 @@ float layer(float y, float dy, float from, float to, float height) {
   return start * (abs(x) < 0.001 ? to - from : (1.0 - exp(-x)) / k);
 }
 
+/** Banks of thicker and thinner haze that drift down the street. */
+float bank(vec3 dir, float t) {
+  vec3 p = uCamera + dir * t;
+  float n = textureLod(uNoise, vec2(p.x + p.y * 1.7, p.z) / 128.0 + vec2(0.004, 0.0065) * uTime, 3.0).r;
+  return mix(0.35, 1.75, n);
+}
+
 void main() {
   float depth = texture2D(tDepth, vUv).r;
   vec4 world = uUvToWorld * vec4(vUv, depth, 1.0);
@@ -66,8 +76,9 @@ void main() {
   // The mirror camera is below the road; its rays only count from where they come out.
   float start = uCamera.y < 0.0 ? min(-uCamera.y / max(dir.y, 0.0001), end) : 0.0;
 
-  float hazeStart = max(start, min(26.0, end));
+  float hazeStart = max(start, min(16.0, end));
   float haze = uHaze * layer(uCamera.y, dir.y, hazeStart, end, 9.0) + uMist * layer(uCamera.y, dir.y, hazeStart, min(end, 160.0), 0.9);
+  haze *= 0.3 * bank(dir, min(end, 22.0)) + 0.4 * bank(dir, min(end, 55.0)) + 0.3 * bank(dir, min(end, 110.0));
   float through = exp(-haze);
   vec3 light = mix(uGlow, uGlowHigh, smoothstep(0.02, 0.26, dir.y)) * (1.0 - through);
 
@@ -163,6 +174,8 @@ export class Volumetrics {
       uScatter: { value: 0 },
       uHaze: { value: 0 },
       uMist: { value: 0 },
+      uNoise: { value: null },
+      uTime: { value: 0 },
       uGlow: { value: new Color(0.66, 0.54, 0.41) },
       uGlowHigh: { value: new Color(0.05, 0.065, 0.07) },
     },
@@ -200,7 +213,10 @@ export class Volumetrics {
   constructor(
     private readonly renderer: WebGLRenderer,
     private readonly ctx: GameContext,
-  ) {}
+  ) {
+    this.scatter.uniforms['uNoise'] = ctx.uniforms.uPuddleMap;
+    this.scatter.uniforms['uTime'] = ctx.uniforms.uTime;
+  }
 
   setSize(width: number, height: number, mirrorWidth: number, mirrorHeight: number): void {
     const half = (v: number) => Math.max(1, Math.round(v / 2));

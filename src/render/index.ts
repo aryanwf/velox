@@ -26,6 +26,7 @@ import { QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
 import { createSky } from './sky';
 import { StageManager } from './stageManager';
+import { createSplashes } from './splashes';
 import { createSpray } from './spray';
 import { createSurfaces, type RoadUniforms } from './surfaces';
 import { VehicleBoxes } from './vehicleBoxes';
@@ -87,6 +88,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   const selected: PooledLight[] = [];
   const boxes = new VehicleBoxes();
   let moveRain: (frame: FrameInfo) => void = () => {};
+  let moveSplashes: (frame: FrameInfo) => void = () => {};
   let moveSpray: (frame: FrameInfo) => void = () => {};
   let warm = false;
   let setSky: (look: StageLook) => void = () => {};
@@ -134,6 +136,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       const particles = new Particles(uniforms.uResolution);
       pipeline = new Pipeline(renderer, ctx, road, boxes, particles);
       moveRain = createRain(ctx, particles);
+      moveSplashes = createSplashes(ctx, particles);
       moveSpray = createSpray(ctx, particles, boxes);
       setSky = createSky(ctx);
     },
@@ -158,6 +161,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       uniforms.uBendZ.value = ctx.space.pivotZ;
       boxes.update(frame, ctx.space);
       moveRain(frame);
+      moveSplashes(frame);
       moveSpray(frame);
       ctx.camera.updateMatrixWorld();
       ctx.scene.updateMatrixWorld();

@@ -20,6 +20,7 @@ uniform vec2 uSize;
 /** Wipe line in pixels, negative when there is none. */
 uniform float uWipeX;
 uniform float uBoost;
+uniform vec4 uDrops[LENS_DROPS];
 
 const vec2 VANISHING = vec2(0.5, 0.575);
 
@@ -55,6 +56,26 @@ vec3 grade(vec3 c) {
 void main() {
   vec2 uv = vUv;
   vec3 color;
+  // Shade of a drop on the lens: dark rim, bright upper edge.
+  float shade = 1.0;
+  float glint = 0.0;
+  float aspect = uSize.x / uSize.y;
+  vec2 screen = vec2(vUv.x * aspect, vUv.y);
+  for (int i = 0; i < LENS_DROPS; i++) {
+    vec4 drop = uDrops[i];
+    vec2 d = screen - drop.xy;
+    if (drop.z <= 0.0 || dot(d, d) > drop.z * drop.z * 30.0) continue;
+    vec2 away = normalize(drop.xy - VANISHING * vec2(aspect, 1.0));
+    vec2 q = vec2(dot(d, away) / drop.w, dot(d, vec2(-away.y, away.x))) / drop.z;
+    float angle = atan(q.y, q.x);
+    float r = length(q) * (1.0 + 0.13 * sin(angle * 2.0 + float(i) * 2.4) + 0.07 * sin(angle * 3.0 + float(i)));
+    if (r > 1.0) continue;
+    // A drop is a strong lens: it shows a wide view of the street upside down.
+    vec2 bent = drop.xy - d / drop.z * (0.03 + 0.12 * r * r);
+    uv = clamp(vec2(bent.x / aspect, bent.y), 0.002, 0.998);
+    shade = mix(1.15, 0.3, smoothstep(0.62, 0.97, r));
+    glint = 0.35 * smoothstep(0.35, 0.8, r) * smoothstep(1.0, 0.85, r) * max(d.y / drop.z, 0.0);
+  }
   if (uBoost > 0.01) {
     // Boost pulls the picture towards the vanishing point and lets the lens fringe a little at the edges.
     vec2 out_ = vUv - VANISHING;
@@ -65,6 +86,7 @@ void main() {
   } else {
     color = light(uv);
   }
+  color = color * shade + glint * vec3(0.5, 0.55, 0.55);
   color *= uExposure;
   if (uToneMap > 0.0) {
     // A little crosstalk lets very bright colours burn out to white instead of to a pure hue.

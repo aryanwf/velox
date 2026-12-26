@@ -17,6 +17,7 @@ import type { FrameInfo, GameContext } from '../core/types';
 import { Bloom, BLOOM_TIGHT, BLOOM_WIDE } from './bloom';
 import type { RoadUniforms } from './surfaces';
 import { STAGE_LOOKS } from './looks';
+import { LENS_DROPS, LensDrops } from './lensDrops';
 import { MotionBlur } from './motionBlur';
 import { FULLSCREEN_VERTEX, OUTPUT_FRAGMENT } from './postShaders';
 import type { Particles } from './particles';
@@ -51,9 +52,11 @@ export class Pipeline {
   private readonly quad = new FullScreenQuad();
   private readonly volumetrics: Volumetrics;
   private readonly motionBlur: MotionBlur;
+  private readonly lens: LensDrops;
   private readonly output = new ShaderMaterial({
     vertexShader: FULLSCREEN_VERTEX,
     fragmentShader: OUTPUT_FRAGMENT,
+    defines: { LENS_DROPS },
     depthTest: false,
     depthWrite: false,
     uniforms: {
@@ -68,6 +71,7 @@ export class Pipeline {
       uSize: { value: this.size },
       uWipeX: { value: -1 },
       uBoost: { value: 0 },
+      uDrops: { value: null as unknown },
     },
   });
   private readonly uvToWorld = new Matrix4();
@@ -87,6 +91,8 @@ export class Pipeline {
       depthTexture: new DepthTexture(1, 1, UnsignedIntType),
     });
     this.volumetrics = new Volumetrics(renderer, ctx);
+    this.lens = new LensDrops(ctx);
+    this.output.uniforms['uDrops']!.value = this.lens.drops;
     this.motionBlur = new MotionBlur(renderer, ctx, boxes);
     ctx.uniforms.uReflectionMap.value = this.mirrorTarget.texture;
     road.uReflectionDepth.value = this.mirrorTarget.depthTexture;
@@ -148,6 +154,7 @@ export class Pipeline {
     o['uTime']!.value = frame.time;
     o['uBoost']!.value = features.grade ? frame.sim.feel.boost : 0;
     o['uWipeX']!.value = wipeX;
+    this.lens.update(frame, size.x / size.y, features.grade ? ctx.uniforms.uRain.value : 0);
     renderer.setRenderTarget(null);
     const ratio = renderer.getPixelRatio();
     renderer.setScissorTest(true);
