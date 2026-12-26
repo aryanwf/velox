@@ -2,22 +2,17 @@ import { ROAD } from '../core/config';
 import type { EventBus } from '../core/events';
 import { Rng } from '../core/rng';
 import type { GameMode, PlayerState, SimState, SpeedFeel, VehicleState } from '../core/types';
-import { HERO_SPEC, TRAFFIC_WEIGHTS } from '../core/vehicleSpecs';
+import { HERO_SPEC } from '../core/vehicleSpecs';
 import { neutral, type Controls } from './controls';
 import { collide, hitBarriers, type Contact } from './contact';
 import { clamp, HeroDynamics, type Surroundings } from './dynamics';
-import { TrafficCar } from './trafficCar';
+import { Pilot } from './pilot';
+import { Traffic } from './traffic';
+import type { TrafficCar } from './trafficCar';
 import { TUNING } from './tuning';
 
-const TRAFFIC_COUNT = 13;
-const SLOWEST_TRAFFIC = 24;
-const SPAWN_AHEAD = 380;
-const DESPAWN_BEHIND = 60;
+const TRAFFIC_COUNT = 12;
 const CRUISE = 56;
-/** A car further ahead than this is out of sight in the haze and comes back into play. */
-const LOST_AHEAD = 520;
-/** Spacing between any two cars at spawn, so traffic never forms a wall across all lanes. */
-const SPAWN_GAP = 22;
 const NEAR_MISS_GAP = 1.1;
 /** Time to extend a combo. */
 export const COMBO_SECONDS = 4;
@@ -48,7 +43,6 @@ export class Simulation implements SimState {
   time = 0;
   mode: GameMode = 'menu';
   readonly player: PlayerState = { ...playerRest(), pods: HERO_SPEC.pods.map(() => ({ compression: 0, load: 1 })) };
-  readonly traffic: TrafficCar[] = [];
   score = 0;
   combo = 0;
   nearMisses = 0;
@@ -64,10 +58,9 @@ export class Simulation implements SimState {
   private recoverTimer = 0;
   /** Seconds until the driver can act again after a hard hit. */
   private stunned = 0;
-  private rng = new Rng(1);
   comboTimer = 0;
-  private targetLane = 1;
-  private readonly auto = neutral();
+  private readonly pilot = new Pilot({ pace: CRUISE, caution: 0.65 });
+  readonly street: Traffic;
 
   constructor(
     seed: number,
@@ -75,13 +68,16 @@ export class Simulation implements SimState {
     /** `wet` may change while driving; everything else about the road is fixed by the seed. */
     private readonly road: Surroundings = DRY,
   ) {
+    this.street = new Traffic(bus);
     this.reset(seed);
   }
 
+  get traffic(): TrafficCar[] {
+    return this.street.cars;
+  }
+
   reset(seed: number): void {
-    this.rng = new Rng(seed).fork('traffic');
     this.time = this.score = this.combo = this.nearMisses = this.crashes = this.comboTimer = 0;
-    this.targetLane = 1;
     Object.assign(this.player, playerRest(), { speed: CRUISE, x: ROAD.lanes[1]! });
     this.player.prevX = this.player.x;
     this.dynamics.reset();
@@ -89,27 +85,23 @@ export class Simulation implements SimState {
     this.updateFeel(0);
     this.jolt = this.recoverTimer = this.stunned = 0;
     Object.assign(this.camera, { x: 0, pull: 0, shake: 0, prevX: 0, prevPull: 0, prevShake: 0 });
-    this.traffic.length = 0;
-    for (let id = 0; id < TRAFFIC_COUNT; id++) {
-      const car = new TrafficCar(id);
-      this.traffic.push(car);
-      // Nothing to hit in the first seconds.
-      this.spawn(car, 110 + (id / TRAFFIC_COUNT) * (SPAWN_AHEAD - 40));
-    }
+    this.pilot.reset(this.player.x);
+    this.street.reset(new Rng(seed).fork('traffic'), TRAFFIC_COUNT, this.player.s);
   }
 
   step(dt: number, input: Controls, autodrive: boolean): void {
     if (this.mode === 'paused') {
-      for (const v of [this.player, ...this.traffic]) this.remember(v);
+      this.remember(this.player);
+      this.street.remember();
       this.rememberCamera();
       return;
     }
     this.time += dt;
     const auto = autodrive || this.mode === 'menu';
-    this.movePlayer(dt, auto ? this.drive() : input, auto ? 1 : TUNING.assist);
-    this.moveTraffic(dt);
+    this.movePlayer(dt, auto ? this.pilot.drive(this.dynamics, this.traffic) : input, auto ? 1 : TUNING.assist);
+    this.street.step(dt, [this.dynamics]);
     this.interact(dt);
-    this.pileUps();
+    this.street.contacts();
     this.updateFeel(dt);
     this.moveCamera(dt);
   }
@@ -158,6 +150,7 @@ export class Simulation implements SimState {
     const lost = Math.abs(p.yaw) > 2 && Math.abs(this.dynamics.yawRate) < 0.6 && Math.abs(p.speed) < 6;
     if ((c.recover || lost) && this.recoverTimer === 0) this.recover();
 
+    if (this.heldSpeed !== null) c.brake = 0;
     this.dynamics.strain = this.feel.speed;
     this.stunned = Math.max(0, this.stunned - dt);
     if (this.stunned > 0) this.dynamics.step(dt, DAZED, 0, this.road);
@@ -194,30 +187,6 @@ export class Simulation implements SimState {
     this.bus.emit('game:crash', { impact: hit.impact, x: hit.x, s: hit.s });
   }
 
-  private moveTraffic(dt: number): void {
-    for (const car of this.traffic) {
-      const ahead = car.s - this.player.s;
-      if (ahead < -DESPAWN_BEHIND || ahead > LOST_AHEAD) this.spawn(car, this.player.s + SPAWN_AHEAD);
-      car.remember();
-      const cruise = SLOWEST_TRAFFIC + car.variant * 6;
-      // Pulls away when tailgated, so two cars side by side cannot box the player in for long.
-      const behind = car.s - this.player.s;
-      const tailgated = behind > 0 && behind < 22 && Math.abs(car.x - this.player.x) < 2;
-      let target = tailgated ? cruise + 16 : cruise;
-      for (const other of this.traffic) {
-        if (other === car || Math.abs(other.x - car.x) > (car.halfWidth + other.halfWidth) || other.s <= car.s) continue;
-        const gap = other.s - car.s - (this.length(other) + this.length(car)) / 2;
-        if (gap < 14) target = Math.min(target, other.speed * clamp(gap / 14, 0, 1));
-      }
-      const room = this.player.s - car.s - (HERO_SPEC.length + this.length(car)) / 2;
-      if (room > -2 && room < 30 && Math.abs(car.x - this.player.x) < 2.3) {
-        target = Math.min(target, Math.max(0, this.player.speed) * clamp(room / 10, 0, 1));
-      }
-      car.step(dt, clamp((target - car.speed) * 3, -9, 4), ROAD.lanes[car.lane]! + car.offset);
-      this.report(hitBarriers(car));
-    }
-  }
-
   private interact(dt: number): void {
     const p = this.player;
     this.comboTimer -= dt;
@@ -232,6 +201,7 @@ export class Simulation implements SimState {
         this.comboTimer = COMBO_SECONDS;
         this.nearMisses++;
         this.score += 100 * this.combo;
+        this.street.startle(car, p.x);
         this.bus.emit('game:nearMiss', { trafficId: car.id, gap, combo: this.combo });
       }
     }
@@ -241,92 +211,9 @@ export class Simulation implements SimState {
   private touch(car: TrafficCar): boolean {
     const body = this.dynamics;
     const { speed, vx } = body;
-    const carSpeed = car.speed;
-    const carVx = car.vx;
-    const hit = collide(body, car);
+    const hit = this.street.shocked(car, null, () => collide(body, car));
     if (!hit) return false;
-    car.hurt(Math.hypot(car.speed - carSpeed, car.vx - carVx));
     this.felt(hit, Math.hypot(body.speed - speed, body.vx - vx));
     return true;
-  }
-
-  /** Traffic among itself; only a car that lost control can start it. */
-  private pileUps(): void {
-    const { traffic } = this;
-    for (let i = 0; i < traffic.length; i++) {
-      for (let j = i + 1; j < traffic.length; j++) {
-        const a = traffic[i]!;
-        const b = traffic[j]!;
-        if (Math.abs(a.s - b.s) > 12) continue;
-        const { speed: aS, vx: aX } = a;
-        const { speed: bS, vx: bX } = b;
-        const hit = collide(a, b);
-        if (!hit) continue;
-        a.hurt(Math.hypot(a.speed - aS, a.vx - aX));
-        b.hurt(Math.hypot(b.speed - bS, b.vx - bX));
-        this.report(hit);
-      }
-    }
-  }
-
-  private report(hit: Contact | null): void {
-    if (hit) this.bus.emit('game:contact', { ...hit, player: false });
-  }
-
-  private length(car: TrafficCar): number {
-    return car.spec.length;
-  }
-
-  /** Free distance ahead of the player in a lane; 0 when something is alongside. */
-  private clearance(lane: number): number {
-    let free = 200;
-    for (const car of this.traffic) {
-      if (Math.abs(car.x - ROAD.lanes[lane]!) > 2.4) continue;
-      const ds = car.s - this.player.s;
-      const reach = (this.length(car) + HERO_SPEC.length) / 2;
-      if (ds < -reach - 2) continue;
-      free = Math.min(free, Math.max(0, ds - reach));
-    }
-    return free;
-  }
-
-  private drive(): Controls {
-    const p = this.player;
-    const here = this.clearance(this.targetLane);
-    if (here < 150) {
-      let best = here + 20;
-      let choice = this.targetLane;
-      const current = ROAD.lanes.reduce((near, x, i) => (Math.abs(x - p.x) < Math.abs(ROAD.lanes[near]! - p.x) ? i : near), 0);
-      for (let lane = 0; lane < ROAD.lanes.length; lane++) {
-        // Crossing two lanes needs the middle one free as well.
-        const crossing = Math.abs(lane - current) === 2 ? this.clearance(1) * 2.5 : 200;
-        const free = Math.min(this.clearance(lane), crossing);
-        if (free > best) {
-          best = free;
-          choice = lane;
-        }
-      }
-      this.targetLane = choice;
-    }
-    const c = this.auto;
-    c.steer = clamp((ROAD.lanes[this.targetLane]! - p.x) * 0.3, -1, 1);
-    const ahead = this.clearance(this.targetLane);
-    const wanted = Math.min(CRUISE, SLOWEST_TRAFFIC + ahead * 1.1);
-    c.throttle = clamp((wanted - p.speed) * 0.4 + 0.3, 0, 1);
-    c.brake = this.heldSpeed === null ? clamp((p.speed - wanted - 1) * 0.15, 0, 1) : 0;
-    return c;
-  }
-
-  private spawn(car: TrafficCar, around: number): void {
-    const { rng } = this;
-    let roll = rng.range(0, TRAFFIC_WEIGHTS.reduce((a, b) => a + b, 0));
-    car.type = Math.max(0, TRAFFIC_WEIGHTS.findIndex((w) => (roll -= w) < 0));
-    car.variant = rng.next();
-    car.lane = rng.int(ROAD.lanes.length);
-    let s = around + rng.range(0, 40);
-    const blocked = () =>
-      this.traffic.some((o) => o !== car && Math.abs(o.s - s) < SPAWN_GAP);
-    while (blocked()) s += SPAWN_GAP / 2;
-    car.place(s, ROAD.lanes[car.lane]!, SLOWEST_TRAFFIC + car.variant * 6);
   }
 }
