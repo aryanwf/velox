@@ -202,7 +202,9 @@ if (uCarNight > 0.0) {
         float beam = smoothstep(-0.008, 0.012, drop) * exp(-max(drop, 0.0) * 7.0) * (exp(-spread * spread * 26.0) + 0.22 * exp(-spread * spread * 4.0));
         vec3 l = vec3(to.x * place.w + to.z * place.z, to.y, -to.x * place.z + to.z * place.w);
         float facing = max(dot(normal, normalize(mat3(viewMatrix) * l)), 0.0);
-        nsrSum += vec3(1.0, 0.95, 0.86) * shine.z * beam * facing * 2600.0 / (dot(to, to) + 6.0) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
+        // The road is lit at a very flat angle. Its grain catches more of that than a perfectly smooth plane would.
+        float light = shine.z * beam * pow(facing, 0.55) * 7000.0 / (dot(to, to) + 6.0);
+        nsrSum += vec3(1.0, 0.95, 0.86) * light / (1.0 + 0.12 * light) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
       }
     }
     float behind = local.y - shine.y;
@@ -211,7 +213,7 @@ if (uCarNight > 0.0) {
       vec3 l = vec3(0.0, 0.8 - vNsrWorld.y, -behind - 0.2);
       l = vec3(-sign(local.x) * across * place.w + l.z * place.z, l.y, sign(local.x) * across * place.z + l.z * place.w);
       float facing = max(dot(normal, normalize(mat3(viewMatrix) * l)), 0.0);
-      nsrSum += vec3(1.0, 0.09, 0.03) * shine.w * facing * 9.0 / (dot(l, l) + 0.5) * smoothstep(14.0, 5.0, behind) * smoothstep(-0.4, 0.3, behind);
+      nsrSum += vec3(1.0, 0.09, 0.03) * shine.w * facing * 26.0 / (dot(l, l) + 0.6) * smoothstep(14.0, 5.0, behind) * smoothstep(-0.4, 0.3, behind);
     }
   }
   reflectedLight.directDiffuse += nsrSum * uCarNight * BRDF_Lambert(diffuseColor.rgb);

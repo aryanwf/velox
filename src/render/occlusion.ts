@@ -19,6 +19,7 @@ uniform float uScale;
 uniform int uCount;
 uniform vec4 uPlace[${MAX_VEHICLES}];
 uniform vec4 uBox[${MAX_VEHICLES}];
+uniform vec4 uWheels[${MAX_VEHICLES}];
 
 vec3 worldAt(vec2 uv) {
   vec4 p = uUvToWorld * vec4(uv, textureLod(tDepth, uv, 0.0).r, 1.0);
@@ -64,7 +65,15 @@ void main() {
       vec2 local = abs(vec2(d.x * uPlace[i].w - d.y * uPlace[i].z, d.x * uPlace[i].z + d.y * uPlace[i].w));
       vec2 q = local - uBox[i].xz + 0.35;
       float edge = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-      open_ *= 1.0 - 0.62 * smoothstep(0.75, -0.35, edge);
+      if (edge > 1.0) continue;
+      // The lower the car, the darker and sharper its shade.
+      float gap = uWheels[i].w;
+      open_ *= 1.0 - mix(0.9, 0.62, smoothstep(0.1, 0.35, gap)) * smoothstep(0.35 + gap, -0.45, edge);
+      // Where a tyre meets the road there is no light at all.
+      vec2 tyre = vec2(local.x - uWheels[i].x, 0.0);
+      float along = d.x * uPlace[i].z + d.y * uPlace[i].w;
+      tyre.y = min(abs(along - uWheels[i].y), abs(along - uWheels[i].z));
+      open_ *= 1.0 - 0.8 * exp(-dot(tyre * vec2(5.5, 4.0), tyre * vec2(5.5, 4.0)));
     }
   }
   gl_FragColor = vec4(open_, dist, 0.0, 1.0);
@@ -119,6 +128,7 @@ export class Occlusion {
         uCount: { value: 0 },
         uPlace: { value: boxes.place },
         uBox: { value: boxes.size },
+        uWheels: { value: boxes.wheels },
       },
     });
     this.blur = new ShaderMaterial({
