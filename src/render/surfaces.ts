@@ -255,7 +255,7 @@ if (uReflectionStrength > 0.0) {
       + textureGrad(uReflectionMap, nsrMid + 1.6 * nsrStep, nsrWide, nsrLong).rgb);
 
   float nsrFacing = clamp(dot(nsrView, normalize(vec3(-nsrWater.x, 1.0, -nsrWater.y))), 0.0, 1.0);
-  float nsrFresnel = 0.035 + 0.965 * pow(1.0 - nsrFacing, 3.3);
+  float nsrFresnel = 0.06 + 0.94 * pow(1.0 - nsrFacing, 3.0);
   // The mirror already shows the lamps; their analytic highlight would draw them a second time as a pale round patch.
   outgoingLight -= totalSpecular * uReflectionStrength;
   outgoingLight = mix(outgoingLight, nsrMirror, nsrFresnel * mix(nsrWet, uWetness, 0.6 * nsrFresnel) * uReflectionStrength);

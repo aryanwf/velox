@@ -1,7 +1,7 @@
 import { BufferAttribute, DoubleSide, InstancedBufferGeometry, Mesh, Scene, ShaderMaterial, Vector2, type IUniform, type PerspectiveCamera, type ShaderMaterialParameters, type Texture, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 
 /**
- * Rain, spray and flares. They are drawn after the motion blur, because their streaks already contain their own motion,
+ * Rain, splashes and spray. They are drawn after the motion blur, because their streaks already contain their own motion,
  * and test the scene's depth in the shader, which lets them fade out softly where they touch something.
  */
 export class Particles {
