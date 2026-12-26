@@ -155,7 +155,10 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uniforms.uRain.value = env.precipitation.kind === 'rain' ? env.precipitation.amount : 0;
     uniforms.uRipple.value = uniforms.uRain.value > 0 ? 1 : 0;
     uniforms.uReflectionStrength.value = env.mirrorY === null ? 0 : 1;
-    pool.forEach((light) => (light.intensity *= env.night));
+    // Lamps and signs go off by day; a car's own lights do not.
+    pool.forEach((light, i) => {
+      if (selected[i]?.emitter.kind !== 'vehicle') light.intensity *= env.night;
+    });
   }
 
   /** Builds the shaders of the look on screen, including those of objects that are still out of sight. */
