@@ -21,7 +21,7 @@ const FINISH: Record<PaintFinish, [number, number, number, number]> = {
 
 const FIXED: Partial<Record<Zone, [color: number, ...surface: [number, number, number, number]]>> = {
   metal: [0x35383b, 0.45, 0.85, 0, 0],
-  steel: [0x9a9a96, 0.3, 1, 0, 0],
+  steel: [0x5e5f5e, 0.36, 1, 0, 0],
   rubber: [0x0b0c0d, 0.85, 0, 0, 0],
   rust: [0x5a2c14, 0.9, 0.2, 0, 0],
   interior: [0x1c1a18, 0.8, 0, 0, 0],
@@ -88,7 +88,7 @@ vec3 streetReflection(vec3 from, vec3 dir, float rough, float night) {
     float along = abs(mod(hit.y, 32.0) - 16.0);
     float across = abs(abs(hit.x) - 5.0);
     float lamp = smoothstep(0.5 + w, 0.1, along) * smoothstep(1.4 + w, 0.4, across);
-    dark += vec3(1.0, 0.86, 0.58) * lamp * 5.0 / (1.0 + w * 1.8) * exp(-t * 0.012);
+    dark += vec3(1.0, 0.86, 0.58) * lamp * 2.2 / (1.0 + w * 1.8) * exp(-t * 0.012);
   }
   // Signs and windows on the walls.
   if (abs(dir.x) > 0.02) {
@@ -157,13 +157,14 @@ float carWear = min(1.0, uWear + 0.5 * uDamage);
 float big = carFbm(vCar * 2.6);
 float fine = carFbm(vCar * 19.0);
 if (zone >= ${FIRST_LIGHT} && zone < ${FIRST_LIGHT + 5}) {
-  carGlow = carBase * uZoneLight[zone - ${FIRST_LIGHT}];
+  // Bright light sources burn towards white in the middle.
+  carGlow = mix(carBase, vec3(1.0), zone == 10 ? 0.38 : 0.0) * uZoneLight[zone - ${FIRST_LIGHT}];
   carBase *= 0.25;
 }
 ${decal ? /* glsl */ `
 vec4 ink = texture2D(uDecals, vPart);
 carBase = ink.rgb;
-diffuseColor.a = ink.a * (1.0 - smoothstep(0.62, 0.70, fine + 0.10 * big + (carWear - 0.6) * 0.45) * 0.92);
+diffuseColor.a = ink.a * (1.0 - smoothstep(0.66, 0.76, fine + 0.06 * big + (carWear - 0.6) * 0.45) * 0.85);
 painted = true;` : /* glsl */ `
 if (zone < 2) {
   float deck = abs(vCar.x);
@@ -185,7 +186,7 @@ if (painted) {
   float flake = nsrHash(floor(vCar.xz * 700.0) + floor(vCar.y * 700.0) + 900.0);
   carBase *= 1.0 + carSurface.w * (flake - 0.5) * 0.5;
   // Sun-bleached and stained in broad patches.
-  carBase *= mix(1.0, 0.80 + 0.36 * big, carWear);
+  carBase *= mix(1.0, 0.74 + 0.42 * big, carWear);
   // Edges chip first: undercoat, then metal.
   float chipAt = masks.g * (0.65 + 0.75 * fine) + 0.16 * smoothstep(0.62, 0.85, big);
   float chip = smoothstep(1.02 - carWear * 0.62, 1.10 - carWear * 0.62, chipAt);
@@ -233,7 +234,8 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   float ao = masks.r;
   reflectedLight.indirectDiffuse *= ao;
   reflectedLight.directDiffuse *= mix(1.0, ao, 0.65);
-  reflectedLight.directSpecular *= mix(1.0, ao, 0.8);
+  // Street lamps are point lights of 300 cd; their real shape comes from streetReflection.
+  reflectedLight.directSpecular = min(reflectedLight.directSpecular * mix(1.0, ao, 0.8), vec3(0.16));
   vec3 worldNormal = normalize(inverseTransformDirection(normal, viewMatrix));
   vec3 smoothNormal = normalize(vStreetNormal);
   vec3 coatNormal = normalize(mix(worldNormal, smoothNormal, 0.45));
@@ -249,9 +251,10 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
     coatNormal = normalize(coatNormal + vec3(off.x, 0.0, off.y) * drop * 2.6 * wetTop);
   }
   vec3 mirrored = reflect(-toEye, coatNormal);
-  float grazing = pow(1.0 - clamp(dot(coatNormal, toEye), 0.0, 1.0), 5.0);
   float open_ = ao * ao;
-  float coat = max(carSurface.z, uWetness * 0.55 * (1.0 - 0.5 * dirt));
+  float coat = max(carSurface.z, uWetness * 0.6 * (1.0 - 0.5 * dirt) * (zone == 6 ? 0.3 : 1.0));
+  // A worn, satin surface scatters most of the sheen at shallow angles.
+  float grazing = pow(1.0 - clamp(dot(coatNormal, toEye), 0.0, 1.0), 5.0) * mix(0.12, 0.8, coat * coat);
   vec3 base = streetReflection(vNsrStraight, reflect(-toEye, worldNormal), roughnessFactor, uNight);
   vec3 f0 = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor);
   reflectedLight.indirectSpecular += base * (f0 + (1.0 - f0) * grazing * (1.0 - roughnessFactor)) * open_ * (1.0 - 0.5 * roughnessFactor);
@@ -260,6 +263,9 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   // Light from the street as a whole, so the car never sinks into the dark.
   vec3 around = streetReflection(vNsrStraight, normalize(worldNormal + vec3(0.0, 0.25, 0.0)), 1.0, uNight);
   reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * 0.35;
+  // Soft key from above and behind, as if the street behind the camera lit the car.
+  float key = pow(clamp(dot(worldNormal, vec3(0.10, 0.80, 0.59)) * 0.6 + 0.4, 0.0, 1.0), 1.5);
+  reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * vec3(1.0, 0.90, 0.74) * key * ao * 0.40 * uNight;
 }
 `;
 
@@ -317,7 +323,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
   const uniforms: HeroUniforms = {
     uZoneColor: { value: ZONES.map((zone) => new Color(FIXED[zone]?.[0] ?? 0x808080)) },
     uZoneSurface: { value: ZONES.map((zone) => new Vector4(...(FIXED[zone]?.slice(1) as [number, number, number, number] | undefined ?? [0.5, 0, 0, 0]))) },
-    uZoneLight: { value: [5, 4, 6, 6, 1.2] },
+    uZoneLight: { value: [5, 4, 6, 6, 0.8] },
     uWear: { value: 0 },
     uDamage: { value: 0 },
     uLivery: { value: 0 },
@@ -329,7 +335,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
     'surface',
     extension(uniforms, true),
   );
-  const glass = ctx.surfaces.standard({ roughness: 0.05, transparent: true, opacity: 0.62, depthWrite: false }, 'none', glassExtension);
+  const glass = ctx.surfaces.standard({ roughness: 0.05, transparent: true, opacity: 0.8, depthWrite: false }, 'none', glassExtension);
   const zoneColor = (zone: Zone) => uniforms.uZoneColor.value[ZONES.indexOf(zone)]!;
 
   return {

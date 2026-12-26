@@ -431,7 +431,7 @@ def build_thrusters(part):
         prof = [(.1265 + .0062 * math.cos(q * TAU / 8), -.012 + .0062 * math.sin(q * TAU / 8)) for q in range(9)]
         lathe(f"arc{side}", prof, o, "glow", part, axis="z", segments=40, start=-sweep / 2, sweep=sweep)
         for k, (a, r) in enumerate(((-.5, .06), (-.2, .078), (.1, .055), (.35, .085), (.62, .07), (-.8, .09))):
-            box(f"spark{side}{k}", (.005, .022, .004), (x + r * math.sin(a), y - r * math.cos(a), z - .115), "glow", part, rot=(0, 0, a * 1.2), edge=0)
+            box(f"spark{side}{k}", (.0035, .012, .003), (x + r * math.sin(a), y - r * math.cos(a), z - .115), "glow", part, rot=(0, 0, a * 1.2), edge=0)
         # Cooling ribs, clamp bolts and a feed pipe.
         for k in range(20):
             a = k * TAU / 20

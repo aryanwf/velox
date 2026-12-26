@@ -457,171 +457,82 @@ def merge_parts():
     return merged
 
 
-def vertex_masks(obs, rays=20):
-    """Wear masks per vertex, no bake needed because the bevels are real geometry.
+def require_gpu(samples):
+    """Cycles on the NVIDIA card and nothing else. Every bake and render goes through here.
+    Raises when there is no such device: the CPU is never used instead."""
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    backend = os.environ.get("NSR_CYCLES", "OPTIX")  # or CUDA
+    prefs.compute_device_type = backend
+    prefs.refresh_devices()
+    for d in prefs.devices:
+        d.use = d.type == backend and "NVIDIA" in d.name
+    active = [f"{d.name} ({d.type})" for d in prefs.devices if d.use]
+    if not active or any(d.use for d in prefs.devices if d.type == "CPU"):
+        raise SystemExit(f"No {backend} GPU for Cycles; found {[(d.name, d.type) for d in prefs.devices]}")
+    scene.cycles.device = "GPU"
+    scene.cycles.samples = samples
+    print("CYCLES GPU ONLY:", active, "cpu in use:", any(d.use for d in prefs.devices if d.type == "CPU"), flush=True)
+    return scene
+
+
+def vertex_masks(obs):
+    """Wear masks per vertex: the bevels are real geometry, so no texture is needed.
+    Occlusion is baked by Cycles on the GPU straight into a vertex attribute.
     Third UV set: occlusion, edge. Second set, v: dirt that collects in seams and corners.
     The glTF exporter flips v, so the shader reads 1 - v."""
-    import random
     import time
     import numpy as np
     began = time.time()
-    whole = bmesh.new()
+    # The built-in AO pass, not the AO shader node: the node needs extra kernels that stalled for minutes.
+    scene = require_gpu(64)
+    scene.cycles.use_denoising = False
+    scene.world = scene.world or bpy.data.worlds.new("bake")
+    scene.render.bake.target = "VERTEX_COLORS"
     for ob in obs:
-        whole.from_mesh(ob.data)
-    tree = BVHTree.FromBMesh(whole)
-    whole.free()
-    rng = random.Random(7)
-    fan = []
-    for k in range(rays):  # cosine-weighted, evenly spread
-        r, a = math.sqrt((k + .5) / rays), k * 2.399963 + rng.random() * .3
-        fan.append(Vector((r * math.cos(a), r * math.sin(a), math.sqrt(1 - r * r))))
+        ob.data.color_attributes.active_color = ob.data.color_attributes.new("bake", "FLOAT_COLOR", "POINT")
+
+    def occlusion(ob, distance):
+        scene.world.light_settings.distance = distance
+        select([ob])
+        bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
+        colors = np.zeros(len(ob.data.vertices) * 4, dtype=np.float32)
+        ob.data.color_attributes["bake"].data.foreach_get("color", colors)
+        return colors[::4]
+
     for ob in obs:
         mesh = ob.data
+        count = len(mesh.vertices)
+        print("baking", ob.name, count, "verts", flush=True)
+        far, near = occlusion(ob, .40), occlusion(ob, .035)
+        # Convexity of the sharpest edge at each vertex.
         bm = bmesh.new()
         bm.from_mesh(mesh)
-        bm.normal_update()
-        count = len(bm.verts)
-        values = np.zeros((count, 3))
-        for v in bm.verts:
-            n = v.normal
-            if n.length < .5:
-                values[v.index] = (1, 0, 0)
-                continue
-            frame = n.to_track_quat("Z", "Y")
-            origin = v.co + n * .0015
-            far = near = 0.0
-            for d in fan:
-                hit = tree.ray_cast(origin, frame @ d, .4)
-                if hit[0] is not None:
-                    far += 1 - hit[3] / .4
-                    near += hit[3] < .035
-            bend = [e.calc_face_angle_signed(0.0) for e in v.link_edges if len(e.link_faces) == 2]
-            values[v.index] = (1 - far / rays, min(1, max(0, max(bend, default=0)) / .6), near / rays)
+        edge = np.zeros(count)
+        for e in bm.edges:
+            if len(e.link_faces) == 2:
+                bend = min(1.0, max(0.0, e.calc_face_angle_signed(0.0) / .6))
+                if bend > 0:
+                    for v in e.verts:
+                        edge[v.index] = max(edge[v.index], bend)
         bm.free()
         loops = np.zeros(len(mesh.loops), dtype=np.int64)
         mesh.loops.foreach_get("vertex_index", loops)
         zone = np.zeros(len(mesh.loops) * 2)
         mesh.uv_layers["Zone"].data.foreach_get("uv", zone)
-        zone[1::2] = values[loops, 2]
+        zone[1::2] = np.clip(1 - near[loops], 0, 1)
         mesh.uv_layers["Zone"].data.foreach_set("uv", zone)
         layer = mesh.uv_layers.new(name="Masks", do_init=False)
-        layer.data.foreach_set("uv", values[loops][:, :2].ravel())
-        print("masks", ob.name, count, "verts", round(time.time() - began), "s", flush=True)
-
+        layer.data.foreach_set("uv", np.stack([np.clip(far[loops], 0, 1), edge[loops]], 1).ravel())
+        mesh.color_attributes.remove(mesh.color_attributes["bake"])
+        print("masks", ob.name, "occlusion mean", round(float(far.mean()), 2), round(time.time() - began), "s", flush=True)
 
 def select(obs):
     bpy.ops.object.select_all(action="DESELECT")
     for ob in obs:
         ob.select_set(True)
     bpy.context.view_layer.objects.active = obs[0]
-
-
-def unwrap(obs):
-    select(obs)
-    for ob in obs:
-        ob.data.uv_layers.active = ob.data.uv_layers["UVMap"]
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0008, area_weight=0.2, scale_to_bounds=False)
-    bpy.ops.object.mode_set(mode="OBJECT")
-
-
-def bake(obs, folder, name, size):
-    """Masks: R ambient occlusion, G worn edges, B seams and corners where dirt collects. Plus a normal map of dents."""
-    scene = bpy.context.scene
-    studio(24)
-    for ob in list(scene.collection.objects):
-        if ob not in obs:
-            ob.hide_render = True
-    m = bpy.data.materials.new("bake")
-    m.use_nodes = True
-    n, l = m.node_tree.nodes, m.node_tree.links
-    n.clear()
-    def node(kind, **values):
-        q = n.new(kind)
-        for key, value in values.items():
-            setattr(q, key, value)
-        return q
-    ao = node("ShaderNodeAmbientOcclusion", samples=16)
-    ao.inputs["Distance"].default_value = 0.35
-    seam = node("ShaderNodeAmbientOcclusion", samples=16)
-    seam.inputs["Distance"].default_value = 0.022
-    round_ = node("ShaderNodeBevel", samples=12)
-    round_.inputs["Radius"].default_value = 0.009
-    geo = node("ShaderNodeNewGeometry")
-    dot = node("ShaderNodeVectorMath", operation="DOT_PRODUCT")
-    l.new(round_.outputs[0], dot.inputs[0])
-    l.new(geo.outputs["Normal"], dot.inputs[1])
-    bent = node("ShaderNodeMapRange")
-    bent.inputs[1].default_value, bent.inputs[2].default_value = 0.999, 0.90
-    l.new(dot.outputs["Value"], bent.inputs[0])
-    # Bent both ways in corners and on edges; only edges are open to the air.
-    edge = node("ShaderNodeMath", operation="MULTIPLY")
-    open_ = node("ShaderNodeMapRange")
-    open_.inputs[1].default_value, open_.inputs[2].default_value = 0.72, 0.95
-    l.new(seam.outputs["AO"], open_.inputs[0])
-    l.new(bent.outputs[0], edge.inputs[0])
-    l.new(open_.outputs[0], edge.inputs[1])
-    dirt = node("ShaderNodeMath", operation="SUBTRACT")
-    dirt.inputs[0].default_value = 1
-    l.new(seam.outputs["AO"], dirt.inputs[1])
-    rgb = node("ShaderNodeCombineColor")
-    l.new(ao.outputs["AO"], rgb.inputs[0])
-    l.new(edge.outputs[0], rgb.inputs[1])
-    l.new(dirt.outputs[0], rgb.inputs[2])
-    glow = node("ShaderNodeEmission")
-    l.new(rgb.outputs[0], glow.inputs[0])
-    end = node("ShaderNodeOutputMaterial")
-    l.new(glow.outputs[0], end.inputs[0])
-
-    # Sheet metal is never flat: broad oil-canning, small dings and paint texture.
-    coord = node("ShaderNodeTexCoord")
-    height = None
-    for scale, amount, detail in ((3.5, .0022, 1), (16, .0007, 2), (90, .00010, 3)):
-        tex = node("ShaderNodeTexNoise")
-        tex.inputs["Scale"].default_value = scale
-        tex.inputs["Detail"].default_value = detail
-        l.new(coord.outputs["Object"], tex.inputs["Vector"])
-        mul = node("ShaderNodeMath", operation="MULTIPLY")
-        mul.inputs[1].default_value = amount
-        l.new(tex.outputs[0], mul.inputs[0])
-        if height:
-            add = node("ShaderNodeMath", operation="ADD")
-            l.new(height, add.inputs[0])
-            l.new(mul.outputs[0], add.inputs[1])
-            height = add.outputs[0]
-        else:
-            height = mul.outputs[0]
-    bump = node("ShaderNodeBump")
-    bump.inputs["Distance"].default_value = 1
-    l.new(height, bump.inputs["Height"])
-    skin = node("ShaderNodeBsdfDiffuse")
-    l.new(bump.outputs[0], skin.inputs["Normal"])
-
-    for ob in obs:
-        ob.data.materials[0] = m
-    scene.cycles.use_denoising = False
-    scene.render.bake.margin = 6
-    scene.render.image_settings.file_format = "WEBP"
-    scene.view_settings.view_transform = "Raw"
-    for kind, file, quality in (("EMIT", "masks", 88), ("NORMAL", "normal", 90)):
-        image = bpy.data.images.new(file, size, size, alpha=False)
-        image.colorspace_settings.name = "Non-Color"
-        if kind == "NORMAL":
-            image.generated_color = (.5, .5, 1, 1)
-            l.new(skin.outputs[0], end.inputs[0])
-        target = node("ShaderNodeTexImage", image=image)
-        n.active = target
-        select(obs)
-        scene.cycles.samples = 12 if kind == "EMIT" else 4
-        bpy.ops.object.bake(type=kind, use_clear=True, margin=6)
-        scene.render.image_settings.quality = quality
-        image.filepath_raw = f"{folder}/{name}-{file}.webp"
-        image.file_format = "WEBP"
-        image.save(quality=quality)
-        print("baked", image.filepath_raw, os.path.getsize(image.filepath_raw) // 1024, "KB", flush=True)
-    for ob in obs:
-        ob.data.materials[0] = mat("primary")
 
 
 def export_glb(obs, path):
@@ -638,21 +549,9 @@ def export_glb(obs, path):
 # ---------- preview ----------
 
 def studio(samples=32, size=(900, 675), dark=False):
-    scene = bpy.context.scene
-    try:
-        scene.render.engine = "CYCLES"
-        import addon_utils
-        prefs = bpy.context.preferences.addons["cycles"].preferences
-        prefs.compute_device_type = "OPTIX"
-        prefs.get_devices()
-        for d in prefs.devices:
-            d.use = d.type == "OPTIX"
-        scene.cycles.device = "GPU"
-        scene.cycles.samples = samples
-        scene.cycles.use_denoising = True
-    except Exception as error:  # Cycles missing: Eevee still shows the shape
-        print("Cycles unavailable:", error)
-        scene.render.engine = "BLENDER_EEVEE"
+    scene = require_gpu(samples)
+    scene.cycles.use_denoising = True
+    scene.cycles.denoiser = "OPTIX"
     scene.render.resolution_x, scene.render.resolution_y = size
     scene.view_settings.view_transform = "AgX"
     world = bpy.data.worlds.new("studio")

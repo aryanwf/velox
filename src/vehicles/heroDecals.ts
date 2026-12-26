@@ -10,6 +10,8 @@ export function createDecalAtlas(): { texture: CanvasTexture; draw(config: Vehic
   canvas.width = canvas.height = layout.size;
   const g = canvas.getContext('2d')!;
   const texture = new CanvasTexture(canvas);
+  // glTF puts v = 0 at the top.
+  texture.flipY = false;
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
 
