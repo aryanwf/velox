@@ -117,8 +117,7 @@ export function createHero(ctx: GameContext): Hero {
     },
     update(player, x, z, yaw) {
       group.position.set(x, player.bob, z);
-      const pitch = player.pitch ?? 0.012 * player.throttle - 0.03 * player.brake;
-      group.rotation.set(pitch, yaw, -player.roll, 'YXZ');
+      group.rotation.set(player.pitch, yaw, -player.roll, 'YXZ');
       red.emissiveIntensity = 5 + 6 * player.brake;
       cyan.emissiveIntensity = 5 + 5 * player.boost;
       tail.intensity = 1 + 4 * player.brake;
