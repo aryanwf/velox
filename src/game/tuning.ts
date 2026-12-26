@@ -7,7 +7,7 @@ export const TUNING = {
   /** Largest jet force, and the power that limits it at speed. Together with drag they set the top speed. */
   thrust: 11000,
   power: 370_000,
-  boostForce: 4000,
+  boostForce: 6500,
   boostSeconds: 4,
   boostRecharge: 11,
   /** Seconds for the jets to follow the throttle. */
@@ -35,8 +35,15 @@ export const TUNING = {
   laneSpeed: 12.5,
   /** Hardest turn the assist asks for, m/s². */
   cornering: 14,
-  steerResponse: 4.2,
+  /** 1 settles into the next lane after a tap; 0 stops wherever the momentum ends. */
+  laneAssist: 1,
+  steerResponse: 5.5,
   steerSpeed: 10,
+
+  /** What speed takes away, as shares at full speed feel: steering, side grip; and how much rougher the road gets. */
+  speedSteerLoss: 0.3,
+  speedGripLoss: 0.15,
+  speedBusy: 0.9,
 
   /** Suspension: bounces per second, and damping from 0 (none) to 1 (no bounce). */
   heaveHz: 1.6,
@@ -48,11 +55,15 @@ export const TUNING = {
   roughness: 1,
 
   /** km/h where the feeling of speed starts and where it is complete. */
-  feelFrom: 95,
-  feelTo: 285,
+  feelFrom: 110,
+  feelTo: 265,
 
+  /** Share of the speed effect on the field of view; 0 keeps it fixed. */
+  cameraFov: 1,
   cameraLag: 5.5,
-  cameraPull: 0.09,
+  /** Metres back at 1 of feel.accel; braking brings the car closer by the same amount. */
+  cameraPull: 0.85,
+  cameraSurge: 0.8,
   cameraShake: 1,
 };
 
@@ -81,10 +92,14 @@ export const TUNING_RANGES: Readonly<Record<TuningKey, readonly [label: string, 
   handbrakeGrip: ['Handbrake rear grip', 0.1, 1],
   puddleLoss: ['Grip lost in puddles', 0, 0.8],
   assist: ['Steering assist', 0, 1],
+  laneAssist: ['Lane assist after a tap', 0, 1],
   laneSpeed: ['Sideways speed, m/s', 5, 25],
   cornering: ['Cornering limit, m/s²', 5, 25],
   steerResponse: ['Steering response', 1, 10],
   steerSpeed: ['Key steering speed', 2, 20],
+  speedSteerLoss: ['Heavier steering at speed', 0, 0.8],
+  speedGripLoss: ['Less grip at speed', 0, 0.6],
+  speedBusy: ['Rougher road at speed', 0, 4],
   heaveHz: ['Suspension stiffness, Hz', 0.7, 4],
   heaveDamping: ['Suspension damping', 0.05, 1],
   bank: ['Lean into turns, rad', -0.15, 0.25],
@@ -93,6 +108,8 @@ export const TUNING_RANGES: Readonly<Record<TuningKey, readonly [label: string, 
   feelFrom: ['Speed feel starts, km/h', 0, 180],
   feelTo: ['Speed feel full, km/h', 200, 400],
   cameraLag: ['Camera follow speed', 1.5, 20],
-  cameraPull: ['Camera pull on thrust', 0, 0.3],
+  cameraPull: ['Camera lag under thrust and braking, m', 0, 2.5],
+  cameraSurge: ['Camera lag on boost, m', 0, 3],
+  cameraFov: ['Speed effect on field of view', 0, 2],
   cameraShake: ['Camera shake', 0, 3],
 };

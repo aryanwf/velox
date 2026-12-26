@@ -11,6 +11,9 @@ export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
   // The road is wet from stage 3 on, and grips accordingly.
   const road = { wet: 0, puddleAt: (x: number, s: number) => ctx.wetness.puddleAt(x, s) };
   const sim = new Simulation(params.seed, bus, road);
+  const query = new URLSearchParams(location.search);
+  const held = Number(query.get('speed'));
+  if (held > 0) sim.heldSpeed = held / 3.6;
   const scripted = params.autodrive || params.t !== null;
   if (scripted) sim.mode = 'playing';
   const updateHud = createHud(hudRoot, params.hud);
@@ -29,7 +32,7 @@ export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
   });
 
   const degrees = (radians: number) => ((radians * 180) / Math.PI).toFixed(1);
-  const updatePanel = new URLSearchParams(location.search).get('tune') === '1'
+  const updatePanel = query.get('tune') === '1'
     ? createTunePanel(() => {
         const p = sim.player;
         return [
