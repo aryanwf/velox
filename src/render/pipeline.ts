@@ -2,6 +2,7 @@ import {
   Color,
   DepthTexture,
   HalfFloatType,
+  LinearMipmapLinearFilter,
   Matrix4,
   PerspectiveCamera,
   ShaderMaterial,
@@ -17,6 +18,7 @@ import type { LightEmitter } from '../core/lights';
 import { layerMask, stageFeatures, type Stage } from '../core/stages';
 import type { GameContext } from '../core/types';
 import { selectFaded, type PooledLight } from './lightPool';
+import type { RoadUniforms } from './surfaces';
 import { FULLSCREEN_VERTEX, MAX_VOLUME_LIGHTS, OUTPUT_FRAGMENT, VOLUME_FRAGMENT } from './postShaders';
 
 /** Horizontal slice of the screen in pixels. */
@@ -27,12 +29,20 @@ export interface Slice {
 
 const BIAS = new Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 
+const MIRROR_MARGIN = 1.12;
+
 /** Mirror pass, scene, volumetrics, bloom, output. One call draws one stage into one slice of the canvas. */
 export class Pipeline {
   private readonly size = new Vector2(1, 1);
   private readonly sceneTarget: WebGLRenderTarget;
   private readonly postTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
-  private readonly mirrorTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
+  private readonly mirrorTarget = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    generateMipmaps: true,
+    minFilter: LinearMipmapLinearFilter,
+    anisotropy: 16,
+    depthTexture: new DepthTexture(1, 1, UnsignedIntType),
+  });
   private readonly mirrorCamera = new PerspectiveCamera();
   private readonly bloom = new UnrealBloomPass(new Vector2(1, 1), 0.22, 0.5, 1);
   private readonly quad = new FullScreenQuad();
@@ -75,6 +85,7 @@ export class Pipeline {
   constructor(
     private readonly renderer: WebGLRenderer,
     private readonly ctx: GameContext,
+    private readonly road: RoadUniforms,
   ) {
     this.sceneTarget = new WebGLRenderTarget(1, 1, {
       type: HalfFloatType,
@@ -82,6 +93,7 @@ export class Pipeline {
       depthTexture: new DepthTexture(1, 1, UnsignedIntType),
     });
     ctx.uniforms.uReflectionMap.value = this.mirrorTarget.texture;
+    road.uReflectionDepth.value = this.mirrorTarget.depthTexture;
   }
 
   resize(width: number, height: number): void {
@@ -159,14 +171,18 @@ export class Pipeline {
     mirror.lookAt(this.target);
     mirror.near = camera.near;
     mirror.far = camera.far;
+    // Waves near the edge of the screen look past it, so the mirror sees a little more than the camera.
     mirror.projectionMatrix.copy(camera.projectionMatrix);
-    mirror.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+    mirror.projectionMatrix.elements[0]! /= MIRROR_MARGIN;
+    mirror.projectionMatrix.elements[5]! /= MIRROR_MARGIN;
+    mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
     mirror.updateMatrixWorld();
     mirror.layers.mask = layerMask(stage, 'mirror');
     uniforms.uReflectionMatrix.value
       .copy(BIAS)
       .multiply(mirror.projectionMatrix)
       .multiply(mirror.matrixWorldInverse);
+    this.road.uReflectionInverse.value.copy(uniforms.uReflectionMatrix.value).invert();
     this.renderer.setRenderTarget(this.mirrorTarget);
     this.renderer.render(scene, mirror);
   }
