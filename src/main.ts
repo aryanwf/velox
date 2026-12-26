@@ -10,6 +10,7 @@ import { Rng } from './core/rng';
 import { parseSettings, usePreferences } from './core/settings';
 import { RoadSpace } from './core/space';
 import { StageMaterials, toStage } from './core/stages';
+import { loadTrack } from './core/tracks';
 import { lerpState, type FrameInfo, type GameContext } from './core/types';
 import { WetnessField } from './core/wetness';
 import { createGame } from './game';
@@ -31,6 +32,8 @@ const wetness = new WetnessField(rng.fork('wetness'));
 const render = createRender(canvas, params, wetness);
 const quality = QUALITY_PRESETS[params.quality];
 
+const track = loadTrack(params.track);
+
 const ctx: GameContext = {
   scene: new Scene(),
   camera: new PerspectiveCamera(60, 1, 0.3, quality.drawDistance + 200),
@@ -40,7 +43,8 @@ const ctx: GameContext = {
   preferences,
   rng,
   bus: new EventBus(),
-  space: new RoadSpace(),
+  space: new RoadSpace(track),
+  track,
   lights: new LightRegistry(),
   stageMaterials: new StageMaterials(),
   wetness,

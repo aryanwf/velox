@@ -14,6 +14,9 @@ import { TUNING } from './tuning';
 const TRAFFIC_COUNT = 12;
 const CRUISE = 56;
 const NEAR_MISS_GAP = 1.1;
+/** m/s^2 that autodrive and traffic use in bends, and when slowing down for them. */
+const CORNER_ACCEL = 8;
+const CORNER_BRAKING = 7;
 /** Time to extend a combo. */
 export const COMBO_SECONDS = 4;
 
@@ -67,8 +70,10 @@ export class Simulation implements SimState {
     private readonly bus: EventBus,
     /** `wet` may change while driving; everything else about the road is fixed by the seed. */
     private readonly road: Surroundings = DRY,
+    /** Metres along the track. */
+    private readonly start = 0,
   ) {
-    this.street = new Traffic(bus);
+    this.street = new Traffic(bus, road.track, (s) => this.cornerSpeed(s) * 0.85);
     this.reset(seed);
   }
 
@@ -78,7 +83,7 @@ export class Simulation implements SimState {
 
   reset(seed: number): void {
     this.time = this.score = this.combo = this.nearMisses = this.crashes = this.comboTimer = 0;
-    Object.assign(this.player, playerRest(), { speed: CRUISE, x: ROAD.lanes[1]! });
+    Object.assign(this.player, playerRest(), { speed: CRUISE, x: ROAD.lanes[1]!, s: this.start, prevS: this.start });
     this.player.prevX = this.player.x;
     this.dynamics.reset();
     this.feel.accel = 0;
@@ -98,12 +103,25 @@ export class Simulation implements SimState {
     }
     this.time += dt;
     const auto = autodrive || this.mode === 'menu';
+    this.pilot.style.pace = Math.min(CRUISE, this.cornerSpeed(this.player.s));
     this.movePlayer(dt, auto ? this.pilot.drive(this.dynamics, this.traffic) : input, auto ? 1 : TUNING.assist);
     this.street.step(dt, [this.dynamics]);
     this.interact(dt);
     this.street.contacts();
     this.updateFeel(dt);
     this.moveCamera(dt);
+  }
+
+  /** Fastest speed from which a careful driver can still brake for every bend ahead, m/s. */
+  private cornerSpeed(s: number): number {
+    const { track } = this.road;
+    if (!track) return Infinity;
+    let limit = Infinity;
+    for (let ahead = 0; ahead < 200; ahead += 5) {
+      const k = Math.abs(track.curvature(s + ahead));
+      if (k > 1e-4) limit = Math.min(limit, Math.sqrt(CORNER_ACCEL / k + 2 * CORNER_BRAKING * ahead));
+    }
+    return limit;
   }
 
   private remember(v: VehicleState): void {

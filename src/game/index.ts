@@ -10,8 +10,8 @@ import { createTunePanel } from './tunePanel';
 export function createGame(ctx: GameContext): GameModule {
   const { params, bus, stage } = ctx;
   // The road is wet from stage 3 on, and grips accordingly.
-  const road = { wet: 0, puddleAt: (x: number, s: number) => ctx.wetness.puddleAt(x, s) };
-  const sim = new Simulation(params.seed, bus, road);
+  const road = { wet: 0, track: ctx.track, puddleAt: (x: number, s: number) => ctx.wetness.puddleAt(x, s) };
+  const sim = new Simulation(params.seed, bus, road, params.start);
   const query = new URLSearchParams(location.search);
   const held = Number(query.get('speed'));
   if (held > 0) sim.heldSpeed = held / 3.6;

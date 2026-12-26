@@ -1,4 +1,5 @@
 import { ROAD } from '../core/config';
+import type { Track } from '../core/track';
 import type { PlayerState, PodState } from '../core/types';
 import { HERO_SPEC } from '../core/vehicleSpecs';
 import type { Body } from './contact';
@@ -38,6 +39,8 @@ export interface Surroundings {
   puddleAt(x: number, s: number): number;
   /** 0 dry .. 1 soaked. */
   wet: number;
+  /** The route; a straight one when left out. */
+  readonly track?: Track;
 }
 
 /**
@@ -128,7 +131,10 @@ export class HeroDynamics implements Body {
 
     // Brakes push against the direction of travel, and share the grip with steering.
     const reversing = p.brake > 0 && u < 1;
-    const demand = this.steering(p, assist);
+    const curvature = around.track?.curvature(p.s) ?? 0;
+    /** How fast the road under the car turns to the right, rad/s. */
+    const turning = curvature * p.speed * (around.track?.progress(p.s, p.x) ?? 1);
+    const demand = this.steering(p, assist, turning);
     // The assist eases the brakes while turning, or the car would slide straight on into the barrier.
     const braking = reversing ? 0 : p.brake * 0.86 * (1 - 0.5 * assist * Math.abs(demand));
     const rearBraking = Math.max(braking, p.handbrake ? 0.45 : 0);
@@ -166,9 +172,13 @@ export class HeroDynamics implements Body {
     this.vx += (ay * cos - ax * sin) * dt;
     this.yawRate += ((AXLE * (rearForce - frontForce)) / T.yawInertia - this.yawRate * 0.9) * dt;
 
-    p.s += p.speed * dt;
+    // Position and speed are measured along the road, so they turn with it.
+    const { speed } = p;
+    p.speed += turning * this.vx * dt;
+    this.vx -= turning * speed * dt;
+    p.s += p.speed * (around.track?.progress(p.s, p.x) ?? 1) * dt;
     p.x += this.vx * dt;
-    p.yaw += this.yawRate * dt;
+    p.yaw += (this.yawRate + turning) * dt;
     p.slip = Math.abs(u) + Math.abs(w) < 2 ? 0 : Math.atan2(w, Math.abs(u));
     this.suspend(dt, ax, ay);
   }
@@ -195,7 +205,7 @@ export class HeroDynamics implements Body {
   }
 
   /** How hard the front pods should turn the car, -1..1. */
-  private steering(p: PlayerState, assist: number): number {
+  private steering(p: PlayerState, assist: number, turning: number): number {
     if (p.handbrake) return p.steer * 0.7;
     const T = TUNING;
     const fast = Math.max(6, Math.abs(p.speed));
@@ -204,7 +214,7 @@ export class HeroDynamics implements Body {
     const settling = this.settle(reach);
     const target = p.steer * reach + (settling - p.steer * reach) * (1 - Math.min(1, Math.abs(p.steer) * 4)) * T.laneAssist;
     const cornering = T.cornering * (1 - T.speedSteerLoss * this.strain);
-    const bend = clamp((target - this.vx) * T.steerResponse, -cornering, cornering);
+    const bend = clamp((target - this.vx) * T.steerResponse + turning * p.speed, -cornering, cornering);
     // Below about 20 km/h the heading matters more than the direction of travel.
     const course = Math.atan2(target, fast);
     const slow = clamp(1 - Math.abs(p.speed) / 8, 0, 1);

@@ -2,6 +2,7 @@ import { CHUNK_LENGTH, ROAD } from '../core/config';
 import type { Rng } from '../core/rng';
 import type { ParkedVehicle } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
+import type { Track } from '../core/track';
 import { districtAt, TUNNEL, type District } from './districts';
 import type { KitName } from './kit';
 import { InstanceList } from './pools';
@@ -173,10 +174,10 @@ const walkYaw = (side: number) => (side < 0 ? Math.PI : 0);
  * Fills a plan for one chunk. The result depends on the index and the rng seed only.
  * Every roll happens at every density, so the quality presets show the same city.
  */
-export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: number): ChunkPlan {
+export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: number, track?: Track): ChunkPlan {
   plan.index = index;
   plan.clear();
-  const district = districtAt(index);
+  const district = districtAt(index, track);
   streetLamps(plan);
   if (district.kind === 'tunnel') tunnel(plan, district, rng.fork('tunnel'));
   for (const side of [-1, 1]) {
@@ -192,8 +193,15 @@ export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: num
     if (industrial) {
       industry(plan, side, rng.fork(name), density);
     } else {
-      streetWall(plan, side, rng.fork(name), density);
-      towers(plan, side, rng.fork(`towers-${name}`));
+      /** Free depth beside the road over a stretch of the chunk. */
+      const room: Room = (z, width) => {
+        if (!track) return 200;
+        let least = 200;
+        for (let d = -0.5; d <= 0.5; d += 0.25) least = Math.min(least, track.room(index * CHUNK_LENGTH - z + d * width, side as -1 | 1));
+        return least;
+      };
+      streetWall(plan, side, rng.fork(name), density, room);
+      towers(plan, side, rng.fork(`towers-${name}`), room);
     }
     pavement(plan, side, rng.fork(`walk-${name}`), density, industrial, isRoadworks(index, district));
   }
@@ -216,7 +224,9 @@ function streetLamps(plan: ChunkPlan): void {
   });
 }
 
-function streetWall(plan: ChunkPlan, side: number, rng: Rng, density: number): void {
+type Room = (z: number, width: number) => number;
+
+function streetWall(plan: ChunkPlan, side: number, rng: Rng, density: number, room: Room): void {
   const widths = Array.from({ length: rng.chance(0.55) ? 3 : 4 }, () => rng.range(0.75, 1.35));
   const alley = rng.chance(0.28) ? rng.int(widths.length) : -1;
   const alleyWidth = rng.range(4.5, 8);
@@ -249,6 +259,7 @@ function streetWall(plan: ChunkPlan, side: number, rng: Rng, density: number): v
       lit: rng.chance(0.2) ? rng.range(0.4, 0.6) : rng.range(0.12, 0.34),
       seed: rng.int(4096),
     };
+    b.depth = Math.min(b.depth, Math.max(3, room(b.z, width) - b.front - 1));
     dress(plan, b, floors, rng, density);
     addFacade(plan, b, signs(plan, b, rng, density));
     z -= width;
@@ -461,7 +472,7 @@ function signs(plan: ChunkPlan, b: Building, rng: Rng, density: number): Glow {
 }
 
 /** The second row: taller buildings behind the street wall, seen above it. */
-function towers(plan: ChunkPlan, side: number, rng: Rng): void {
+function towers(plan: ChunkPlan, side: number, rng: Rng, room: Room): void {
   let z = -rng.range(0, 8);
   for (let i = 0; i < 3; i++) {
     const width = rng.range(15, 27);
@@ -477,7 +488,7 @@ function towers(plan: ChunkPlan, side: number, rng: Rng): void {
       skin: [skin[0] * 0.8, skin[1] * 0.8, skin[2] * 0.85], layer, lit: rng.range(0.08, 0.24), seed: rng.int(4096),
     };
     const steps = rng.int(3);
-    if (present && z - width > -CHUNK_LENGTH - 6) {
+    if (present && z - width > -CHUNK_LENGTH - 6 && front + b.depth < room(b.z, width)) {
       addFacade(plan, b, NO_GLOW);
       const tint: Rgb = [b.skin[0] * 1.2, b.skin[1] * 1.2, b.skin[2] * 1.2];
       plan.part('box', side * (front + b.depth / 2), height, b.z, b.depth + 0.8, 1.2, width + 0.8, 0, tint, layer);
@@ -711,8 +722,9 @@ const mark = (plan: ChunkPlan) => ({
 /** Beside the elevated road: the street wall further away and lower, with large signs on the roofs. */
 function skyline(plan: ChunkPlan, side: number, rng: Rng, towerRng: Rng, density: number): void {
   const marks = mark(plan);
-  streetWall(plan, side, rng, density);
-  towers(plan, side, towerRng);
+  // The elevated road only runs through wide bends, clear of everything else.
+  streetWall(plan, side, rng, density, () => 200);
+  towers(plan, side, towerRng, () => 200);
   const away = rng.range(5, 9);
   shiftSince(plan, marks, side * away, -DROP);
   for (let i = 0; i < 2; i++) {

@@ -332,13 +332,14 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
     uLivery: { value: 0 },
     uDecals: { value: decals },
   };
-  const body = ctx.surfaces.standard({ roughness: 1, metalness: 0 }, 'surface', extension(uniforms, false));
+  const body = ctx.surfaces.standard({ roughness: 1, metalness: 0 }, 'surface', extension(uniforms, false), 'fixed');
   const ink = ctx.surfaces.standard(
     { roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 },
     'surface',
     extension(uniforms, true),
+    'fixed',
   );
-  const glass = ctx.surfaces.standard({ roughness: 0.05, transparent: true, opacity: 0.8, depthWrite: false }, 'none', glassExtension);
+  const glass = ctx.surfaces.standard({ roughness: 0.05, transparent: true, opacity: 0.8, depthWrite: false }, 'none', glassExtension, 'fixed');
   const zoneColor = (zone: Zone) => uniforms.uZoneColor.value[ZONES.indexOf(zone)]!;
 
   return {
