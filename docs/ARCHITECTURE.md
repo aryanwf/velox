@@ -20,8 +20,8 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/world/` | City | `createWorld(ctx): WorldModule` |
 | `src/vehicles/` | Vehicles | `createVehicles(ctx): VehiclesModule` |
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
-| `src/game/` | Gameplay | `createGame(ctx, hudRoot): GameModule` |
-| `src/ui/` | UI | everything drawn over the game: HUD, menus, garage, settings |
+| `src/game/` | Gameplay | `createGame(ctx): GameModule` |
+| `src/ui/` | UI | `createUi(ctx, root, game.ui, preferences): UiModule`: HUD, menus, garage, settings |
 | `src/core/`, `src/main.ts`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
 
 - Teams import from `src/core/` and their own folder only, never from each other. `main.ts` connects the modules.
@@ -85,7 +85,8 @@ FixedClock   game.step(1/120 s), zero or more times
 RoadSpace    recentre, then follow
 World        world.update(frame)
 Vehicles     vehicles.update(frame)
-Game         game.update(frame)     camera, HUD, audio
+Game         game.update(frame)     camera, audio
+UI           ui.update(frame)       writes to the page only what changed
 Render       render.render(frame)   once, or twice during a wipe
 ```
 
@@ -181,7 +182,9 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 
 ## Vehicles
 
-**Nothing has wheels.** `VehicleSpec` in `src/core/vehicleSpecs.ts` gives length, width, height, `hoverHeight`, `pods` and `thrusters` in vehicle space. Gameplay uses it for hit boxes, and Vehicles builds models that fit. Changing a spec affects both teams.
+**Everything drives on wheels.** `VehicleSpec` in `src/core/vehicleSpecs.ts` gives length, width, height, ground clearance, wheels, wheelbase, track, mass and centre of gravity. Gameplay uses it for physics and hit boxes, and Vehicles builds models that fit. `PLAYER_SPECS` has one entry per playable car; `HERO_SPEC` is the #07. `pods`, `thrusters` and `hoverHeight` are left from the hovercars and go once nobody reads them.
+
+- Gameplay publishes one `WheelState` per wheel on `PlayerState.wheels`: steer, spin, travel, camber, slip, load and brake heat. It also sets `reversing` and `exhaustFlame`. All are optional until the new physics lands.
 
 - `PlayerState` carries `steer`, `throttle`, `brake`, `boost`, `thrust`, `slip`, `podSteer`, `handbrake`, `pods` (compression and load per pod) and `damageFlash` for animation.
 - Every vehicle, traffic included, carries `roll`, `pitch` and `bob`. Apply them as `rotation.set(pitch, yaw, -roll, 'YXZ')`.
@@ -189,7 +192,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - Traffic is instanced per type: draw calls must not grow with the number of cars.
 - The hero has three models: simple (`FLAT`), in between (`STAGE1`) and final (`FULL`).
 - `VehicleConfig` (`src/core/vehicleConfig.ts`) is how a car looks: paint, lights, wear, livery, number and parts. It is plain JSON. Save it as is, load it through `parseVehicleConfig`, show it with `vehicles.applyConfig(config)`. `PART_CATALOG` lists the options with labels for the garage UI.
-- `vehicles.attachPoint(name, out)` gives thrusters, pods, tail lamps and spark points on the moving body. Add `ctx.space.bendX(z)` for effects that do not bend themselves.
+- `vehicles.attachPoint(name, out)` gives exhausts, wheels, lamps, spark points and the driver's eyes (`cockpit`) on the moving body. Add `ctx.space.bendX(z)` for effects that do not bend themselves.
 - Gameplay sets `damage` on every vehicle, and `indicator` and `wrecked` on traffic; it may set `podTilt` on `PlayerState`. Heave is `bob`. While `podTilt` is missing, Vehicles derives it.
 - Flyers are scenery owned by Vehicles. The simulation does not know about them.
 
@@ -207,6 +210,7 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - **A null or empty part of the view is not drawn.** A mode with laps sets `session.lap`; when the economy ships, `garage.credits` becomes a number. No UI change is needed.
 - `SHIPPED` in the same file lists systems that UI cannot detect, such as motion blur or liveries. Flip yours in the PR that ships it and its controls appear.
 - UI never shows invented data. `?mock=1` fills every part for design work, in development builds only.
+- Type, colours, spacing, motion and the tick bank are defined once in `src/ui/ui.css`. Sizes are multiples of `--u`, one pixel at 1600x900.
 - The player's choices are in `ctx.preferences` (`src/core/preferences.ts`), one live object. Change it in place and call `savePreferences`; key bindings, volumes, camera effects and stick dead zone follow at once. For blur, drops and resolution also call `usePreferences(ctx.settings, ...)`. The game ignores keys typed into inputs and buttons. Races, cars and credits are saved by Gameplay.
 
 ## Events
@@ -241,6 +245,7 @@ URL parameters:
 | `stage=0..6` | starting stage; development builds only, 6 otherwise |
 | `t=12` | step to this second and freeze |
 | `autodrive=1` | the game drives |
+| `mock=1` | invented values in every display; development builds only |
 | `speed=150` | holds this speed in km/h, to compare stills |
 | `tune=1` | sliders for the driving and camera values |
 | `hud=1`, `speed` or `0` | everything, km/h only (as in the reel), nothing |
