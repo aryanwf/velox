@@ -77,6 +77,7 @@ function drawFrame(): void {
   world.update(frame);
   vehicles.update(frame);
   game.update(frame);
+  vehicles.garage.aim(ctx.camera);
   ui.update(frame);
   render.render(frame);
   dirty = false;

@@ -65,6 +65,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uReflectionStrength: { value: 0 },
     uShelter: { value: new Vector2(1, 0) },
     uEmissiveScale: { value: 1 },
+    uIndoors: { value: 0 },
     uResolution: { value: new Vector2(1, 1) },
   };
 
