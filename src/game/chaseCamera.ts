@@ -46,12 +46,18 @@ export function updateChaseCamera(ctx: GameContext, frame: FrameInfo, motion: Ca
   // Swings around the middle of the car, so that the tail stays in the frame in a slide.
   const yaw = mix(motion.prevYaw, motion.yaw);
   const arm = HERO_SPEC.length / 2 + gap;
+  // On a slope the camera climbs and tilts with the road.
+  const behind = { x: 0, y: 0, z: space.toZ(s - arm) };
+  space.place(behind);
+  const grade = ctx.track.sample(s).grade;
   camera.position.set(
     mix(motion.prevX, motion.x) + Math.sin(yaw) * arm,
-    height + mix(motion.prevShake, motion.shake) * comfort.shake,
+    behind.y + height + mix(motion.prevShake, motion.shake) * comfort.shake,
     space.toZ(s) + Math.cos(yaw) * arm,
   );
   const pitch = Math.atan((1 - 2 * HORIZON) * Math.tan((camera.fov * Math.PI) / 360));
-  camera.rotation.set(-pitch, yaw, 0, 'YXZ');
+  // Looks into the bend.
+  const into = -0.45 * space.place({ x: 0, y: 0, z: space.toZ(s + 16) });
+  camera.rotation.set(-pitch + Math.atan(grade), yaw + into, 0, 'YXZ');
   camera.updateProjectionMatrix();
 }

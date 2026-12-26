@@ -19,7 +19,7 @@ export const GROUND: Readonly<Record<GroundKind, Ground>> = {
   pavement: { friction: 0.82, peak: 1.05, shape: 1.42, drag: 0.004 },
   packedSnow: { friction: 0.3, peak: 2.3, shape: 1.2, drag: 0.012 },
   ice: { friction: 0.11, peak: 1.5, shape: 1.3, drag: 0 },
-  deepSnow: { friction: 0.26, peak: 3, shape: 1.1, drag: 0.11 },
+  deepSnow: { friction: 0.26, peak: 3, shape: 1.1, drag: 0.17 },
 };
 
 export type CompoundId = 'street' | 'rain' | 'slick' | 'winter' | 'studded';

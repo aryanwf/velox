@@ -35,6 +35,8 @@ export const TUNING = {
   /** km/h where the feeling of speed starts and where it is complete. */
   feelFrom: 110,
   feelTo: 285,
+  /** The same on the highway, where cars go faster for longer. */
+  feelToFast: 335,
 
   /** Share of the speed effect on the field of view; 0 keeps it fixed. */
   cameraFov: 1,
@@ -72,6 +74,7 @@ export const TUNING_RANGES: Readonly<Record<TuningKey, readonly [label: string, 
   spinDamping: ['Spin protection', 0, 3],
   feelFrom: ['Speed feel starts, km/h', 0, 180],
   feelTo: ['Speed feel full, km/h', 200, 400],
+  feelToFast: ['Speed feel full on the highway', 250, 450],
   cameraFov: ['Speed effect on field of view', 0, 2],
   cameraLag: ['Camera follow speed', 1.5, 20],
   cameraTurn: ['Camera turns with the car', 0, 1],
