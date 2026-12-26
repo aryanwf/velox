@@ -186,8 +186,15 @@ Players only ever see stage 6. The others are for development (`npm run dev`, `n
 
 Traffic is drawn at stage 0 even though the reel shows none, because the player can hit it.
 
-## Materials
+## Light and air per map
 
+The city's look lives in `src/render/looks.ts`. Any other map describes its own in a `MapEnvironment` (`src/core/environment.ts`): sun, sky light, fog, exposure, grade, shadows, rain or snow, wetness, night and mirror height. `createEnvironment({...})` fills in a clear day.
+
+- `render.setEnvironment(env)` once, before the first frame. After that the map changes the object in place in `update()`.
+- `shadows` is read once, at the first frame. The rest may change every frame.
+- Render works today with: sun, sky light, fog, exposure, night, wetness and rain. Shadows, grades, shafts, snowfall and `mirrorY` other than 0 are accepted and follow in later PRs.
+
+## Materials
 ```ts
 ctx.surfaces.standard(params, wet, extension)   // stages 1-6; wet: 'road' | 'surface' | 'none'
 ctx.surfaces.flat(color)             // stage 0
