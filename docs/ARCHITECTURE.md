@@ -114,7 +114,7 @@ A track names its map: `city`, `snow` or `highway` (`MapId` in `src/core/track.t
 | Map | Folder | Entry |
 |---|---|---|
 | `city` | `src/world/` | `createWorld(ctx): WorldModule` |
-| `snow` | `src/world/snow/` | `createMap`, see `src/core/map.ts` |
+| `snow` | `src/world/snow/` | the same |
 | `highway` | `src/world/highway/` | the same |
 
 - A map folder must not import from another one. Shared helpers move to `src/world/shared/`.
