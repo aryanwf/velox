@@ -30,6 +30,8 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
 
     let after = await hold('ArrowLeft', 500);
     check('left arrow steers left', after.position.x < before.position.x - 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
+    // The car carries its sideways speed on for a moment.
+    await page.waitForTimeout(1000);
     before = await state();
     after = await hold('ArrowRight', 500);
     check('right arrow steers right', after.position.x > before.position.x + 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
@@ -41,6 +43,18 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
     after = await hold('ArrowUp', 1500);
     check('up arrow accelerates', after.speedKmh > before.speedKmh + 20, `${before.speedKmh.toFixed(0)} to ${after.speedKmh.toFixed(0)} km/h`);
     await page.screenshot({ path: 'shots/play-live.png' });
+
+    before = await state();
+    after = await hold('ShiftLeft', 1000);
+    await page.screenshot({ path: 'shots/play-boost.png' });
+    check('Shift boosts', after.speedKmh > before.speedKmh, `${before.speedKmh.toFixed(0)} to ${after.speedKmh.toFixed(0)} km/h`);
+    before = await state();
+    await page.keyboard.down('Space');
+    const slideKey = before.position.x > 0 ? 'ArrowLeft' : 'ArrowRight';
+    after = await hold(slideKey, 600);
+    await page.screenshot({ path: 'shots/play-slide.png' });
+    await page.keyboard.up('Space');
+    check('Space and a direction slide across the road', Math.abs(after.position.x - before.position.x) > 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
 
     await page.keyboard.press('KeyP');
     await page.waitForTimeout(200);
