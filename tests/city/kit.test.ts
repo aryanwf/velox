@@ -1,0 +1,128 @@
+import { Vector3, type BufferGeometry } from 'three';
+import { describe, expect, it } from 'vitest';
+import { ROAD } from '../../src/core/config';
+import { createKit, kitTriangles, LAMP_HEAD, type KitName } from '../../src/world/kit';
+
+const LIMITS: Record<KitName, number> = {
+  box: 12,
+  pipe: 16,
+  pipeBracket: 60,
+  acUnit: 140,
+  balcony: 260,
+  fireEscape: 320,
+  louvre: 60,
+  duct: 60,
+  awning: 30,
+  waterTank: 260,
+  roofUnit: 150,
+  antenna: 80,
+  roofHut: 50,
+  lamp: 160,
+  bollard: 60,
+  gantry: 700,
+  footbridge: 500,
+  cables: 340,
+  bin: 80,
+  cabinet: 80,
+  standpipe: 80,
+  newsbox: 80,
+  dumpster: 60,
+  barrier: 90,
+  adPanel: 90,
+  shelter: 180,
+  kiosk: 200,
+  treePlanter: 250,
+};
+
+const GROUND: KitName[] = [
+  'pipe', 'duct', 'waterTank', 'roofUnit', 'antenna', 'roofHut', 'lamp', 'bollard', 'gantry', 'footbridge',
+  'bin', 'cabinet', 'standpipe', 'newsbox', 'dumpster', 'barrier', 'adPanel', 'shelter', 'kiosk', 'treePlanter',
+];
+
+const WALL: KitName[] = ['pipeBracket', 'acUnit', 'balcony', 'fireEscape', 'louvre', 'duct', 'awning'];
+
+/** Strongest emissive value of each lit part. */
+const LIT: Partial<Record<KitName, number>> = {
+  antenna: 3, lamp: 9, bollard: 5, gantry: 5, footbridge: 5, barrier: 4, adPanel: 2.6, shelter: 4, kiosk: 1.5,
+};
+
+const kit = createKit();
+const names = Object.keys(LIMITS) as KitName[];
+
+function triangles(geometry: BufferGeometry): Vector3[][] {
+  const position = geometry.getAttribute('position');
+  return Array.from({ length: position.count / 3 }, (_, t) =>
+    [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, t * 3 + k)),
+  );
+}
+
+describe('street kit', () => {
+  it('has exactly the listed parts', () => {
+    expect(Object.keys(kit).sort()).toEqual([...names].sort());
+  });
+
+  it.each(names)('%s is well formed', (name) => {
+    const geometry = kit[name];
+    expect(Object.keys(geometry.attributes).sort()).toEqual(['color', 'kit', 'normal', 'position']);
+    expect(kitTriangles(geometry)).toBeLessThanOrEqual(LIMITS[name]);
+    const { position, normal, color, kit: data } = geometry.attributes;
+    expect([position.itemSize, normal.itemSize, color.itemSize, data.itemSize]).toEqual([3, 3, 3, 2]);
+    for (const attribute of [position, normal, color, data]) {
+      expect(attribute.count).toBe(position.count);
+      expect(Array.from(attribute.array).every(Number.isFinite)).toBe(true);
+    }
+    const n = new Vector3();
+    let strongest = 0;
+    for (let i = 0; i < position.count; i++) {
+      expect(n.fromBufferAttribute(normal, i).length()).toBeCloseTo(1, 4);
+      expect([0, 1, 2, 3, 4, 5, 6, 7]).toContain(data.getX(i));
+      strongest = Math.max(strongest, data.getY(i));
+    }
+    expect(strongest).toBeCloseTo(LIT[name] ?? 0, 5);
+  });
+
+  it.each(names)('%s has no degenerate triangles and winds with its normals', (name) => {
+    const normal = kit[name].getAttribute('normal');
+    const n = new Vector3();
+    triangles(kit[name]).forEach(([a, b, c], t) => {
+      const cross = b.clone().sub(a).cross(c.clone().sub(a));
+      expect(cross.length()).toBeGreaterThan(1e-7);
+      cross.normalize();
+      for (let k = 0; k < 3; k++) expect(cross.dot(n.fromBufferAttribute(normal, t * 3 + k))).toBeGreaterThan(0.2);
+    });
+  });
+
+  it('faces outwards on convex parts', () => {
+    for (const name of ['box', 'pipe', 'bollard'] as const) {
+      const centre = kit[name].boundingBox!.getCenter(new Vector3());
+      const normal = kit[name].getAttribute('normal');
+      triangles(kit[name]).forEach(([a], t) => {
+        expect(a.sub(centre).dot(new Vector3().fromBufferAttribute(normal, t * 3))).toBeGreaterThan(0);
+      });
+    }
+  });
+
+  it('keeps ground props above the ground and wall parts out of the wall', () => {
+    for (const name of GROUND) expect(kit[name].boundingBox!.min.y, name).toBeGreaterThanOrEqual(0);
+    // Bars that end in the wall may poke in by their own thickness.
+    for (const name of WALL) expect(kit[name].boundingBox!.min.x, name).toBeGreaterThanOrEqual(-0.03);
+  });
+
+  it('leaves the road clear', () => {
+    for (const name of ['gantry', 'footbridge'] as const) {
+      for (const points of triangles(kit[name])) {
+        const xs = points.map((p) => p.x);
+        if (Math.min(...xs) >= ROAD.halfWidth || Math.max(...xs) <= -ROAD.halfWidth) continue;
+        expect(Math.min(...points.map((p) => p.y)), name).toBeGreaterThanOrEqual(ROAD.clearance);
+      }
+    }
+  });
+
+  it('puts LAMP_HEAD in the middle of the lit underside', () => {
+    const { position, kit: data } = kit.lamp.attributes;
+    const lit = Array.from({ length: position.count }, (_, i) => i).filter((i) => data.getY(i) > 0);
+    const xs = lit.map((i) => position.getX(i));
+    expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo(LAMP_HEAD[0], 5);
+    expect(Math.min(...lit.map((i) => position.getY(i)))).toBeCloseTo(LAMP_HEAD[1], 5);
+  });
+});
