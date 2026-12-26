@@ -1,4 +1,4 @@
-import { DoubleSide, FrontSide, Vector4, type Color, type IUniform } from 'three';
+import { DoubleSide, FrontSide, Vector3, Vector4, type Color, type IUniform } from 'three';
 import type { GameContext, SurfaceExtension } from '../../../core/types';
 import { ALPHA_CUT, TREE_NAMES, type ConiferModels } from './models';
 import { IMPOSTORS } from './meta';
@@ -82,33 +82,35 @@ export function treeMaterials(ctx: GameContext, glow: IUniform<Color>, { texture
   return { material, depth };
 }
 
-/** A flat picture of a whole tree that faces the camera, from the nearest of eight sides. */
-export function impostorMaterial(ctx: GameContext, glow: IUniform<Color>, { textures }: ConiferModels) {
+/** Where the flat picture of a tree looks: at the camera, or at the sun while it casts its shadow. */
+const TOWARDS_EYE = 'normalize(cameraPosition.xz - boardPlace)';
+const TOWARDS_SUN = 'normalize(uSunDirection.xz)';
+
+/**
+ * A flat picture of a whole tree, from the nearest of eight sides, and with a sun the depth material that lets the same
+ * card throw the shadow of the tree.
+ */
+export function impostorMaterials(ctx: GameContext, glow: IUniform<Color>, { textures }: ConiferModels, sun: IUniform<Vector3> | null) {
   const cells = TREE_NAMES.map((name) => {
     const [u0, v0, u1, v1] = IMPOSTORS[name].cells[0]!;
     return new Vector4(u0, v0, u1 - u0, v1 - v0);
   });
   const sizes = TREE_NAMES.map((name) => new Vector4(IMPOSTORS[name].width, IMPOSTORS[name].height, IMPOSTORS[name].base, 0));
   const count = TREE_NAMES.length;
-  return ctx.surfaces.standard(
-    { map: textures.impostorsAlbedo, alphaTest: ALPHA_CUT, side: FrontSide, alphaToCoverage: ctx.quality.msaa > 0 },
-    'none',
-    {
-      key: 'conifer-impostor',
-      patch(shader) {
-        Object.assign(shader.uniforms, { uGlowColor: glow, uCells: { value: cells }, uSizes: { value: sizes }, uNormals: { value: textures.impostorsNormal } });
-        shader.vertexShader = /* glsl */ `
+  const board = (vertex: string, towards: string) =>
+    /* glsl */ `
           attribute vec2 kind;
+          uniform vec3 uSunDirection;
           uniform vec4 uCells[${count}];
           uniform vec4 uSizes[${count}];
           varying vec2 vSpin;
-        ` + shader.vertexShader
+        ` + vertex
           .replace('#include <begin_vertex>', /* glsl */ `
             int boardKind = int(kind.x + 0.5);
             NsrRoad boardAt = nsrRoad(instanceMatrix[3].z);
             float boardX = nsrOffset(instanceMatrix[3].x, boardAt.curvature);
             vec2 boardPlace = boardAt.at + boardX * vec2(boardAt.turn.y, boardAt.turn.x);
-            vec2 toEye = normalize(cameraPosition.xz - boardPlace);
+            vec2 toEye = ${towards};
             // Undo the turn of the road, which is added again below.
             toEye = vec2(toEye.x * boardAt.turn.y + toEye.y * boardAt.turn.x, toEye.y * boardAt.turn.y - toEye.x * boardAt.turn.x);
             vec4 size = uSizes[boardKind];
@@ -117,6 +119,15 @@ export function impostorMaterial(ctx: GameContext, glow: IUniform<Color>, { text
             vec4 cell = uCells[boardKind];
             vMapUv = vec2(cell.x + (side + position.x + 0.5) * cell.z, cell.y + (0.5 - position.y) * cell.w);
             vSpin = vec2(sin(kind.y), cos(kind.y));`);
+  const uniforms = { uCells: { value: cells }, uSizes: { value: sizes }, uSunDirection: sun ?? { value: new Vector3(0, 1, 0) } };
+  const material = ctx.surfaces.standard(
+    { map: textures.impostorsAlbedo, alphaTest: ALPHA_CUT, side: FrontSide, alphaToCoverage: ctx.quality.msaa > 0 },
+    'none',
+    {
+      key: 'conifer-impostor',
+      patch(shader) {
+        Object.assign(shader.uniforms, { uGlowColor: glow, ...uniforms, uNormals: { value: textures.impostorsNormal } });
+        shader.vertexShader = board(shader.vertexShader, TOWARDS_EYE);
         shader.fragmentShader = shader.fragmentShader
           .replace('void main() {', 'uniform sampler2D uNormals;\nvarying vec2 vSpin;\nvoid main() {')
           .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a = clamp(diffuseColor.a * 1.25, 0.0, 1.0);')
@@ -133,4 +144,17 @@ export function impostorMaterial(ctx: GameContext, glow: IUniform<Color>, { text
     },
     'rigid',
   );
+  // The card faces the sun, so its front has to count.
+  material.shadowSide = DoubleSide;
+  const depth = sun && ctx.surfaces.depth(
+    {
+      key: 'conifer-impostor',
+      patch(shader) {
+        Object.assign(shader.uniforms, uniforms);
+        shader.vertexShader = board(shader.vertexShader, TOWARDS_SUN);
+      },
+    },
+    'rigid', { map: textures.impostorsAlbedo, alphaTest: ALPHA_CUT },
+  );
+  return { material, depth };
 }
