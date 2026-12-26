@@ -1,0 +1,39 @@
+import { Vector4 } from 'three';
+import type { FrameInfo } from '../core/types';
+import type { VehicleBoxes } from './vehicleBoxes';
+
+/** Vehicles whose lights fall on the road: the player and the nearest others. */
+export const LIT_VEHICLES = 6;
+
+/** Headlight pools and the red glow behind each car, computed in the surface shaders. Real lights are too few for this. */
+export class VehicleLights {
+  /** x, z, sine and cosine of the yaw. */
+  readonly place = Array.from({ length: LIT_VEHICLES }, () => new Vector4());
+  /** Half width, half length, headlight and tail light strength. */
+  readonly shine = Array.from({ length: LIT_VEHICLES }, () => new Vector4());
+  private readonly order: number[] = [];
+
+  update(frame: FrameInfo, boxes: VehicleBoxes): void {
+    const { player, traffic } = frame.sim;
+    const from = boxes.place[0]!;
+    const { order } = this;
+    order.length = 0;
+    // Those just behind still matter: their beams reach past the player.
+    for (let i = 1; i < boxes.count; i++) if (boxes.place[i]!.y - from.y < 30) order.push(i);
+    const gap = (i: number) => Math.abs(boxes.place[i]!.y - from.y + 12);
+    order.sort((a, b) => gap(a) - gap(b));
+    for (let slot = 0; slot < LIT_VEHICLES; slot++) {
+      const i = slot === 0 ? 0 : (order[slot - 1] ?? -1);
+      if (i < 0) {
+        this.shine[slot]!.set(1, 2, 0, 0);
+        continue;
+      }
+      const v = i === 0 ? player : traffic[i - 1]!;
+      const { x, z } = boxes.size[i]!;
+      // Fades out before a car gives up its slot.
+      const near = i === 0 ? 1 : Math.min(1, Math.max(0, (90 - gap(i)) / 30));
+      this.place[slot]!.copy(boxes.place[i]!);
+      this.shine[slot]!.set(x, z, (i === 0 ? 1 : 0.55) * near, (0.22 + 0.78 * v.brake) * near);
+    }
+  }
+}

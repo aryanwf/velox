@@ -1,7 +1,6 @@
 import { ROAD } from '../core/config';
 import type { Body } from './contact';
 import { neutral, type Controls } from './controls';
-import { TUNING } from './tuning';
 
 const LANES = ROAD.lanes;
 /** The plan looks this many steps of this many seconds ahead. */
@@ -21,8 +20,6 @@ export interface PilotStyle {
   pace: number;
   /** Extra room wanted around other cars; 1 is normal, less is daring. */
   caution: number;
-  /** Uses the boost on free stretches. */
-  boosts?: boolean;
 }
 
 /** Something on the road. Traffic also shows where it is about to go. */
@@ -43,7 +40,6 @@ export class Pilot {
   readonly controls: Controls = neutral();
   goal = 1;
   private speed = 0;
-  private clear = STEPS;
   private wait = 0;
   /** Bit per lane and step: taken by someone else. */
   private readonly taken = new Uint8Array(STEPS + CHANGE + 1);
@@ -58,7 +54,7 @@ export class Pilot {
   }
 
   drive(self: Body, others: readonly Obstacle[]): Controls {
-    const { pace, boosts } = this.style;
+    const { pace } = this.style;
     if (this.wait-- <= 0) {
       this.wait = REPLAN;
       this.decide(self, others);
@@ -78,10 +74,9 @@ export class Pilot {
     const c = this.controls;
     const off = LANES[this.goal]! - self.x;
     // Sideways speed from which it can still stop in the lane.
-    c.steer = (Math.sign(off) * Math.min(9, Math.abs(off) * 2.4, Math.sqrt(9 * Math.abs(off)))) / TUNING.laneSpeed;
+    c.across = Math.sign(off) * Math.min(6, Math.abs(off) * 1.7, Math.sqrt(6 * Math.abs(off)));
     c.throttle = clamp((wanted - self.speed) * 0.4 + 0.5, 0, 1);
     c.brake = clamp((self.speed - wanted - 1) * 0.3, 0, 1);
-    c.boost = boosts === true && this.clear >= STEPS && Math.abs(off) < 1 && wanted >= pace && self.speed > 25;
     return c;
   }
 
@@ -103,7 +98,6 @@ export class Pilot {
       if (plan.clear >= STEPS) break;
     }
     this.goal = best!.goal;
-    this.clear = best!.clear;
     this.speed = bestSpeed;
   }
 
