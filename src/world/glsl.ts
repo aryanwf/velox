@@ -39,6 +39,18 @@ vec4 cityMaterial(float layer, vec2 metres, out vec2 bump) {
   bump = detail.rg * 2.0 - 1.0;
   return vec4(texture(uWallAlbedo, uv).rgb * 2.0, detail.b);
 }
+/** The same, for large walls: layers without a regular pattern blend with a shifted copy of themselves. */
+vec4 cityWall(float layer, vec2 metres, out vec2 bump) {
+  vec4 result = cityMaterial(layer, metres, bump);
+  vec2 dx = dFdx(metres) / CITY_TILE[int(layer)];
+  vec2 dy = dFdy(metres) / CITY_TILE[int(layer)];
+  if (layer == 0.0 || layer == 2.0 || layer == 4.0 || layer == 5.0) {
+    float k = smoothstep(0.35, 0.65, cityNoise(metres * 0.21 + 7.0));
+    vec2 other = metres * 0.77 / CITY_TILE[int(layer)] + 0.37;
+    result.rgb = mix(result.rgb, textureGrad(uWallAlbedo, vec3(other, layer), dx * 0.77, dy * 0.77).rgb * 2.0, k);
+  }
+  return result;
+}
 `;
 
 export function bindMaterialLayers(shader: Patchable, textures: SurfaceTextures): void {

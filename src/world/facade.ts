@@ -203,8 +203,13 @@ void facade(vec3 toEye) {
       float blotch = cityNoise(w * 0.35);
       grime = mix(1.0, 0.45 + 0.9 * streaks, 0.6) * mix(0.75, 1.15, blotch);
       vec2 bump;
-      vec4 wallTexture = cityMaterial(vSkin.a, p + floor(vec2(seed * 0.37, seed * 0.11)), bump);
+      vec4 wallTexture = cityWall(vSkin.a, p + floor(vec2(seed * 0.37, seed * 0.11)), bump);
       wallColor *= wallTexture.rgb;
+      // Repaired and repainted areas, and long water stains, at sizes that do not match the texture.
+      vec2 repair = vec2(floor(p.x / 3.7 + seed * 0.13), floor(p.y / 2.9 + seed * 0.29));
+      wallColor *= mix(0.86, 1.14, cityHash(repair + sideSeed));
+      float stain = smoothstep(0.62, 0.8, cityNoise(vec2(w.x * 0.8, w.y * 0.045 + 3.0)));
+      wallColor *= 1.0 - 0.45 * stain * (0.6 + 0.4 * streaks);
       wallNormal = normalize(n + (T * bump.x + vec3(0.0, bump.y, 0.0)) * 1.2);
       // Dirt runs down from the sills.
       float under = opening && !isGround ? smoothstep(1.4, 0.0, -halfSize.y - q.y) * step(q.y, -halfSize.y) * edge(halfSize.x - abs(q.x), 0.2) : 0.0;
@@ -219,6 +224,24 @@ void facade(vec3 toEye) {
     if (!isGround && kind != 0.0) {
       float joint = 1.0 - edge(abs(fract((p.y - groundH) / cellSize.y + 0.5) - 0.5) * cellSize.y - 0.02, fw.y * 1.5);
       wallColor *= 1.0 - 0.45 * joint * (1.0 - distant);
+    }
+  #endif
+  #ifdef FACADE_PBR
+    // Old posters on blank ground-floor walls.
+    if (isGround && !opening && h.y > 0.35) {
+      vec2 sheet = vec2((p.x - cell.x * cellSize.x) / 0.82, (p.y - 0.9) / 1.15);
+      vec2 id = floor(sheet);
+      vec4 roll = cityHash4(id + vec2(cell.x * 5.0, sideSeed));
+      vec2 uv = fract(sheet);
+      if (id.y >= 0.0 && id.y < 2.0 && id.x >= 0.0 && roll.x < 0.75) {
+        float torn = step(0.05 + 0.1 * cityNoise(sheet * 6.0), min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y) * 1.4));
+        torn *= step(0.28, cityNoise(sheet * 2.3 + roll.y * 20.0));
+        vec3 paper = mix(vec3(0.3, 0.27, 0.21), mix(vec3(0.32, 0.08, 0.04), vec3(0.05, 0.16, 0.19), step(0.5, roll.z)), step(0.55, roll.y));
+        float print = step(0.5, cityNoise(floor(uv * vec2(5.0, 9.0)) + roll.zw * 50.0)) * step(0.35, uv.y);
+        print = max(print, step(uv.y, 0.3) * step(0.4, fract(uv.y * 12.0)) * step(0.12, uv.y));
+        paper = mix(paper, paper * 0.25, print * (1.0 - distant));
+        wallColor = mix(wallColor, paper * (0.6 + 0.5 * streaks), torn);
+      }
     }
   #endif
   facAlbedo = wallColor;
