@@ -34,6 +34,11 @@ export function createFlyers(ctx: GameContext, materials: TrafficMaterials): (fr
       size: rng.range(1.1, 1.35),
       paint: new Color(rng.pick(PAINT)),
       seed: rng.next(),
+      wear: 0.4,
+      // Lamps at brake brightness: they are small, far away and have to read through the haze.
+      brake: 1,
+      damage: 0,
+      lights: 1,
     };
   });
   const matrix = new Matrix4();
@@ -47,8 +52,7 @@ export function createFlyers(ctx: GameContext, materials: TrafficMaterials): (fr
       const sway = Math.sin(time * 0.6 + f.seed * 20);
       matrix.makeRotationZ(sway * 0.03).scale(size.setScalar(f.size * scale));
       matrix.setPosition(f.x + sway * 0.4, f.y + 0.3 * Math.sin(time * 0.9 + f.seed * 9), ctx.space.toZ(s));
-      // Lamps at brake brightness: they are small, far away and have to read through the haze.
-      f.fleet.add(matrix, f.paint, 0.4, 1, f.seed, f.signal);
+      f.fleet.add(matrix, f);
     }
     for (const fleet of fleets) fleet.end();
   };

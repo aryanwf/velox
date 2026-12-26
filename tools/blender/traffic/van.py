@@ -84,9 +84,9 @@ def build(spec, lod):
     for o in both(rounded([(0.895, 0.98), (1.05, 0.98), (1.05, 1.78), (0.895, 1.78)], 0.02)):
         s.carve([back(o, -2.3)], 0.034, 'gloss', 'gloss')
         v.cover(s, [back(o, -2.3)])
-    for o in both(rounded([(0.925, 1.10), (0.972, 1.10), (0.972, 1.75), (0.925, 1.75)], 0.008, 2)):
+    for o in both(rounded([(0.925, 1.27), (0.972, 1.27), (0.972, 1.75), (0.925, 1.75)], 0.008, 2)):
         s.slab([back(o, -2.3)], 0.010, 0.032, 'tail')
-    for o in both(rect(0.925, 1.005, 0.972, 1.075)):
+    for o in both(rect(0.925, 1.005, 0.972, 1.245)):
         s.slab([back(o, -2.3)], 0.012, 0.032, 'brake')
     if v.near:
         for k in range(10):
@@ -95,7 +95,7 @@ def build(spec, lod):
                 s.slab([back(rect(sign * 0.9485 - 0.027, z, sign * 0.9485 + 0.027, z + 0.004), -2.3)], 0.007, 0.03, 'gloss')
     s.carve([back(rounded(symmetric([(0.60, 2.285), (0.60, 2.335)]), 0.012), -2.2)], 0.014, 'gloss', 'gloss')
     s.slab([back(symmetric([(0.58, 2.30), (0.58, 2.322)]), -2.2)], 0.002, 0.013, 'tail')
-    v.plate(s, 1.10, 'KV2 5518', x=-0.45)
+    v.plate(s, 1.10, x=-0.45)
     s.carve([back(rounded(symmetric([(1.2, 0.40), (1.2, 0.755)]), 0.01), -2.3)], 0.003, 'plastic', 'plastic')
     s.slab([back(rounded(symmetric([(0.86, 0.60), (0.86, 0.735)]), 0.02), -2.3)], -0.03, 0.01, 'plastic')
     for o in both(rect(0.72, 0.50, 0.92, 0.53)):

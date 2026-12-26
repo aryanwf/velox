@@ -165,8 +165,6 @@ def build(spec, lod):
         for k in range(3):
             d.box((0.20, 0.006, 0.004), (1.05, beam - 0.044, 0.835 + k * 0.025), 'gloss', mirror=True)
     d.box((0.50, 0.012, 0.115), (0, beam - 0.018, 0.86), 'plate', 0.003 if near else 0)
-    if near:
-        d.text('BX9 2204', 0.10, (0, beam - 0.026, 0.855), 'ink')
     d.box((2 * h - 0.16, 0.09, 0.10), (0, beam + 0.10, 0.52), 'metal', 0.015 if near else 0)
     d.box((0.07, 0.07, 0.30), (0.52, beam + 0.14, 0.68), 'under', mirror=True)
     for i in range(8):

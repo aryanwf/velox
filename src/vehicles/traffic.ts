@@ -3,11 +3,13 @@ import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { TRAFFIC_MODELS } from './assets/traffic';
-import { Fleet, type Signal, type TrafficMaterials } from './trafficMaterial';
+import { Fleet, type Look, type TrafficMaterials } from './trafficMaterial';
 
 /** Metres from the player's car. */
 const NEAR = 20;
 const MID = 65;
+/** Half the distance over which two levels of detail fade into each other. */
+const BLEND = 2;
 /** A bus this far back has left the view of the chase camera. */
 const BEHIND = 14;
 
@@ -19,9 +21,13 @@ const PAINT: Readonly<Record<string, readonly number[]>> = {
   truck: [0x23405a, 0x5a1512, 0xa9a698, 0x2a3329, 0x16191d, 0x9a6212],
   bus: [0x17424a, 0x9c9a8c, 0x5a1512, 0x1d3a52, 0x8a6414],
 };
-const ONE = new Vector3(1, 1, 1);
+const FLASHES_PER_SECOND = 1.5;
 
 const fraction = (v: number) => v - Math.floor(v);
+/** A fixed random number for each whole n. */
+const noise = (n: number) => fraction(Math.sin(n * 12.9898) * 43758.5453);
+/** 1 well inside `limit`, 0 well outside. */
+const inside = (distance: number, limit: number) => Math.min(1, Math.max(0, (limit + BLEND - distance) / (2 * BLEND)));
 
 /**
  * One set of instanced meshes per vehicle type and level of detail: draw calls do not grow with traffic.
@@ -39,22 +45,19 @@ export function createTraffic(ctx: GameContext, materials: TrafficMaterials, max
       scene.add(f.mesh);
       return f;
     };
-    const near = [
-      fleet('0', LAYER.DETAIL_NO_REFLECT, materials.body),
-      fleet('0_glass', LAYER.DETAIL_NO_REFLECT, materials.glass),
-      fleet('1', LAYER.REFLECTION_ONLY, materials.body),
-    ];
-    const mid = [fleet('1', LAYER.SHARED, materials.body)];
-    const far = [fleet('2', LAYER.SHARED, materials.body)];
-    return { scale: new Vector3().setScalar(scale), paint: PAINT[name] ?? CARS, near, mid, far, all: [...near, ...mid, ...far] };
+    const near = fleet('0', LAYER.DETAIL_NO_REFLECT, materials.body);
+    const glass = fleet('0_glass', LAYER.DETAIL_NO_REFLECT, materials.glass);
+    const mirrored = fleet('1', LAYER.REFLECTION_ONLY, materials.body);
+    const middle = fleet('1', LAYER.SHARED, materials.body);
+    const far = fleet('2', LAYER.SHARED, materials.body);
+    return { scale: new Vector3().setScalar(scale), paint: PAINT[name] ?? CARS, near, glass, mirrored, middle, far, all: [near, glass, mirrored, middle, far] };
   });
 
   const matrix = new Matrix4();
-  const turn = new Matrix4();
   const rotation = new Quaternion();
   const euler = new Euler();
   const position = new Vector3();
-  const color = new Color();
+  const look: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1 };
 
   return (frame) => {
     for (const type of types) for (const fleet of type.all) fleet.begin();
@@ -64,21 +67,34 @@ export function createTraffic(ctx: GameContext, materials: TrafficMaterials, max
       const type = types[car.type];
       if (!type) continue;
       const { s, x, yaw } = lerpState(car, frame.alpha);
-      const seed = fraction(car.variant * 61.7);
-      const bob = car.bob + 0.03 * Math.sin(frame.time * 1.7 + car.id);
-      const roll = car.roll + 0.006 * Math.sin(frame.time * 1.1 + car.id * 2.3);
       if (s < player - BEHIND) continue;
-      const z = space.toZ(s);
-      turn.compose(position.set(x, bob, z), rotation.setFromEuler(euler.set(car.pitch - 0.012 * car.brake, yaw, -roll, 'YXZ')), ONE);
-      matrix.copy(turn).scale(type.scale);
-      color.set(type.paint[Math.floor(car.variant * type.paint.length)] ?? type.paint[0]!);
-      const wear = Math.min(1, 0.35 + 0.65 * fraction(car.variant * 17.3) + 0.5 * car.damage);
-      const flash = fraction(frame.time * 1.5 + seed) < 0.5;
-      const signal: Signal = !flash ? 0 : car.wrecked ? 3 : car.indicator < 0 ? 1 : car.indicator > 0 ? 2 : 0;
-      // A wreck's lamps stutter instead of going out for good.
-      const brake = car.wrecked && Math.sin(frame.time * 31 + car.id) + Math.sin(frame.time * 12.7) < 1.1 ? -1 : car.brake;
+      const seed = fraction(car.variant * 61.7);
+      // A wreck lies still, and stays above the mirror plane.
+      const float = car.wrecked ? 0 : 1;
+      const bob = Math.max(-0.17, car.bob) + float * 0.03 * Math.sin(frame.time * 1.7 + car.id);
+      const roll = car.roll + float * 0.006 * Math.sin(frame.time * 1.1 + car.id * 2.3);
+      euler.set(car.pitch - 0.012 * car.brake, yaw, -roll, 'YXZ');
+      matrix.compose(position.set(x, bob, space.toZ(s)), rotation.setFromEuler(euler), type.scale);
+
+      look.paint.set(type.paint[Math.floor(car.variant * type.paint.length)] ?? type.paint[0]!);
+      look.wear = Math.min(1, 0.35 + 0.65 * fraction(car.variant * 17.3) + 0.5 * car.damage);
+      look.damage = car.damage;
+      look.seed = seed;
+      look.brake = car.brake;
+      const lit = fraction(frame.time * FLASHES_PER_SECOND + noise(car.id)) < 0.5;
+      look.signal = !lit ? 0 : car.wrecked ? 3 : car.indicator < 0 ? 1 : car.indicator > 0 ? 2 : 0;
+      look.lights = !car.wrecked ? 1 : noise(Math.floor(frame.time * 13) + car.id * 31) > 0.6 ? 0.9 : 0.06;
+
       const distance = Math.abs(s - player);
-      for (const fleet of distance < NEAR ? type.near : distance < MID ? type.mid : type.far) fleet.add(matrix, color, wear, brake, seed, signal);
+      const near = inside(distance, NEAR);
+      const middle = inside(distance, MID);
+      if (near > 0) {
+        type.near.add(matrix, look, near);
+        type.glass.add(matrix, look, near);
+        type.mirrored.add(matrix, look);
+      }
+      if (near < 1 && middle > 0) type.middle.add(matrix, look, near > 0 ? -near : middle);
+      if (middle < 1) type.far.add(matrix, look, middle > 0 ? -middle : 1);
     }
     for (const type of types) for (const fleet of type.all) fleet.end();
   };

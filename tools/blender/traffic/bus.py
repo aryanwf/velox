@@ -141,7 +141,7 @@ def build(spec, lod):
         d.text('KEEP BACK 20 M', 0.045, (-0.62, co.y - 0.004, 1.60), 'decal')
     else:
         s.carve([back(rounded(symmetric([(0.74, 1.02), (0.74, 1.47)]), 0.02), -4.6)], 0.02, 'gap', 'plastic')
-    v.plate(s, 0.84, 'MT 4207')
+    v.plate(s, 0.84)
     s.carve([back(rounded(symmetric([(1.4, 0.38), (1.4, 0.655)]), 0.01), -4.6)], 0.003, 'plastic', 'plastic')
     s.slab([back(rounded(symmetric([(1.10, 0.50), (1.10, 0.645)]), 0.02), -4.6)], -0.03, 0.01, 'plastic')
     for o in both(rect(0.84, 0.54, 1.04, 0.575)):

@@ -19,7 +19,7 @@ from mathutils.bvhtree import BVHTree
 from cycles_gpu import bake_vertices
 
 # kind: what the shader does with the surface. Keep in step with src/vehicles/trafficMaterial.ts.
-NONE, TAIL, BRAKE, POD, CABIN_LIGHT, AMBER, WHITE, GLASS, SEE_THROUGH, LIT = range(10)
+NONE, TAIL, BRAKE, POD, CABIN_LIGHT, AMBER, WHITE, GLASS, SEE_THROUGH, LIT, PLATE = range(11)
 
 # name: (sRGB colour, paint mask, roughness, metalness, kind)
 PALETTE = {
@@ -39,7 +39,7 @@ PALETTE = {
     'seat': (0x25272B, 0.0, 0.8, 0.0, NONE),
     'skin': (0x4A362B, 0.0, 0.8, 0.0, NONE),
     'coat': (0x1D2126, 0.0, 0.9, 0.0, NONE),
-    'plate': (0xC9CCC4, 0.0, 0.45, 0.0, NONE),
+    'plate': (0xC9CCC4, 0.0, 0.45, 0.0, PLATE),
     'ink': (0x14181C, 0.0, 0.6, 0.0, NONE),
     'decal': (0xB9BDB8, 0.0, 0.5, 0.0, NONE),
     'warn': (0xB98A1E, 0.0, 0.5, 0.0, NONE),
@@ -730,4 +730,11 @@ def finish(objects, reach=1.1, ground=True, bake=True):
     wide, close, lamps, pods = bake_vertices(pos, nor, index, np.isin(kind, (TAIL, BRAKE)), kind == POD, reach, ground)
     # Large flat box panels have too few vertices for wide occlusion.
     ao = np.where(np.isin(mat, (MAT['panel'], MAT['ink'], MAT['decal'])), np.maximum(close, 0.8), wide)
+    # The number plate needs no lamp glow; the shader finds its texture coordinates there. output.py takes the root.
+    plate = mat == MAT['plate']
+    if plate.any():
+        low, high = pos[plate].min(0), pos[plate].max(0)
+        u, _, w = ((pos[plate] - low) / (high - low)).T
+        lamps, pods = lamps.copy(), pods.copy()
+        lamps[plate], pods[plate] = 4 * u ** 2, 4 * w ** 2
     return {'pos': pos, 'nor': nor, 'mat': mat, 'ao': ao, 'lamps': lamps, 'pods': pods, 'index': index}

@@ -83,7 +83,7 @@ def build(spec, lod):
             s.slab([back(o, -1.75)], 0.012, 0.034, 'brake' if k in (1, 2) else 'tail')
     s.slab([back(symmetric([(0.77, 1.135), (0.77, 1.15)]), -1.75)], -0.004, 0.01, 'chrome')
     s.slab([above(rect(-0.2, -2.12, 0.2, -2.095), 1.6)], -0.020, -0.012, 'brake')
-    v.plate(s, 1.03, 'TR5 7730')
+    v.plate(s, 1.03)
     s.carve([back(rounded(symmetric([(1.1, 0.40), (1.1, 0.72), (0.84, 0.745)]), 0.02), -1.85)], 0.004, 'plastic', 'plastic')
     s.slab([back(rounded(symmetric([(0.46, 0.46), (0.52, 0.63)]), 0.02), -1.9)], -0.008, 0.03, 'alu')
     for o in both(rect(0.66, 0.655, 0.88, 0.678)):

@@ -151,8 +151,8 @@ class Vehicle:
 
     # ---------- fittings ----------
 
-    def plate(self, shell, z, text, y_axis=-1, width=0.46, height=0.115, x=0.0):
-        """Recessed number plate with its lamps."""
+    def plate(self, shell, z, y_axis=-1, width=0.46, height=0.115, x=0.0):
+        """Recessed number plate with its lamps. The shader writes the number."""
         o = rect(x - width / 2 - 0.045, z - height / 2 - 0.03, x + width / 2 + 0.045, z + height / 2 + 0.04, 0.03)
         solid = back(o) if y_axis < 0 else nose(o)
         shell.carve([solid], 0.028, 'plastic', 'plastic')
@@ -160,8 +160,6 @@ class Vehicle:
         y = co.y - y_axis * 0.018
         self.d.box((width, 0.008, height), (x, y, z), 'plate', 0.003 if self.near else 0)
         if self.near:
-            rot = (math.pi / 2, 0, 0) if y_axis < 0 else (math.pi / 2, 0, math.pi)
-            self.d.text(text, height * 0.86, (x, y + y_axis * 0.006, z - 0.006), 'ink', rot)
             for sx in (-0.13, 0.13):
                 self.d.box((0.05, 0.012, 0.010), (x + sx, y + y_axis * 0.012, z + height / 2 + 0.024), 'white')
 

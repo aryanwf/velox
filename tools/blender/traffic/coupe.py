@@ -86,7 +86,7 @@ def build(spec, lod):
         v.d.text('O R I S E N', 0.036, (0, co.y - 0.004, 0.805), 'chrome')
     # High brake light under the rear glass edge.
     s.slab([above(rect(-0.16, -0.835, 0.16, -0.818), 1.1)], 0.001, 0.01, 'brake')
-    v.plate(s, 0.665, 'NX7 418')
+    v.plate(s, 0.665)
     # Lower bumper: dark valance, diffuser fins, slim reflectors.
     s.carve([back(rounded(symmetric([(0.70, 0.30), (0.78, 0.52), (0.62, 0.575), (0.36, 0.56)]), 0.03), -1.7)], 0.030, 'plastic', 'plastic')
     for x in ((-0.45, -0.27, -0.09, 0.09, 0.27, 0.45) if v.near else (-0.36, 0.0, 0.36)):

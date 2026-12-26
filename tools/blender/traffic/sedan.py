@@ -89,7 +89,7 @@ def build(spec, lod):
     else:
         s.slab([back(rect(-0.45, 0.863, 0.45, 0.873), -1.9)], 0.004, 0.013, 'tail')
     s.slab([above(rect(-0.18, -1.105, 0.18, -1.088), 1.3)], 0.001, 0.01, 'brake')
-    v.plate(s, 0.60, 'HL3 0926')
+    v.plate(s, 0.60)
     s.carve([back(rounded(symmetric([(0.74, 0.30), (0.80, 0.50), (0.42, 0.515), (0.38, 0.50)]), 0.02), -1.9)], 0.024, 'plastic', 'plastic')
     for o in both(rounded([(0.44, 0.43), (0.66, 0.43), (0.70, 0.475), (0.44, 0.475)], 0.012)):
         s.slab([back(o, -2.0)], -0.006, 0.03, 'metal')
