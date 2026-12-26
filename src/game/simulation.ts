@@ -1,4 +1,3 @@
-import { ROAD } from '../core/config';
 import type { EventBus } from '../core/events';
 import { Rng } from '../core/rng';
 import type { Track } from '../core/track';
@@ -10,12 +9,13 @@ import { DEFAULT_ASSISTS, type AssistLevels } from './car/aids';
 import { Car, type Surface } from './car/car';
 import { mixGround, type Patch } from './car/ground';
 import { FLAT } from './surface';
+import { cornerSpeeds } from './cornerSpeeds';
+import { lanesOf, nearestLane, type Lanes } from './lanes';
 import { Pilot } from './pilot';
 import { Traffic } from './traffic';
 import type { TrafficCar } from './trafficCar';
 import { TUNING } from './tuning';
 
-const TRAFFIC_COUNT = 12;
 const CRUISE = 56;
 const NEAR_MISS_GAP = 1.1;
 /** Time to extend a combo. */
@@ -74,12 +74,16 @@ export class Simulation implements SimState {
 
   private readonly patch: Patch = { kind: 'asphalt', other: 'asphalt', share: 0 };
   private readonly ground = { friction: 1, peak: 1, shape: 1.42, drag: 0 };
+  private ticks = 0;
+  private roadGrip = 11.5;
+  private readonly corners: (s: number, grip: number) => number;
   private jolt = 0;
   private recoverTimer = 0;
   /** Seconds until the driver can act again after a hard hit. */
   private stunned = 0;
   comboTimer = 0;
-  private readonly pilot = new Pilot({ pace: CRUISE, caution: 0.65 });
+  private readonly pilot: Pilot;
+  private readonly lanes: Lanes;
   readonly street: Traffic;
 
   constructor(
@@ -89,7 +93,10 @@ export class Simulation implements SimState {
     /** Metres along the track. */
     private readonly start = 0,
   ) {
-    this.street = new Traffic(bus, road.track, (s) => this.cornerSpeed(s, 0.55));
+    this.lanes = lanesOf(road.track);
+    this.corners = cornerSpeeds(road.track);
+    this.pilot = new Pilot({ pace: CRUISE, caution: 0.65 }, this.lanes);
+    this.street = new Traffic(bus, road.track, (s) => this.cornerSpeed(s, 0.45));
     this.reset(seed);
   }
 
@@ -98,8 +105,13 @@ export class Simulation implements SimState {
   }
 
   reset(seed: number): void {
+    this.ticks = 0;
     this.time = this.score = this.combo = this.nearMisses = this.crashes = this.comboTimer = 0;
-    Object.assign(this.player, playerRest(), { speed: CRUISE, x: ROAD.lanes[1]!, s: this.start, prevS: this.start });
+    const lanes = this.lanes(this.start);
+    this.dynamics.compound = this.road.track?.map === 'snow' ? 'studded' : 'street';
+    this.player.s = this.start;
+    this.measureGrip();
+    Object.assign(this.player, playerRest(), { speed: Math.min(CRUISE, this.cornerSpeed(this.start, 0.6)), x: lanes[Math.floor((lanes.length - 1) / 2)]!, s: this.start, prevS: this.start });
     this.player.prevX = this.player.x;
     this.dynamics.reset();
     this.dynamics.renewTyres();
@@ -107,8 +119,8 @@ export class Simulation implements SimState {
     this.updateFeel(0);
     this.jolt = this.recoverTimer = this.stunned = 0;
     Object.assign(this.camera, stillCamera());
-    this.pilot.reset(this.player.x);
-    this.street.reset(new Rng(seed).fork('traffic'), TRAFFIC_COUNT, this.player.s);
+    this.pilot.reset(this.player.s, this.player.x);
+    this.street.reset(new Rng(seed).fork('traffic'), this.street.flow.cars, this.player.s);
   }
 
   step(dt: number, input: Controls, autodrive: boolean): void {
@@ -119,8 +131,9 @@ export class Simulation implements SimState {
       return;
     }
     this.time += dt;
+    if (this.ticks++ % 24 === 0) this.measureGrip();
     const auto = autodrive || this.mode === 'menu';
-    if (auto) this.pilot.style.pace = Math.min(CRUISE, this.cornerSpeed(this.player.s, 0.8));
+    if (auto) this.pilot.style.pace = Math.min(CRUISE, this.cornerSpeed(this.player.s, this.road.track?.map === 'snow' ? 0.45 : 0.62));
     this.movePlayer(dt, auto ? this.pilot.drive(this.dynamics, this.traffic) : input, auto ? DEFAULT_ASSISTS : this.assists);
     this.street.step(dt, [this.dynamics]);
     this.interact(dt);
@@ -134,17 +147,14 @@ export class Simulation implements SimState {
    * tyres' grip on this road that the driver dares to use.
    */
   private cornerSpeed(s: number, skill: number): number {
-    const { track } = this.road;
-    if (!track) return Infinity;
-    this.road.under(0, s, 30, this.patch);
+    return this.corners(s, this.roadGrip * skill);
+  }
+
+  /** Sideways acceleration that the tyres can hold on this road, m/s². */
+  private measureGrip(): void {
+    this.road.under(0, this.player.s, 30, this.patch);
     mixGround(this.patch, this.dynamics.compound, this.ground);
-    const grip = this.ground.friction * 11.5 * skill;
-    let limit = Infinity;
-    for (let ahead = 0; ahead < 260; ahead += 6) {
-      const k = Math.abs(track.curvature(s + ahead));
-      if (k > 5e-4) limit = Math.min(limit, Math.sqrt(grip / k + 2 * grip * 0.75 * ahead));
-    }
-    return limit;
+    this.roadGrip = this.pilot.grip = this.ground.friction * 11.5;
   }
 
   private remember(v: VehicleState): void {
@@ -155,8 +165,9 @@ export class Simulation implements SimState {
 
   private updateFeel(dt: number): void {
     const { feel, player } = this;
-    const t = clamp((Math.abs(player.speed) * 3.6 - TUNING.feelFrom) / (TUNING.feelTo - TUNING.feelFrom), 0, 1);
-    feel.speed = t * t * (3 - 2 * t);
+    const t = clamp((Math.abs(player.speed) * 3.6 - TUNING.feelFrom) / ((this.road.track?.map === 'highway' ? TUNING.feelToFast : TUNING.feelTo) - TUNING.feelFrom), 0, 1);
+    // Steps stay clear up to the end of the range.
+    feel.speed = t ** 1.3;
     feel.boost = player.boost;
     feel.accel += (clamp(this.dynamics.accel / 10, -1, 1) - feel.accel) * (1 - Math.exp(-dt * 6));
   }
@@ -210,7 +221,8 @@ export class Simulation implements SimState {
   private recover(): void {
     const p = this.player;
     this.recoverTimer = 1.5;
-    const lane = ROAD.lanes.reduce((near, x) => (Math.abs(x - p.x) < Math.abs(near - p.x) ? x : near));
+    const lanes = this.lanes(p.s);
+    const lane = lanes[nearestLane(lanes, p.x)]!;
     Object.assign(p, playerRest(), { s: p.s, x: lane, speed: 8, damage: p.damage });
     this.dynamics.reset();
     this.remember(p);

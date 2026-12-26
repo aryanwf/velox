@@ -1,16 +1,27 @@
-import { ROAD } from '../core/config';
 import type { EventBus } from '../core/events';
 import type { Rng } from '../core/rng';
 import type { Track } from '../core/track';
 import { TRAFFIC_SPECS, TRAFFIC_WEIGHTS } from '../core/vehicleSpecs';
 import { collide, hitBarriers, type Body } from './contact';
+import { lanesOf, type Lanes } from './lanes';
 import { TrafficCar } from './trafficCar';
 
-const LANES = ROAD.lanes;
-/** Out of sight in the haze on one side, behind the camera on the other. */
-const SPAWN_AHEAD = 330;
-const LOST_AHEAD = 480;
+/** How much traffic a kind of road has, and over what distance it lives: it comes and goes out of sight. */
+interface Flow {
+  readonly cars: number;
+  readonly spawn: number;
+  readonly lost: number;
+}
+const CITY: Flow = { cars: 12, spawn: 330, lost: 480 };
+const FLOWS: Readonly<Partial<Record<string, Flow>>> = {
+  city: CITY,
+  // Rush hour: a car every 100 m or so in each lane.
+  highway: { cars: 30, spawn: 640, lost: 860 },
+  snow: { cars: 0, spawn: 330, lost: 480 },
+};
 const LOST_BEHIND = 90;
+/** Cruising speed by lane on wide roads, from the slow lane on the right, m/s. */
+const LANE_SPEED = [23.5, 27.5, 32, 37];
 /** Free road between two cars at spawn, over all lanes, so traffic never starts as a wall. */
 const SPAWN_GAP = 22;
 /** Cars closer than this along the road count as side by side when checking that a lane stays open. */
@@ -39,6 +50,8 @@ interface Driver {
   startled: number;
   /** Extra speed while making room for a racer, m/s. */
   hurry: number;
+  /** What the feet are doing, m/s². */
+  accel: number;
 }
 
 /** Ground traffic: every car holds its own speed, keeps its distance, signals, changes lanes and avoids wrecks. */
@@ -47,13 +60,18 @@ export class Traffic {
   private readonly drivers = new Map<TrafficCar, Driver>();
   private rng!: Rng;
   private clock = 0;
+  readonly lanes: Lanes;
+  readonly flow: Flow;
 
   constructor(
     private readonly bus: EventBus,
     private readonly track?: Track,
     /** Speed at which a driver takes the road ahead of s, m/s. */
     private readonly bends: (s: number) => number = () => Infinity,
-  ) {}
+  ) {
+    this.lanes = lanesOf(track);
+    this.flow = FLOWS[track?.map ?? 'city'] ?? CITY;
+  }
 
   reset(rng: Rng, count: number, s: number): void {
     this.rng = rng;
@@ -61,13 +79,13 @@ export class Traffic {
     this.drivers.clear();
     this.clock = 0;
     // Nothing to hit in the first seconds.
-    for (let id = 0; id < count; id++) this.spawn(this.add(id), s + 110 + (id / count) * (SPAWN_AHEAD - 40));
+    for (let id = 0; id < count; id++) this.spawn(this.add(id), s + 110 + (id / count) * (this.flow.spawn - 40));
   }
 
   add(id: number): TrafficCar {
     const car = new TrafficCar(id);
     this.cars.push(car);
-    this.drivers.set(car, { cruise: 25, headway: 1, restless: 0.5, think: 0, signal: 0, goal: 1, startled: 0, hurry: 0 });
+    this.drivers.set(car, { cruise: 25, headway: 1, restless: 0.5, think: 0, signal: 0, goal: 1, startled: 0, hurry: 0, accel: 0 });
     return car;
   }
 
@@ -82,7 +100,7 @@ export class Traffic {
     for (const car of this.cars) {
       const ahead = car.s - player.s;
       const cleared = car.wrecked && car.stopped > 8 && ahead < -20;
-      if (cleared || ahead < -LOST_BEHIND || ahead > LOST_AHEAD) this.recycle(car, player);
+      if (cleared || ahead < -LOST_BEHIND || ahead > this.flow.lost) this.recycle(car, player);
       car.remember();
       const driver = this.drivers.get(car)!;
       driver.startled = Math.max(0, driver.startled - dt);
@@ -90,9 +108,15 @@ export class Traffic {
         car.step(dt, 0, car.x, this.track);
         continue;
       }
+      const lanes = this.lanes(car.s);
+      // Whoever is still in a lane when it ends has to squeeze over.
+      if (car.lane >= lanes.length) car.lane = driver.goal = lanes.length - 1;
+      if (driver.goal >= lanes.length) driver.goal = car.lane;
       this.steer(dt, car, driver, racers);
+      // Drivers judge distances 30 times a second, in turn.
+      if ((this.clock + car.id) % 4 === 0) driver.accel = this.pedals(car, driver, racers);
       const flinch = driver.startled > 0 ? 1 : 0;
-      car.step(dt, this.pedals(car, driver, racers) - flinch * 2.5, LANES[car.lane]! + car.offset, this.track);
+      car.step(dt, driver.accel - flinch * 2.5, lanes[car.lane]! + car.offset, this.track);
     }
   }
 
@@ -107,13 +131,14 @@ export class Traffic {
       .filter((c) => racers.some((r) => r.speed > 32 && c.s > r.s - 5 && c.s - r.s < CLEAR_AHEAD))
       .sort((a, b) => a.s - b.s);
     for (let i = 0; i + 2 < ahead.length; i++) {
+      const lanes = this.lanes(ahead[i]!.s);
       const group = [ahead[i]!];
       let taken = 1 << ahead[i]!.lane;
       for (let j = i + 1; j < ahead.length && ahead[j]!.s - ahead[i]!.s < LINE; j++) {
         group.push(ahead[j]!);
         taken |= 1 << ahead[j]!.lane;
       }
-      if (taken !== (1 << LANES.length) - 1) continue;
+      if (taken !== (1 << lanes.length) - 1) continue;
       const able = group.filter((c) => !c.wrecked && c.loose === 0);
       const last = able[0];
       const first = able[able.length - 1];
@@ -153,7 +178,8 @@ export class Traffic {
     if (driver.startled === 0 && this.rng.chance(0.6)) this.bus.emit('game:honk', { trafficId: car.id, x: car.x, s: car.s });
     driver.startled = 0.7;
     const away = Math.sign(car.x - fromX) || 1;
-    car.offset = clamp(car.x - LANES[car.lane]! + away * 0.6, -0.9, 0.9);
+    const lanes = this.lanes(car.s);
+    car.offset = clamp(car.x - lanes[car.lane]! + away * 0.6, -0.9, 0.9);
   }
 
   /** Nearest thing ahead or behind that overlaps a strip of road, with the free gap to it. */
@@ -196,7 +222,8 @@ export class Traffic {
     const lead = this.nearest(car, car.x, 1, racers);
     if (lead.gap < 150) follow(lead.gap, lead.speed);
     if (driver.goal !== car.lane) {
-      const there = this.nearest(car, LANES[driver.goal]!, 1, racers);
+      const lanes = this.lanes(car.s);
+      const there = this.nearest(car, lanes[driver.goal]!, 1, racers);
       if (there.gap < 60) follow(there.gap + 4, there.speed);
     }
     return clamp(accel, -8.5, 2.5);
@@ -204,7 +231,8 @@ export class Traffic {
 
   /** Decides on lane changes: look, signal, look again, go. */
   private steer(dt: number, car: TrafficCar, driver: Driver, racers: readonly Body[]): void {
-    const settled = Math.abs(car.x - LANES[car.lane]!) < 0.5;
+    const lanes = this.lanes(car.s);
+    const settled = Math.abs(car.x - lanes[car.lane]!) < 0.5;
     if (settled && driver.startled === 0) car.offset *= Math.exp(-dt * 1.5);
     if (driver.goal !== car.lane) {
       driver.signal -= dt;
@@ -225,13 +253,19 @@ export class Traffic {
     const slowed = lead.gap < 45 && lead.speed < driver.cruise - 1.5;
     const pressed = behind.gap < 18 && behind.speed > car.speed - 1 && behind.speed < 200;
     const whim = this.rng.chance(0.03 * driver.restless);
+    // The lane ends ahead: move over in good time.
+    if (car.lane >= this.lanes(car.s + 160).length && this.safe(car, car.lane - 1, racers, 1)) return this.signal(car, driver, car.lane - 1, 0.8);
+    // On a wide road, keep right unless overtaking.
+    if (lanes.length > 3 && !slowed && !blocked && car.lane + 1 < lanes.length && driver.cruise < this.laneSpeed(car.lane, lanes.length) - 3) {
+      if (this.nearest(car, lanes[car.lane + 1]!, 1, racers).gap > 70 && this.safe(car, car.lane + 1, racers, 2)) return this.signal(car, driver, car.lane + 1, SIGNAL_TIME);
+    }
     if (!blocked && !whim && !(slowed && this.rng.chance(0.3 + 0.6 * driver.restless)) && !(pressed && this.rng.chance(0.55))) return;
 
     let best = car.lane;
     let room = lead.gap + (blocked ? 0 : 12);
     for (const lane of [car.lane - 1, car.lane + 1]) {
-      if (lane < 0 || lane >= LANES.length || !this.safe(car, lane, racers, 1.6)) continue;
-      const there = this.nearest(car, LANES[lane]!, 1, racers);
+      if (lane < 0 || lane >= lanes.length || (car.mass > 5000 && lanes.length > 3 && lane < lanes.length - 2) || !this.safe(car, lane, racers, 1.6)) continue;
+      const there = this.nearest(car, lanes[lane]!, 1, racers);
       const free = there.gap + (whim || pressed ? 25 : 0);
       if (free > room) {
         room = free;
@@ -239,14 +273,23 @@ export class Traffic {
       }
     }
     if (best === car.lane) return;
-    driver.goal = best;
-    driver.signal = blocked ? 0.35 : SIGNAL_TIME;
-    car.indicator = best > car.lane ? 1 : -1;
+    this.signal(car, driver, best, blocked ? 0.35 : SIGNAL_TIME);
+  }
+
+  private signal(car: TrafficCar, driver: Driver, lane: number, seconds: number): void {
+    driver.goal = lane;
+    driver.signal = seconds;
+    car.indicator = lane > car.lane ? 1 : -1;
+  }
+
+  /** What people drive in a lane of a wide road. */
+  private laneSpeed(lane: number, count: number): number {
+    return LANE_SPEED[Math.min(LANE_SPEED.length - 1, count - 1 - lane)]!;
   }
 
   /** Room in a lane for a change, also for someone coming up fast from behind. */
   private safe(car: TrafficCar, lane: number, racers: readonly Body[], caution: number): boolean {
-    const x = LANES[lane]!;
+    const x = this.lanes(car.s)[lane]!;
     const front = this.nearest(car, x, 1, racers, 0.4);
     const back = this.nearest(car, x, -1, racers, 0.4);
     if (front.gap < 5 * caution + Math.max(0, car.speed - front.speed) * 1.5) return false;
@@ -261,6 +304,7 @@ export class Traffic {
 
   /** -1 for the slowest and 1 for the fastest driver of a group that fills all lanes; 0 for everyone else. */
   private rankInWall(car: TrafficCar, cruise: number): -1 | 0 | 1 {
+    const lanes = this.lanes(car.s);
     let taken = 1 << car.lane;
     let slower = 0;
     let faster = 0;
@@ -271,21 +315,22 @@ export class Traffic {
       if (other < cruise) slower++;
       else faster++;
     }
-    if (taken !== (1 << LANES.length) - 1) return 0;
+    if (taken !== (1 << lanes.length) - 1) return 0;
     return faster === 0 ? 1 : slower === 0 ? -1 : 0;
   }
 
   /** Whether this car in that lane would leave no line past the cars around it. */
   private closesRoad(car: TrafficCar, lane: number): boolean {
+    const lanes = this.lanes(car.s);
     let taken = 1 << lane;
     for (const o of this.cars) {
       if (o === car || Math.abs(o.s - car.s) > LINE) continue;
-      LANES.forEach((x, i) => {
+      lanes.forEach((x, i) => {
         if (Math.abs(o.x - x) < o.halfWidth + 1.3) taken |= 1 << i;
       });
       taken |= 1 << this.drivers.get(o)!.goal;
     }
-    return taken === (1 << LANES.length) - 1;
+    return taken === (1 << lanes.length) - 1;
   }
 
   private recycle(car: TrafficCar, player: Body): void {
@@ -294,7 +339,7 @@ export class Traffic {
       this.spawn(car, player.s - LOST_BEHIND + 5, -1);
       if (car.s > player.s - LOST_BEHIND) return;
     }
-    this.spawn(car, player.s + SPAWN_AHEAD);
+    this.spawn(car, player.s + this.flow.spawn);
   }
 
   private spawn(car: TrafficCar, around: number, direction: 1 | -1 = 1): void {
@@ -303,25 +348,33 @@ export class Traffic {
     car.type = Math.max(0, TRAFFIC_WEIGHTS.findIndex((w) => (roll -= w) < 0));
     car.variant = rng.next();
     const heavy = TRAFFIC_SPECS[car.type]!.mass > 5000;
-    // Trucks and buses keep to the outer lanes, as in the reel.
-    car.lane = heavy || rng.chance(0.3) ? (rng.chance(0.5) ? 0 : 2) : rng.int(LANES.length);
     let s = around + rng.range(0, direction > 0 ? 40 : 4);
+    const lanes = this.lanes(s);
+    const wide = lanes.length > 3;
+    const last = lanes.length - 1;
+    if (wide) car.lane = heavy ? last - rng.int(2) : rng.int(lanes.length);
+    // In the city trucks and buses keep to the outer lanes, as in the reel.
+    else car.lane = heavy || rng.chance(0.3) ? (rng.chance(0.5) ? 0 : last) : rng.int(lanes.length);
     // Never the third lane beside two others.
     const shuts = (lane: number) => {
       const taken = this.cars.filter((o) => o !== car && Math.abs(o.s - s) < LINE).map((o) => o.lane);
-      return new Set([...taken, lane]).size === LANES.length;
+      return new Set([...taken, lane]).size === lanes.length;
     };
-    const blocked = () => this.cars.some((o) => o !== car && Math.abs(o.s - s) < SPAWN_GAP);
+    // Room to every car in a narrow road, to those in the same lane on a wide one.
+    const blocked = () => this.cars.some((o) => o !== car && (!wide || o.lane === car.lane) && Math.abs(o.s - s) < SPAWN_GAP);
     while (direction > 0 && blocked()) s += SPAWN_GAP / 2;
     if (direction < 0 && blocked()) s = around - LOST_BEHIND;
-    if (shuts(car.lane)) car.lane = Math.max(0, LANES.findIndex((_, lane) => !shuts(lane)));
+    if (shuts(car.lane)) car.lane = Math.max(0, lanes.findIndex((_, lane) => !shuts(lane)));
     const driver = this.drivers.get(car)!;
-    driver.cruise = heavy ? 21 + car.variant * 3 : 22.5 + car.variant * 10;
+    if (wide) driver.cruise = heavy ? 22 + car.variant * 2.5 : this.laneSpeed(car.lane, lanes.length) - 1.5 + car.variant * 4;
+    else driver.cruise = heavy ? 21 + car.variant * 3 : 22.5 + car.variant * 10;
     driver.headway = heavy ? 1.5 : rng.range(0.7, 1.4);
     driver.restless = heavy ? 0.1 : rng.next();
     driver.think = rng.range(0, 1);
     driver.goal = car.lane;
-    driver.signal = driver.startled = driver.hurry = 0;
-    car.place(s, LANES[car.lane]!, driver.cruise);
+    driver.signal = driver.startled = driver.hurry = driver.accel = 0;
+    car.lane = Math.min(car.lane, this.lanes(s).length - 1);
+    driver.goal = car.lane;
+    car.place(s, this.lanes(s)[car.lane]!, driver.cruise);
   }
 }

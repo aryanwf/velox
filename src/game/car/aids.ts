@@ -155,7 +155,7 @@ export class Aids {
     this.steer = approach(this.steer, input.steer, dt * rate);
 
     const walking = clamp(1 - (speed - WALKING * 0.5) / WALKING, 0, 1);
-    const direct = this.steer * spec.lock * (steering === 'simulation' ? 1 : 0.85);
+    let direct = this.steer * spec.lock * (steering === 'simulation' ? 1 : 0.85);
     let wanted = direct;
     if (steering !== 'simulation' && u > 0) {
       const peak = spec.tyres.peakAngle * car.peak;
@@ -180,14 +180,18 @@ export class Aids {
           // Hands off, or an autopilot: bring the car to the wanted speed across the road, by default none.
           const target = input.across ?? 0;
           const limit = input.across === undefined ? TUNING.holdRoad : 0.88;
-          const pull = clamp(((target - across) * TUNING.holdSpeed) / most, -limit, limit);
+          // As a share of the grip, so that it stays calm where there is little of it.
+          const pull = clamp(((target - across) * TUNING.holdSpeed) / Math.sqrt(Math.max(most, 1) * 11.5), -limit, limit);
           const heading = yaw + Math.atan2(target, Math.max(6, u));
-          share += (pull + clamp(heading * 0.9, -limit, limit) * 0.5) * idle;
+          share += (pull + clamp((heading * 0.9) / car.peak, -limit, limit) * 0.5) * idle;
+          // At walking pace the wheels simply point along the bend.
+          const turn = car.bend + (heading * 1.6) / Math.max(4, u) + (pull * most) / Math.max(16, u * u);
+          direct += clamp(Math.atan(wheelbase * turn), -spec.lock, spec.lock) * idle;
         }
         // Rotation beyond what the corner needs is the start of a spin.
         const turning = -(clamp(share, -1, 1) * most) / Math.max(8, u);
         const spin = yawRate - turning;
-        share = clamp(share + (spin * TUNING.spinDamping) / car.peak, -1, 1);
+        share = clamp(share + spin * TUNING.spinDamping, -1, 1);
         wanted = going + slipFor(share * 0.985, car.shape) * peak;
       }
       wanted = wanted * (1 - walking) + direct * walking;

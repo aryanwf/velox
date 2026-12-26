@@ -27,8 +27,8 @@ export interface Surface {
   curvature(s: number): number;
   /** Metres climbed per metre driven. */
   slope?(s: number): number;
-  /** Metres fallen per metre to the right. */
-  bank?(s: number): number;
+  /** Metres fallen per metre to the right, beside the road included. */
+  bank?(s: number, x: number): number;
   /** Curvature of the slope, 1/m: + in a dip, - over a crest, where the car gets light and may take off. */
   dip?(s: number): number;
   /** Where the barrier stands on one side: -1 left, 1 right. */
@@ -139,7 +139,7 @@ export class Car implements Body {
     });
     const mean = (key: 'friction' | 'peak' | 'shape') => (grounds[0]![key] + grounds[1]![key] + grounds[2]![key] + grounds[3]![key]) / 4;
     const slope = ground.slope?.(p.s) ?? 0;
-    const bank = ground.bank?.(p.s) ?? 0;
+    const bank = ground.bank?.(p.s, p.x) ?? 0;
     // Over a crest the road falls away under the car; in a dip it presses.
     const gravity = G + (ground.dip?.(p.s) ?? 0) * p.speed * p.speed;
     const pullForward = G * (-slope * cos0 - bank * sin0);
@@ -147,7 +147,8 @@ export class Car implements Body {
 
     const order = aids.drive(dt, input, assists, {
       spec, u, w, yaw: p.yaw, yawRate: this.yawRate, across: this.vx, grip: mean('friction') * TUNING.grip * ((tyre.front + tyre.rear) / 2),
-      peak: mean('peak'), shape: mean('shape'), bend: ground.curvature(p.s),
+      peak: mean('peak'), shape: mean('shape'), // Drivers look ahead: the wheels turn a moment before the bend.
+      bend: ground.curvature(p.s + Math.max(0, u) * 0.18),
       gear: drivetrain.gear, tyres: this.tyres,
     });
     if (order.gear !== null) drivetrain.change(order.gear);
