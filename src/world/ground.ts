@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, type Material } from 'three';
-import { CHUNK_LENGTH, ROAD } from '../core/config';
+import { CHUNK_LENGTH, ORIGIN_STEP, ROAD } from '../core/config';
 import { LAYER } from '../core/stages';
 import type { GameContext, SurfaceExtension } from '../core/types';
 import { around, CITY_NOISE, LAMP_LIGHT } from './glsl';
@@ -42,14 +42,14 @@ const pavementExtension: SurfaceExtension = {
       shader.fragmentShader,
       'map_fragment',
       /* glsl */ `
-      vec2 slab = vec2(abs(vNsrStraight.x) - ${ROAD.halfWidth.toFixed(1)}, vNsrStraight.z);
+      vec2 slab = vec2(abs(vNsrStraight.x) - ${ROAD.halfWidth.toFixed(1)}, mod(vNsrStraight.z, ${ORIGIN_STEP.toFixed(1)}));
       vec2 grid = slab / vec2(0.875, 1.0);
-      vec2 gridWidth = fwidth(grid);
+      vec2 gridWidth = fwidth(vec2(slab.x, vNsrStraight.z) / vec2(0.875, 1.0));
       vec2 joint = smoothstep(gridWidth + 0.02, vec2(0.02), 0.5 - abs(fract(grid) - 0.5));
       float near = 1.0 - smoothstep(0.1, 0.5, max(gridWidth.x, gridWidth.y));
       diffuseColor.rgb *= 0.75 + 0.4 * cityHash(floor(grid) + 0.5) * near;
       diffuseColor.rgb *= 1.0 - 0.5 * max(joint.x, joint.y) * near;
-      diffuseColor.rgb *= 0.7 + 0.5 * cityNoise(vNsrStraight.xz * vec2(0.6, 0.5));
+      diffuseColor.rgb *= 0.7 + 0.5 * cityNoise(vec2(vNsrStraight.x, slab.y) * vec2(0.6, 0.5));
       `,
     );
     fragment = around(

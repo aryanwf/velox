@@ -1,3 +1,4 @@
+import { ORIGIN_STEP } from '../core/config';
 import type { SurfaceExtension } from '../core/types';
 import { around, CITY_NOISE, hazeByHeight, LAMP_LIGHT } from './glsl';
 
@@ -53,6 +54,8 @@ export function partExtension(look: 'clay' | 'pbr'): SurfaceExtension {
         '',
         /* glsl */ `
         vec3 partAt = vNsrStraight;
+        // The same pattern before and after an origin shift.
+        partAt.z = mod(partAt.z, ${ORIGIN_STEP.toFixed(1)});
         float partU = abs(vPartNormal.x) > 0.6 ? partAt.z : partAt.x;
         float partGrime = cityNoise(vec2(partU * 3.0, partAt.y * 0.16)) * 0.6 + cityNoise(vec2(partU * 9.0, partAt.y * 0.7)) * 0.4;
         diffuseColor.rgb *= mix(1.0, 0.4 + partGrime, step(vPartGlow, 0.0) * 0.8);
