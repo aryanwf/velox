@@ -12,7 +12,7 @@ export function updateChaseCamera(ctx: GameContext, frame: FrameInfo): void {
   const { s, x } = lerpState(player, frame.alpha);
   const pace = Math.min(1, player.speed / 78);
   const portrait = camera.aspect < 1;
-  const gap = (portrait ? 5.2 : 4) + pace * 1.2;
+  const gap = (portrait ? 5.2 : 3.5) + pace * 1.2;
   camera.fov = (portrait ? 60 : 50) + pace * 5;
   camera.position.set(x * 0.9, HEIGHT, space.toZ(s) + HERO_SPEC.length / 2 + gap);
   const pitch = Math.atan((1 - 2 * HORIZON) * Math.tan((camera.fov * Math.PI) / 360));

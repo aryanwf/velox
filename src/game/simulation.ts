@@ -5,13 +5,16 @@ import type { GameMode, PlayerState, SimState, TrafficCarState, VehicleState } f
 import { HERO_SPEC, TRAFFIC_SPECS, TRAFFIC_WEIGHTS } from '../core/vehicleSpecs';
 import { neutral, type Controls } from './controls';
 
-const TRAFFIC_COUNT = 9;
-const SPAWN_AHEAD = 420;
+const TRAFFIC_COUNT = 13;
+const SLOWEST_TRAFFIC = 29;
+const SPAWN_AHEAD = 380;
 const DESPAWN_BEHIND = 60;
 const CRUISE = 56;
 const TOP_SPEED = 64;
 const BOOST_SPEED = 78;
 const MAX_ROLL = 0.087;
+/** Spacing between any two cars at spawn, so traffic never forms a wall across all lanes. */
+const SPAWN_GAP = 22;
 const NEAR_MISS_GAP = 1.1;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -101,15 +104,18 @@ export class Simulation implements SimState {
     for (const car of this.traffic) {
       if (car.s < this.player.s - DESPAWN_BEHIND) this.spawn(car, this.player.s + SPAWN_AHEAD);
       this.remember(car);
-      const cruise = 15 + car.variant * 8;
-      let target = cruise;
+      const cruise = SLOWEST_TRAFFIC + car.variant * 6;
+      // Pulls away when tailgated, so two cars side by side cannot box the player in for long.
+      const behind = car.s - this.player.s;
+      const tailgated = behind > 0 && behind < 22 && Math.abs(car.x - this.player.x) < 2;
+      let target = tailgated ? cruise + 16 : cruise;
       for (const other of this.traffic) {
         if (other === car || other.lane !== car.lane || other.s <= car.s) continue;
         const gap = other.s - car.s - (this.length(other) + this.length(car)) / 2;
         if (gap < 14) target = Math.min(target, other.speed * clamp(gap / 14, 0, 1));
       }
       car.brake = target < car.speed - 0.5 ? 1 : 0;
-      car.speed += clamp(target - car.speed, -9 * dt, 3 * dt);
+      car.speed += clamp(target - car.speed, -9 * dt, 6 * dt);
       car.s += car.speed * dt;
       const laneX = ROAD.lanes[car.lane]!;
       car.x += (laneX - car.x) * Math.min(1, dt * 1.5);
@@ -189,7 +195,7 @@ export class Simulation implements SimState {
     const c = this.auto;
     c.steer = clamp((ROAD.lanes[this.targetLane]! - p.x) * 0.3, -1, 1);
     const ahead = this.clearance(this.targetLane);
-    const wanted = Math.min(CRUISE, 16 + ahead * 0.75);
+    const wanted = Math.min(CRUISE, SLOWEST_TRAFFIC + ahead * 1.1);
     c.throttle = clamp((wanted - p.speed) * 0.4 + 0.3, 0, 1);
     c.brake = clamp((p.speed - wanted - 1) * 0.15, 0, 1);
     return c;
@@ -203,10 +209,10 @@ export class Simulation implements SimState {
     car.lane = rng.int(ROAD.lanes.length);
     car.s = around + rng.range(0, 40);
     const blocked = () =>
-      this.traffic.some((o) => o !== car && o.lane === car.lane && Math.abs(o.s - car.s) < (this.length(o) + this.length(car)) / 2 + 8);
-    while (blocked()) car.s += 12;
+      this.traffic.some((o) => o !== car && Math.abs(o.s - car.s) < SPAWN_GAP);
+    while (blocked()) car.s += SPAWN_GAP / 2;
     car.x = ROAD.lanes[car.lane]!;
-    car.speed = 15 + car.variant * 8;
+    car.speed = SLOWEST_TRAFFIC + car.variant * 6;
     car.yaw = car.brake = 0;
     this.remember(car);
   }
