@@ -137,10 +137,10 @@ export const peopleExtension: SurfaceExtension = {
       /* glsl */ `
       vec3 personNormal = inverseTransformDirection(normal, viewMatrix);
       float personAway = distance(vNsrWorld, cameraPosition);
-      totalEmissiveRadiance = diffuseColor.rgb * cityLampLight(vNsrStraight, personNormal, personAway);
+      totalEmissiveRadiance = diffuseColor.rgb * cityLampLight(vNsrStraight, nsrStraighten(personNormal), personAway);
       // Wet cloth catches the shop windows on one side and the haze behind.
       float personRim = pow(1.0 - clamp(dot(personNormal, normalize(cameraPosition - vNsrWorld)), 0.0, 1.0), 3.0);
-      totalEmissiveRadiance += uNight * (vec3(0.13, 0.095, 0.055) * personRim + diffuseColor.rgb * vec3(0.5, 0.34, 0.18) * max(personNormal.x * sign(vNsrStraight.x), 0.0));`,
+      totalEmissiveRadiance += uNight * (vec3(0.13, 0.095, 0.055) * personRim + diffuseColor.rgb * vec3(0.5, 0.34, 0.18) * max(nsrStraighten(personNormal).x * sign(vNsrStraight.x), 0.0));`,
     );
     shader.fragmentShader = `uniform float uNight;\nvarying vec3 vCloth;\n${CITY_NOISE}\n${LAMP_LIGHT}\n${fragment}`;
   },
