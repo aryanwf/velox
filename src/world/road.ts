@@ -120,7 +120,7 @@ export function roadExtension(textures: SurfaceTextures): SurfaceExtension {
         fragment,
         'normal_fragment_maps',
         '',
-        'normal = normalize((viewMatrix * vec4(roadSlope.x, 1.0, roadSlope.y, 0.0)).xyz);',
+        'normal = normalize((viewMatrix * vec4(nsrAlongRoad(vec3(roadSlope.x, 1.0, roadSlope.y)), 0.0)).xyz);',
       );
       fragment = around(
         fragment,

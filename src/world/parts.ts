@@ -81,7 +81,7 @@ export function partExtension(look: 'clay' | 'pbr', textures: SurfaceTextures): 
         fragment,
         'normal_fragment_maps',
         '',
-        'normal = normalize(normal + (viewMatrix * vec4(partSlope, 0.0)).xyz * partMatte);',
+        'normal = normalize(normal + (viewMatrix * vec4(nsrAlongRoad(partSlope), 0.0)).xyz * partMatte);',
       );
       fragment = around(
         fragment,

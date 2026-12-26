@@ -1118,7 +1118,13 @@ export function createKit(): Kit {
     return builder.build();
   };
   return {
-    box: make((b) => b.box(-0.5, -0.5, -0.5, 0.5, 0.5, 0.5, paint(LAYER_OF.concrete, 1, 1, 1))),
+    // In slices, because ledges as long as a building have to follow a bend.
+    box: make((b) => {
+      for (let i = 0; i < 4; i++) {
+        const ends = i === 0 ? 'z' : i === 3 ? 'Z' : '';
+        b.box(-0.5, -0.5, i / 4 - 0.5, 0.5, 0.5, (i + 1) / 4 - 0.5, paint(LAYER_OF.concrete, 1, 1, 1), `xXyY${ends}`);
+      }
+    }),
     pipe: make((b) => b.tube([0, 0, 0], [0, 1, 0], 0.5, 0.5, 8, paint(LAYER_OF.rust, 1, 1, 1))),
     pipeBracket: make(pipeBracket),
     acUnit: make(acUnit),

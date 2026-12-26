@@ -7,7 +7,9 @@ import {
   type Texture,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
-import type { SharedUniforms, SurfaceFactory, WetKind } from '../core/types';
+import { PATH_SAMPLES } from '../core/space';
+import { SQUEEZE, TRACK_STEP } from '../core/track';
+import type { Placement, SharedUniforms, SurfaceFactory, WetKind } from '../core/types';
 import { PUDDLE_TILE } from '../core/wetness';
 import { WAVE_RANGE } from './waves';
 
@@ -21,8 +23,50 @@ export interface RoadUniforms {
 const VERTEX_HEAD = /* glsl */ `
 varying vec3 vNsrStraight;
 varying vec3 vNsrWorld;
-uniform float uBend;
-uniform float uBendZ;
+varying vec2 vNsrTurn;
+uniform highp sampler2D uPath;
+uniform float uPathZ;
+
+/** Repeats RoadSpace.place(): the curve at one z of the straight street. */
+struct NsrRoad { vec2 at; vec2 turn; float curvature; float height; float grade; float tilt; float edge; };
+
+NsrRoad nsrRoad(float z) {
+  float at = (uPathZ - z) / ${TRACK_STEP.toFixed(1)};
+  float inside = clamp(at, 0.0, ${(PATH_SAMPLES - 1).toFixed(1)});
+  int i = int(min(floor(inside), ${(PATH_SAMPLES - 2).toFixed(1)}));
+  float t = inside - float(i);
+  float past = (at - inside) * ${TRACK_STEP.toFixed(1)};
+  vec4 a = texelFetch(uPath, ivec2(i, 0), 0);
+  vec4 b = texelFetch(uPath, ivec2(i + 1, 0), 0);
+  vec4 c = texelFetch(uPath, ivec2(i, 1), 0);
+  vec4 d = texelFetch(uPath, ivec2(i + 1, 1), 0);
+  float t2 = t * t;
+  float t3 = t2 * t;
+  float h01 = 3.0 * t2 - 2.0 * t3;
+  float h10 = (t3 - 2.0 * t2 + t) * ${TRACK_STEP.toFixed(1)};
+  float h11 = (t3 - t2) * ${TRACK_STEP.toFixed(1)};
+  float heading = mix(a.z, b.z, t) + 0.5 * (b.w - a.w) * (t2 - t) * ${TRACK_STEP.toFixed(1)};
+  NsrRoad r;
+  r.turn = vec2(sin(heading), cos(heading));
+  r.at = mix(a.xy, b.xy, h01) + h10 * vec2(sin(a.z), -cos(a.z)) + h11 * vec2(sin(b.z), -cos(b.z)) + past * vec2(r.turn.x, -r.turn.y);
+  r.curvature = mix(a.w, b.w, t);
+  r.grade = mix(c.y, d.y, t);
+  r.height = mix(c.x, d.x, h01) + h10 * c.y + h11 * d.y + past * r.grade;
+  r.tilt = tan(mix(c.z, d.z, t));
+  r.edge = c.w;
+  return r;
+}
+
+/** Repeats drawnOffset() in track.ts. */
+float nsrOffset(float x, float k) {
+  float u = x * k;
+  if (u <= ${SQUEEZE.from.toFixed(3)}) return x;
+  return (${SQUEEZE.from.toFixed(3)} + ${SQUEEZE.room.toFixed(3)} * (1.0 - exp((${SQUEEZE.from.toFixed(3)} - u) / ${SQUEEZE.room.toFixed(3)}))) / k;
+}
+
+vec3 nsrTurned(vec3 v, vec2 turn) {
+  return vec3(v.x * turn.y - v.z * turn.x, v.y, v.x * turn.x + v.z * turn.y);
+}
 `;
 
 const VERTEX_BEND = /* glsl */ `
@@ -35,16 +79,54 @@ vec4 nsrWorld = vec4(transformed, 1.0);
 #endif
 nsrWorld = modelMatrix * nsrWorld;
 vNsrStraight = nsrWorld.xyz;
-float nsrAhead = nsrWorld.z - uBendZ;
-nsrWorld.x += uBend * nsrAhead * nsrAhead;
+vNsrTurn = vec2(0.0, 1.0);
+/** Change of height per metre along x and z, for the normals. */
+vec2 nsrSlope = vec2(0.0);
+#if defined(NSR_ROAD)
+  NsrRoad nsrAt = nsrRoad(nsrWorld.z);
+  float nsrX = nsrOffset(nsrWorld.x, nsrAt.curvature);
+  nsrWorld.y += nsrAt.height - nsrAt.tilt * clamp(nsrWorld.x, -nsrAt.edge, nsrAt.edge);
+  nsrSlope = vec2(abs(nsrWorld.x) < nsrAt.edge ? -nsrAt.tilt : 0.0, -nsrAt.grade);
+  nsrWorld.xz = nsrAt.at + nsrX * vec2(nsrAt.turn.y, nsrAt.turn.x);
+  vNsrTurn = nsrAt.turn;
+#elif defined(NSR_RIGID)
+  vec4 nsrAnchor = vec4(0.0, 0.0, 0.0, 1.0);
+  #ifdef USE_BATCHING
+    nsrAnchor = batchingMatrix * nsrAnchor;
+  #endif
+  #ifdef USE_INSTANCING
+    nsrAnchor = instanceMatrix * nsrAnchor;
+  #endif
+  nsrAnchor = modelMatrix * nsrAnchor;
+  NsrRoad nsrAt = nsrRoad(nsrAnchor.z);
+  float nsrX = nsrOffset(nsrAnchor.x, nsrAt.curvature);
+  vec3 nsrFrom = nsrWorld.xyz - nsrAnchor.xyz;
+  nsrWorld.y += nsrAt.height - nsrAt.tilt * clamp(nsrAnchor.x, -nsrAt.edge, nsrAt.edge);
+  #ifdef NSR_VEHICLE
+    nsrSlope = vec2(-nsrAt.tilt, -nsrAt.grade);
+    nsrWorld.y += dot(nsrSlope, nsrFrom.xz);
+  #endif
+  nsrWorld.xz = nsrAt.at + nsrX * vec2(nsrAt.turn.y, nsrAt.turn.x) + nsrTurned(nsrFrom, nsrAt.turn).xz;
+  vNsrTurn = nsrAt.turn;
+#endif
 vNsrWorld = nsrWorld.xyz;
 vec4 mvPosition = viewMatrix * nsrWorld;
 gl_Position = projectionMatrix * mvPosition;
 `;
 
+/** The normal was worked out for the straight street; this leans and turns it with the road. */
+const VERTEX_NORMAL = /* glsl */ `
+#ifndef FLAT_SHADED
+  vec3 nsrNormal = transpose(mat3(viewMatrix)) * vNormal;
+  nsrNormal.xz -= nsrSlope * nsrNormal.y;
+  vNormal = mat3(viewMatrix) * nsrTurned(nsrNormal, vNsrTurn);
+#endif
+`;
+
 const FRAGMENT_HEAD = /* glsl */ `
 varying vec3 vNsrStraight;
 varying vec3 vNsrWorld;
+varying vec2 vNsrTurn;
 uniform float uTime;
 uniform float uWetness;
 uniform float uRipple;
@@ -71,6 +153,15 @@ vec4 nsrStreet(vec3 dir, float rough) {
   float clear_ = smoothstep(11.0, 17.0, distance(hit.xyz / hit.w, eye));
   float lod = log2(1.0 + rough * float(textureSize(uReflectionMap, 0).y) * 0.35);
   return vec4(textureLod(uReflectionMap, uv, lod).rgb, inside.x * inside.y * clear_);
+}
+
+/** Direction on the straight street to direction as drawn. */
+vec3 nsrAlongRoad(vec3 v) {
+  return vec3(v.x * vNsrTurn.y - v.z * vNsrTurn.x, v.y, v.x * vNsrTurn.x + v.z * vNsrTurn.y);
+}
+/** Direction as drawn, such as towards the camera, to direction on the straight street. */
+vec3 nsrStraighten(vec3 v) {
+  return vec3(v.x * vNsrTurn.y + v.z * vNsrTurn.x, v.y, v.z * vNsrTurn.y - v.x * vNsrTurn.x);
 }
 
 float nsrHash(vec2 p) {
@@ -196,26 +287,35 @@ function replaceOnce(source: string, chunk: string, code: string): string {
   return source.replace(token, () => code.replace('$CHUNK', token));
 }
 
+const DEFINES: Readonly<Record<Placement, string>> = {
+  road: '#define NSR_ROAD\n',
+  rigid: '#define NSR_RIGID\n',
+  vehicle: '#define NSR_RIGID\n#define NSR_VEHICLE\n',
+  fixed: '',
+};
+
 export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms): SurfaceFactory {
-  function bendVertex(shader: WebGLProgramParametersWithUniforms): void {
+  function placeVertex(shader: WebGLProgramParametersWithUniforms, placement: Placement): void {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = VERTEX_HEAD + replaceOnce(shader.vertexShader, 'project_vertex', VERTEX_BEND);
+    const lit = shader.vertexShader.includes('#include <normal_vertex>');
+    const code = lit ? VERTEX_BEND + VERTEX_NORMAL : VERTEX_BEND;
+    shader.vertexShader = DEFINES[placement] + VERTEX_HEAD + replaceOnce(shader.vertexShader, 'project_vertex', code);
   }
 
-  function bend<T extends Material>(material: T): T {
-    material.onBeforeCompile = bendVertex;
-    material.customProgramCacheKey = () => 'nsr-bend';
+  function bend<T extends Material>(material: T, placement: Placement = 'road'): T {
+    material.onBeforeCompile = (shader) => placeVertex(shader, placement);
+    material.customProgramCacheKey = () => `nsr-bend-${placement}`;
     return material;
   }
 
   return {
     bend,
 
-    standard(params, wet: WetKind = 'surface', extension) {
+    standard(params, wet: WetKind = 'surface', extension, placement = 'road') {
       const material = new MeshStandardMaterial(params);
       material.onBeforeCompile = (shader) => {
         extension?.patch(shader);
-        bendVertex(shader);
+        placeVertex(shader, placement);
         Object.assign(shader.uniforms, road);
         let fragment = FRAGMENT_HEAD + (wet === 'road' ? ROAD_HEAD : '') + shader.fragmentShader;
         const wetCode = wet === 'road' ? ROAD_WET : wet === 'surface' ? SURFACE_WET : '';
@@ -232,12 +332,12 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms): Su
         if (wet === 'road') fragment = replaceOnce(fragment, 'opaque_fragment', `${ROAD_REFLECTION}\n$CHUNK`);
         shader.fragmentShader = fragment;
       };
-      material.customProgramCacheKey = () => `nsr-${wet}-${extension?.key ?? ''}`;
+      material.customProgramCacheKey = () => `nsr-${wet}-${placement}-${extension?.key ?? ''}`;
       return material;
     },
 
-    flat(color, options = {}) {
-      return bend(new MeshLambertMaterial({ color, flatShading: true, ...options }));
+    flat(color, options = {}, placement = 'road') {
+      return bend(new MeshLambertMaterial({ color, flatShading: true, ...options }), placement);
     },
   };
 }

@@ -71,12 +71,12 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>): Garage
 
   const centre: IUniform<Vector3> = { value: new Vector3(ROOM_X, 0, 0) };
   const plain = lit('garage', centre);
-  const wall = surfaces.standard({ color: 0x596065, roughness: 0.85 }, 'none', plain);
-  const steel = surfaces.standard({ color: 0x33383c, roughness: 0.55 }, 'none', plain);
-  const paint = surfaces.standard({ color: 0xb98512, roughness: 0.6 }, 'none', plain);
-  const soft = surfaces.standard({ color: 0x111111, emissive: 0xfff1dc, emissiveIntensity: 2.6 }, 'none');
-  const cold = surfaces.standard({ color: 0x111111, emissive: 0x8fdcff, emissiveIntensity: 2 }, 'none');
-  const floor = surfaces.standard({ color: 0x4a4d4f, roughness: 0.6 }, 'none', lit('garage-floor', centre, FLOOR_PAINT, FLOOR_MIRROR));
+  const wall = surfaces.standard({ color: 0x596065, roughness: 0.85 }, 'none', plain, 'fixed');
+  const steel = surfaces.standard({ color: 0x33383c, roughness: 0.55 }, 'none', plain, 'fixed');
+  const paint = surfaces.standard({ color: 0xb98512, roughness: 0.6 }, 'none', plain, 'fixed');
+  const soft = surfaces.standard({ color: 0x111111, emissive: 0xfff1dc, emissiveIntensity: 2.6 }, 'none', undefined, 'fixed');
+  const cold = surfaces.standard({ color: 0x111111, emissive: 0x8fdcff, emissiveIntensity: 2 }, 'none', undefined, 'fixed');
+  const floor = surfaces.standard({ color: 0x4a4d4f, roughness: 0.6 }, 'none', lit('garage-floor', centre, FLOOR_PAINT, FLOOR_MIRROR), 'fixed');
 
   add(new PlaneGeometry(26, 26).rotateX(-Math.PI / 2), floor, LAYER.GROUND);
   // Panelled walls with ribs, and a ceiling with beams.

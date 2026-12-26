@@ -49,6 +49,8 @@ export interface CarView {
   /** Mean Ground.peak and Ground.shape under the wheels: on snow slides are normal, and the aids allow them. */
   peak: number;
   shape: number;
+  /** Curvature of the road, 1/m, + bends right. */
+  bend: number;
   gear: number;
   tyres: readonly Tyre[];
 }
@@ -169,8 +171,10 @@ export class Aids {
         // the driver only says how hard to turn, and the car can be caught in any slide.
         const going = Math.atan2(w - yawRate * spec.toFront, Math.max(4, u));
         const most = grip * G;
-        const hard = this.steer * TUNING.steerPeak * (1 - TUNING.steerCalm * fast);
-        let share = hard;
+        // The bend itself is steered as far as the help reaches; the keys come on top. Tight corners are the driver's job.
+        const reach = input.across === undefined ? TUNING.holdRoad : 0.92;
+        const along = clamp((car.bend * u * u) / most, -reach, reach);
+        let share = along + this.steer * TUNING.steerPeak * (1 - TUNING.steerCalm * fast);
         const idle = 1 - Math.min(1, Math.abs(this.steer) * 5);
         if (idle > 0) {
           // Hands off, or an autopilot: bring the car to the wanted speed across the road, by default none.

@@ -31,6 +31,8 @@ export interface Surface {
   bank?(s: number): number;
   /** Curvature of the slope, 1/m: + in a dip, - over a crest, where the car gets light and may take off. */
   dip?(s: number): number;
+  /** Where the barrier stands on one side: -1 left, 1 right. */
+  barrier?(s: number, side: -1 | 1): number;
 }
 
 /** A car on four wheels. Forces come only from the tyres, the air and gravity. */
@@ -145,7 +147,7 @@ export class Car implements Body {
 
     const order = aids.drive(dt, input, assists, {
       spec, u, w, yaw: p.yaw, yawRate: this.yawRate, across: this.vx, grip: mean('friction') * TUNING.grip * ((tyre.front + tyre.rear) / 2),
-      peak: mean('peak'), shape: mean('shape'),
+      peak: mean('peak'), shape: mean('shape'), bend: ground.curvature(p.s),
       gear: drivetrain.gear, tyres: this.tyres,
     });
     if (order.gear !== null) drivetrain.change(order.gear);

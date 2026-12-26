@@ -15,6 +15,10 @@ export interface UrlParams {
   /** Frozen wipe: line position 0..1, with `stage` on the left and `wipeFrom` on the right. */
   readonly wipe: number | null;
   readonly wipeFrom: Stage;
+  /** Id of a track in tracks.ts. */
+  readonly track: string;
+  /** Metres along the track at which to start. */
+  readonly start: number;
 }
 
 const QUALITIES: readonly QualityName[] = ['low', 'medium', 'high', 'ultra'];
@@ -39,6 +43,8 @@ export function parseParams(search: string, stages: boolean = import.meta.env.DE
     hud: q.get('hud') === '0' ? 'off' : q.get('hud') === 'speed' ? 'speed' : 'full',
     quality: QUALITIES.find((name) => name === q.get('quality')) ?? 'high',
     wipe: wipe === null ? null : Math.min(1, Math.max(0, wipe)),
+    track: q.get('track') ?? '',
+    start: num('start') ?? 0,
     wipeFrom: toStage(num('wipeFrom') ?? Math.max(0, stage - 1)),
   };
 }

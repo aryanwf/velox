@@ -1,4 +1,4 @@
-import { Track, type SurfaceSample } from '../core/track';
+import { Track, trackPoint, type SurfaceSample } from '../core/track';
 import type { Surface } from './car/car';
 import type { GroundKind, Patch } from './car/ground';
 import { TUNING } from './tuning';
@@ -16,34 +16,51 @@ export const pad = (kind: GroundKind = 'asphalt'): Surface => ({
 });
 export const FLAT: Surface = pad();
 
-/** The city street until the routes are driven: straight for ever, on the shared track model. */
-export const straightStreet = (): Track => new Track({ id: 'street', name: 'Street', closed: false, segments: [{ length: 1024 }] });
-
 /** A track as the wheels feel it: its surface, a slightly uneven road, and puddles that match the picture. */
 export class TrackSurface implements Surface {
   /** 0 dry .. 1 soaked. */
   wet = 0;
-  private readonly sample: SurfaceSample = { height: 0, normal: [0, 1, 0], grip: 1, curvature: 0, kind: 'asphalt' };
+  private readonly sample: SurfaceSample = { height: 0, normal: [0, 1, 0], curvature: 0, kind: 'asphalt', wet: 0, water: 0 };
+  private readonly point = trackPoint();
 
   /** `puddleAt` returns 0..1 standing water. */
   constructor(
-    private readonly track: Track,
+    readonly track: Track,
     private readonly puddleAt: (x: number, s: number) => number,
   ) {}
 
   under(x: number, s: number, speed: number, out: Patch): number {
     const { sample } = this;
     this.track.surface(s, x, sample);
-    out.kind = sample.kind === 'asphalt' && this.wet > 0.5 ? 'wetAsphalt' : sample.kind;
+    const paved = sample.kind === 'asphalt';
+    out.kind = paved && this.wet > 0.5 ? 'wetAsphalt' : sample.kind;
     out.other = 'puddle';
     // Standing water lifts the tyres, the more the faster they go.
-    out.share = sample.kind === 'asphalt' ? this.wet * this.puddleAt(x, s) * (0.2 + 0.8 * clamp((speed - 12) / 45, 0, 1)) : 0;
+    out.share = paved ? this.wet * this.puddleAt(x, s) * (0.2 + 0.8 * clamp((speed - 12) / 45, 0, 1)) : 0;
     // The drawn road is smooth, so the bumps stay below a centimetre.
     const bumps = 0.0045 * Math.sin(s * 0.31 + x * 0.35) + 0.0022 * Math.sin(s * 0.83 - x * 0.9 + 1.3) + 0.0012 * Math.sin(s * 2.7 + x * 1.7);
-    return sample.height + bumps * TUNING.roughness;
+    // The car moves in the plane of the road, so slope and banking act as forces and only what sticks out of it counts here.
+    const plane = this.track.sample(s, this.point);
+    return sample.height - plane.height + Math.tan(plane.bank) * x + bumps * TUNING.roughness;
   }
 
   curvature(s: number): number {
     return this.track.curvature(s);
+  }
+
+  slope(s: number): number {
+    return this.track.sample(s, this.point).grade;
+  }
+
+  bank(s: number): number {
+    return Math.tan(this.track.sample(s, this.point).bank);
+  }
+
+  dip(s: number): number {
+    return (this.track.sample(s + 2, this.point).grade - this.track.sample(s - 2, this.point).grade) / 4;
+  }
+
+  barrier(s: number, side: -1 | 1): number {
+    return this.track.edge(s, side) + side * this.track.runoff;
   }
 }
