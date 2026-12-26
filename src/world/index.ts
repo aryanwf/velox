@@ -122,12 +122,12 @@ export function createWorld(ctx: GameContext): WorldModule {
     parts.set(name, pool);
   }
 
-  const emitter = (color: Color, intensity: number, range: number, volumetric: number) =>
-    ctx.lights.add({ position: new Vector3(), color, intensity, range, volumetric, priority: 1, enabled: true });
+  const emitter = (kind: LightEmitter['kind'], color: Color, intensity: number, range: number, volumetric: number) =>
+    ctx.lights.add({ kind, position: new Vector3(), color, intensity, range, volumetric, priority: 1, enabled: true });
   const slots: Slot[] = Array.from({ length: count }, () => ({
     plan: new ChunkPlan(),
-    lamps: Array.from({ length: LAMPS_PER_CHUNK }, () => emitter(new Color(1, 0.74, 0.44), LAMP.intensity, 40, 1)),
-    signs: Array.from({ length: MAX_SIGN_LIGHTS }, () => emitter(new Color(), 0, 24, 0.5)),
+    lamps: Array.from({ length: LAMPS_PER_CHUNK }, () => emitter('lamp', new Color(1, 0.74, 0.44), LAMP.intensity, 40, 1)),
+    signs: Array.from({ length: MAX_SIGN_LIGHTS }, () => emitter('sign', new Color(), 0, 24, 0.5)),
   }));
   const placeGround = createGround(ctx, count, textures);
 
