@@ -57,9 +57,9 @@ const LEFT = -0.06;
 const RIGHT = 0.06;
 
 /** Through the forest, down to the lake, across the ice and up the other side. About 4 km. */
-const tarnwood: TrackDefinition = {
-  id: 'tarnwood',
-  name: 'Tarnwood',
+const whitepine: TrackDefinition = {
+  id: 'whitepine',
+  name: 'Whitepine',
   map: 'snow',
   closed: false,
   halfWidth: 4.5,
@@ -100,7 +100,7 @@ const tarnwood: TrackDefinition = {
   ],
 };
 
-export const TRACKS: Readonly<Record<string, TrackDefinition>> = { boulevard, proving, tarnwood };
+export const TRACKS: Readonly<Record<string, TrackDefinition>> = { boulevard, proving, whitepine };
 export const DEFAULT_TRACK = 'boulevard';
 
 const built = new Map<string, Track>();
