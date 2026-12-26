@@ -5,7 +5,9 @@ import type { GameMode, PlayerState, SimState, SpeedFeel, VehicleState } from '.
 import { HERO_SPEC } from '../core/vehicleSpecs';
 import { neutral, type Controls } from './controls';
 import { collide, hitBarriers, type Contact } from './contact';
-import { clamp, HeroDynamics, type Surroundings } from './dynamics';
+import { DEFAULT_ASSISTS, type AssistLevels } from './car/aids';
+import { Car, type Surface } from './car/car';
+import { FLAT } from './surface';
 import { Pilot } from './pilot';
 import { Traffic } from './traffic';
 import type { TrafficCar } from './trafficCar';
@@ -17,12 +19,14 @@ const NEAR_MISS_GAP = 1.1;
 /** Time to extend a combo. */
 export const COMBO_SECONDS = 4;
 
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
 const vehicle = (): VehicleState => ({
   s: 0, x: 0, yaw: 0, prevS: 0, prevX: 0, prevYaw: 0, speed: 0, steer: 0, throttle: 0, brake: 0,
   roll: 0, pitch: 0, bob: 0,
 });
 
-const playerRest = () => ({ ...vehicle(), boost: 0, boostCharge: 1, thrust: 0, slip: 0, podSteer: 0, handbrake: false, damageFlash: 0, damage: 0 });
+const playerRest = () => ({ ...vehicle(), boost: 0, boostCharge: 0, rpm: 0, redline: 1, gear: 1, thrust: 0, slip: 0, podSteer: 0, handbrake: false, damageFlash: 0, damage: 0 });
 
 /** Chase camera motion. In the simulation, so that a stepped frame matches a live one. */
 export interface CameraMotion {
@@ -30,26 +34,38 @@ export interface CameraMotion {
   /** Metres further back than usual, from acceleration. */
   pull: number;
   shake: number;
+  /** Radians, + looks left. */
+  yaw: number;
+  prevYaw: number;
   prevX: number;
   prevPull: number;
   prevShake: number;
 }
 
 const DAZED = neutral();
-const DRY: Surroundings = { puddleAt: () => 0, wet: 0 };
+/** Nobody at the wheel. */
+const UNAIDED: AssistLevels = { ...DEFAULT_ASSISTS, stability: false, steering: 'simulation' };
+
+const stillCamera = (): CameraMotion => ({ x: 0, yaw: 0, pull: 0, shake: 0, prevX: 0, prevYaw: 0, prevPull: 0, prevShake: 0 });
 
 /** The whole game state, with no DOM or three.js, so it runs in tests and steps deterministically. */
 export class Simulation implements SimState {
   time = 0;
   mode: GameMode = 'menu';
-  readonly player: PlayerState = { ...playerRest(), pods: HERO_SPEC.pods.map(() => ({ compression: 0, load: 1 })) };
+  readonly player: PlayerState = {
+    ...playerRest(),
+    pods: HERO_SPEC.pods.map(() => ({ compression: 0, load: 1 })),
+    wheels: [0, 1, 2, 3].map(() => ({ steer: 0, spin: 0, travel: 0, camber: 0, slip: 0, load: 1, brakeHeat: 0 })),
+  };
   score = 0;
   combo = 0;
   nearMisses = 0;
   crashes = 0;
   readonly feel: SpeedFeel = { speed: 0, boost: 0, accel: 0 };
-  readonly dynamics = new HeroDynamics(this.player);
-  readonly camera: CameraMotion = { x: 0, pull: 0, shake: 0, prevX: 0, prevPull: 0, prevShake: 0 };
+  readonly dynamics = new Car(this.player);
+  readonly camera = stillCamera();
+  /** The player's driving aids. May change while driving. */
+  assists: AssistLevels = DEFAULT_ASSISTS;
 
   /** Fixes the speed along the road in m/s and passes through traffic, for comparing stills. */
   heldSpeed: number | null = null;
@@ -65,8 +81,7 @@ export class Simulation implements SimState {
   constructor(
     seed: number,
     private readonly bus: EventBus,
-    /** `wet` may change while driving; everything else about the road is fixed by the seed. */
-    private readonly road: Surroundings = DRY,
+    private readonly road: Surface = FLAT,
   ) {
     this.street = new Traffic(bus);
     this.reset(seed);
@@ -84,7 +99,7 @@ export class Simulation implements SimState {
     this.feel.accel = 0;
     this.updateFeel(0);
     this.jolt = this.recoverTimer = this.stunned = 0;
-    Object.assign(this.camera, { x: 0, pull: 0, shake: 0, prevX: 0, prevPull: 0, prevShake: 0 });
+    Object.assign(this.camera, stillCamera());
     this.pilot.reset(this.player.x);
     this.street.reset(new Rng(seed).fork('traffic'), TRAFFIC_COUNT, this.player.s);
   }
@@ -98,7 +113,7 @@ export class Simulation implements SimState {
     }
     this.time += dt;
     const auto = autodrive || this.mode === 'menu';
-    this.movePlayer(dt, auto ? this.pilot.drive(this.dynamics, this.traffic) : input, auto ? 1 : TUNING.assist);
+    this.movePlayer(dt, auto ? this.pilot.drive(this.dynamics, this.traffic) : input, auto ? DEFAULT_ASSISTS : this.assists);
     this.street.step(dt, [this.dynamics]);
     this.interact(dt);
     this.street.contacts();
@@ -117,12 +132,13 @@ export class Simulation implements SimState {
     const t = clamp((Math.abs(player.speed) * 3.6 - TUNING.feelFrom) / (TUNING.feelTo - TUNING.feelFrom), 0, 1);
     feel.speed = t * t * (3 - 2 * t);
     feel.boost = player.boost;
-    feel.accel += (clamp(this.dynamics.accel / 12, -1, 1) - feel.accel) * (1 - Math.exp(-dt * 6));
+    feel.accel += (clamp(this.dynamics.accel / 10, -1, 1) - feel.accel) * (1 - Math.exp(-dt * 6));
   }
 
   private rememberCamera(): void {
     const c = this.camera;
     c.prevX = c.x;
+    c.prevYaw = c.yaw;
     c.prevPull = c.pull;
     c.prevShake = c.shake;
   }
@@ -132,16 +148,20 @@ export class Simulation implements SimState {
     const p = this.player;
     this.rememberCamera();
     const follow = (rate: number) => 1 - Math.exp(-rate * dt);
-    c.x += (p.x * 0.9 - c.x) * follow(TUNING.cameraLag);
-    c.pull += (this.feel.accel * TUNING.cameraPull + this.feel.boost * TUNING.cameraSurge - c.pull) * follow(4);
+    // Looks between where the nose points and where the car is going, so that a slide shows without losing the road.
+    const going = Math.abs(p.speed) > 3 ? Math.atan2(-this.dynamics.vx, Math.abs(p.speed)) : p.yaw;
+    const look = clamp(p.yaw * 0.35 + going * 0.65, -1.2, 1.2) * TUNING.cameraTurn;
+    c.yaw += (look - c.yaw) * follow(5);
+    c.x += (p.x - c.x) * follow(TUNING.cameraLag);
+    c.pull += (this.feel.accel * TUNING.cameraPull - c.pull) * follow(4);
     this.jolt *= Math.exp(-dt * 5);
     // Fixed wavelengths on the road, so the buzz rises in pitch with speed as well as in strength.
-    const buzz = (0.009 * this.feel.speed + 0.006 * this.feel.boost) * (Math.sin(p.s * 0.83) + 0.6 * Math.sin(p.s * 1.37 + 1));
+    const buzz = 0.008 * this.feel.speed * (Math.sin(p.s * 0.83) + 0.6 * Math.sin(p.s * 1.37 + 1));
     const knock = 0.09 * this.jolt * (Math.sin(this.time * 71) + 0.6 * Math.sin(this.time * 113));
     c.shake = TUNING.cameraShake * (buzz + knock);
   }
 
-  private movePlayer(dt: number, c: Controls, assist: number): void {
+  private movePlayer(dt: number, c: Controls, assists: AssistLevels): void {
     const p = this.player;
     this.remember(p);
     p.damageFlash = Math.max(0, p.damageFlash - dt * 1.5);
@@ -151,10 +171,9 @@ export class Simulation implements SimState {
     if ((c.recover || lost) && this.recoverTimer === 0) this.recover();
 
     if (this.heldSpeed !== null) c.brake = 0;
-    this.dynamics.strain = this.feel.speed;
     this.stunned = Math.max(0, this.stunned - dt);
-    if (this.stunned > 0) this.dynamics.step(dt, DAZED, 0, this.road);
-    else this.dynamics.step(dt, c, assist, this.road);
+    if (this.stunned > 0) this.dynamics.step(dt, DAZED, UNAIDED, this.road);
+    else this.dynamics.step(dt, c, assists, this.road);
     if (this.heldSpeed !== null) p.speed = this.heldSpeed;
     const before = p.speed;
     const beforeX = this.dynamics.vx;
@@ -166,7 +185,7 @@ export class Simulation implements SimState {
     const p = this.player;
     this.recoverTimer = 1.5;
     const lane = ROAD.lanes.reduce((near, x) => (Math.abs(x - p.x) < Math.abs(near - p.x) ? x : near));
-    Object.assign(p, playerRest(), { s: p.s, x: lane, speed: 12, boostCharge: p.boostCharge });
+    Object.assign(p, playerRest(), { s: p.s, x: lane, speed: 8, damage: p.damage });
     this.dynamics.reset();
     this.remember(p);
   }
