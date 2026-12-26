@@ -1,0 +1,505 @@
+import { CHUNK_LENGTH, ROAD } from '../core/config';
+import type { Rng } from '../core/rng';
+import type { KitName } from './kit';
+import { InstanceList } from './pools';
+
+/** Plain data only: no three.js and no DOM, so the street can be tested without a browser. */
+
+/** `zLeft` and `zRight` are metres past the start of each spacing interval. Shaders repeat this pattern. */
+export const LAMP = {
+  spacing: 32,
+  zLeft: 8,
+  zRight: 11,
+  poleX: 7.15,
+  headX: 4.55,
+  headY: 8.6,
+  intensity: 300,
+} as const;
+
+/** White lane dashes, measured from the start of a chunk. */
+export const DASH = { pitch: CHUNK_LENGTH / 7, start: 0.3 * (CHUNK_LENGTH / 7), length: 3 } as const;
+
+export const FACADE = { masonry: 0, fins: 1, grid: 2, ribbon: 3, tower: 4, industrial: 5 } as const;
+export type FacadeKind = (typeof FACADE)[keyof typeof FACADE];
+export const SIGN = { lightbox: 0, outline: 1, picture: 2 } as const;
+
+/** Linear colours; the facade shader uses the same table to tint walls near a sign. */
+export const SIGN_COLORS: readonly (readonly [number, number, number])[] = [
+  [1, 0.9, 0.72],
+  [1, 0.8, 0.52],
+  [0.86, 0.93, 1],
+  [1, 0.5, 0.1],
+  [1, 0.13, 0.08],
+  [0.12, 0.7, 0.95],
+];
+/** Half cream or white, then amber, red and cyan (art bible section 7). */
+const SIGN_MIX = [0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5];
+
+type Rgb = readonly [number, number, number];
+/** Linear wall tints: warm brown, grey, blue-grey, ochre, brick, olive. */
+const SKINS: readonly (readonly [Rgb, number])[] = [
+  [[0.2, 0.155, 0.12], 2],
+  [[0.17, 0.165, 0.155], 0],
+  [[0.11, 0.135, 0.155], 4],
+  [[0.215, 0.165, 0.105], 3],
+  [[0.2, 0.12, 0.1], 1],
+  [[0.135, 0.14, 0.105], 7],
+  [[0.16, 0.14, 0.125], 1],
+  [[0.13, 0.15, 0.16], 2],
+];
+const METAL: Rgb = [0.055, 0.06, 0.062];
+const RUST: Rgb = [0.24, 0.15, 0.09];
+
+export interface PlannedLight {
+  x: number;
+  y: number;
+  z: number;
+  color: number;
+  intensity: number;
+}
+
+export const FACADE_EXTRA = 16;
+export const PART_EXTRA = 4;
+export const SIGN_EXTRA = 8;
+export const MAX_SIGN_LIGHTS = 8;
+
+/** Everything that stands in one chunk. Lists are reused, so refilling allocates nothing. */
+export class ChunkPlan {
+  index = Number.NaN;
+  readonly facades = new InstanceList(FACADE_EXTRA);
+  readonly signs = new InstanceList(SIGN_EXTRA);
+  readonly parts = new Map<KitName, InstanceList>();
+  readonly lights: PlannedLight[] = Array.from({ length: MAX_SIGN_LIGHTS }, () => ({ x: 0, y: 0, z: 0, color: 0, intensity: 0 }));
+  lightCount = 0;
+
+  clear(): void {
+    this.facades.clear();
+    this.signs.clear();
+    for (const list of this.parts.values()) list.clear();
+    this.lightCount = 0;
+  }
+
+  /** `layer` -1 keeps the texture layers of the part itself. */
+  part(name: KitName, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, yaw = 0, tint: Rgb = WHITE, layer = -1): void {
+    let list = this.parts.get(name);
+    if (!list) this.parts.set(name, (list = new InstanceList(PART_EXTRA)));
+    const o = list.add(x, y, z, sx, sy, sz, yaw);
+    list.data[o] = tint[0];
+    list.data[o + 1] = tint[1];
+    list.data[o + 2] = tint[2];
+    list.data[o + 3] = layer;
+  }
+}
+const WHITE: Rgb = [1, 1, 1];
+
+interface Style {
+  bay: number;
+  floor: number;
+  winW: number;
+  winH: number;
+  recess: number;
+  /** Share of window openings that exist at all. */
+  presence: number;
+}
+
+function style(kind: FacadeKind, rng: Rng): Style {
+  const r = rng.next();
+  const q = rng.next();
+  switch (kind) {
+    case FACADE.masonry:
+      return { bay: 2.6 + r, floor: 3.3 + q * 0.4, winW: 0.42, winH: 0.6, recess: 0.28, presence: 0.94 };
+    case FACADE.fins:
+      return { bay: 1.7 + r * 0.7, floor: 3.4 + q * 0.4, winW: 0.62, winH: 0.74, recess: 0.22, presence: 0.97 };
+    case FACADE.grid:
+      return { bay: 3.3 + r, floor: 3.4 + q * 0.3, winW: 0.8, winH: 0.76, recess: 0.6, presence: 1 };
+    case FACADE.ribbon:
+      return { bay: 3 + r, floor: 3.4 + q * 0.4, winW: 0.97, winH: 0.5, recess: 0.2, presence: 1 };
+    case FACADE.tower:
+      return { bay: 2 + r * 0.9, floor: 3.1 + q * 0.4, winW: 0.5 + r * 0.2, winH: 0.5, recess: 0.16, presence: 0.98 };
+    case FACADE.industrial:
+      return { bay: 3 + r * 1.2, floor: 3.7 + q * 0.4, winW: 0.36, winH: 0.56, recess: 0.3, presence: 0.42 };
+  }
+}
+
+interface Building {
+  side: number;
+  front: number;
+  depth: number;
+  z: number;
+  width: number;
+  height: number;
+  ground: number;
+  kind: FacadeKind;
+  style: Style;
+  skin: Rgb;
+  layer: number;
+  lit: number;
+  seed: number;
+}
+
+/** The sign that tints a facade, in metres from the middle of its front. */
+interface Glow {
+  z: number;
+  y: number;
+  color: number;
+  strength: number;
+}
+const NO_GLOW: Glow = { z: 0, y: 0, color: 0, strength: 0 };
+
+function addFacade(plan: ChunkPlan, b: Building, glow: Glow): void {
+  const list = plan.facades;
+  const o = list.add(b.side * (b.front + b.depth / 2), b.height / 2, b.z, b.depth, b.height, b.width);
+  const { style: s } = b;
+  list.data.set([s.bay, s.floor, s.winW, s.winH, b.seed, b.kind, b.lit, b.ground, ...b.skin, b.layer, glow.z, glow.y, glow.color, glow.strength], o);
+  list.data[o + 5] = b.kind + s.presence * 0.5;
+}
+
+/** Turns wall-mounted parts, modelled facing +X, towards the road. */
+const wallYaw = (side: number) => (side < 0 ? 0 : Math.PI);
+/** Turns street parts, modelled for the right pavement. */
+const walkYaw = (side: number) => (side < 0 ? Math.PI : 0);
+
+/**
+ * Fills a plan for one chunk. The result depends on the index and the rng seed only.
+ * Every roll happens at every density, so the quality presets show the same city.
+ */
+export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: number): ChunkPlan {
+  plan.index = index;
+  plan.clear();
+  for (const side of [-1, 1]) {
+    streetWall(plan, side, rng.fork(side < 0 ? 'left' : 'right'), density);
+    towers(plan, side, rng.fork(side < 0 ? 'towers-left' : 'towers-right'));
+    pavement(plan, side, rng.fork(side < 0 ? 'walk-left' : 'walk-right'), density);
+  }
+  overhead(plan, index, rng.fork('overhead'), density);
+  return plan;
+}
+
+function streetWall(plan: ChunkPlan, side: number, rng: Rng, density: number): void {
+  const widths = Array.from({ length: rng.chance(0.55) ? 3 : 4 }, () => rng.range(0.75, 1.35));
+  const alley = rng.chance(0.28) ? rng.int(widths.length) : -1;
+  const alleyWidth = rng.range(4.5, 8);
+  const total = widths.reduce((a, b) => a + b, 0);
+  const usable = CHUNK_LENGTH - (alley >= 0 ? alleyWidth : 0);
+  let z = 0;
+  let lastKind = -1;
+  widths.forEach((share, i) => {
+    const width = (share / total) * usable;
+    let kind: FacadeKind = rng.pick([FACADE.masonry, FACADE.masonry, FACADE.fins, FACADE.fins, FACADE.grid, FACADE.ribbon, FACADE.industrial, FACADE.industrial]);
+    if (kind === lastKind) kind = ((kind + 1) % 4) as FacadeKind;
+    lastKind = kind;
+    const [skin, layer] = rng.pick(SKINS);
+    const shade = rng.range(0.75, 1.25);
+    const s = style(kind, rng);
+    const ground = rng.range(4.3, 5.1);
+    const floors = 4 + rng.int(6);
+    const b: Building = {
+      side,
+      front: ROAD.buildingLine + rng.pick([0, 0.2, 0.5, 0.9, 1.4]),
+      depth: 15,
+      z: z - width / 2,
+      width: width - 0.04,
+      height: ground + floors * s.floor + 0.9,
+      ground,
+      kind,
+      style: s,
+      skin: [skin[0] * shade, skin[1] * shade, skin[2] * shade],
+      layer,
+      lit: rng.chance(0.2) ? rng.range(0.4, 0.6) : rng.range(0.12, 0.34),
+      seed: rng.int(4096),
+    };
+    dress(plan, b, floors, rng, density);
+    addFacade(plan, b, signs(plan, b, rng, density));
+    z -= width;
+    if (i === alley) {
+      sideStreet(plan, side, z - alleyWidth / 2, alleyWidth, rng);
+      z -= alleyWidth;
+    }
+  });
+}
+
+function sideStreet(plan: ChunkPlan, side: number, z: number, width: number, rng: Rng): void {
+  const [skin, layer] = rng.pick(SKINS);
+  addFacade(
+    plan,
+    {
+      side, front: 24, depth: 12, z, width: width + 8, height: rng.range(24, 44), ground: 4.6,
+      kind: FACADE.masonry, style: style(FACADE.masonry, rng), skin, layer, lit: 0.45, seed: rng.int(4096),
+    },
+    NO_GLOW,
+  );
+  const x = side * (ROAD.buildingLine + 1.5);
+  plan.part('dumpster', side * 13, ROAD.kerbHeight, z + rng.range(-1, 1), 1, 1, 1, walkYaw(side));
+  if (rng.chance(0.6)) plan.part('barrier', x, ROAD.kerbHeight, z, 1, 1, 1, Math.PI / 2);
+  else plan.part('cabinet', x, ROAD.kerbHeight, z - width * 0.35, 1, 1, 1, walkYaw(side));
+}
+
+/** Real geometry on a facade: whatever breaks its silhouette from the road. Windows are done in the shader. */
+function dress(plan: ChunkPlan, b: Building, floors: number, rng: Rng, density: number): void {
+  const { side, front, z, width, height, ground, skin, layer, style: s, kind } = b;
+  const yaw = wallYaw(side);
+  const out = (d: number) => side * (front - d);
+  const trimShade = rng.range(0.7, 1.5);
+  const trim: Rgb = [skin[0] * trimShade, skin[1] * trimShade, skin[2] * trimShade];
+  /** A box on the wall, `d` metres deep, centred on (y, zz). */
+  const slab = (d: number, y: number, zz: number, h: number, w: number, tint = trim, l = layer) =>
+    plan.part('box', out(d / 2 - 0.05), y, zz, d + 0.1, h, w, 0, tint, l);
+
+  slab(0.42, ground - 0.02, z, 0.34, width + 0.06);
+  slab(0.24, ground - 0.36, z, 0.34, width);
+  slab(0.5, height - 0.2, z, 0.4, width + 0.08);
+  slab(0.28, height - 0.62, z, 0.45, width);
+  // The parapet stands on the roof edge, so the skyline is not a row of flat boxes.
+  plan.part('box', side * (front + 0.15), height + 0.35, z, 0.3, 0.7, width, 0, trim, layer);
+
+  const bays = Math.max(1, Math.round(width / s.bay));
+  const bw = width / bays;
+  const bodyMid = (ground + height) / 2;
+  const bodyHeight = height - ground;
+  const relief = rng.next();
+  if (kind === FACADE.fins) {
+    const depth = 0.28 + relief * 0.4;
+    for (let i = 0; i <= bays; i++) slab(depth, bodyMid, z - width / 2 + Math.min(Math.max(i * bw, 0.12), width - 0.12), bodyHeight, 0.2);
+  } else if (kind === FACADE.grid) {
+    for (let i = 0; i <= bays; i++) slab(0.22, bodyMid, z - width / 2 + Math.min(Math.max(i * bw, 0.2), width - 0.2), bodyHeight, 0.4);
+    for (let j = 1; j < floors; j++) slab(0.16, ground + j * s.floor, z, 0.4, width);
+  } else if (kind === FACADE.ribbon) {
+    for (let j = 1; j <= floors; j++) slab(0.14, ground + j * s.floor - s.floor * 0.14, z, s.floor * 0.12, width);
+  } else {
+    const every = relief < 0.5 ? 2 : 3;
+    for (let j = every; j < floors; j += every) slab(0.14, ground + j * s.floor, z, 0.2, width);
+    for (const end of [-1, 1]) slab(0.18, bodyMid, z + end * (width / 2 - 0.35), bodyHeight, 0.7);
+  }
+  // Shopfront piers.
+  const shops = Math.max(1, Math.round(width / 4));
+  for (let i = 0; i <= shops; i++) {
+    slab(0.12, ground / 2, z - width / 2 + Math.min(Math.max((i * width) / shops, 0.2), width - 0.2), ground - 0.5, 0.4);
+  }
+
+  const bayZ = (bay: number) => z - width / 2 + (bay + 0.5) * bw;
+  const floorY = (floor: number) => ground + floor * s.floor;
+  const wallDepth = kind === FACADE.fins ? 0.5 : 0.1;
+
+  for (let i = 0; i < 9; i++) {
+    const keep = rng.next() < density * (kind === FACADE.ribbon ? 0.3 : 0.75);
+    const bay = rng.int(bays);
+    const floor = rng.int(floors);
+    const off = rng.range(-0.2, 0.2);
+    if (keep) plan.part('acUnit', out(wallDepth - 0.05), floorY(floor) + 0.42, bayZ(bay) + off, 1, 1, 1, yaw);
+  }
+
+  const balconies = rng.next();
+  const stack = rng.int(bays);
+  const balconyBase = rng.int(2);
+  if (kind === FACADE.masonry && balconies < 0.55) {
+    for (let j = balconyBase; j < floors; j++) {
+      plan.part('balcony', out(0), floorY(j) + 0.1, bayZ(stack), 1, 1, 1, yaw);
+      if (balconies < 0.3 && bays > 4) plan.part('balcony', out(0), floorY(j) + 0.1, bayZ((stack + 3) % bays), 1, 1, 1, yaw);
+    }
+  } else if ((kind === FACADE.masonry || kind === FACADE.industrial) && balconies < 0.85) {
+    const zz = Math.min(Math.max(bayZ(stack), z - width / 2 + 2), z + width / 2 - 2);
+    for (let j = 0; j < floors - 1; j++) plan.part('fireEscape', out(0), floorY(j) + 0.1, zz, 1, s.floor / 3.4, 1, yaw);
+  }
+
+  const pipes = 1 + rng.int(4);
+  const pipeStart = rng.range(0.4, width - 2.4);
+  const rusty = rng.chance(0.65);
+  const fromGround = rng.chance(0.6);
+  for (let i = 0; i < pipes; i++) {
+    const zz = z - width / 2 + pipeStart + i * 0.42;
+    const y0 = fromGround ? ROAD.kerbHeight : ground + 0.2;
+    const top = height - rng.range(0, 6);
+    const d = rng.range(0.12, 0.26);
+    const tint = rusty && i < 3 ? RUST : METAL;
+    plan.part('pipe', out(0.55 + wallDepth * 0.3), y0, zz, d, top - y0, d, 0, tint, rusty ? 5 : 4);
+    for (let y = y0 + 2.5; y < top; y += 5) plan.part('box', out(0.3), y, zz, 0.6, 0.07, d + 0.1, 0, METAL, 4);
+  }
+  const duct = rng.next();
+  const ductZ = z + rng.range(-0.4, 0.4) * width;
+  if (duct < 0.35) for (let y = ground + 0.6; y < height - 3; y += 3.4) plan.part('duct', out(wallDepth), y, ductZ, 1, 1, 1, yaw);
+  for (let i = 0; i < 3; i++) {
+    const keep = rng.next() < 0.5 * density;
+    const y = floorY(rng.int(floors)) + rng.range(0.2, 0.6);
+    const zz = bayZ(rng.int(bays));
+    if (keep) plan.part('louvre', out(0), y, zz, 1, 1, 1, yaw);
+  }
+
+  for (let i = 0; i < shops; i++) {
+    const keep = rng.next() < 0.3 * density;
+    const tint = rng.pick([[0.5, 0.18, 0.12], [0.2, 0.32, 0.3], [0.5, 0.42, 0.3], [0.2, 0.22, 0.26]] as const);
+    if (keep) plan.part('awning', out(0.05), 3.75, z - width / 2 + ((i + 0.5) * width) / shops, 1, 1, Math.min(1, (width / shops - 0.5) / 3.2), yaw, tint);
+  }
+
+  // Rooftop. Only what is near the front edge can be seen from the road.
+  const roof = (min: number, max: number) => side * (front + rng.range(min, max));
+  const along = () => z + rng.range(-0.35, 0.35) * width;
+  const hut = rng.chance(0.4);
+  const hutX = roof(2, 5);
+  if (hut) plan.part('roofHut', hutX, height, along(), 1, 1, 1, yaw);
+  const tank = rng.chance(0.3);
+  const tankX = roof(2.2, 4);
+  if (tank) plan.part('waterTank', tankX, height, along());
+  for (let i = 0; i < 2; i++) {
+    const unit = rng.chance(0.6 * density);
+    const x = roof(1.6, 4);
+    const zz = along();
+    if (unit) plan.part('roofUnit', x, height, zz, 1, 1, 1, yaw);
+  }
+  const mast = rng.chance(0.45);
+  const mastX = roof(0.8, 3);
+  if (mast) plan.part('antenna', mastX, height, along(), 1, rng.range(0.7, 1.5), 1);
+}
+
+function addSign(
+  plan: ChunkPlan, x: number, y: number, z: number, sx: number, sy: number, sz: number,
+  build: number, color: number, seed: number, strength: number,
+): void {
+  const o = plan.signs.add(x, y, z, sx, sy, sz);
+  const rgb = SIGN_COLORS[color] as Rgb;
+  plan.signs.data.set([...rgb, strength, seed, build, 0, 0], o);
+}
+
+function addLight(plan: ChunkPlan, x: number, y: number, z: number, color: number, intensity: number): void {
+  const light = plan.lights[plan.lightCount];
+  if (!light) return;
+  Object.assign(light, { x, y, z, color, intensity });
+  plan.lightCount++;
+}
+
+/** Signs of one building. Returns the one that tints its wall most. */
+function signs(plan: ChunkPlan, b: Building, rng: Rng, density: number): Glow {
+  const { side, front, z, width, ground, height } = b;
+  let glow = NO_GLOW;
+  // Tall blades that stick out over the pavement and face the driver.
+  for (let i = 0; i < 2; i++) {
+    const keep = rng.next() < (i === 0 ? 0.85 : 0.35) * density;
+    const color = rng.pick(SIGN_MIX);
+    const w = rng.range(1.05, 1.75);
+    const h = Math.min(w * rng.range(3.8, 6.2), height - ground - 2);
+    const y = ground + rng.range(0.6, Math.max(0.7, Math.min(9, height - ground - h - 1)));
+    const zz = z + (i === 0 ? rng.range(-0.45, 0.1) : rng.range(0.15, 0.45)) * width;
+    const build = rng.chance(0.62) ? SIGN.lightbox : SIGN.outline;
+    const seed = rng.int(4096);
+    const strength = rng.range(0.75, 1.15);
+    if (!keep) continue;
+    const x = side * (front - 0.35 - w / 2);
+    addSign(plan, x, y + h / 2, zz, w, h, 0.32, build, color, seed, strength);
+    for (const at of [0.12, 0.88]) plan.part('box', side * (front - 0.2), y + h * at, zz, 0.5, 0.09, 0.09, 0, METAL, 4);
+    addLight(plan, x, y + h / 2, zz + 0.8, color, (build === SIGN.lightbox ? 95 : 45) * strength);
+    if (i === 0) glow = { z: zz - z, y: y + h / 2, color, strength: build === SIGN.lightbox ? strength : strength * 0.5 };
+  }
+  // Lightboxes above the shops, flat on the wall.
+  const shops = Math.max(1, Math.round(width / 4));
+  for (let i = 0; i < shops; i++) {
+    const keep = rng.next() < 0.5 * density;
+    const color = rng.pick(SIGN_MIX);
+    const w = rng.range(1.8, 3.1);
+    const h = rng.range(0.6, 0.95);
+    const build = rng.chance(0.75) ? SIGN.lightbox : SIGN.outline;
+    const seed = rng.int(4096);
+    const flag = rng.chance(0.3);
+    if (!keep) continue;
+    const zz = z - width / 2 + ((i + 0.5) * width) / shops;
+    if (flag) addSign(plan, side * (front - 0.9), 3.9, zz + 1.4, 1.2, 0.7, 0.2, build, color, seed, 1);
+    else addSign(plan, side * (front - 0.22), 4.0, zz, 0.26, h, w, build, color, seed, 0.9);
+  }
+  // Now and then a large picture high on the wall.
+  const picture = rng.chance(0.13);
+  const pw = rng.range(5, 7);
+  const ph = rng.range(6, 9);
+  const seed = rng.int(4096);
+  if (picture && height > 26 && width > 12) {
+    const x = side * (front - 1.6);
+    const y = height - ph / 2 - 3;
+    const zz = z - width * 0.2;
+    addSign(plan, x, y, zz, 0.3, ph, pw, SIGN.picture, 3, seed, 0.8);
+    for (const dy of [-0.35, 0.35]) plan.part('box', side * (front - 0.7), y + ph * dy, zz, 1.6, 0.12, pw * 0.9, 0, METAL, 4);
+    addLight(plan, side * (front - 3), y, zz, 3, 70);
+  }
+  return glow;
+}
+
+/** The second row: taller buildings behind the street wall, seen above it. */
+function towers(plan: ChunkPlan, side: number, rng: Rng): void {
+  let z = -rng.range(0, 8);
+  for (let i = 0; i < 3; i++) {
+    const width = rng.range(15, 27);
+    const present = rng.chance(0.8);
+    const near = rng.chance(0.35);
+    const front = ROAD.buildingLine + (near ? rng.range(4, 8) : rng.range(16, 34));
+    const kind = rng.pick([FACADE.tower, FACADE.tower, FACADE.tower, FACADE.ribbon, FACADE.fins]);
+    const s = style(kind, rng);
+    const height = near ? rng.range(45, 80) : rng.range(70, 165);
+    const [skin, layer] = rng.pick(SKINS);
+    const b: Building = {
+      side, front, depth: rng.range(16, 26), z: z - width / 2, width, height, ground: 5, kind, style: s,
+      skin: [skin[0] * 0.8, skin[1] * 0.8, skin[2] * 0.85], layer, lit: rng.range(0.08, 0.24), seed: rng.int(4096),
+    };
+    const steps = rng.int(3);
+    if (present && z - width > -CHUNK_LENGTH - 6) {
+      addFacade(plan, b, NO_GLOW);
+      const tint: Rgb = [b.skin[0] * 1.2, b.skin[1] * 1.2, b.skin[2] * 1.2];
+      plan.part('box', side * (front + b.depth / 2), height, b.z, b.depth + 0.8, 1.2, width + 0.8, 0, tint, layer);
+      let top = height;
+      for (let k = 1; k <= steps; k++) {
+        const h = 6 + 8 / k;
+        const shrink = 1 - k * 0.25;
+        addFacade(plan, { ...b, front: front + b.depth * k * 0.125, depth: b.depth * shrink, width: width * shrink, height: top + h }, NO_GLOW);
+        top += h;
+      }
+      plan.part('antenna', side * (front + b.depth / 2), top, b.z, 1.4, 2.6, 1.4);
+      for (const c of [-1, 1]) plan.part('box', side * (front - 0.1), height / 2, b.z + c * (width / 2 - 0.5), 0.7, height, 1, 0, tint, layer);
+    }
+    z -= width + rng.range(-1, 5);
+  }
+}
+
+const BOLLARD_PITCH = CHUNK_LENGTH / 18;
+
+function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number): void {
+  const y = ROAD.kerbHeight;
+  const yaw = walkYaw(side);
+  const kerb = (d: number) => side * (ROAD.halfWidth + d);
+  const lampAt = side < 0 ? LAMP.zLeft : LAMP.zRight;
+  for (let z = lampAt; z < CHUNK_LENGTH; z += LAMP.spacing) plan.part('lamp', side * LAMP.poleX, y, -z, 1, 1, 1, yaw);
+  for (let i = 0; i < 18; i++) {
+    const missing = rng.chance(0.05);
+    const z = (i + 0.5) * BOLLARD_PITCH;
+    const nearLamp = Math.abs(((z - lampAt + LAMP.spacing / 2) % LAMP.spacing) - LAMP.spacing / 2) < 0.8;
+    if (!missing && !nearLamp) plan.part('bollard', kerb(0.55), y, -z);
+  }
+  // One larger object per third of the chunk, then small ones against the wall.
+  for (let i = 0; i < 3; i++) {
+    const keep = rng.next() < 0.75 * density;
+    const roll = rng.next();
+    const z = -((i + 0.5) * CHUNK_LENGTH) / 3 + rng.range(-5, 5);
+    const tint = rng.pick([[1, 1, 1], [1.1, 0.95, 0.8], [0.8, 1, 1.1]] as const);
+    if (!keep) continue;
+    if (roll < 0.4) plan.part('adPanel', kerb(1.7), y, z, 1, 1, 1, 0, tint);
+    else if (roll < 0.55) plan.part('shelter', kerb(1.75), y, z, 1, 1, 1, yaw);
+    else if (roll < 0.68) plan.part('kiosk', kerb(2.2), y, z, 1, 1, 1, yaw);
+    else if (roll < 0.84) plan.part('treePlanter', kerb(1.6), y, z, 1, 1, 1, rng.range(0, 6));
+    else plan.part('barrier', kerb(1.2), y, z, 1, 1, 1, Math.PI / 2);
+  }
+  for (let i = 0; i < 8; i++) {
+    const keep = rng.next() < 0.7 * density;
+    const name = rng.pick(['bin', 'cabinet', 'cabinet', 'newsbox', 'standpipe', 'dumpster', 'bin'] as const);
+    const z = -rng.range(1, CHUNK_LENGTH - 1);
+    if (keep) plan.part(name, kerb(name === 'dumpster' ? 2.6 : 2.95), y, z, 1, 1, 1, yaw);
+  }
+}
+
+function overhead(plan: ChunkPlan, index: number, rng: Rng, density: number): void {
+  const gantryZ = -rng.range(20, 44);
+  const bridgeZ = -rng.range(8, 56);
+  const phase = ((index % 4) + 4) % 4;
+  if (phase % 2 === 0) plan.part('gantry', 0, 0, gantryZ);
+  if (phase === 1) plan.part('footbridge', 0, rng.range(0, 3), bridgeZ);
+  for (let i = 0; i < 4; i++) {
+    const keep = rng.next() < density * 0.8;
+    const y = rng.range(11, 21);
+    const z = -((i + 0.5) * CHUNK_LENGTH) / 4 + rng.range(-6, 6);
+    const yaw = rng.range(-0.3, 0.3);
+    if (keep) plan.part('cables', 0, y, z, 1.08, rng.range(0.8, 1.6), 1, yaw);
+  }
+}

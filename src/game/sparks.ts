@@ -88,7 +88,8 @@ export function createSparks(ctx: GameContext): (frame: FrameInfo) => void {
         colors[o + 2] = fade * 0.25;
       }
     }
-    lines.visible = alive;
+    // Not hidden: the shader has to be built at start-up, not at the first crash.
+    geometry.setDrawRange(0, alive ? COUNT * 2 : 0);
     if (!alive) return;
     geometry.attributes['position']!.needsUpdate = true;
     geometry.attributes['color']!.needsUpdate = true;
