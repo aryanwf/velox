@@ -1,6 +1,6 @@
 import { ROAD } from '../core/config';
 
-/** Bollards and lamp posts stand just behind the kerb. */
+/** Bollards and lamp posts stand just behind the kerb, where a track does not say otherwise. */
 export const BARRIER = ROAD.halfWidth + 0.45;
 
 /** A box moving in the plane. + yaw and + yawRate turn the nose left; speed is along the road, vx to the right. */
@@ -47,18 +47,20 @@ export function push(b: Body, pS: number, pX: number, atS: number, atX: number):
 const bounce = (closing: number) => (closing < 1 ? 0 : Math.max(0.08, 0.3 - closing * 0.012));
 
 /** Corners against the barriers on both sides, with friction. The road is one-way, so nothing hits a wall end-on. */
-export function hitBarriers(b: Body): Contact | null {
-  const side = Math.sign(b.x);
+export function hitBarriers(b: Body, barrier?: (s: number, side: -1 | 1) => number): Contact | null {
+  const middle = barrier ? (barrier(b.s, -1) + barrier(b.s, 1)) / 2 : 0;
+  const side = b.x < middle ? -1 : 1;
+  const limit = barrier ? barrier(b.s, side) * side : BARRIER;
   const sin = Math.sin(b.yaw);
   const cos = Math.cos(b.yaw);
-  if (Math.abs(b.x) + b.halfLength * Math.abs(sin) + b.halfWidth * Math.abs(cos) <= BARRIER) return null;
-  const hit: Contact = { s: b.s, x: side * BARRIER, impact: 0, slide: 0 };
+  if (side * b.x + b.halfLength * Math.abs(sin) + b.halfWidth * Math.abs(cos) <= limit) return null;
+  const hit: Contact = { s: b.s, x: side * limit, impact: 0, slide: 0 };
   let depth = 0;
   for (const f of [b.halfLength, -b.halfLength]) {
     for (const r of [b.halfWidth, -b.halfWidth]) {
       const atX = r * cos - f * sin;
       const atS = r * sin + f * cos;
-      const over = side * (b.x + atX) - BARRIER;
+      const over = side * (b.x + atX) - limit;
       if (over <= 0) continue;
       const sliding = b.speed + b.yawRate * atX;
       if (over > depth) {

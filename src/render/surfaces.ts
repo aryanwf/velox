@@ -2,16 +2,21 @@ import {
   MeshDepthMaterial,
   MeshLambertMaterial,
   MeshStandardMaterial,
+  type Color,
+  type CubeTexture,
   type IUniform,
   type Material,
   type Matrix4,
   type Texture,
+  type Vector3,
+  type Vector4,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { PATH_SAMPLES } from '../core/space';
 import { SQUEEZE, TRACK_STEP } from '../core/track';
 import type { Placement, SharedUniforms, SurfaceFactory, WetKind } from '../core/types';
 import { PUDDLE_TILE } from '../core/wetness';
+import { LIT_VEHICLES } from './vehicleLights';
 import { WAVE_RANGE } from './waves';
 
 /** Used by the code in this file only, so they are not part of SharedUniforms. */
@@ -19,6 +24,20 @@ export interface RoadUniforms {
   readonly uWaves: IUniform<Texture | null>;
   readonly uReflectionDepth: IUniform<Texture | null>;
   readonly uReflectionInverse: IUniform<Matrix4>;
+  /** VehicleLights.place and .shine. */
+  readonly uCarPlace: IUniform<Vector4[]>;
+  readonly uCarShine: IUniform<Vector4[]>;
+}
+
+/** The captured street, read through nsrStreet(). */
+export interface StreetUniforms {
+  readonly uStreetA: IUniform<CubeTexture | null>;
+  readonly uStreetB: IUniform<CubeTexture | null>;
+  readonly uStreetPosA: IUniform<Vector3>;
+  readonly uStreetPosB: IUniform<Vector3>;
+  readonly uStreetMix: IUniform<number>;
+  readonly uStreetOn: IUniform<number>;
+  readonly uStreetGlow: IUniform<Color>;
 }
 
 const VERTEX_HEAD = /* glsl */ `
@@ -144,23 +163,34 @@ uniform float uReflectionStrength;
 uniform sampler2D uPuddleMap;
 uniform sampler2D uReflectionMap;
 uniform mat4 uReflectionMatrix;
-uniform sampler2D uReflectionDepth;
-uniform mat4 uReflectionInverse;
+
+uniform samplerCube uStreetA;
+uniform samplerCube uStreetB;
+uniform vec3 uStreetPosA;
+uniform vec3 uStreetPosB;
+uniform float uStreetMix;
+uniform float uStreetOn;
+uniform vec3 uStreetGlow;
 
 /**
- * What a polished surface sees of the street in this direction, taken from the road's mirror image. Alpha is 0 where
- * the mirror has no answer: behind the camera, outside its view, or where a vehicle blocks it. For vehicle materials.
+ * What a polished surface sees of the street in this direction: the captured cube map, projected onto the two walls of
+ * the street so that lamps and signs slide over the paint correctly. For vehicle materials. rough is 0 for a mirror.
+ * Alpha is 0 when there is no street to see, as in the garage.
  */
 vec4 nsrStreet(vec3 dir, float rough) {
-  if (uReflectionStrength <= 0.0 || dir.z > -0.05 || dir.y < 0.0) return vec4(0.0);
-  vec3 eye = vec3(cameraPosition.x, -cameraPosition.y, cameraPosition.z);
-  vec4 p = uReflectionMatrix * vec4(eye + dir * 60.0, 1.0);
-  vec2 uv = p.xy / p.w;
-  vec2 inside = smoothstep(vec2(0.0), vec2(0.12), uv) * smoothstep(vec2(1.0), vec2(0.88), uv);
-  vec4 hit = uReflectionInverse * vec4(uv, textureLod(uReflectionDepth, uv, 0.0).r, 1.0);
-  float clear_ = smoothstep(11.0, 17.0, distance(hit.xyz / hit.w, eye));
-  float lod = log2(1.0 + rough * float(textureSize(uReflectionMap, 0).y) * 0.35);
-  return vec4(textureLod(uReflectionMap, uv, lod).rgb, inside.x * inside.y * clear_);
+  if (uStreetOn <= 0.0) return vec4(0.0);
+  // The road below is wet and dark: it shows a dim copy of what is above.
+  float below = dir.y < 0.0 ? mix(0.05, 0.3, uWetness) : 1.0;
+  vec3 d = normalize(vec3(dir.x, abs(dir.y) + 0.001, dir.z));
+  vec3 wall = (vec3(sign(d.x) * 10.6, 45.0, vNsrWorld.z + sign(d.z) * 90.0) - vNsrWorld) / (abs(d) * sign(d) + vec3(0.00001));
+  float t = min(min(abs(wall.x), abs(wall.y)), abs(wall.z));
+  vec3 hit = vNsrWorld + d * t;
+  float lod = clamp(log2(1.0 + rough * float(textureSize(uStreetB, 0).x) * 0.6), 0.0, 7.0);
+  vec3 seen = mix(textureLod(uStreetA, hit - uStreetPosA, lod).rgb, textureLod(uStreetB, hit - uStreetPosB, lod).rgb, uStreetMix);
+  // Haze is added after the scene is drawn, so the capture does not have it.
+  float along = d.z * d.z;
+  seen += uStreetGlow * along * along * exp(-d.y * d.y / (0.03 + 0.1 * rough));
+  return vec4(min(seen, vec3(12.0)) * below, 1.0);
 }
 
 /** Direction on the straight street to direction as drawn. */
@@ -192,8 +222,17 @@ float nsrNoise(vec2 p) {
 }
 `;
 
+/** uNight may also be declared by an extension, so this one has its own name. */
+const LIGHT_HEAD = /* glsl */ `
+uniform float uCarNight;
+uniform vec4 uCarPlace[${LIT_VEHICLES}];
+uniform vec4 uCarShine[${LIT_VEHICLES}];
+`;
+
 const ROAD_HEAD = /* glsl */ `
 uniform sampler2D uWaves;
+uniform sampler2D uReflectionDepth;
+uniform mat4 uReflectionInverse;
 
 /** Adds one layer of waves of the given steepness: xy is the slope, z the variance too fine to see from here. */
 void nsrWaves(inout vec3 water, vec2 uv, float steepness) {
@@ -242,6 +281,43 @@ diffuseColor.rgb *= mix(1.0, 0.35, nsrWet);
 roughnessFactor = mix(roughnessFactor * uRoadRoughness, 0.1, uWetness * nsrPuddle);
 `;
 
+/** Headlight pools ahead of each car and red light behind it, on everything outdoors. */
+const VEHICLE_LIGHT = /* glsl */ `
+if (uCarNight > 0.0) {
+  vec3 nsrSum = vec3(0.0);
+  for (int i = 0; i < ${LIT_VEHICLES}; i++) {
+    vec4 place = uCarPlace[i];
+    vec4 shine = uCarShine[i];
+    vec2 d = vNsrWorld.xz - place.xy;
+    if (shine.z + shine.w <= 0.0 || abs(d.x) > 40.0) continue;
+    vec2 local = vec2(d.x * place.w - d.y * place.z, d.x * place.z + d.y * place.w);
+    float ahead = -local.y - shine.y;
+    if (ahead > 0.0 && ahead < 75.0) {
+      for (int side = -1; side < 2; side += 2) {
+        vec3 to = vec3(float(side) * shine.x * 0.72 - local.x, 0.66 - vNsrWorld.y, ahead);
+        float spread = to.x / (ahead + 0.4);
+        float drop = to.y / (ahead + 0.4);
+        // Low beam: a flat cut-off just under the lamp's height, brightest right below it, wider than it is tall.
+        float beam = smoothstep(-0.008, 0.012, drop) * exp(-max(drop, 0.0) * 7.0) * (exp(-spread * spread * 26.0) + 0.22 * exp(-spread * spread * 4.0));
+        vec3 l = vec3(to.x * place.w + to.z * place.z, to.y, -to.x * place.z + to.z * place.w);
+        float facing = max(dot(normal, normalize(mat3(viewMatrix) * l)), 0.0);
+        // The road is lit at a very flat angle. Its grain catches more of that than a perfectly smooth plane would.
+        float light = shine.z * beam * pow(facing, 0.55) * mix(20000.0, 3000.0, smoothstep(0.05, 0.6, facing)) / (dot(to, to) + 6.0);
+        nsrSum += vec3(1.0, 0.95, 0.86) * light / (1.0 + 0.045 * light) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
+      }
+    }
+    float behind = local.y - shine.y;
+    if (behind > -0.4 && behind < 14.0) {
+      float across = max(abs(local.x) - shine.x * 0.8, 0.0);
+      vec3 l = vec3(0.0, 0.8 - vNsrWorld.y, -behind - 0.2);
+      l = vec3(-sign(local.x) * across * place.w + l.z * place.z, l.y, sign(local.x) * across * place.z + l.z * place.w);
+      float facing = max(dot(normal, normalize(mat3(viewMatrix) * l)), 0.0);
+      nsrSum += vec3(1.0, 0.09, 0.03) * shine.w * facing * 26.0 / (dot(l, l) + 0.6) * smoothstep(14.0, 5.0, behind) * smoothstep(-0.4, 0.3, behind);
+    }
+  }
+  reflectedLight.directDiffuse += nsrSum * uCarNight * BRDF_Lambert(diffuseColor.rgb);
+}
+`;
 /**
  * The view ray is reflected off the actual water slope and followed as far as the mirrored object is away,
  * so reflections stay sharp at the contact point and stretch into vertical streaks for tall, distant lights.
@@ -302,7 +378,7 @@ const DEFINES: Readonly<Record<Placement, string>> = {
   fixed: '',
 };
 
-export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms): SurfaceFactory {
+export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms & StreetUniforms): SurfaceFactory {
   function placeVertex(shader: WebGLProgramParametersWithUniforms, placement: Placement): void {
     Object.assign(shader.uniforms, uniforms);
     const lit = shader.vertexShader.includes('#include <normal_vertex>');
@@ -340,7 +416,9 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms): Su
         extension?.patch(shader);
         placeVertex(shader, placement);
         Object.assign(shader.uniforms, road);
-        let fragment = FRAGMENT_HEAD + (wet === 'road' ? ROAD_HEAD : '') + shader.fragmentShader;
+        shader.uniforms['uCarNight'] = uniforms.uNight;
+        const lit = wet !== 'none';
+        let fragment = FRAGMENT_HEAD + (lit ? LIGHT_HEAD : '') + (wet === 'road' ? ROAD_HEAD : '') + shader.fragmentShader;
         const wetCode = wet === 'road' ? ROAD_WET : wet === 'surface' ? SURFACE_WET : '';
         fragment = replaceOnce(fragment, 'roughnessmap_fragment', `$CHUNK\n${wetCode}`);
         fragment = replaceOnce(
@@ -352,6 +430,7 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms): Su
           #endif
           totalEmissiveRadiance *= uEmissiveScale;`,
         );
+        if (lit) fragment = replaceOnce(fragment, 'lights_fragment_end', `$CHUNK\n${VEHICLE_LIGHT}`);
         if (wet === 'road') fragment = replaceOnce(fragment, 'opaque_fragment', `${ROAD_REFLECTION}\n$CHUNK`);
         shader.fragmentShader = fragment;
       };

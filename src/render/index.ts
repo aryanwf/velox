@@ -1,4 +1,5 @@
 import {
+  Color,
   DataTexture,
   DirectionalLight,
   FloatType,
@@ -12,9 +13,11 @@ import {
   RGBAFormat,
   RepeatWrapping,
   Vector2,
+  Vector3,
   WebGLRenderer,
 } from 'three';
 import type { LightEmitter } from '../core/lights';
+import type { MapEnvironment } from '../core/environment';
 import type { UrlParams } from '../core/params';
 import { Rng } from '../core/rng';
 import { PATH_SAMPLES } from '../core/space';
@@ -28,11 +31,13 @@ import { Pipeline } from './pipeline';
 import { QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
 import { createSky } from './sky';
+import { StreetProbe } from './streetProbe';
 import { StageManager } from './stageManager';
 import { createSplashes } from './splashes';
 import { createSpray } from './spray';
-import { createSurfaces, type RoadUniforms } from './surfaces';
+import { createSurfaces, type RoadUniforms, type StreetUniforms } from './surfaces';
 import { VehicleBoxes } from './vehicleBoxes';
+import { VehicleLights } from './vehicleLights';
 import { createWaveTexture } from './waves';
 
 export { QUALITY_PRESETS };
@@ -74,10 +79,20 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uResolution: { value: new Vector2(1, 1) },
   };
 
-  const road: RoadUniforms = {
+  const vehicleLights = new VehicleLights();
+  const road: RoadUniforms & StreetUniforms = {
     uWaves: { value: createWaveTexture(new Rng(params.seed).fork('waves')) },
     uReflectionDepth: { value: null },
     uReflectionInverse: { value: new Matrix4() },
+    uCarPlace: { value: vehicleLights.place },
+    uCarShine: { value: vehicleLights.shine },
+    uStreetA: { value: null },
+    uStreetB: { value: null },
+    uStreetPosA: { value: new Vector3() },
+    uStreetPosB: { value: new Vector3() },
+    uStreetMix: { value: 1 },
+    uStreetOn: { value: 0 },
+    uStreetGlow: { value: new Color(0) },
   };
 
   let ctx: GameContext | null = null;
@@ -97,7 +112,9 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   let moveRain: (frame: FrameInfo) => void = () => {};
   let moveSplashes: (frame: FrameInfo) => void = () => {};
   let moveSpray: (frame: FrameInfo) => void = () => {};
+  let probe: StreetProbe | null = null;
   let warm = false;
+  let environment: MapEnvironment | null = null;
   let setSky: (look: StageLook) => void = () => {};
 
   function applyStage(target: Stage): void {
@@ -114,11 +131,36 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uniforms.uRain.value = look.rain;
     uniforms.uRipple.value = look.ripple;
     uniforms.uRoadRoughness.value = look.roadRoughness;
+    road.uStreetGlow.value.setRGB(0.66, 0.54, 0.41).multiplyScalar(Math.min(1, look.haze * 90));
     pool.forEach((light, i) => {
       const e = selected[i];
       light.intensity = e ? e.emitter.intensity * e.weight * look.lamps : 0;
     });
+    if (environment) applyEnvironment(environment);
     ctx!.stageMaterials.apply(target);
+  }
+
+  /** A map's own light and air, over the looks of the city. Shadows, grades, shafts, snowfall and mirrorY follow in later PRs. */
+  function applyEnvironment(env: MapEnvironment): void {
+    const { scene } = ctx!;
+    const dome = scene.getObjectByName('sky');
+    if (dome && env.sky) dome.visible = false;
+    scene.environment = env.light;
+    scene.environmentIntensity = env.lightIntensity;
+    scene.environmentRotation.set(0, env.skyTurn, 0);
+    hemi.intensity = env.light ? 0 : env.lightIntensity;
+    sun.position.copy(env.sun.direction);
+    sun.color.copy(env.sun.color);
+    sun.intensity = env.sun.intensity;
+    fog.color.copy(env.fog.color);
+    fog.density = env.fog.density;
+    uniforms.uNight.value = env.night;
+    uniforms.uEmissiveScale.value = env.night;
+    uniforms.uWetness.value = env.wetness;
+    uniforms.uRain.value = env.precipitation.kind === 'rain' ? env.precipitation.amount : 0;
+    uniforms.uRipple.value = uniforms.uRain.value > 0 ? 1 : 0;
+    uniforms.uReflectionStrength.value = env.mirrorY === null ? 0 : 1;
+    pool.forEach((light) => (light.intensity *= env.night));
   }
 
   /** Builds the shaders of the look on screen, including those of objects that are still out of sight. */
@@ -143,10 +185,15 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       ctx.scene.add(hemi, sun, ...pool);
       const particles = new Particles(uniforms.uResolution);
       pipeline = new Pipeline(renderer, ctx, road, boxes, particles);
+      probe = new StreetProbe(renderer, ctx, road);
       moveRain = createRain(ctx, particles);
       moveSplashes = createSplashes(ctx, particles);
       moveSpray = createSpray(ctx, particles, boxes);
       setSky = createSky(ctx);
+    },
+
+    setEnvironment(next) {
+      environment = next;
     },
 
     resize(width, height) {
@@ -170,6 +217,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       uniforms.uBend.value = ctx.space.curvature / 2;
       uniforms.uBendZ.value = ctx.space.pivotZ;
       boxes.update(frame, ctx.space);
+      vehicleLights.update(frame, boxes);
       moveRain(frame);
       moveSplashes(frame);
       moveSpray(frame);
@@ -192,9 +240,13 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
 
       const width = uniforms.uResolution.value.x;
       const split = stage.wiping ? Math.round(stage.line * width) : width;
+      if (stage.current >= 3) {
+        applyStage(stage.current);
+        probe?.update(frame);
+      }
       if (split > 0) {
         applyStage(stage.current);
-        pipeline.render(stage.current, { x: 0, width: split }, stage.wiping ? split : -1, frame, STAGE_LOOKS[stage.current].exposure);
+        pipeline.render(stage.current, { x: 0, width: split }, stage.wiping ? split : -1, frame, environment?.exposure ?? STAGE_LOOKS[stage.current].exposure);
       }
       if (split < width) {
         applyStage(stage.previous);
