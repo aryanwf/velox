@@ -53,12 +53,14 @@ export function tailLight(): HTMLElement {
   return h('div', { class: 'tail-light', 'aria-hidden': 'true' }, ...banks.map((bank) => bank.el));
 }
 
-export function titleScreen(host: MenuHost): Screen {
+/** `ask` names the first screen of a race, or null when there is no map or route to choose. */
+export function titleScreen(host: MenuHost, ask: () => string | null): Screen {
   const best = h('p', { class: 'note' });
   const drive = item('Drive', () => {
     const { modes } = host.view;
+    const question = ask();
     // With one mode there is nothing to choose.
-    if (host.view.events?.length) host.show('events');
+    if (question) host.show(question);
     else if (modes.length === 1) host.actions.start(modes[0]!.id);
     else host.show('modes');
   });

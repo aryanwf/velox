@@ -26,8 +26,11 @@ const loop = (radius: (angle: number) => number): (readonly [number, number])[] 
 const track = (id: string, name: string, metres: number, summary: string, radius: (angle: number) => number): TrackInfo =>
   ({ id, name, metres, summary, shape: { closed: true, points: loop(radius) } });
 const tracks: TrackInfo[] = [
-  track('harbour', 'Harbour loop', 4310, 'Two long straights and a slow chicane under the cranes.', (a) => 400 + 130 * Math.sin(3 * a) + 60 * Math.cos(2 * a)),
+  // The id of the route the page is on, so that it starts without a reload.
+  track('boulevard', 'Harbour loop', 4310, 'Two long straights and a slow chicane under the cranes.', (a) => 400 + 130 * Math.sin(3 * a) + 60 * Math.cos(2 * a)),
   track('arcade', 'Arcade mile', 1640, 'Tight and bumpy between the shopping streets.', (a) => 300 + 90 * Math.cos(4 * a) + 70 * Math.sin(a)),
+  { ...track('lake', 'Lake road', 5120, 'Ice on the shore, deep snow beside the road.', (a) => 420 + 150 * Math.sin(2 * a) + 80 * Math.cos(5 * a)), map: 'snow' },
+  { ...track('pass', 'North pass', 9400, 'Six lanes and long bends.', (a) => 520 + 90 * Math.cos(3 * a)), map: 'highway' },
   track('ring', 'Outer ring', 7820, 'Flat out, with one corner that matters.', (a) => 500 + 60 * Math.sin(2 * a + 1)),
 ];
 
@@ -36,10 +39,10 @@ const event = (id: string, name: string, summary: string, trackId: string, laps:
   best: id === 'opener' ? { label: 'Best finish', value: 2, unit: 'place' } : null,
 });
 const events: EventInfo[] = [
-  event('opener', 'Opening night', 'A short race to learn the circuit.', 'harbour', 3, 400, 4000),
+  event('opener', 'Opening night', 'A short race to learn the circuit.', 'boulevard', 3, 400, 4000),
   event('shops', 'Closing time', 'Narrow streets, wet stone, no room to pass.', 'arcade', 6, 550, 6500),
   event('ring', 'Ring sprint', 'The fastest road in the city.', 'ring', 4, 700, 9000),
-  event('final', 'Works trophy', 'The best cars and the best drivers.', 'harbour', 10, 850, 25000, 'Win Ring sprint first.'),
+  event('final', 'Works trophy', 'The best cars and the best drivers.', 'boulevard', 10, 850, 25000, 'Win Ring sprint first.'),
 ];
 
 function dashboard({ player }: SimState): Dashboard {

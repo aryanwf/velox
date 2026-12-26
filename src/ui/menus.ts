@@ -1,11 +1,14 @@
 import type { FrameInfo, GameContext, VehiclesModule } from '../core/types';
-import type { GameUi, SHIPPED } from '../core/ui';
+import type { GameUi, RaceSetup, SHIPPED } from '../core/ui';
 import { savePreferences, type Preferences } from '../core/preferences';
 import { Flag, h } from './dom';
 import { drivingHints, keyLabel, padLabel } from './labels';
 import { Navigator } from './navigation';
 import { garageScreen } from './garage';
-import { eventsScreen, gridScreen, setupScreen, type Plan } from './race';
+import { depart, journey } from '../core/journey';
+import { eventsScreen, firstQuestion, gridScreen, mapsScreen, setupScreen, type Go } from './race';
+import { currentTrackId, type Plan } from './routes';
+import { layOut, outlineOf } from './trackMap';
 import { modesScreen, pauseScreen, resultsScreen, titleScreen, type MenuHost, type Press, type Screen } from './screens';
 import { settingsScreen } from './settings';
 import './menu.css';
@@ -92,16 +95,46 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
     },
   );
 
-  const plan: Plan = { event: null, difficultyId: null };
+  const plan: Plan = { map: null, offer: null, difficultyId: null, weather: null, timeOfDay: null };
+  const start = (setup: RaceSetup) => {
+    if (setup.weather) ctx.settings.weather = setup.weather;
+    if (setup.timeOfDay) ctx.settings.timeOfDay = setup.timeOfDay;
+    if (actions.enter) actions.enter(setup);
+    else actions.start(setup.modeId);
+  };
+  const go: Go = (setup, track, map) => {
+    if (track.id === currentTrackId()) {
+      start(setup);
+      return;
+    }
+    // The page goes dark behind the picture that the next page begins with, so that the reload reads as one move.
+    const { path } = layOut(track.shape, 2);
+    const cover = h('section', { class: 'screen departure' }, h('header', {}, h('h1', {}, track.name)));
+    cover.querySelector('header')!.append(outlineOf(path), h('p', {}, map.name));
+    root.append(cover);
+    menu.inert = true;
+    const leave = () => depart({ setup, map: map.name, route: track.name, path });
+    if (calm()) leave();
+    else cover.animate({ opacity: [0, 1] }, { duration: 320, easing: 'ease-out' }).finished.then(leave, leave);
+  };
+  // Chosen on the page before this one, and started as soon as the game runs.
+  let arrival = journey?.setup.trackId === currentTrackId() ? journey.setup : null;
+  // The browser may bring this page back from its memory, cover and all.
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    root.querySelector('.departure')?.remove();
+    menu.inert = false;
+  });
+  screens.set('maps', mapsScreen(host, plan));
   screens.set('events', eventsScreen(host, plan));
-  screens.set('setup', setupScreen(host, plan, shipped));
+  screens.set('setup', setupScreen(host, plan, shipped, go));
   screens.set('grid', gridScreen(host));
   if (vehicles.garage) screens.set('garage', garageScreen(host, vehicles, ctx.camera, shipped, calm));
   screens.set('settings', settingsScreen(host, shipped));
   screens.set('modes', modesScreen(host));
   screens.set('pause', pauseScreen(host));
   screens.set('results', resultsScreen(host));
-  screens.set('title', titleScreen(host));
+  screens.set('title', titleScreen(host, () => firstQuestion(host, plan)));
   for (const { el } of screens.values()) {
     el.hidden = true;
     menu.append(el);
@@ -180,6 +213,10 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
       navigator.poll(now);
       if (current !== null) screens.get(current)!.update?.(now, Math.min(0.1, (now - lastFrame) / 1000), navigator.stick);
       lastFrame = now;
+      if (arrival) {
+        start(arrival);
+        arrival = null;
+      }
       mode = sim.mode;
       const wanted = view.results ? 'results' : view.session?.grid ? 'grid' : mode === 'paused' ? 'pause' : mode === 'menu' ? 'title' : null;
       if (wanted !== base) {

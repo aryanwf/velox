@@ -12,6 +12,13 @@ function svg(tag: string, attributes: Readonly<Record<string, string>>): SVGElem
   return el;
 }
 
+/** The outline alone, as the loading screen draws it. */
+export function outlineOf(path: string): SVGElement {
+  const el = svg('svg', { class: 'journey', viewBox: `0 0 ${SIZE} ${SIZE}`, 'aria-hidden': 'true' });
+  el.append(svg('path', { d: path }));
+  return el;
+}
+
 /** Fits a track into a square and returns its outline and the points of `count` equal steps along it. */
 export function layOut({ points, closed }: TrackShape, count: number): { path: string; at: (readonly [number, number])[] } {
   const all = closed ? [...points, points[0]!] : points;

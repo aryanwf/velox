@@ -4,6 +4,7 @@ import { usePreferences } from '../core/settings';
 import { SHIPPED, type GameUi } from '../core/ui';
 import { createHud } from './hud';
 import { createMenus } from './menus';
+import { offerEveryMap } from './routes';
 import './ui.css';
 
 export interface UiModule {
@@ -19,6 +20,7 @@ const prefersCalm = matchMedia('(prefers-reduced-motion: reduce)');
 export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, vehicles: VehiclesModule, preferences: Preferences): UiModule {
   const { params } = ctx;
   if (params.hud === 'off') return { update() {} };
+  if (mock) offerEveryMap();
   const view = mock ? mock.mockView(game.view) : game.view;
 
   const calm = () => (preferences.reducedMotion === 'system' ? prefersCalm.matches : preferences.reducedMotion === 'on');

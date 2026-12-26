@@ -245,6 +245,9 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - `src/boot.ts` runs first and shows real progress from `src/core/progress.ts`. Wrap downloads in `loading.track()`; `main.ts` announces the blocking steps after them.
 - Races: `view.events`, `tracks` and `difficulties` fill the screens before a race, `session.grid` the starting grid, `session.dashboard`, `timing` and `map` the instruments, `results.standings` the final order. Assists, gearbox and camera view are in `ctx.preferences`.
 - Ratings run from 0 to 1000 in the classes of `RATING_CLASSES`.
+- **Maps in the menus** come from `src/core/maps.ts`: names, the routes offered, and the weather and times of day a map can really show. A map with `shipped: false` does not appear anywhere. Length, corners and outline are measured on the track.
+- The player picks map, route, what to do there, then conditions, car and aids. A question with one answer is not asked.
+- Going to another route reloads the page. `src/core/journey.ts` carries the choice across: both sides show the same loading screen with the outline of the route, and UI calls `enter(setup)` on arrival, or `start(modeId)` while `enter` does not exist.
 - UI never shows invented data. `?mock=1` fills every part for design work, in development builds only.
 - Type, colours, spacing, motion and the tick bank are defined once in `src/ui/ui.css`. Sizes are multiples of `--u`, one pixel at 1600x900.
 - The player's choices are in `ctx.preferences` (`src/core/preferences.ts`), one live object. Change it in place and call `savePreferences`; key bindings, volumes, camera effects and stick dead zone follow at once. For blur, drops and resolution also call `usePreferences(ctx.settings, ...)`. The game ignores keys typed into inputs and buttons. Races, cars and credits are saved by Gameplay.

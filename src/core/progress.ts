@@ -18,7 +18,7 @@ class LoadProgress {
     this.expected++;
     return download.then((result) => {
       this.arrived++;
-      this.listener?.(FILES_SHARE * (this.arrived / this.expected), 'Loading the city');
+      this.listener?.(FILES_SHARE * (this.arrived / this.expected), 'Loading the road');
       return result;
     });
   }

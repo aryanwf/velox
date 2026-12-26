@@ -168,6 +168,12 @@ kbd {
 .detail { align-self: start; max-width: calc(520 * var(--u)); }
 .detail .track-map { display: block; width: calc(330 * var(--u)); height: calc(250 * var(--u)); margin-left: calc(-14 * var(--u)); }
 .detail h3 { margin: var(--s3) 0 0; font-size: calc(30 * var(--u)); line-height: 1.2; }
+
+.routes { display: grid; grid-template-columns: repeat(2, calc(210 * var(--u))); gap: var(--s3) var(--s4); }
+.routes figure { margin: 0; }
+.routes .track-map { width: 100%; height: calc(170 * var(--u)); margin: 0; }
+.routes figcaption { display: flex; justify-content: space-between; gap: var(--s2); }
+.where { margin: var(--s1) 0 0; font-size: calc(20 * var(--u)); color: rgb(255 255 255 / 0.84); }
 .detail p { margin: 0 0 var(--s3); color: rgb(255 255 255 / 0.84); }
 .facts { margin: 0; width: calc(430 * var(--u)); max-width: 100%; }
 .facts div { display: flex; justify-content: space-between; padding: calc(8 * var(--u)) 0; border-top: 1px solid rgb(255 255 255 / 0.25); }
@@ -241,10 +247,15 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
 }
 
 /* The loading screen is the title screen with the lights still off. */
-#boot { position: fixed; inset: 0; background: var(--ink); color: var(--text); font: 500 var(--t-body) / 1.35 'Space Grotesk', system-ui, sans-serif; transition: opacity 600ms; }
+#boot, .departure { position: fixed; inset: 0; background: var(--ink); color: var(--text); font: 500 var(--t-body) / 1.35 'Space Grotesk', system-ui, sans-serif; transition: opacity 600ms; }
+#boot { --share: 0; }
 #boot[data-done] { opacity: 0; }
-#boot [role='status'] { margin: var(--s3) 0 0; color: var(--text-soft); max-width: 32em; }
-#boot { justify-content: flex-start; }
+#boot [role='status'], .departure p { margin: var(--s3) 0 0; color: var(--text-soft); max-width: 32em; }
+#boot, .departure { justify-content: flex-start; }
+/* Between routes the outline of the next one takes the place of the tail light, and fills from its start line. */
+.journey { display: block; width: min(44vh, 60vw); margin: var(--s4) 0 0 calc(-0.03 * min(44vh, 60vw)); fill: none; stroke: rgb(255 255 255 / 0.24); stroke-width: 2.2; stroke-linejoin: round; }
+.journey path + path { stroke: var(--ember); stroke-dasharray: var(--share, 0) 2; }
+#boot:not([data-journey]) .journey, #boot[data-journey] .tail-light, #boot[data-failed] .journey { display: none; }
 #boot[data-failed] .tail-light { display: none; }
 
 @media (orientation: portrait) {
