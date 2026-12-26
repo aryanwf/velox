@@ -48,6 +48,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
     get selectKey() {
       return navigator.onPad ? padLabel(0) : keyLabel('Enter');
     },
+    refreshHints: () => writeHints(),
     has: (name) => screens.has(name),
     changed() {
       savePreferences(preferences);
@@ -140,16 +141,26 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
     menu.append(el);
   }
   menu.append(hints);
+  menu.addEventListener('focusin', () => writeHints());
   root.append(menu, drivingHint);
+
+  /** Whether Enter would buy what is being tried on. */
+  function garageOffer(): boolean {
+    const buy = current === 'garage' ? menu.querySelector<HTMLButtonElement>('.buy') : null;
+    return buy !== null && !buy.hidden && !buy.disabled && document.activeElement?.hasAttribute('data-adjust') === true;
+  }
 
   function writeHints(): void {
     const pad = navigator.onPad;
     const hint = (key: string, text: string) => h('span', {}, h('kbd', {}, key), text);
     const deeper = stack.length > 0 || base !== 'title';
     const tabbed = current !== null && screens.get(current)!.tab !== undefined;
+    const active = document.activeElement as HTMLElement | null;
+    const enter = garageOffer() ? 'Buy' : (active?.dataset['enter'] ?? 'Select');
     hints.replaceChildren(
       ...(tabbed ? [h('span', {}, h('kbd', {}, pad ? padLabel(4) : 'Q'), h('kbd', {}, pad ? padLabel(5) : 'E'), 'Page')] : []),
-      hint(pad ? padLabel(0) : keyLabel('Enter'), 'Select'),
+      ...(active?.hasAttribute('data-adjust') ? [h('span', {}, h('kbd', {}, '←'), h('kbd', {}, '→'), 'Change')] : []),
+      ...(enter ? [hint(pad ? padLabel(0) : keyLabel('Enter'), enter)] : []),
       ...(deeper ? [hint(pad ? padLabel(1) : keyLabel('Escape'), stack.length > 0 ? 'Back' : base === 'pause' ? 'Resume' : 'Title')] : []),
     );
   }

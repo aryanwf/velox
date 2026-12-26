@@ -26,6 +26,8 @@ export interface MenuHost {
   readonly preferences: Preferences;
   /** What selects: Enter, or the button of the gamepad in use. */
   readonly selectKey: string;
+  /** After what Enter does has changed. `data-enter` on a control names it; empty means nothing. */
+  refreshHints(): void;
   /** Whether that screen exists. */
   has(name: string): boolean;
   show(name: string): void;

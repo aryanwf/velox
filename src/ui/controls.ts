@@ -37,6 +37,7 @@ export function slider(label: string, get: () => number, set: (value: number) =>
   const text = h('output');
   const el = line(label, note, h('div', { class: 'slider' }, ticks.el, text));
   el.setAttribute('role', 'slider');
+  el.setAttribute('data-enter', '');
   el.setAttribute('aria-label', label);
   el.setAttribute('aria-valuemin', '0');
   el.setAttribute('aria-valuemax', '100');
@@ -70,8 +71,10 @@ export function stepper(
   const COUNT = 20;
   const ticks = new Ticks(COUNT);
   const text = h('output');
-  const el = line(label, ends ? `${ends[0]} to ${ends[1].toLowerCase()}` : '', h('div', { class: 'slider' }, ticks.el, text));
+  const scale = ends ? h('div', { class: 'scale' }, ticks.el, h('small', {}, h('span', {}, ends[0]), h('span', {}, ends[1]))) : ticks.el;
+  const el = line(label, '', h('div', { class: 'slider' }, scale, text));
   el.setAttribute('role', 'slider');
+  el.setAttribute('data-enter', '');
   el.setAttribute('aria-label', label);
   el.setAttribute('aria-valuemin', String(range.min));
   el.setAttribute('aria-valuemax', String(range.max));
@@ -102,6 +105,8 @@ export function choice<T extends string>(
   note = '',
   /** Enter, before it moves on: returns true when it did something else, such as buying what is shown. */
   confirm: () => boolean = () => false,
+  /** A word under the value, such as its price. */
+  status: () => string = () => '',
 ): Control {
   const text = h('output');
   const arrow = (step: -1 | 1, path: string) => {
@@ -113,11 +118,14 @@ export function choice<T extends string>(
     });
     return el;
   };
-  const el = line(label, note, h('div', { class: 'choice' }, arrow(-1, 'M15 5l-7 7 7 7'), text, arrow(1, 'M9 5l7 7-7 7')));
+  const under = h('small');
+  const el = line(label, note, h('div', { class: 'choice' }, arrow(-1, 'M15 5l-7 7 7 7'), h('div', { class: 'value' }, text, under), arrow(1, 'M9 5l7 7-7 7')));
   el.setAttribute('role', 'button');
   const refresh = () => {
     text.textContent = options.find(([value]) => value === get())?.[1] ?? '';
-    el.setAttribute('aria-label', `${label}: ${text.textContent}`);
+    under.textContent = status();
+    under.hidden = under.textContent === '';
+    el.setAttribute('aria-label', [`${label}: ${text.textContent}`, under.textContent].filter(Boolean).join(', '));
   };
   const move = (step: number) => {
     const at = options.findIndex(([value]) => value === get());
