@@ -157,7 +157,7 @@ ctx.surfaces.bend(material)          // any other built-in material
 **Light on other objects and volumetric glow** come from registered emitters:
 
 ```ts
-const lamp = ctx.lights.add({ position, color, intensity, range, volumetric, priority, enabled });
+const lamp = ctx.lights.add({ kind: 'lamp', position, color, intensity, range, volumetric, priority, enabled });
 lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 ```
 
@@ -184,7 +184,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - The hero has three models: simple (`FLAT`), in between (`STAGE1`) and final (`FULL`).
 - `VehicleConfig` (`src/core/vehicleConfig.ts`) is how a car looks: paint, lights, wear, livery, number and parts. It is plain JSON. Save it as is, load it through `parseVehicleConfig`, show it with `vehicles.applyConfig(config)`. `PART_CATALOG` lists the options with labels for the garage UI.
 - `vehicles.attachPoint(name, out)` gives thrusters, pods, tail lamps and spark points on the moving body. Add `ctx.space.bendX(z)` for effects that do not bend themselves.
-- Gameplay may set `podTilt` and `damage` on `PlayerState`. Heave is `bob`. While `podTilt` is missing, Vehicles derives it.
+- Gameplay sets `damage` on every vehicle, and `indicator` and `wrecked` on traffic; it may set `podTilt` on `PlayerState`. Heave is `bob`. While `podTilt` is missing, Vehicles derives it.
 - Flyers are scenery owned by Vehicles. The simulation does not know about them.
 
 ## Camera and framing
@@ -205,7 +205,7 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 
 ## Events
 
-`ctx.bus` carries `stage:changed`, `game:started`, `game:reset`, `game:crash`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.
+`ctx.bus` carries `stage:changed`, `game:started`, `game:reset`, `game:crash`, `game:contact`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.
 
 ## Budgets
 
@@ -235,9 +235,21 @@ URL parameters:
 | `stage=0..6` | starting stage; development builds only, 6 otherwise |
 | `t=12` | step to this second and freeze |
 | `autodrive=1` | the game drives |
+| `speed=150` | holds this speed in km/h, to compare stills |
+| `tune=1` | sliders for the driving and camera values |
 | `hud=1`, `speed` or `0` | everything, km/h only (as in the reel), nothing |
 | `quality=low`, `medium`, `high` or `ultra` | preset |
 | `wipe=0.5&wipeFrom=0` | hold the wipe line there, `stage` on the left; development builds only |
+
+Player settings that apply at once live in `ctx.settings` (`src/core/settings.ts`), and can be set in the URL too:
+
+| | |
+|---|---|
+| `blur=0..1` | motion blur strength, 0 is off |
+| `drops=0` | no raindrops on the lens |
+| `dynres=0` | fixed resolution |
+| `weather=clear`, `drizzle`, `rain` or `storm` | stages 5 and 6 |
+| `time=dusk`, `night` or `dawn` | stages 5 and 6 |
 
 `window.__game` (types in `src/core/debug.ts`): `state`, `stepTo(t)`, `resume()`, `setStage(n, wipe)`, `bench(frames)`.
 

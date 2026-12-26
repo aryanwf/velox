@@ -18,6 +18,7 @@ import type { EventBus } from './events';
 import type { LightRegistry } from './lights';
 import type { UrlParams } from './params';
 import type { Rng } from './rng';
+import type { GraphicsSettings } from './settings';
 import type { RoadSpace } from './space';
 import type { Stage, StageMaterials } from './stages';
 import type { GameUi } from './ui';
@@ -80,7 +81,7 @@ export interface PlayerState extends VehicleState {
   /** How far the pods lean into a turn, radians, + leans right. Follows `steer` when absent. */
   podTilt?: number;
   /** 0 intact .. 1 wrecked, lasting. Drives scratches, dents and loose parts. */
-  damage?: number;
+  damage: number;
 }
 
 export interface TrafficCarState extends VehicleState {
@@ -90,6 +91,12 @@ export interface TrafficCarState extends VehicleState {
   /** 0..1, picks paint and wear. Changes when a car is recycled. */
   variant: number;
   lane: number;
+  /** Flashing side: -1 left, 1 right. */
+  indicator: -1 | 0 | 1;
+  /** 0 intact .. 1. */
+  damage: number;
+  /** Out of control for good: lights fail, hazards flash, pods sag. */
+  wrecked: boolean;
 }
 
 /** How fast it should feel, for everything that sells speed: camera, motion blur, rain, wind. Written once per step. */
@@ -227,6 +234,8 @@ export interface GameContext {
   readonly camera: PerspectiveCamera;
   readonly params: UrlParams;
   readonly quality: QualitySettings;
+  /** Changeable while running; the object itself stays the same. */
+  readonly settings: GraphicsSettings;
   readonly rng: Rng;
   readonly bus: EventBus;
   readonly space: RoadSpace;

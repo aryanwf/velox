@@ -5,6 +5,8 @@ import type { Color, Vector3 } from 'three';
  * (fixed-size pool, so shaders never recompile) and into volumetric glow.
  */
 export interface LightEmitter {
+  /** Shape of the glow in haze: a lamp shines down in a cone, a sign glows all around, vehicle lights stay close to the car. */
+  readonly kind: 'lamp' | 'sign' | 'vehicle';
   /** Render space on the straight street; the bend is added by render. Owners update it when they move or on 'origin:shift'. */
   readonly position: Vector3;
   readonly color: Color;
