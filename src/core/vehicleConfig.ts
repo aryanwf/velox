@@ -93,8 +93,8 @@ export function defaultVehicleConfig(model: VehicleModelId = 'h7'): VehicleConfi
     version: VEHICLE_CONFIG_VERSION,
     model,
     paint: {
-      primary: { color: '#e0a010', finish: 'satin' },
-      secondary: { color: '#a3a6a4', finish: 'matte' },
+      primary: { color: '#e6ad0c', finish: 'satin' },
+      secondary: { color: '#b9c3ca', finish: 'matte' },
       accent: { color: '#101214', finish: 'satin' },
       trim: { color: '#14171a', finish: 'satin' },
     },
