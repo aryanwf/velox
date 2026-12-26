@@ -665,9 +665,13 @@ function walkers(plan: ChunkPlan, side: number, rng: Rng, blocked: [number, numb
     from = Math.max(from, b);
   }
   if (free.length === 0) return;
+  const crowd = free.map(() => 0);
   for (const { keep, seed, at } of rolls) {
     if (keep > density * 0.8) continue;
-    const [a, b] = free[seed % free.length]!;
+    const spot = seed % free.length;
+    const [a, b] = free[spot]!;
+    // One group for every 6 m, so nobody walks through anybody all the time.
+    if (++crowd[spot]! > Math.ceil((b - a) / 6)) continue;
     const own = rng.fork('person', seed);
     const half = Math.min((b - a) / 2, own.range(4, 14));
     const middle = a + half + at * (b - a - 2 * half);

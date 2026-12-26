@@ -180,9 +180,9 @@ export const airExtension: SurfaceExtension = {
         p.x += 0.35 * airUv.y * sin(uTime * 0.6 + vAir.w * 9.0);
         float puff = cityNoise(vec2(p.x * 1.6 + vAir.w * 17.0, p.y * 1.1 - rise * 1.6)) * 0.6
           + cityNoise(vec2(p.x * 3.7 - 5.0, p.y * 2.3 - rise * 2.9 + vAir.w * 31.0)) * 0.4;
-        float spread = mix(0.12, 0.48, smoothstep(0.0, 0.8, airUv.y));
+        float spread = mix(0.17, 0.5, smoothstep(0.0, 0.8, airUv.y));
         float shape = smoothstep(spread, spread * 0.25, abs(airUv.x - 0.5)) * smoothstep(0.0, 0.05, airUv.y) * smoothstep(1.0, 0.25, airUv.y);
-        diffuseColor.a = 0.62 * shape * smoothstep(0.25, 0.75, puff) * airNear;
+        diffuseColor.a = 0.9 * shape * smoothstep(0.2, 0.7, puff) * airNear;
         airGlow = mix(vec3(0.3, 0.23, 0.15), vec3(0.16, 0.16, 0.15), airUv.y);
       } else {
         // Drops that let go of the edge at their own moment and speed up as they fall.
