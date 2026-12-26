@@ -203,8 +203,8 @@ if (uCarNight > 0.0) {
         vec3 l = vec3(to.x * place.w + to.z * place.z, to.y, -to.x * place.z + to.z * place.w);
         float facing = max(dot(normal, normalize(mat3(viewMatrix) * l)), 0.0);
         // The road is lit at a very flat angle. Its grain catches more of that than a perfectly smooth plane would.
-        float light = shine.z * beam * pow(facing, 0.55) * 7000.0 / (dot(to, to) + 6.0);
-        nsrSum += vec3(1.0, 0.95, 0.86) * light / (1.0 + 0.12 * light) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
+        float light = shine.z * beam * pow(facing, 0.55) * 20000.0 / (dot(to, to) + 6.0);
+        nsrSum += vec3(1.0, 0.95, 0.86) * light / (1.0 + 0.045 * light) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
       }
     }
     float behind = local.y - shine.y;
