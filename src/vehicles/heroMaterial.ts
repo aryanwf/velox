@@ -361,6 +361,12 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   // Spill of the car's own lights on the panels around them.
   vec2 toBar = vec2(max(abs(vPlace.x) - 0.85, 0.0), length(vec2(vPlace.y - 0.79, vPlace.z - 2.27)));
   reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[8] * uZoneLight[0] * 0.055 * exp(-dot(toBar, toBar) * 90.0);
+  // What the wet road throws back up: without it tyres and valance are a black hole behind the lamps.
+  vec3 bounce = vec3(0.95, 0.80, 0.58) * (0.16 + 0.10 * uWetness) * (0.65 - 0.35 * worldNormal.y) * smoothstep(0.75, 0.05, vPlace.y);
+  vec3 toLamp = vec3(clamp(vPlace.x, -0.8, 0.8), 0.76, 2.36) - vPlace;
+  float lampAt = dot(toLamp, toLamp) + 0.06;
+  bounce += uZoneColor[8] * uZoneLight[0] * 0.022 * max(dot(worldNormal, toLamp) / sqrt(lampAt) + 0.35, 0.0) / lampAt * smoothstep(0.6, 1.4, vPlace.z);
+  reflectedLight.directDiffuse += (diffuseColor.rgb + (zone == 6 ? 0.035 : 0.0)) * bounce * mix(0.4, 1.0, ao) * uNight * (1.0 - uStudio);
   // Underglow, if the owner fitted any.
   reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[10] * 1.2 * smoothstep(0.45, 0.05, vPlace.y) * (0.6 - 0.4 * worldNormal.y);
   reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * vec3(1.0, 0.95, 0.84) * key * ao * 0.52 * uNight * (1.0 - uStudio);

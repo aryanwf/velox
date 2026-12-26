@@ -575,10 +575,34 @@ def report():
     print("TRIS", sum(tris.values()), tris, flush=True)
 
 
+def lighter_copies(meshes):
+    """'mid_' for rivals close by, 'far_' for the mirror and for rivals further off. Same parts, zones and masks."""
+    copies = []
+    for level, ratio, skip in (("mid", .34, ("steering",)), ("far", .09, ("steering", "decal", "caliper"))):
+        total = 0
+        for ob in meshes:
+            if ob["part"].startswith(skip):
+                continue
+            copy = bpy.data.objects.new(f"{level}_{ob['part']}", ob.data.copy())
+            copy["part"] = copy.name
+            bpy.context.scene.collection.objects.link(copy)
+            if not ob["part"].startswith("decal"):
+                dec = copy.modifiers.new("dec", "DECIMATE")
+                # Wheels must stay round.
+                dec.ratio = max(ratio, .16) if ob["part"].split("_")[0] in WHEEL_PARTS else ratio
+                apply_modifiers(copy)
+                finish_smooth(copy, 40)
+            total += sum(len(p.vertices) - 2 for p in copy.data.polygons)
+            copies.append(copy)
+        print("LOD", level, total, "tris, all options", flush=True)
+    return copies
+
+
 def export_car(name, folder):
     """Merges by part, bakes the wear masks on the GPU and writes <name>.glb."""
     meshes = merge_parts()
     vertex_masks([ob for ob in meshes if ob["part"] != "glass" and not ob["part"].startswith("decal")])
+    meshes += lighter_copies(meshes)
     for key, (at, tilt) in EMPTIES.items():
         empty = bpy.data.objects.new(key + "_at", None)
         empty.location = G(*at)

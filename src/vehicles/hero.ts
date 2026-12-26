@@ -33,6 +33,8 @@ interface Corner {
 
 /** Parts that are modelled once at the origin and fitted to the four corners. */
 const WHEEL_PART = /^(rims|tyres|disc|caliper)_(?:([a-z]+)_)?([FR])$/;
+/** Lighter copies made by lighter_copies() in tools/blender/carlib.py. */
+const LEVEL = /^(mid|far)_(.*)$/;
 
 /** The model is built by tools/blender/h7.py. */
 export function createHero(ctx: GameContext): Hero {
@@ -65,9 +67,14 @@ export function createHero(ctx: GameContext): Hero {
 
   for (const node of [...model.scene.children]) {
     if (!(node instanceof Mesh)) continue;
-    const { name } = node;
+    const [, level, base] = LEVEL.exec(node.name) ?? [];
+    // The player's car needs no middle level: it is for rivals.
+    if (level === 'mid') continue;
+    const name = base ?? node.name;
+    // The mirror draws the light copy, everything else the full car.
+    const layer = level === 'far' ? LAYER.REFLECTION_ONLY : LAYER.DETAIL_NO_REFLECT;
     node.material = name === 'glass' ? materials.glass : name.startsWith('decal') ? materials.decals : materials.body;
-    node.layers.set(LAYER.SHARED);
+    node.layers.set(layer);
     if (name === 'glass') node.renderOrder = 2;
     else if (name.startsWith('decal')) node.renderOrder = 1;
     const wheel = WHEEL_PART.exec(name);
@@ -75,7 +82,7 @@ export function createHero(ctx: GameContext): Hero {
       corners.forEach(({ hub, spinner }, i) => {
         if ((i < 2 ? 'F' : 'R') !== wheel[3]) return;
         const copy = new Mesh(node.geometry, node.material);
-        copy.layers.set(LAYER.SHARED);
+        copy.layers.set(layer);
         if (wheel[1] === 'caliper') {
           if (i % 2 === 0) copy.scale.x = -1;
           hub.add(copy);
