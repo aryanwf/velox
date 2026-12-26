@@ -1,6 +1,6 @@
 import { Color, Euler, Matrix4, Quaternion, Vector3, type Material } from 'three';
 import { LAYER } from '../core/stages';
-import { lerpState, type FrameInfo, type GameContext } from '../core/types';
+import { lerpState, type FrameInfo, type GameContext, type ParkedVehicle } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { TRAFFIC_MODELS } from './assets/traffic';
 import { Fleet, type Signal, type TrafficMaterials } from './trafficMaterial';
@@ -20,6 +20,9 @@ const PAINT: Readonly<Record<string, readonly number[]>> = {
   bus: [0x17424a, 0x9c9a8c, 0x5a1512, 0x1d3a52, 0x8a6414],
 };
 const ONE = new Vector3(1, 1, 1);
+/** Parked vehicles have every lamp off. The shader reads this from the brake value. */
+const LAMPS_OFF = -1;
+export const MAX_PARKED = 72;
 
 const fraction = (v: number) => v - Math.floor(v);
 
@@ -27,7 +30,12 @@ const fraction = (v: number) => v - Math.floor(v);
  * One set of instanced meshes per vehicle type and level of detail: draw calls do not grow with traffic.
  * The mirror never sees the near model. Close cars get the middle one there, on a layer of its own.
  */
-export function createTraffic(ctx: GameContext, materials: TrafficMaterials, max: number): (frame: FrameInfo) => void {
+export function createTraffic(
+  ctx: GameContext,
+  materials: TrafficMaterials,
+  maxDriving: number,
+): (frame: FrameInfo, parked: readonly ParkedVehicle[]) => void {
+  const max = maxDriving + MAX_PARKED;
   const { scene, space } = ctx;
 
   const types = TRAFFIC_SPECS.map(({ name }) => {
@@ -56,7 +64,7 @@ export function createTraffic(ctx: GameContext, materials: TrafficMaterials, max
   const position = new Vector3();
   const color = new Color();
 
-  return (frame) => {
+  return (frame, parked) => {
     for (const type of types) for (const fleet of type.all) fleet.begin();
     // Not the camera: it moves after the vehicles, and has not moved at all in the first frame.
     const player = lerpState(frame.sim.player, frame.alpha).s;
@@ -79,6 +87,17 @@ export function createTraffic(ctx: GameContext, materials: TrafficMaterials, max
       const brake = car.wrecked && Math.sin(frame.time * 31 + car.id) + Math.sin(frame.time * 12.7) < 1.1 ? -1 : car.brake;
       const distance = Math.abs(s - player);
       for (const fleet of distance < NEAR ? type.near : distance < MID ? type.mid : type.far) fleet.add(matrix, color, wear, brake, seed, signal);
+    }
+    let standing = 0;
+    for (const { s, x, y, yaw, type: index, variant } of parked) {
+      const type = types[index];
+      if (!type || s < player - BEHIND) continue;
+      if (++standing > MAX_PARKED) break;
+      matrix.compose(position.set(x, y, space.toZ(s)), rotation.setFromEuler(euler.set(0, yaw, 0, 'YXZ')), type.scale);
+      color.set(type.paint[Math.floor(variant * type.paint.length)] ?? type.paint[0]!);
+      const distance = Math.abs(s - player);
+      const wear = 0.35 + 0.65 * fraction(variant * 17.3);
+      for (const fleet of distance < NEAR ? type.near : distance < MID ? type.mid : type.far) fleet.add(matrix, color, wear, LAMPS_OFF, fraction(variant * 61.7));
     }
     for (const type of types) for (const fleet of type.all) fleet.end();
   };

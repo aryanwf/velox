@@ -46,6 +46,7 @@ const ctx: GameContext = {
 render.attach(ctx);
 const world = createWorld(ctx);
 const vehicles = createVehicles(ctx);
+vehicles.setParked(world.parked);
 const game = createGame(ctx, hudRoot);
 const clock = new FixedClock((dt) => game.step(dt));
 
