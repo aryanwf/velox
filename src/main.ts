@@ -55,6 +55,7 @@ await loading.step('Building the city', 0.58);
 const world = createWorld(ctx);
 await loading.step('Fuelling the car', 0.68);
 const vehicles = createVehicles(ctx);
+vehicles.setParked(world.parked);
 const game = createGame(ctx);
 const ui = createUi(ctx, uiRoot, game.ui, preferences);
 const clock = new FixedClock((dt) => game.step(dt));
@@ -76,6 +77,7 @@ function drawFrame(): void {
   world.update(frame);
   vehicles.update(frame);
   game.update(frame);
+  vehicles.garage.aim(ctx.camera);
   ui.update(frame);
   render.render(frame);
   dirty = false;

@@ -39,6 +39,7 @@ export interface HeroUniforms {
   readonly uZoneLight: IUniform<number[]>;
   readonly uWear: IUniform<number>;
   readonly uDamage: IUniform<number>;
+  readonly uStudio: IUniform<number>;
   readonly uLivery: IUniform<number>;
   readonly uDecals: IUniform<Texture | null>;
 }
@@ -64,12 +65,50 @@ vCarNormal = normal;
 vStreetNormal = mat3(modelMatrix) * normal;
 `;
 
+/** Diffuse light from the softboxes in garage.ts at a point given from the turntable. */
+export const ROOM_LIGHT = /* glsl */ `
+vec3 roomLight(vec3 p, vec3 n) {
+  vec3 sum = vec3(0.10, 0.105, 0.11) * (0.75 + 0.25 * n.y);
+  for (int i = 0; i < 4; i++) {
+    bool low = i > 1;
+    float side = i % 2 == 0 ? -1.0 : 1.0;
+    vec3 lamp = vec3(side * (low ? 7.5 : 2.6), low ? 2.2 : 4.1, clamp(p.z, -3.5, 3.5));
+    vec3 d = lamp - p;
+    float l2 = dot(d, d) + 0.6;
+    sum += (low ? vec3(0.82, 0.92, 1.0) * 13.0 : vec3(1.0, 0.95, 0.87) * 15.0) * max(dot(n, d) / sqrt(l2) * 0.85 + 0.15, 0.0) / l2;
+  }
+  for (int i = 0; i < 2; i++) {
+    vec3 d = vec3(clamp(p.x, -2.0, 2.0), 3.4, i == 0 ? -6.0 : 6.0) - p;
+    float l2 = dot(d, d) + 0.6;
+    sum += vec3(1.0, 0.95, 0.87) * 13.0 * max(dot(n, d) / sqrt(l2) * 0.85 + 0.15, 0.0) / l2;
+  }
+  return sum;
+}
+`;
+
 /**
  * There is no environment map: the street is known, so reflections of its lamps, signs and glow are computed.
  * The lamp rows slide over the paint as the car drives. Shared with the glass.
  */
 export const STREET_REFLECTION = /* glsl */ `
+/** The softboxes of garage.ts, seen from the car. */
+vec3 studioReflection(vec3 dir, float rough) {
+  float soft_ = 0.05 + rough * 0.9;
+  vec3 seen = mix(vec3(0.035, 0.036, 0.038), vec3(0.13, 0.14, 0.15), smoothstep(-0.3, 0.9, dir.y));
+  if (dir.y > 0.01) {
+    vec2 hit = dir.xz * (3.4 / dir.y);
+    float edge = soft_ * 2.6;
+    float side = smoothstep(0.55 + edge, 0.55 - edge * 0.3, abs(abs(hit.x) - 2.6)) * smoothstep(3.5 + edge, 3.5 - edge, abs(hit.y));
+    float ends = smoothstep(0.25 + edge, 0.25 - edge * 0.2, abs(abs(hit.y) - 4.5)) * smoothstep(2.0 + edge, 2.0 - edge, abs(hit.x));
+    seen += vec3(1.0, 0.95, 0.87) * (side * 11.0 + ends * 7.0) / (1.0 + rough * 2.0);
+  }
+  // Cool strip along the walls.
+  seen += vec3(0.35, 0.75, 1.0) * 0.35 * exp(-pow((dir.y - 0.05) / (0.02 + rough * 0.3), 2.0)) / (1.0 + rough * 5.0);
+  return seen;
+}
+
 vec3 streetReflection(vec3 from, vec3 dir, float rough, float night) {
+  if (uStudio > 0.5) return studioReflection(dir, rough);
   float blur = 0.03 + rough;
   float up = dir.y;
   vec3 day = mix(vec3(0.30, 0.34, 0.38), vec3(0.42, 0.54, 0.68), smoothstep(-0.05, 0.7, up));
@@ -103,7 +142,9 @@ vec3 streetReflection(vec3 from, vec3 dir, float rough, float night) {
     vec3 tint = pick > 0.9 ? vec3(0.2, 0.75, 1.0) : pick > 0.82 ? vec3(1.0, 0.2, 0.1) : vec3(1.0, 0.8, 0.52);
     dark += tint * sign_ * 1.3 / (1.0 + blur * 3.0);
   }
-  return mix(day, dark, night);
+  // Where the road's mirror image shows the real street, use that.
+  vec4 seen = nsrStreet(dir, rough);
+  return mix(mix(day, dark, night), seen.rgb, seen.a);
 }
 `;
 
@@ -117,6 +158,7 @@ varying vec3 vStreetNormal;
 uniform vec3 uZoneColor[16];
 uniform vec4 uZoneSurface[16];
 uniform float uZoneLight[5];
+uniform float uStudio;
 uniform float uWear;
 uniform float uDamage;
 uniform float uLivery;
@@ -143,6 +185,7 @@ float carScratch(vec2 p, float amount) {
   float where = carNoise(vec3(p * 5.0, 8.0));
   return smoothstep(0.022, 0.004, line) * smoothstep(1.0 - amount, 1.12 - amount, where);
 }
+${ROOM_LIGHT}
 ${STREET_REFLECTION}
 `;
 
@@ -158,7 +201,7 @@ float big = carFbm(vCar * 2.6);
 float fine = carFbm(vCar * 19.0);
 if (zone >= ${FIRST_LIGHT} && zone < ${FIRST_LIGHT + 5}) {
   // Bright light sources burn towards white in the middle.
-  carGlow = mix(carBase, vec3(1.0), zone == 10 ? 0.38 : 0.0) * uZoneLight[zone - ${FIRST_LIGHT}];
+  carGlow = mix(carBase, zone == 8 ? vec3(1.0, 0.42, 0.10) : vec3(1.0), zone == 10 ? 0.38 : zone == 8 ? 0.22 : 0.0) * uZoneLight[zone - ${FIRST_LIGHT}];
   carBase *= 0.25;
 }
 ${decal ? /* glsl */ `
@@ -188,7 +231,7 @@ if (painted) {
   // Sun-bleached and stained in broad patches.
   carBase *= mix(1.0, 0.74 + 0.42 * big, carWear);
   // Edges chip first: undercoat, then metal.
-  float chipAt = masks.g * (0.65 + 0.75 * fine) + 0.16 * smoothstep(0.62, 0.85, big);
+  float chipAt = masks.g * (0.65 + 0.75 * fine) * smoothstep(0.36, 0.58, carNoise(vCar * 4.0 + 20.0)) + 0.16 * smoothstep(0.62, 0.85, big);
   float chip = smoothstep(1.00 - carWear * 0.80, 1.08 - carWear * 0.80, chipAt);
   float spot = smoothstep(0.80 - 0.10 * carWear, 0.84 - 0.10 * carWear, fine) * smoothstep(0.45, 0.7, big) * carWear;
   chip = max(chip, spot);
@@ -208,7 +251,7 @@ if (painted) {
 float low = smoothstep(0.75, 0.30, vCar.y);
 float runs = carNoise(vec3(vCar.x * 26.0, vCar.y * 1.6, vCar.z * 26.0)) * (1.0 - abs(vCarNormal.y));
 float seam = smoothstep(0.12, 0.55, masks.b);
-float dirt = seam * (0.55 + 0.6 * fine) + (low * 0.55 + 0.30 * runs * smoothstep(1.05, 0.55, vCar.y)) * smoothstep(0.30, 0.65, big + 0.25 * fine)
+float dirt = seam * (0.35 + 0.45 * fine) + (low * 0.55 + 0.30 * runs * smoothstep(1.05, 0.55, vCar.y)) * smoothstep(0.30, 0.65, big + 0.25 * fine)
   + 0.42 * smoothstep(0.46, 0.72, big) * (0.5 + 0.8 * fine);
 dirt = clamp(dirt * (0.18 + carWear * 0.95), 0.0, 0.92) * (zone >= ${FIRST_LIGHT} && zone < ${FIRST_LIGHT + 5} ? 0.0 : 1.0);
 carBase = mix(carBase, vec3(0.030, 0.023, 0.016), dirt);
@@ -243,32 +286,40 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   vec3 smoothNormal = normalize(vStreetNormal);
   vec3 coatNormal = normalize(mix(worldNormal, smoothNormal, 0.45));
   // Standing drops on anything that faces up.
-  float wetTop = uRain * smoothstep(0.25, 0.8, smoothNormal.y);
+  float wetTop = uRain * (1.0 - uStudio) * smoothstep(0.25, 0.8, smoothNormal.y);
   if (wetTop > 0.0) {
     vec2 grid = vCar.xz * 62.0;
     vec2 id = floor(grid);
     vec2 off = fract(grid) - 0.5 - 0.5 * (vec2(nsrHash(id + 40.0), nsrHash(id + 90.0)) - 0.5);
     float size = 0.12 + 0.22 * nsrHash(id + 140.0);
     float d = length(off);
+    // Fades out before the drops become smaller than a pixel and sparkle.
+    wetTop *= smoothstep(0.9, 0.3, max(length(dFdx(grid)), length(dFdy(grid))));
     float drop = smoothstep(size, size * 0.7, d) * step(0.45, nsrHash(id + 190.0));
     coatNormal = normalize(coatNormal + vec3(off.x, 0.0, off.y) * drop * 2.6 * wetTop);
   }
   vec3 mirrored = reflect(-toEye, coatNormal);
   float open_ = ao * ao;
-  float coat = max(carSurface.z, uWetness * 0.6 * (1.0 - 0.5 * dirt) * (zone == 6 ? 0.3 : 1.0));
+  float coat = max(carSurface.z, uWetness * (1.0 - uStudio) * 0.6 * (1.0 - 0.5 * dirt) * (zone == 6 ? 0.3 : 1.0));
   // A worn, satin surface scatters most of the sheen at shallow angles.
   float grazing = pow(1.0 - clamp(dot(coatNormal, toEye), 0.0, 1.0), 5.0) * mix(0.12, 0.8, coat * coat);
   vec3 base = streetReflection(vNsrStraight, reflect(-toEye, worldNormal), roughnessFactor, uNight);
   vec3 f0 = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor);
   reflectedLight.indirectSpecular += base * (f0 + (1.0 - f0) * grazing * (1.0 - roughnessFactor)) * open_ * (1.0 - 0.5 * roughnessFactor);
   vec3 lacquer = streetReflection(vNsrStraight, mirrored, 0.02 + 0.10 * (1.0 - coat), uNight);
-  reflectedLight.indirectSpecular += lacquer * coat * (0.04 + 0.96 * grazing) * open_;
+  reflectedLight.indirectSpecular += lacquer * coat * (0.055 + 0.09 * uWetness * (1.0 - uStudio) + 0.855 * grazing) * open_;
   // Light from the street as a whole, so the car never sinks into the dark.
   vec3 around = streetReflection(vNsrStraight, normalize(worldNormal + vec3(0.0, 0.25, 0.0)), 1.0, uNight);
-  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * 0.35;
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * mix(mix(0.10, 0.35, smoothstep(0.40, 0.95, vCar.y)), 0.25, uStudio);
   // Soft key from above and behind, as if the street behind the camera lit the car.
-  float key = pow(clamp(dot(worldNormal, vec3(0.10, 0.80, 0.59)) * 0.6 + 0.4, 0.0, 1.0), 1.5);
-  reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * vec3(1.0, 0.95, 0.84) * key * ao * 0.40 * uNight;
+  float key = pow(clamp(dot(worldNormal, vec3(0.10, 0.93, 0.35)) * 0.72 + 0.28, 0.0, 1.0), 1.7) * smoothstep(0.35, 0.98, vCar.y);
+  if (uStudio > 0.5) reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * roomLight(vCar, worldNormal) * mix(ao, 1.0, 0.15);
+  // Spill of the car's own lights on the panels around them.
+  vec2 toBar = vec2(max(abs(vCar.x) - 0.85, 0.0), length(vec2(vCar.y - 0.79, vCar.z - 2.27)));
+  reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[8] * uZoneLight[0] * 0.055 * exp(-dot(toBar, toBar) * 90.0);
+  float toJet = length(vec3(abs(vCar.x) - 0.31, vCar.y - 0.36, vCar.z - 2.30));
+  reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[10] * uZoneLight[2] * 0.05 * exp(-toJet * toJet * 28.0);
+  reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * vec3(1.0, 0.95, 0.84) * key * ao * 0.52 * uNight * (1.0 - uStudio);
 }
 `;
 
@@ -290,29 +341,30 @@ function extension(uniforms: HeroUniforms, decal: boolean): SurfaceExtension {
   };
 }
 
-const glassExtension: SurfaceExtension = {
+const glassExtension = (uStudio: IUniform<number>): SurfaceExtension => ({
   key: 'hero-glass',
   patch(shader) {
+    shader.uniforms['uStudio'] = uStudio;
     shader.vertexShader =
       'varying vec3 vStreetNormal;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStreetNormal = mat3(modelMatrix) * normal;');
     // FRAGMENT_HEAD of surfaces.ts comes first and declares nsrHash.
     shader.fragmentShader =
-      `varying vec3 vStreetNormal;\nuniform float uNight;\n${STREET_REFLECTION}\n` +
+      `varying vec3 vStreetNormal;\nuniform float uNight;\nuniform float uStudio;\n${STREET_REFLECTION}\n` +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         /* glsl */ `{
           vec3 toEye = normalize(cameraPosition - vNsrWorld);
           vec3 n = normalize(vStreetNormal) * (gl_FrontFacing ? 1.0 : -1.0);
-          float fresnel = 0.05 + 0.95 * pow(1.0 - clamp(dot(n, toEye), 0.0, 1.0), 5.0);
+          float fresnel = 0.13 + 0.87 * pow(1.0 - clamp(dot(n, toEye), 0.0, 1.0), 5.0);
           vec3 seen = streetReflection(vNsrStraight, reflect(-toEye, n), 0.01, uNight);
-          outgoingLight = outgoingLight * 0.4 + seen * fresnel * 1.2;
+          outgoingLight = outgoingLight * 0.4 + seen * fresnel * 1.5;
           diffuseColor.a = clamp(opacity + fresnel, 0.0, 1.0);
         }
         #include <opaque_fragment>`,
       );
   },
-};
+});
 
 export interface HeroMaterials {
   readonly body: MeshStandardMaterial;
@@ -329,6 +381,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
     uZoneLight: { value: [5, 4, 6, 6, 0.8] },
     uWear: { value: 0 },
     uDamage: { value: 0 },
+    uStudio: { value: 0 },
     uLivery: { value: 0 },
     uDecals: { value: decals },
   };
@@ -338,7 +391,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
     'surface',
     extension(uniforms, true),
   );
-  const glass = ctx.surfaces.standard({ roughness: 0.05, transparent: true, opacity: 0.8, depthWrite: false }, 'none', glassExtension);
+  const glass = ctx.surfaces.standard({ roughness: 0.05, transparent: true, opacity: 0.8, depthWrite: false }, 'none', glassExtension(uniforms.uStudio));
   const zoneColor = (zone: Zone) => uniforms.uZoneColor.value[ZONES.indexOf(zone)]!;
 
   return {

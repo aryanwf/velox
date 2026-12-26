@@ -133,7 +133,6 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
       },
       buyCar: () => false,
       buyPart: () => false,
-      buyUpgrade: () => false,
     },
   };
 }
