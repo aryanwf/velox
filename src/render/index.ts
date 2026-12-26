@@ -32,7 +32,8 @@ import { StreetProbe } from './streetProbe';
 import { StageManager } from './stageManager';
 import { createSplashes } from './splashes';
 import { createSpray } from './spray';
-import { createSurfaces, type RoadUniforms, type StreetUniforms } from './surfaces';
+import { createSurfaces, type RoadUniforms, type StreetUniforms, type SunSetup } from './surfaces';
+import { createSunUniforms, SunShadows } from './sunShadows';
 import { VehicleBoxes } from './vehicleBoxes';
 import { VehicleLights } from './vehicleLights';
 import { createWaveTexture } from './waves';
@@ -90,6 +91,17 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uStreetGlow: { value: new Color(0) },
   };
 
+  const sunUniforms = createSunUniforms();
+  const sunSetup: SunSetup = {
+    cascades: 0,
+    taps: { low: 5, medium: 8, high: 14, ultra: 20 }[quality.name],
+    sunFog: false,
+    uFogSun: { value: new Color() },
+    uSunDirection: { value: new Vector3(0, 1, 0) },
+  };
+  const surfaces = createSurfaces(uniforms, road, sunSetup, sunUniforms);
+  let shadows: SunShadows | null = null;
+
   let ctx: GameContext | null = null;
   let pipeline: Pipeline | null = null;
   const stage = new StageManager(params, () => ctx?.bus ?? null);
@@ -135,7 +147,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     ctx!.stageMaterials.apply(target);
   }
 
-  /** A map's own light and air, over the looks of the city. Shadows, grades, shafts, snowfall and mirrorY follow in later PRs. */
+  /** A map's own light and air, over the looks of the city. Snowfall and mirrorY other than 0 follow in later PRs. */
   function applyEnvironment(env: MapEnvironment): void {
     const { scene } = ctx!;
     const dome = scene.getObjectByName('sky');
@@ -149,6 +161,10 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     sun.intensity = env.sun.intensity;
     fog.color.copy(env.fog.color);
     fog.density = env.fog.density;
+    sunSetup.uFogSun.value.copy(env.fog.sunColor);
+    sunSetup.uSunDirection.value.copy(env.sun.direction).normalize();
+    // This glow stands for the city's haze.
+    road.uStreetGlow.value.setRGB(0, 0, 0);
     uniforms.uNight.value = env.night;
     uniforms.uEmissiveScale.value = env.night;
     uniforms.uWetness.value = env.wetness;
@@ -170,7 +186,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   }
 
   return {
-    surfaces: createSurfaces(uniforms, road),
+    surfaces,
     uniforms,
     stage,
     gpu,
@@ -191,6 +207,11 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
 
     setEnvironment(next) {
       environment = next;
+      if (!ctx || !pipeline) throw new Error('attach() has to come before setEnvironment()');
+      sunSetup.sunFog = next !== null;
+      sunSetup.cascades = next?.shadows?.reach.length ?? 0;
+      shadows = next?.shadows ? new SunShadows(renderer, ctx, next, sunUniforms, (m) => surfaces.shadowTwin(m)) : null;
+      pipeline.setEnvironment(next, sunUniforms);
     },
 
     resize(width, height) {
@@ -237,6 +258,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       const split = stage.wiping ? Math.round(stage.line * width) : width;
       if (stage.current >= 3) {
         applyStage(stage.current);
+        shadows?.render();
         probe?.update(frame);
       }
       if (split > 0) {

@@ -13,16 +13,19 @@ import {
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { layerMask, stageFeatures, type Stage } from '../core/stages';
+import type { MapEnvironment } from '../core/environment';
 import type { FrameInfo, GameContext } from '../core/types';
 import { ANTIALIAS_FRAGMENT } from './antialias';
 import { Bloom, BLOOM_TIGHT, BLOOM_WIDE } from './bloom';
 import type { RoadUniforms } from './surfaces';
+import { GRADES } from './grades';
 import { STAGE_LOOKS } from './looks';
 import { LENS_DROPS, LensDrops } from './lensDrops';
 import { MotionBlur } from './motionBlur';
 import { Occlusion } from './occlusion';
 import { FULLSCREEN_VERTEX, OUTPUT_FRAGMENT } from './postShaders';
 import type { Particles } from './particles';
+import type { SunUniforms } from './sunShadows';
 import type { VehicleBoxes } from './vehicleBoxes';
 import { Volumetrics } from './volumetrics';
 
@@ -69,6 +72,11 @@ export class Pipeline {
       uExposure: { value: 1 },
       uGrade: { value: 1 },
       uLift: { value: new Vector3() },
+      uShadows: { value: new Vector3() },
+      uHighlights: { value: new Vector3() },
+      uSplit: { value: new Vector2() },
+      uSaturation: { value: new Vector2() },
+      uTone: { value: new Vector3() },
       uSize: { value: this.size },
       uWipeX: { value: -1 },
       uBoost: { value: 0 },
@@ -85,6 +93,7 @@ export class Pipeline {
     uniforms: { tColor: { value: this.finalTarget.texture }, uSize: { value: this.size }, uTime: { value: 0 }, uGrain: { value: 0 } },
   });
   private readonly occlusion: Occlusion;
+  private environment: MapEnvironment | null = null;
   private readonly uvToWorld = new Matrix4();
   private readonly forward = new Vector3();
   private readonly target = new Vector3();
@@ -108,6 +117,12 @@ export class Pipeline {
     this.motionBlur = new MotionBlur(renderer, ctx, boxes);
     ctx.uniforms.uReflectionMap.value = this.mirrorTarget.texture;
     road.uReflectionDepth.value = this.mirrorTarget.depthTexture;
+  }
+
+  /** The map's light and air; null is the city. Call before the first frame. */
+  setEnvironment(environment: MapEnvironment | null, sun: SunUniforms): void {
+    this.environment = environment;
+    if (environment?.shadows) this.occlusion.useSun(sun, environment.shadows.reach.length);
   }
 
   resize(width: number, height: number): void {
@@ -136,7 +151,16 @@ export class Pipeline {
     const features = stageFeatures(stage);
     const indoors = ctx.uniforms.uIndoors.value > 0;
 
-    if (features.volumetrics) this.volumetrics.prepare(STAGE_LOOKS[stage]);
+    const env = this.environment;
+    if (features.volumetrics) {
+      // The city's haze is lit by the city. Other maps have fog of their own, and beams only at night.
+      this.volumetrics.prepare(env ? { haze: 0, mist: 0, scatter: 0.0022 * env.night } : STAGE_LOOKS[stage]);
+      if (env) {
+        const { sun } = env;
+        this.occlusion.setShafts(env.shadows ? sun.shafts : 0, sun.direction);
+        this.volumetrics.setShaftColor(sun.color, sun.intensity);
+      }
+    }
     if (features.reflections) this.renderMirror(stage);
 
     this.sceneTarget.scissorTest = true;
@@ -162,13 +186,21 @@ export class Pipeline {
       // Clear air at stage 4 keeps the glow tight; haze spreads it.
       const weights = features.volumetrics ? BLOOM_WIDE : BLOOM_TIGHT;
       const left = slice.x / size.x;
-      o['tBloom']!.value = this.bloom.render(renderer, lit.texture, left, left + slice.width / size.x, weights);
+      // By day only what is far brighter than sunlit ground glows, or snow would drown in its own halo.
+      const threshold = env ? 0.8 + (1 - env.night) * (2.4 / Math.max(exposure, 0.05)) : 0.8;
+      o['tBloom']!.value = this.bloom.render(renderer, lit.texture, left, left + slice.width / size.x, weights, threshold);
     }
     o['tColor']!.value = lit.texture;
     o['uToneMap']!.value = features.bloom ? 1 : 0;
     o['uExposure']!.value = exposure;
     o['uGrade']!.value = features.grade ? 1 : 0;
     (o['uLift']!.value as Vector3).fromArray(STAGE_LOOKS[stage].lift);
+    const grade = GRADES[env?.grade ?? 'neon'];
+    (o['uShadows']!.value as Vector3).fromArray(grade.shadows);
+    (o['uHighlights']!.value as Vector3).fromArray(grade.highlights);
+    (o['uSplit']!.value as Vector2).fromArray(grade.split);
+    (o['uSaturation']!.value as Vector2).fromArray(grade.saturation);
+    (o['uTone']!.value as Vector3).fromArray(grade.tone);
     o['uBoost']!.value = features.grade && !indoors ? frame.sim.feel.boost : 0;
     o['uWipeX']!.value = wipeX;
     this.lens.update(frame, size.x / size.y, features.grade && !indoors ? ctx.uniforms.uRain.value : 0);
@@ -177,7 +209,7 @@ export class Pipeline {
     this.quad.render(renderer);
     const a = this.antialias.uniforms;
     a['uTime']!.value = frame.time;
-    a['uGrain']!.value = features.grade ? 1 : 0;
+    a['uGrain']!.value = features.grade ? grade.tone[3] : 0;
     renderer.setRenderTarget(null);
     const ratio = renderer.getPixelRatio();
     renderer.setScissorTest(true);

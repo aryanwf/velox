@@ -109,7 +109,7 @@ export class Bloom {
   }
 
   /** `left` and `right` bound the slice being drawn, 0..1. */
-  render(renderer: WebGLRenderer, scene: Texture, left: number, right: number, weights: readonly number[]): Texture {
+  render(renderer: WebGLRenderer, scene: Texture, left: number, right: number, weights: readonly number[], threshold = 0.8): Texture {
     const d = this.downMaterial.uniforms as Record<string, { value: any }>;
     this.quad.material = this.downMaterial;
     this.down.forEach((level, i) => {
@@ -119,7 +119,7 @@ export class Bloom {
       const half = 0.5 / this.source.x;
       if (from) (d['uClamp']!.value as Vector2).set(0, 1);
       else (d['uClamp']!.value as Vector2).set(left + half, Math.max(left + half, right - half));
-      d['uThreshold']!.value = from ? 0 : 0.8;
+      d['uThreshold']!.value = from ? 0 : threshold;
       renderer.setRenderTarget(level);
       this.quad.render(renderer);
     });

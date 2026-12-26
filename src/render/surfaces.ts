@@ -1,6 +1,7 @@
 import {
   MeshLambertMaterial,
   MeshStandardMaterial,
+  ShaderChunk,
   type Color,
   type CubeTexture,
   type IUniform,
@@ -14,6 +15,7 @@ import {
 import type { SharedUniforms, SurfaceFactory, WetKind } from '../core/types';
 import { PUDDLE_TILE } from '../core/wetness';
 import { LIT_VEHICLES } from './vehicleLights';
+import { sunlightGlsl, type SunUniforms } from './sunShadows';
 import { WAVE_RANGE } from './waves';
 
 /** Used by the code in this file only, so they are not part of SharedUniforms. */
@@ -24,6 +26,22 @@ export interface RoadUniforms {
   /** VehicleLights.place and .shine. */
   readonly uCarPlace: IUniform<Vector4[]>;
   readonly uCarShine: IUniform<Vector4[]>;
+}
+
+/** Set before the first frame, when shaders are built; see SunShadows. */
+export interface SunSetup {
+  /** 0 without shadow maps: no shader pays for them then. */
+  cascades: number;
+  taps: number;
+  /** The map has a sun, so fog is tinted towards it. */
+  sunFog: boolean;
+  readonly uFogSun: IUniform<Color>;
+  readonly uSunDirection: IUniform<Vector3>;
+}
+
+export interface Surfaces extends SurfaceFactory {
+  /** The same surface for drawing shadow maps, or null when this material casts none. */
+  shadowTwin(material: Material): Material | null;
 }
 
 /** The captured street, read through nsrStreet(). */
@@ -275,7 +293,24 @@ function replaceOnce(source: string, chunk: string, code: string): string {
   return source.replace(token, () => code.replace('$CHUNK', token));
 }
 
-export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms & StreetUniforms): SurfaceFactory {
+/** Towards the sun the fog glows in its colour. */
+const SUN_FOG = /* glsl */ `
+#ifdef USE_FOG
+  float nsrFog = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+  float nsrToSun = max(dot(normalize(vNsrWorld - cameraPosition), uSunDirection), 0.0);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, uFogSun, pow(nsrToSun, 5.0)), nsrFog);
+#endif
+`;
+
+const SUN_CALL = 'getDirectionalLightInfo( directionalLight, directLight );';
+
+export function createSurfaces(
+  uniforms: SharedUniforms,
+  road: RoadUniforms & StreetUniforms,
+  sun: SunSetup,
+  sunUniforms: SunUniforms,
+): Surfaces {
+  const twins = new Map<Material, { build: () => Material; twin: Material | null }>();
   function bendVertex(shader: WebGLProgramParametersWithUniforms): void {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = VERTEX_HEAD + replaceOnce(shader.vertexShader, 'project_vertex', VERTEX_BEND);
@@ -292,6 +327,24 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms & St
 
     standard(params, wet: WetKind = 'surface', extension) {
       const material = new MeshStandardMaterial(params);
+      twins.set(material, {
+        twin: null,
+        build: () => {
+          const twin = new MeshStandardMaterial().copy(material);
+          // Pushes the depth back a little, against surfaces shading themselves.
+          Object.assign(twin, { polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 4, fog: false });
+          twin.onBeforeCompile = (shader) => {
+            extension?.patch(shader);
+            bendVertex(shader);
+            Object.assign(shader.uniforms, road);
+            // Cut-outs still count; everything after them is left out, and the compiler drops what it needed.
+            shader.fragmentShader =
+              FRAGMENT_HEAD + replaceOnce(shader.fragmentShader, 'alphatest_fragment', '$CHUNK\ngl_FragColor = vec4(1.0);\nreturn;');
+          };
+          twin.customProgramCacheKey = () => `nsr-shadow-${extension?.key ?? ''}`;
+          return twin;
+        },
+      });
       material.onBeforeCompile = (shader) => {
         extension?.patch(shader);
         bendVertex(shader);
@@ -310,12 +363,37 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms & St
           #endif
           ${extension?.ownLights ? '' : 'totalEmissiveRadiance *= uEmissiveScale;'}`,
         );
+        if (sun.cascades > 0) {
+          Object.assign(shader.uniforms, sunUniforms);
+          if (!ShaderChunk.lights_fragment_begin.includes(SUN_CALL)) throw new Error('three.js changed its directional lights; surfaces.ts needs an update');
+          fragment =
+            sunlightGlsl(sun.cascades, sun.taps) +
+            replaceOnce(
+              fragment,
+              'lights_fragment_begin',
+              ShaderChunk.lights_fragment_begin.replace(
+                SUN_CALL,
+                `${SUN_CALL}\ndirectLight.color *= nsrSunlight(vNsrWorld, inverseTransformDirection(normal, viewMatrix));`,
+              ),
+            );
+        }
+        if (sun.sunFog) {
+          shader.uniforms['uFogSun'] = sun.uFogSun;
+          shader.uniforms['uSunDirection'] = sun.uSunDirection;
+          fragment = `uniform vec3 uFogSun;\nuniform vec3 uSunDirection;\n${replaceOnce(fragment, 'fog_fragment', SUN_FOG)}`;
+        }
         if (lit) fragment = replaceOnce(fragment, 'lights_fragment_end', `$CHUNK\n${VEHICLE_LIGHT}`);
         if (wet === 'road') fragment = replaceOnce(fragment, 'opaque_fragment', `${ROAD_REFLECTION}\n$CHUNK`);
         shader.fragmentShader = fragment;
       };
-      material.customProgramCacheKey = () => `nsr-${wet}-${extension?.key ?? ''}${extension?.ownLights ? '-own' : ''}`;
+      material.customProgramCacheKey = () => `nsr-${wet}-${extension?.key ?? ''}${extension?.ownLights ? '-own' : ''}-${sun.cascades}-${sun.sunFog}`;
       return material;
+    },
+
+    shadowTwin(material) {
+      const entry = twins.get(material);
+      if (!entry || material.transparent) return null;
+      return (entry.twin ??= entry.build());
     },
 
     flat(color, options = {}) {
