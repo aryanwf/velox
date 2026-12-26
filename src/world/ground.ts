@@ -4,7 +4,7 @@ import { LAYER } from '../core/stages';
 import type { GameContext, SurfaceExtension } from '../core/types';
 import { around, bindZones, CITY_NOISE, LAMP_LIGHT } from './glsl';
 import { DASH } from './layout';
-import { roadExtension } from './road';
+import { roadExtension, type createRaceLine } from './road';
 import type { SurfaceTextures } from './surfaceTextures';
 
 /** Short enough for the road bend to look smooth, and a divisor of the chunk length. */
@@ -93,7 +93,7 @@ const pavementExtension = (textures: SurfaceTextures): SurfaceExtension => ({
 });
 
 /** Road, markings and pavement in one piece that moves on a chunk at a time with the player. */
-export function createGround(ctx: GameContext, chunks: number, textures: SurfaceTextures): (z: number) => void {
+export function createGround(ctx: GameContext, chunks: number, textures: SurfaceTextures, line: ReturnType<typeof createRaceLine>): (z: number) => void {
   const { surfaces, stageMaterials } = ctx;
   const length = chunks * CHUNK_LENGTH;
   const group = new Group();
@@ -115,7 +115,7 @@ export function createGround(ctx: GameContext, chunks: number, textures: Surface
   add(road, {
     flat: surfaces.flat(0x454f5e),
     clay: surfaces.standard({ color: 0x454c56, roughness: 0.95 }, 'none'),
-    pbr: surfaces.standard({ roughness: 1 }, 'road', roadExtension(textures)),
+    pbr: surfaces.standard({ roughness: 1 }, 'road', roadExtension(textures, line)),
   });
 
   const walk = new Strips();
