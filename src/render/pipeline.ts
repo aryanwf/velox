@@ -12,6 +12,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import type { MapHaze } from '../core/environment';
 import { layerMask, stageFeatures, type Stage } from '../core/stages';
 import type { FrameInfo, GameContext } from '../core/types';
 import { ANTIALIAS_FRAGMENT } from './antialias';
@@ -38,6 +39,8 @@ const MIRROR_MARGIN = 1.12;
 
 /** Mirror pass, scene, volumetrics, bloom, output. One call draws one stage into one slice of the canvas. */
 export class Pipeline {
+  /** Of the map; null for that of the city. */
+  haze: MapHaze | null = null;
   private readonly size = new Vector2(1, 1);
   private readonly sceneTarget: WebGLRenderTarget;
   private readonly postTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
@@ -135,7 +138,7 @@ export class Pipeline {
     const { scene, camera } = ctx;
     const features = stageFeatures(stage);
 
-    if (features.volumetrics) this.volumetrics.prepare(STAGE_LOOKS[stage]);
+    if (features.volumetrics) this.volumetrics.prepare({ ...STAGE_LOOKS[stage], ...this.haze });
     if (features.reflections) this.renderMirror(stage);
 
     this.sceneTarget.scissorTest = true;

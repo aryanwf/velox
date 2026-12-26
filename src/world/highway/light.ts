@@ -77,6 +77,7 @@ export function createLight(name: WeatherName, sky: HighwaySky, uniforms: Highwa
 
   const environment = createEnvironment({
     sky: sky.mesh, lightIntensity: w.ambient, exposure: w.exposure, grade: w.grade, night: w.night,
+    haze: { haze: 0.0002, mist: 0, scatter: 0.0008 },
     precipitation: { kind: w.snowfall > 0 ? 'snow' : 'none', amount: w.snowfall },
   });
   environment.sun.color.setRGB(...w.sun);
