@@ -124,7 +124,8 @@ class Vehicle:
             loose = triangles(small) + (triangles([self.r.object()]) if self.r.faces else 0)
             if self.glass:
                 self.glass = [fit(self.glass, GLASS_TRIANGLES, 'glass')]
-            out = [fit(out, max(4000, self.budget - GLASS_TRIANGLES - loose), 'body')]
+            if out:
+                out = [fit(out, max(4000, self.budget - GLASS_TRIANGLES - loose), 'body')]
             print(f'   small parts: {loose} tris', flush=True)
         out += small
         lower = Matrix.Translation((0, 0, self.clearance)) @ Matrix.Scale(self.stretch, 4, (0, 0, 1)) @ Matrix.Translation((0, 0, -self.floor))

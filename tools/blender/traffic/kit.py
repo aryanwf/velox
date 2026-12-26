@@ -25,6 +25,7 @@ NONE, TAIL, BRAKE, _FREE, CABIN_LIGHT, AMBER, WHITE, GLASS, SEE_THROUGH, LIT, PL
 PALETTE = {
     'paint': (0xFFFFFF, 1.0, 0.30, 0.0, NONE),
     'paint2': (0xFFFFFF, 0.55, 0.36, 0.0, NONE),
+    'curtain': (0xFFFFFF, 0.48, 0.62, 0.0, NONE),
     'gloss': (0x07080A, 0.0, 0.10, 0.0, NONE),
     'plastic': (0x15171A, 0.0, 0.62, 0.0, NONE),
     'rubber': (0x08090A, 0.0, 0.85, 0.0, NONE),

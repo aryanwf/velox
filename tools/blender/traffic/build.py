@@ -47,6 +47,13 @@ SPECS = {
     'sedan': dict(length=4.9, width=1.95, height=1.48, clearance=0.15, model=(0.30, 1.65), axles=((1.5, 1.64, 0.34, 0.235, 'sedan'), (-1.4, 1.64, 0.34, 0.235, 'sedan'))),
     'suv': dict(length=4.8, width=2.0, height=1.75, clearance=0.20, model=(0.35, 1.95), axles=((1.44, 1.68, 0.375, 0.255, 'suv'), (-1.4, 1.68, 0.375, 0.255, 'suv'))),
     'bus': dict(length=11, width=2.55, height=3.2, clearance=0.27, model=(0.40, 3.50), axles=((2.95, 2.14, 0.49, 0.29, 'heavy'), (-2.85, 1.88, 0.49, 0.60, 'dual'))),
+    # Drawn as one: the lorry is the tractor at the front end of its 16 m, the trailer hangs on the pivot below.
+    'lorry': dict(length=16, width=2.55, height=4.0, clearance=0.28, model=(0.28, 4.0), axles=((6.55, 2.08, 0.50, 0.31, 'heavy'), (2.85, 1.86, 0.50, 0.58, 'dual'))),
+    'coach': dict(length=12, width=2.55, height=3.7, clearance=0.30, model=(0.30, 3.7), axles=((3.30, 2.10, 0.50, 0.30, 'heavy'), (-2.90, 1.86, 0.50, 0.58, 'dual'))),
+    'pickup': dict(length=5.4, width=1.98, height=1.85, clearance=0.23, model=(0.23, 1.85), axles=((1.75, 1.68, 0.39, 0.265, 'suv'), (-1.65, 1.68, 0.39, 0.265, 'suv'))),
+    # Not in TRAFFIC_SPECS. Origin on the road under the kingpin; it reaches 1.35 m ahead and 11.15 m back.
+    'trailer': dict(length=22.3, width=2.55, height=4.0, clearance=0.28, model=(0.28, 4.0),
+                    axles=tuple((y, 2.06, 0.50, 0.385, 'heavy') for y in (-6.6, -7.9, -9.2))),
 }
 # Near model with its four wheels.
 NEAR_TRIANGLES = 15000

@@ -214,6 +214,13 @@ def draw(path, vehicle, objects, spec):
                 if name == 'rear' and v[f][:, 1].mean() > -spec['length'] * 0.3:
                     continue
                 pen.line([at(v[i]) for i in [*f, f[0]]], fill=colour)
+    for s in vehicle.shells:
+        for v in s.cuts:
+            low = np.abs(v[:, 0]).min() if len(v) else 0
+            kind = 'side' if np.ptp(v[:, 0]) > 5 or low > 0.2 and np.abs(v[:, 0]).max() > 5 else 'rear' if v[:, 1].min() < -8.9 else 'top' if v[:, 2].max() > 8.9 else None
+            if kind:
+                half_ = v[:len(v) // 2]
+                pen.line([views[kind](p) for p in [*half_, half_[0]]], fill='#e08020')
     for x in (0, 1500):
         pen.line([(x, height - 6), (x + 1500, height - 6)], fill='black')
     os.makedirs(os.path.dirname(path), exist_ok=True)
