@@ -205,7 +205,7 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - `src/boot.ts` runs first and shows real progress from `src/core/progress.ts`. Wrap downloads in `loading.track()`; `main.ts` announces the blocking steps after them.
 - UI never shows invented data. `?mock=1` fills every part for design work, in development builds only.
 - Type, colours, spacing, motion and the tick bank are defined once in `src/ui/ui.css`. Sizes are multiples of `--u`, one pixel at 1600x900.
-- The player's choices are in `src/core/preferences.ts`. Races, cars and credits are saved by Gameplay.
+- The player's choices are in `ctx.preferences` (`src/core/preferences.ts`), one live object. Change it in place and call `savePreferences`; key bindings, volumes, camera effects and stick dead zone follow at once. For blur, drops and resolution also call `usePreferences(ctx.settings, ...)`. The game ignores keys typed into inputs and buttons. Races, cars and credits are saved by Gameplay.
 
 ## Events
 

@@ -35,6 +35,7 @@ export function drivingHints(keys: KeyBindings, pad: PadBindings, onPad: boolean
         [[padLabel(pad.brake)], 'Brake'],
         [[padLabel(pad.boost)], 'Boost'],
         [[padLabel(pad.handbrake)], 'Slide'],
+        [[padLabel(pad.recover)], 'Reset car'],
       ]
     : [
         [[key('left'), key('right')], 'Steer'],
@@ -42,5 +43,6 @@ export function drivingHints(keys: KeyBindings, pad: PadBindings, onPad: boolean
         [[key('brake')], 'Brake'],
         [[key('boost')], 'Boost'],
         [[key('handbrake')], 'Slide'],
+        [[key('recover')], 'Reset car'],
       ];
 }
