@@ -50,7 +50,7 @@ export const WALL_LAYER = {
 export const WALL_METALNESS: readonly number[] = [0, 0, 0, 0, 0.25, 0.1, 0.55, 0];
 
 /** Recommended size of one tile in metres. Each divides ORIGIN_STEP (1024 m), so nothing jumps. */
-export const WALL_TILE_METRES: readonly number[] = [4, 4, 4, 4, 2, 2, 2, 4];
+export const WALL_TILE_METRES: readonly number[] = [4, 2, 4, 4, 2, 2, 2, 4];
 export const ASPHALT_TILE_METRES = 4;
 export const PAVEMENT_TILE_METRES = 2;
 export const ROAD_MASK_TILE_METRES = 16;
