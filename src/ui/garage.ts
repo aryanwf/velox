@@ -81,15 +81,18 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   let controls: Control[] = [];
   let draft: VehicleConfig = structuredClone(view.garage.config);
   let purchase: (() => boolean) | null = null;
-  buy.addEventListener('click', () => {
-    if (!purchase?.()) return;
-    build();
-  });
+  /** Buys what is on offer. True when something was on offer, bought or not. */
+  const buyNow = (): boolean => {
+    if (!purchase) return false;
+    if (purchase()) build();
+    return true;
+  };
+  buy.addEventListener('click', buyNow);
 
   /* The car turns slowly until the player takes hold of it. */
   let yaw = 2.5;
   let pitch = 0.16;
-  let distance = 6.2;
+  let distance = 6.8;
   let heldUntil = 0;
   const hold = (now: number) => (heldUntil = now + 6000);
 
@@ -98,7 +101,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     buy.hidden = run === null;
     if (run === null) return;
     const short = price !== null && view.garage.credits !== null && price > view.garage.credits;
-    buy.replaceChildren(h('span', {}, `Buy ${name}`), h('small', {}, short ? `${thousands(price)} cr, more than you have` : `${thousands(price ?? 0)} cr`));
+    buy.replaceChildren(h('span', {}, ...(short ? [] : [h('kbd', {}, host.selectKey), ' ']), `Buy ${name}`), h('small', {}, short ? `${thousands(price)} cr, more than you have` : `${thousands(price ?? 0)} cr`));
     buy.toggleAttribute('disabled', short);
   };
   const showStats = (next: UpgradeOption | null = null) =>
@@ -140,7 +143,9 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
         if (car.price === null) actions.selectCar?.(car.model);
         else if (!actions.buyCar(car.model)) return;
         build();
-      }, [car.summary, car.rating == null ? '' : ratingText(car.rating), car.price === null ? '' : `${thousands(car.price)} cr`].filter(Boolean).join('  '));
+      }, car.summary);
+      const facts = [car.rating == null ? '' : ratingText(car.rating), car.price === null ? 'yours' : `${thousands(car.price)} cr`].filter(Boolean);
+      el.append(h('small', {}, facts.join(', ')));
       el.addEventListener('focus', () => vehicles.applyConfig(car.model === draft.model ? draft : defaultVehicleConfig(car.model)));
       return { el, refresh() {} };
     });
@@ -189,7 +194,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       choice(slotName(slot), PART_CATALOG[slot].map((o) => {
         const price = view.garage.parts.find((p) => p.slot === slot && p.id === o.id)?.price ?? null;
         return [o.id as string, price === null ? o.label : `${o.label}, ${thousands(price)} cr`] as const;
-      }), () => draft.parts[slot], edit((id) => ((draft.parts as Record<PartSlot, string>)[slot] = id))),
+      }), () => draft.parts[slot], edit((id) => ((draft.parts as Record<PartSlot, string>)[slot] = id)), '', () => unpaid()?.slot === slot && buyNow()),
     );
   }
 
@@ -209,7 +214,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
           return;
         }
         show();
-      }, track.summary);
+      }, track.summary, () => shown.price !== null && buyNow());
       control.el.addEventListener('focus', show);
       return control;
     });
@@ -254,8 +259,10 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     const focused = tabs.focusedIndex();
     draft = structuredClone(view.garage.config);
     controls = [];
-    tabs = new Tabs(() => {
+    tabs = new Tabs((name) => {
       offer(null, '', null);
+      // Colours do not change what the car can do, and the car should be easy to see.
+      stats.el.hidden = name === 'Paint' || name === 'Livery' || (view.garage.rating == null && !view.garage.stats?.length);
       showStats();
       if (unpaid()) apply();
     });
@@ -278,8 +285,8 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   /** Moves the car out from behind the panel: right in landscape, up in portrait. */
   const frame = () => {
     const { innerWidth: w, innerHeight: tall } = window;
-    if (w > tall) camera.setViewOffset(w, tall, -w * 0.17, 0, w, tall);
-    else camera.setViewOffset(w, tall, 0, tall * 0.2, w, tall);
+    if (w > tall) camera.setViewOffset(w, tall, -w * 0.17, tall * 0.09, w, tall);
+    else camera.setViewOffset(w, tall, 0, tall * 0.23, w, tall);
   };
 
   const el = h('section', { class: 'screen garage', 'aria-label': 'Garage' }, header, body, aside);

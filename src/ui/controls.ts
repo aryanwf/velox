@@ -100,6 +100,8 @@ export function choice<T extends string>(
   get: () => T,
   set: (value: T) => void,
   note = '',
+  /** Enter, before it moves on: returns true when it did something else, such as buying what is shown. */
+  confirm: () => boolean = () => false,
 ): Control {
   const text = h('output');
   const arrow = (step: -1 | 1, path: string) => {
@@ -123,11 +125,14 @@ export function choice<T extends string>(
     refresh();
   };
   onAdjust(el, move);
-  el.addEventListener('click', () => move(1));
+  const press = () => {
+    if (!confirm()) move(1);
+  };
+  el.addEventListener('click', press);
   el.addEventListener('keydown', (e) => {
     if (e.repeat || (e.code !== 'Enter' && e.code !== 'Space')) return;
     e.preventDefault();
-    move(1);
+    press();
   });
   refresh();
   return { el, refresh };

@@ -42,6 +42,9 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
     view,
     actions,
     preferences,
+    get selectKey() {
+      return navigator.onPad ? padLabel(0) : keyLabel('Enter');
+    },
     has: (name) => screens.has(name),
     changed() {
       savePreferences(preferences);

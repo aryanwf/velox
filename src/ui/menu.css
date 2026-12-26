@@ -210,6 +210,8 @@ kbd {
 .garage-body .pages { margin-left: 0; }
 .garage .line { width: calc(100% + var(--edge)); gap: var(--s2); }
 .garage .choice output { min-width: 8.5em; }
+.garage .page .page { width: 100%; }
+.garage .slider output { width: 5.4em; white-space: nowrap; }
 .garage .slider .ticks { --pitch: round(9 * var(--u), 1px); --tick: round(up, 3 * var(--u), 1px); }
 .line.locked { color: rgb(255 255 255 / 0.66); font-weight: 500; }
 .line.locked span:last-child { font-size: calc(17 * var(--u)); }
@@ -223,8 +225,9 @@ kbd {
 input.swatch { background: conic-gradient(#c23a1e, #e6ad0c, #2c5b34, #2f7fa3, #4d3a63, #c23a1e); }
 input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper { opacity: 0; }
 
-.garage-side { position: absolute; right: var(--edge); bottom: 12vh; width: calc(440 * var(--u)); pointer-events: none; text-shadow: 0 0 calc(6 * var(--u)) #000; }
-.garage-side .buy { pointer-events: auto; margin: var(--s3) 0 0; padding: calc(12 * var(--u)) var(--s3); width: 100%; background: rgb(9 11 13 / 0.86); }
+.garage-side { position: absolute; right: var(--edge); bottom: 12vh; width: calc(480 * var(--u)); max-width: calc(100vw - 2 * var(--edge)); pointer-events: none; }
+.garage-side .buy { pointer-events: auto; margin: var(--s1) 0 0; padding: calc(12 * var(--u)) var(--s3); width: 100%; background: var(--panel); }
+.stats { padding: var(--s2) var(--s3); background: var(--panel); }
 .credits { position: fixed; top: 7vh; right: var(--edge); margin: 0; font-size: calc(26 * var(--u)); font-weight: 700; }
 .stats h3 { margin: 0 0 var(--s2); font-size: calc(30 * var(--u)); line-height: 1.2; }
 .stats > div { display: grid; grid-template-columns: 6.4em 1fr auto; align-items: center; gap: var(--s2); padding: calc(5 * var(--u)) 0; font-weight: 600; }
@@ -246,8 +249,8 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
 
 @media (orientation: portrait) {
   .menu[data-garage]::before { background: linear-gradient(transparent 42%, rgb(5 7 9 / 0.92) 54%); }
-  .garage header { padding-bottom: 38vh; }
-  .garage-side { bottom: auto; top: 33vh; width: calc(440 * var(--u)); }
+  .garage header { padding-bottom: 40vh; }
+  .garage-side { inset: auto var(--edge) calc(100vh - 53vh) var(--edge); width: auto; }
   .split-view { display: flex; flex-direction: column; gap: var(--s4); }
   .split-view .pages { flex: none; max-height: 45%; }
   .detail .track-map { height: calc(220 * var(--u)); }

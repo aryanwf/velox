@@ -24,6 +24,8 @@ export interface MenuHost {
   readonly view: UiView;
   readonly actions: UiActions;
   readonly preferences: Preferences;
+  /** What selects: Enter, or the button of the gamepad in use. */
+  readonly selectKey: string;
   /** Whether that screen exists. */
   has(name: string): boolean;
   show(name: string): void;
