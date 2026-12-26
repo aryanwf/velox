@@ -1,6 +1,5 @@
 import { LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
-import { createEnvironment, type MapEnvironment } from '../../core/environment';
-import { trackPoint } from '../../core/track';
+import { createEnvironment } from '../../core/environment';
 import type { GameContext, WorldModule } from '../../core/types';
 import { lerpState } from '../../core/types';
 // Files only, no code: both maps use the same asphalt pictures.
@@ -33,13 +32,12 @@ async function load(url: string, srgb: boolean): Promise<Texture> {
 const ONCOMING_BEAMS = 5;
 
 /** The winter motorway: a closed route with two carriageways. Everything beside the road is built once for the whole lap. */
-export function createWorld(ctx: GameContext): WorldModule & { readonly environment: MapEnvironment } {
-  const { track, space, camera } = ctx;
+export function createWorld(ctx: GameContext): WorldModule {
+  const { track, space } = ctx;
   const c = crossSection(track);
   const uniforms = createUniforms();
   const ground = createGround(ctx, track, c, uniforms, { asphaltAlbedo, asphaltDetail });
   const roadside = createRoadside(ctx, track, c, uniforms, ctx.rng.fork('highway'));
-  camera.far = VIEW.ahead + 800;
 
   const sky = createSky(ctx);
   sky.top.setRGB(0.008, 0.018, 0.048);
@@ -51,15 +49,15 @@ export function createWorld(ctx: GameContext): WorldModule & { readonly environm
   environment.sun.direction.set(-0.4, 0.8, -0.3);
   environment.sun.color.setRGB(0.55, 0.7, 1);
   environment.sun.intensity = 0.22;
-  const here = trackPoint();
 
   return {
     stats: { chunks: ground.length },
     parked: [],
     environment,
+    drawDistance: VIEW.ahead,
     update({ sim, alpha, time }) {
       const player = lerpState(sim.player, alpha);
-      sky.turn(track.sample(player.s, here).heading);
+      sky.turn(space.heading);
       const from = player.s - VIEW.behind;
       const lap = Math.floor(from / c.lap) * c.lap;
       for (const part of [...ground, ...roadside.parts]) part.show(space.toZ(lap), from - lap);

@@ -54,10 +54,10 @@ const pavementExtension = (textures: SurfaceTextures): SurfaceExtension => ({
       if (onDeck && slab.x > 1.1) discard;
       vec4 slabDetail = texture2D(uPavementDetail, vNsrStraight.zx / 2.0);
       diffuseColor.rgb = texture2D(uPavementAlbedo, vNsrStraight.zx / 2.0).rgb;
-      // Granite kerb stones, 1 m long.
+      // Granite kerb stones, 4 m long: shorter ones flicker backwards at speed.
       float kerbStone = 1.0 - smoothstep(0.28, 0.3, slab.x);
-      float kerbJoint = smoothstep(0.03, 0.01, abs(fract(slab.y) - 0.5)) * (1.0 - smoothstep(0.1, 0.4, fwidth(vNsrStraight.z)));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.185, 0.175) * (0.75 + 0.5 * cityHash(vec2(floor(slab.y + 0.5), 2.0))) * (1.0 - 0.6 * kerbJoint), kerbStone);
+      float kerbJoint = smoothstep(0.03, 0.01, abs(fract(slab.y / 4.0) - 0.5) * 4.0) * (1.0 - smoothstep(0.1, 0.4, fwidth(vNsrStraight.z)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.185, 0.175) * (0.75 + 0.5 * cityHash(vec2(floor(slab.y / 4.0 + 0.5), 2.0))) * (1.0 - 0.6 * kerbJoint), kerbStone);
       // Warning paint on the kerb in one stretch of four.
       float kerbPainted = kerbStone * step(0.75, cityHash(vec2(mod(floor(slab.y / 32.0), 32.0), sign(vNsrStraight.x) + 5.0)));
       float kerbBand = smoothstep(-0.02, 0.02, (abs(fract(slab.y / 4.0) - 0.5) - 0.25) * 4.0);

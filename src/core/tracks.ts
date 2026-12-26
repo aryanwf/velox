@@ -57,9 +57,9 @@ const LEFT = -0.06;
 const RIGHT = 0.06;
 
 /** Through the forest, down to the lake, across the ice and up the other side. About 4 km. */
-const frostline: TrackDefinition = {
-  id: 'frostline',
-  name: 'Frostline',
+const tarnwood: TrackDefinition = {
+  id: 'tarnwood',
+  name: 'Tarnwood',
   map: 'snow',
   closed: false,
   halfWidth: 4.5,
@@ -116,9 +116,10 @@ const varnmoor: TrackDefinition = {
   lanes: 5,
   laneWidth: 3.6,
   shoulderWidth: 3,
+  innerShoulder: 1.2,
   oncoming: { lanes: 4, median: 5 },
   runoff: 0.4,
-// The straights are already solved, so that the loop closes at once when it loads.
+  // The straights are already solved, so that the loop closes at once when it loads.
   segments: [
     run(901),
     sweep(80, 950, { climb: 9 }),
@@ -152,7 +153,8 @@ const varnmoor: TrackDefinition = {
     sweep(70, 1250, { climb: 5 }),
   ],
 };
-export const TRACKS: Readonly<Record<string, TrackDefinition>> = { boulevard, proving, frostline, varnmoor };
+
+export const TRACKS: Readonly<Record<string, TrackDefinition>> = { boulevard, proving, tarnwood, varnmoor };
 export const DEFAULT_TRACK = 'boulevard';
 
 const built = new Map<string, Track>();

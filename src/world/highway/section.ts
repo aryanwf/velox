@@ -1,7 +1,7 @@
 import type { Track } from '../../core/track';
 
 /** Metres drawn ahead of the player and kept behind them. */
-export const VIEW = { ahead: 1840, behind: 96 } as const;
+export const VIEW = { ahead: 2300, behind: 96 } as const;
 
 const LAMP_SPACING = 50;
 const DASH_PITCH = 18;

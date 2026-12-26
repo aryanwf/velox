@@ -57,7 +57,25 @@ export interface VehicleState {
   bob: number;
 }
 
-/** One hover pod, in the order of VehicleSpec.pods. */
+/** One wheel, in the order of VehicleSpec.wheels. Everything is measured from the resting car. */
+export interface WheelState {
+  /** Angle about the vertical, radians, + points right. */
+  steer: number;
+  /** Total rotation about the axle, radians, + rolls forward. Lock-up and wheelspin show here. */
+  spin: number;
+  /** Suspension travel, metres, + is the wheel moving up into the arch. */
+  travel: number;
+  /** Radians, + leans the top of the wheel outwards. */
+  camber: number;
+  /** 0 grips .. 1 slides: smoke, marks and sound. */
+  slip: number;
+  /** Weight on the wheel relative to rest: 0 in the air. No smoke, spray or marks without it. */
+  load: number;
+  /** 0 cold .. 1 glowing disc. */
+  brakeHeat: number;
+}
+
+/** @deprecated The cars have wheels: use WheelState. One hover pod, in the order of VehicleSpec.pods. */
 export interface PodState {
   /** Metres closer to the ground than at rest; negative when stretched. */
   compression: number;
@@ -81,6 +99,12 @@ export interface PlayerState extends VehicleState {
   /** 0..1, decays after a crash. */
   damageFlash: number;
   /* Optional until Gameplay writes them; Vehicles then stops deriving its own. */
+  /** In the order of VehicleSpec.wheels. While absent, wheels follow `podSteer`, `pods` and the distance driven. */
+  readonly wheels?: readonly WheelState[];
+  /** In reverse gear: white lights at the back. */
+  reversing?: boolean;
+  /** 0..1, flame at the exhausts: overrun pops, gear changes, boost. */
+  exhaustFlame?: number;
   /** How far the pods lean into a turn, radians, + leans right. Follows `steer` when absent. */
   podTilt?: number;
   /** 0 intact .. 1 wrecked, lasting. Drives scratches, dents and loose parts. */
@@ -145,14 +169,32 @@ export interface VehicleSpec {
   readonly width: number;
   /** Top of the vehicle above the road, hover gap included. */
   readonly height: number;
-  /** Clear air under the body. Nothing has wheels. */
+  /** Ground clearance under the body. */
   readonly hoverHeight: number;
-  /** Centres of the round hover pods: glow, reflection rings, spray. */
+  /** @deprecated Use `wheels`. Kept until the physics has moved over; the #07 still has the hovercar's positions here. */
   readonly pods: readonly Vec3[];
-  /** Centres of the tail jets, facing +Z. */
+  /** @deprecated Use the exhaust attach points. */
   readonly thrusters: readonly Vec3[];
   /** Kilograms, for collisions. */
   readonly mass: number;
+  /** Front left, front right, rear left, rear right. */
+  readonly wheels: readonly WheelSpec[];
+  /** Metres between the axles. */
+  readonly wheelbase: number;
+  /** Metres between the middles of the left and right tyres. */
+  readonly trackFront: number;
+  readonly trackRear: number;
+  readonly centreOfGravity: Vec3;
+}
+
+export interface WheelSpec {
+  /** Centre of the wheel at rest; the tyre touches y = 0. */
+  readonly position: Vec3;
+  readonly radius: number;
+  /** Width of the tyre, or of both tyres on a twin axle. */
+  readonly width: number;
+  readonly steered: boolean;
+  readonly driven: boolean;
 }
 
 /**
@@ -160,8 +202,13 @@ export interface VehicleSpec {
  * They move with the body, so effects follow roll, pitch and heave.
  */
 export type AttachPoint =
+  | 'exhaust_L' | 'exhaust_R'
+  | 'wheel_FL' | 'wheel_FR' | 'wheel_RL' | 'wheel_RR'
+  /** The driver's eyes, for a cockpit camera. */
+  | 'cockpit'
+  | 'head_L' | 'head_R'
+  /** @deprecated The same points as the exhausts. */
   | 'thruster_L' | 'thruster_R'
-  | 'pod_FL' | 'pod_FR' | 'pod_RL' | 'pod_RR'
   | 'tail_L' | 'tail_R'
   | 'spark_FL' | 'spark_FR' | 'spark_RL' | 'spark_RR' | 'spark_L' | 'spark_R';
 
@@ -297,6 +344,10 @@ export interface WorldModule {
   readonly parked: readonly ParkedVehicle[];
   update(frame: FrameInfo): void;
   readonly stats: { readonly chunks: number };
+  /** Metres ahead at which the map ends, when that is not quality.drawDistance. */
+  readonly drawDistance?: number;
+  /** Light and air of the map. Left out: render uses the looks of the city. */
+  readonly environment?: MapEnvironment | null;
   /** Frees everything the map made. Needed once maps change without a page reload. */
   dispose?(): void;
 }

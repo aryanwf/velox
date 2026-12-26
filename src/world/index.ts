@@ -80,10 +80,10 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   crane: { max: 2, reach: 1000 },
 };
 
+/** Parts that join up along the road, so they have to bend with it. */
+const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence', 'scaffold']);
 /** Metres ahead at which parked vehicles are still drawn. */
 const PARKED_REACH = 256;
-/** Parts that join up along the road, so they have to bend with it. */
-const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence']);
 
 interface Slot {
   readonly plan: ChunkPlan;

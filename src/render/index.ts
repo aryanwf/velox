@@ -19,17 +19,21 @@ import type { MapEnvironment } from '../core/environment';
 import type { UrlParams } from '../core/params';
 import { Rng } from '../core/rng';
 import { PATH_SAMPLES } from '../core/space';
-import { MAX_STAGE, type Stage } from '../core/stages';
-import type { GameContext, RenderModule, SharedUniforms } from '../core/types';
+import type { Stage } from '../core/stages';
+import type { FrameInfo, GameContext, RenderModule, SharedUniforms } from '../core/types';
 import type { WetnessField } from '../core/wetness';
 import { selectFaded, type PooledLight } from './lightPool';
 import { STAGE_LOOKS, type StageLook } from './looks';
+import { Particles } from './particles';
 import { Pipeline } from './pipeline';
 import { QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
 import { createSky } from './sky';
 import { StageManager } from './stageManager';
+import { createSplashes } from './splashes';
+import { createSpray } from './spray';
 import { createSurfaces, type RoadUniforms } from './surfaces';
+import { VehicleBoxes } from './vehicleBoxes';
 import { createWaveTexture } from './waves';
 
 export { QUALITY_PRESETS };
@@ -89,6 +93,10 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   const pool = Array.from({ length: quality.maxDynamicLights }, () => new PointLight(0xffffff, 0, 1, 2));
   const candidates: LightEmitter[] = [];
   const selected: PooledLight[] = [];
+  const boxes = new VehicleBoxes();
+  let moveRain: (frame: FrameInfo) => void = () => {};
+  let moveSplashes: (frame: FrameInfo) => void = () => {};
+  let moveSpray: (frame: FrameInfo) => void = () => {};
   let warm = false;
   let environment: MapEnvironment | null = null;
   let setSky: (look: StageLook) => void = () => {};
@@ -138,27 +146,12 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     pool.forEach((light) => (light.intensity *= env.night));
   }
 
-  /**
-   * Builds the shaders before the first frame, so that nothing stalls while driving.
-   * Development builds can switch stages, so they build every stage.
-   */
-  function warmUp(time: number): void {
+  /** Builds the shaders of the look on screen, including those of objects that are still out of sight. */
+  function warmUp(frame: FrameInfo): void {
     warm = true;
-    if (!import.meta.env.DEV) {
-      applyStage(MAX_STAGE);
-      pipeline!.compile();
-      pipeline!.render(MAX_STAGE, { x: 0, width: 1 }, -1, time, 1);
-      return;
-    }
-    // Each stage from 2 up uses the same materials. Compiling comes first because the driver does it in parallel.
-    for (const s of [0, 1, 2] as const) {
-      applyStage(s);
-      pipeline!.compile();
-    }
-    for (let s = 0; s <= MAX_STAGE; s++) {
-      applyStage(s as Stage);
-      pipeline!.render(s as Stage, { x: 0, width: 1 }, -1, time, 1);
-    }
+    applyStage(stage.current);
+    pipeline!.compile();
+    pipeline!.render(stage.current, { x: 0, width: 1 }, -1, frame, 1);
   }
 
   return {
@@ -173,8 +166,11 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       uniforms.uPath.value = new DataTexture(ctx.space.path, PATH_SAMPLES, 2, RGBAFormat, FloatType);
       ctx.scene.fog = fog;
       ctx.scene.add(hemi, sun, ...pool);
-      pipeline = new Pipeline(renderer, ctx, road);
-      createRain(ctx);
+      const particles = new Particles(uniforms.uResolution);
+      pipeline = new Pipeline(renderer, ctx, road, boxes, particles);
+      moveRain = createRain(ctx, particles);
+      moveSplashes = createSplashes(ctx, particles);
+      moveSpray = createSpray(ctx, particles, boxes);
       setSky = createSky(ctx);
     },
 
@@ -202,6 +198,10 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       uniforms.uPathZ.value = ctx.space.pathZ;
       uniforms.uBend.value = ctx.space.curvature / 2;
       uniforms.uBendZ.value = ctx.space.pivotZ;
+      boxes.update(frame, ctx.space);
+      moveRain(frame);
+      moveSplashes(frame);
+      moveSpray(frame);
       ctx.camera.updateMatrixWorld();
       ctx.scene.updateMatrixWorld();
 
@@ -216,18 +216,18 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
         light.distance = e.range;
       });
 
-      // A frozen page shows one stage, so screenshots skip the wait.
-      if (!warm && ctx.params.t === null) warmUp(frame.time);
+      // A frozen page draws a single frame, so screenshots skip the extra work.
+      if (!warm && ctx.params.t === null) warmUp(frame);
 
       const width = uniforms.uResolution.value.x;
       const split = stage.wiping ? Math.round(stage.line * width) : width;
       if (split > 0) {
         applyStage(stage.current);
-        pipeline.render(stage.current, { x: 0, width: split }, stage.wiping ? split : -1, frame.time, environment?.exposure ?? STAGE_LOOKS[stage.current].exposure);
+        pipeline.render(stage.current, { x: 0, width: split }, stage.wiping ? split : -1, frame, environment?.exposure ?? STAGE_LOOKS[stage.current].exposure);
       }
       if (split < width) {
         applyStage(stage.previous);
-        pipeline.render(stage.previous, { x: split, width: width - split }, split, frame.time, STAGE_LOOKS[stage.previous].exposure);
+        pipeline.render(stage.previous, { x: split, width: width - split }, split, frame, STAGE_LOOKS[stage.previous].exposure);
       }
 
       stats.drawCalls = renderer.info.render.calls;
