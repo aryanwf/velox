@@ -12,6 +12,8 @@ import { Tyre } from './tyre';
 const G = 9.81;
 /** Wheels, suspension and drivetrain run this many times per simulation step: 480 Hz. */
 const SUBSTEPS = 4;
+/** Enough for cars whose driver is a computer. */
+export const FEWER_SUBSTEPS = 2;
 const REVERSE_LIMIT = 14;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -50,6 +52,7 @@ export class Car implements Body {
   airShare = 1;
   readonly drivetrain: Drivetrain;
   readonly aids = new Aids();
+  substeps = SUBSTEPS;
   readonly tyres: readonly Tyre[] = [new Tyre(), new Tyre(), new Tyre(), new Tyre()];
   compound: CompoundId = 'street';
   private readonly grounds = [0, 1, 2, 3].map(() => ({ friction: 1, peak: 1, shape: 1.42, drag: 0 }));
@@ -148,7 +151,7 @@ export class Car implements Body {
     const order = aids.drive(dt, input, assists, {
       spec, u, w, yaw: p.yaw, yawRate: this.yawRate, across: this.vx, grip: mean('friction') * TUNING.grip * ((tyre.front + tyre.rear) / 2),
       peak: mean('peak'), shape: mean('shape'), // Drivers look ahead: the wheels turn a moment before the bend.
-      bend: ground.curvature(p.s + Math.max(0, u) * 0.18),
+      bend: ground.curvature(p.s + Math.max(0, u) * 0.18) + (input.curve ?? 0),
       gear: drivetrain.gear, tyres: this.tyres,
     });
     if (order.gear !== null) drivetrain.change(order.gear);
@@ -156,13 +159,13 @@ export class Car implements Body {
 
     const share = spec.mass * G * 0.5;
     const rest = [(share * toRear) / (toFront + toRear), (share * toFront) / (toFront + toRear)] as const;
-    const h = dt / SUBSTEPS;
+    const h = dt / this.substeps;
     let sumForward = 0;
     let sumRight = 0;
     const steerSin = Math.sin(order.angle);
     const steerCos = Math.cos(order.angle);
 
-    for (let n = 0; n < SUBSTEPS; n++) {
+    for (let n = 0; n < this.substeps; n++) {
       this.suspend(h, heights, rest, u, gravity);
       let forward = 0;
       let right = 0;
@@ -204,8 +207,8 @@ export class Car implements Body {
       w += dw * h;
       this.yawRate += (turn / this.inertia) * h;
     }
-    this.accel = sumForward / SUBSTEPS / spec.mass;
-    this.lateral = sumRight / SUBSTEPS / spec.mass;
+    this.accel = sumForward / this.substeps / spec.mass;
+    this.lateral = sumRight / this.substeps / spec.mass;
 
     // From the car's own directions to road coordinates. A bend to the right shortens the way on its inner side.
     p.yaw += this.yawRate * dt * 0.5;

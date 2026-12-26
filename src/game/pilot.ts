@@ -1,6 +1,9 @@
 import type { Body } from './contact';
 import { neutral, type Controls } from './controls';
 import { laneWidth, nearestLane, type Lanes } from './lanes';
+import type { RacingLine } from './racingLine';
+import { SIM_DT } from '../core/config';
+import { Rng } from '../core/rng';
 
 /** The plan looks this many steps of this many seconds ahead. */
 const STEPS = 20;
@@ -19,6 +22,20 @@ export interface PilotStyle {
   pace: number;
   /** Extra room wanted around other cars; 1 is normal, less is daring. */
   caution: number;
+  /** Share of the tyres' grip used in bends and for braking. */
+  skill: number;
+  /** Lapses of attention per minute: for up to a second and a half it drives on without looking, and brakes late. */
+  slips?: number;
+  seed?: number;
+}
+
+/** What a pilot knows about the road. */
+export interface Route {
+  readonly lanes: Lanes;
+  /** Fastest speed for a sideways acceleration in the middle of the road, all bends ahead included. */
+  speed(s: number, grip: number): number;
+  /** Racers follow it when nobody is near. */
+  readonly line?: RacingLine;
 }
 
 /** Something on the road. Traffic also shows where it is about to go. */
@@ -42,28 +59,44 @@ export class Pilot {
   grip = 11.5;
   private speed = 0;
   private wait = 0;
+  private rng = new Rng(1);
+  /** Seconds left of not paying attention. */
+  private dreaming = 0;
+  private pace = 0;
   /** Bit per lane and step: taken by someone else. */
   private readonly taken = new Uint8Array(STEPS + CHANGE + 1);
 
   constructor(
     public style: PilotStyle,
-    private readonly lanesAt: Lanes,
+    private readonly route: Route,
   ) {}
+
+  private lanesAt(s: number): readonly number[] {
+    return this.route.lanes(s);
+  }
 
   reset(s: number, x: number): void {
     this.goal = nearestLane(this.lanesAt(s), x);
-    this.wait = 0;
+    this.wait = this.dreaming = 0;
+    this.rng = new Rng(this.style.seed ?? 1).fork('pilot');
     this.speed = this.style.pace;
     Object.assign(this.controls, neutral());
   }
 
   drive(self: Body, others: readonly Obstacle[]): Controls {
-    const { pace } = this.style;
+    const { style, route } = this;
     const lanes = this.lanesAt(self.s);
     this.goal = Math.min(this.goal, lanes.length - 1);
+    this.dreaming = Math.max(0, this.dreaming - SIM_DT);
+    const { line } = route;
+    // Alone on the road, a racer takes the quick line; in company it thinks in lanes.
+    const alone = line !== undefined && !others.some((o) => o !== self && o.s - self.s > -9 && o.s - self.s < Math.max(24, self.speed * 1.1));
+    const slack = this.dreaming > 0 ? 1.12 : 1;
+    const pace = (this.pace = Math.min(style.pace, slack * (alone ? line.speed(self.s, this.grip * style.skill) : route.speed(self.s, this.grip * style.skill))));
     if (this.wait-- <= 0) {
       this.wait = REPLAN;
-      this.decide(self, others);
+      if (this.rng.chance(((style.slips ?? 0) * REPLAN * SIM_DT) / 60)) this.dreaming = this.rng.range(0.6, 1.5);
+      if (this.dreaming === 0) this.decide(self, others);
     }
 
     let wanted = Math.min(this.speed, pace);
@@ -78,17 +111,24 @@ export class Pilot {
     }
 
     const c = this.controls;
-    const off = lanes[this.goal]! - self.x;
+    const ahead = self.s + self.speed * 0.12;
+    const off = (alone ? line.offset(ahead) : lanes[this.goal]!) - self.x;
     // Sideways speed from which it can still stop in the lane.
     const sure = Math.sqrt(this.grip / 11.5);
     c.across = Math.sign(off) * Math.min(6 * sure, Math.abs(off) * 1.7 * sure * sure, Math.sqrt(0.5 * this.grip * sure * Math.abs(off)));
+    c.curve = 0;
+    if (alone) {
+      c.across += line.drift(ahead) * self.speed;
+      c.curve = line.extra(ahead);
+      this.goal = nearestLane(lanes, self.x);
+    }
     c.throttle = clamp((wanted - self.speed) * 0.4 + 0.5, 0, 1);
     c.brake = clamp((self.speed - wanted - 1) * 0.3, 0, 1);
     return c;
   }
 
   private decide(self: Body, others: readonly Obstacle[]): void {
-    const { pace } = this.style;
+    const { pace } = this;
     let best: Plan | null = null;
     let bestSpeed = 0;
     let bestScore = -Infinity;
