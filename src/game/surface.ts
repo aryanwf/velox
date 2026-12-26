@@ -17,13 +17,13 @@ export const pad = (kind: GroundKind = 'asphalt'): Surface => ({
 export const FLAT: Surface = pad();
 
 /** The city street until the routes are driven: straight for ever, on the shared track model. */
-export const straightStreet = (): Track => new Track({ id: 'street', name: 'Street', closed: false, segments: [{ length: 1024 }] });
+export const straightStreet = (): Track => new Track({ id: 'street', name: 'Street', map: 'city', closed: false, segments: [{ length: 1024 }] });
 
 /** A track as the wheels feel it: its surface, a slightly uneven road, and puddles that match the picture. */
 export class TrackSurface implements Surface {
   /** 0 dry .. 1 soaked. */
   wet = 0;
-  private readonly sample: SurfaceSample = { height: 0, normal: [0, 1, 0], grip: 1, curvature: 0, kind: 'asphalt' };
+  private readonly sample: SurfaceSample = { height: 0, normal: [0, 1, 0], curvature: 0, kind: 'asphalt', wet: 0, water: 0 };
 
   /** `puddleAt` returns 0..1 standing water. */
   constructor(
