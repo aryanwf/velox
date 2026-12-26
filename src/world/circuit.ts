@@ -2,7 +2,7 @@ import { CHUNK_LENGTH, ROAD } from '../core/config';
 import type { Rng } from '../core/rng';
 import type { Corner, Track } from '../core/track';
 import type { ChunkPlan } from './layout';
-import { brakingDistance, racingCorners } from './racingLine';
+import { brakingDistance, racingCorners } from './rubber';
 
 /** What turns a street into a race track: kerbs to drive over, barriers, markers, the start and its stands. */
 
@@ -96,7 +96,7 @@ export function planRace(
 
   for (const c of corners) {
     const out = outer(c);
-    const distance = brakingDistance(c);
+    const distance = brakingDistance(track, c);
     for (const bars of [3, 2, 1] as const) {
       const s = c.from - (distance * bars) / 3;
       const z = -ahead(track, start, s);

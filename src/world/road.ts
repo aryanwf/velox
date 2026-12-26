@@ -1,10 +1,11 @@
 import { ClampToEdgeWrapping, DataTexture, LinearFilter, RepeatWrapping, Vector2 } from 'three';
 import { ROAD } from '../core/config';
+import { LINE_STEP } from '../core/racingLine';
 import type { Track } from '../core/track';
 import type { SurfaceExtension } from '../core/types';
 import { around, bindZones, CITY_NOISE, LAMP_LIGHT } from './glsl';
 import { DASH } from './layout';
-import { racingLine } from './racingLine';
+import { layRubber } from './rubber';
 import { ASPHALT_TILE_METRES, ROAD_MASK_TILE_METRES, type SurfaceTextures } from './surfaceTextures';
 
 const f = (n: number) => n.toFixed(4);
@@ -132,7 +133,7 @@ diffuseColor.rgb = roadColor;
 
 /** The racing line for the shader: offset, rubber and skids along one lap. */
 export function createRaceLine(track: Track) {
-  const { offset, rubber, skids } = racingLine(track);
+  const { offset, rubber, skids } = layRubber(track);
   const data = new Uint8Array(offset.length * 4);
   const byte = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v)));
   offset.forEach((x, i) => data.set([byte(x / ROAD.halfWidth / 2 + 0.5), byte(rubber[i]!), byte(skids[i]!), 255], i * 4));
@@ -145,7 +146,8 @@ export function createRaceLine(track: Track) {
     uniforms: { uRaceLine: { value: texture }, uRaceAt: { value: at } },
     /** Call when the origin moves: keeps the numbers small on long drives. */
     update(originS: number): void {
-      at.x = track.wrap(originS);
+      // Half a step more, because a texel is centred on its value.
+      at.x = track.wrap(originS) + LINE_STEP / 2;
     },
   };
 }
