@@ -19,6 +19,8 @@ const LOST_AHEAD = 520;
 /** Spacing between any two cars at spawn, so traffic never forms a wall across all lanes. */
 const SPAWN_GAP = 22;
 const NEAR_MISS_GAP = 1.1;
+/** Time to extend a combo. */
+export const COMBO_SECONDS = 4;
 
 const vehicle = (): VehicleState => ({
   s: 0, x: 0, yaw: 0, prevS: 0, prevX: 0, prevYaw: 0, speed: 0, steer: 0, throttle: 0, brake: 0,
@@ -63,7 +65,7 @@ export class Simulation implements SimState {
   /** Seconds until the driver can act again after a hard hit. */
   private stunned = 0;
   private rng = new Rng(1);
-  private comboTimer = 0;
+  comboTimer = 0;
   private targetLane = 1;
   private readonly auto = neutral();
 
@@ -227,7 +229,7 @@ export class Simulation implements SimState {
       if (this.heldSpeed === null && this.touch(car)) continue;
       if (gap >= 0 && gap < NEAR_MISS_GAP && car.prevS >= p.prevS && ds < 0) {
         this.combo++;
-        this.comboTimer = 4;
+        this.comboTimer = COMBO_SECONDS;
         this.nearMisses++;
         this.score += 100 * this.combo;
         this.bus.emit('game:nearMiss', { trafficId: car.id, gap, combo: this.combo });
