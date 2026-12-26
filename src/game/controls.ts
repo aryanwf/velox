@@ -30,7 +30,7 @@ export class Input {
   readonly controls = neutral();
   private readonly down = new Set<string>();
   /** The gamepad was touched last. */
-  private usingPad = false;
+  usingPad = false;
   private lastRumble = 0;
 
   constructor(
