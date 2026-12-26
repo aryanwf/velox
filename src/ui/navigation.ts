@@ -1,3 +1,5 @@
+import type { Press } from './screens';
+
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
 export interface NavTarget {
@@ -10,7 +12,7 @@ export interface NavTarget {
   pause(code: string): boolean;
   pausePad(button: number): boolean;
   /** Takes the next key or button when a binding is being changed. Returns whether it was used. */
-  capture(input: { key: string } | { button: number }): boolean;
+  capture(press: Press): boolean;
 }
 
 const ARROWS: Readonly<Record<string, Direction>> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };

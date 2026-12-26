@@ -96,12 +96,65 @@ kbd {
   text-align: center;
 }
 .hints { position: absolute; right: var(--edge); bottom: 6vh; display: flex; gap: var(--s4); font-size: var(--t-label); text-shadow: 0 0 calc(6 * var(--u)) #000; }
-.hints kbd { margin-right: 0.5em; }
+.hints kbd { margin-right: 0.35em; }
+.hints kbd:last-of-type { margin-right: 0.5em; }
 
 /* What to press, during the first run. */
 .driving-hint { position: absolute; left: var(--edge); bottom: 3.6vh; display: flex; gap: var(--s1) var(--s3); transition: opacity var(--move); text-shadow: 0 0 calc(6 * var(--u)) #000; }
 .driving-hint[data-off] { opacity: 0; }
 .driving-hint span { display: flex; align-items: center; gap: calc(6 * var(--u)); white-space: nowrap; }
+
+/* Settings, events and the garage need room, so the street goes dark behind them. */
+.menu[data-wide]::before { background: rgb(5 7 9 / 0.88); }
+.wide { justify-content: flex-start; padding-block: 7vh 12vh; gap: calc(26 * var(--u)); }
+.wide .heading { font-size: calc(46 * var(--u)); }
+
+.tabs { display: flex; flex-wrap: wrap; gap: var(--s1) calc(30 * var(--u)); margin-top: var(--s3); }
+.tab { position: relative; padding: calc(6 * var(--u)) 0; border: 0; background: none; color: rgb(255 255 255 / 0.66); font: inherit; font-size: calc(22 * var(--u)); font-weight: 600; cursor: pointer; }
+.tab[aria-selected='true'] { color: #fff; }
+.tab[aria-selected='true']::after { content: ''; position: absolute; inset: auto 0 0; height: max(2px, calc(3 * var(--u))); background: var(--ember); }
+.tab:focus { outline: none; background: var(--yellow); color: var(--ink); box-shadow: 0 0 0 calc(7 * var(--u)) var(--yellow); }
+
+/* The focused stripe starts at the edge of the screen here as well, so the list scrolls inside a box that reaches it. */
+.pages { flex: 1; min-height: 0; margin-left: calc(-1 * var(--edge)); padding-left: var(--edge); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.3) transparent; }
+.page { display: flex; flex-direction: column; align-items: flex-start; }
+
+.line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  box-sizing: border-box;
+  width: calc(880 * var(--u) + var(--edge));
+  max-width: calc(100% + var(--edge));
+  min-height: calc(56 * var(--u));
+  margin-left: calc(-1 * var(--edge));
+  padding: calc(7 * var(--u)) calc(24 * var(--u)) calc(7 * var(--u)) var(--edge);
+  font-size: calc(21 * var(--u));
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.line small { display: block; font-size: calc(17 * var(--u)); font-weight: 500; color: rgb(255 255 255 / 0.74); }
+.line:focus { outline: none; background: var(--yellow); color: var(--ink); }
+.line:focus small { color: rgb(8 9 11 / 0.82); }
+.line:focus .ticks { --off: rgb(8 9 11 / 0.28); color: var(--ink); }
+.slider, .choice { display: flex; align-items: center; flex: none; gap: var(--s3); }
+.slider .ticks { --pitch: round(12 * var(--u), 1px); --tick: round(up, 4 * var(--u), 1px); height: calc(20 * var(--u)); cursor: ew-resize; touch-action: none; }
+.slider output { width: 4.6em; text-align: right; }
+.choice output { min-width: 9em; text-align: center; }
+.arrow { display: grid; padding: calc(6 * var(--u)); }
+
+.bindings { width: calc(880 * var(--u)); max-width: 100%; margin-bottom: var(--s3); }
+.binding { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.1fr; align-items: center; gap: calc(8 * var(--u)); padding: calc(4 * var(--u)) 0; font-size: calc(19 * var(--u)); font-weight: 600; }
+.binding.head { font-size: calc(17 * var(--u)); font-weight: 500; color: rgb(255 255 255 / 0.74); }
+.binding.head span { padding-left: 0.7em; }
+.key { min-height: calc(38 * var(--u)); padding: 0 0.7em; border: 0; background: rgb(255 255 255 / 0.12); color: #fff; font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.key.fixed { display: grid; align-items: center; background: none; font-weight: 500; color: rgb(255 255 255 / 0.74); cursor: default; }
+.key:focus { outline: none; background: var(--yellow); color: var(--ink); }
+.key[data-waiting] { background: #fff; color: var(--ink); }
+@media (forced-colors: active) { .line:focus, .key:focus, .tab:focus { outline: 3px solid; } }
 
 /* The loading screen is the title screen with the lights still off. */
 #boot { position: fixed; inset: 0; background: var(--ink); color: var(--text); font: 500 var(--t-body) / 1.35 'Space Grotesk', system-ui, sans-serif; transition: opacity 600ms; }
@@ -111,6 +164,10 @@ kbd {
 #boot[data-failed] .tail-light { display: none; }
 
 @media (orientation: portrait) {
+  .slider output { width: 3.6em; }
+  .slider .ticks { --pitch: round(9 * var(--u), 1px); --tick: round(up, 3 * var(--u), 1px); }
+  .choice output { min-width: 7em; }
+  .line { gap: var(--s2); }
   .menu::before { background: linear-gradient(rgb(5 7 9 / 0.84) 30%, rgb(5 7 9 / 0.76) 40%, rgb(5 7 9 / 0.24) 52%, rgb(5 7 9 / 0.4) 62%, rgb(5 7 9 / 0.88) 76%); }
   .screen { padding-block: 7vh 11vh; }
   .hints { right: auto; left: var(--edge); bottom: 5vh; }

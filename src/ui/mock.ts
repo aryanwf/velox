@@ -1,10 +1,13 @@
 import type { SimState } from '../core/types';
-import type { Dashboard, EventInfo, MapMarker, SessionView, TrackInfo, UiView } from '../core/ui';
+import { SHIPPED, type Dashboard, type EventInfo, type MapMarker, type SessionView, type TrackInfo, type UiView } from '../core/ui';
 
 /**
  * Invented values for every part of the contract, so that a screen can be designed before its system exists.
  * ?mock=1, development builds only.
  */
+
+/** Every switch, except the hovercar's. */
+export const mockShipped = { ...(Object.fromEntries(Object.keys(SHIPPED).map((k) => [k, true])) as typeof SHIPPED), boost: false };
 
 let sim: SimState | null = null;
 

@@ -1,9 +1,10 @@
 import type { Preferences } from '../core/preferences';
 import type { FrameInfo, GameContext } from '../core/types';
-import type { GameUi } from '../core/ui';
+import { usePreferences } from '../core/settings';
+import { SHIPPED, type GameUi } from '../core/ui';
 import { createHud } from './hud';
 import { createMenus } from './menus';
-import { mockSim, mockView } from './mock';
+import { mockShipped, mockSim, mockView } from './mock';
 import './ui.css';
 
 export interface UiModule {
@@ -30,7 +31,13 @@ export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, pref
   const hud = createHud(root, ctx, preferences, params.hud, calm);
   // Screenshots and the self-driving demo have no menus.
   const scripted = params.autodrive || params.t !== null || params.hud === 'speed';
-  const menus = scripted ? null : createMenus(root, { view, actions: game.actions }, preferences, calm);
+  const shipped = mocked ? mockShipped : SHIPPED;
+  const changed = () => {
+    applyMotion();
+    hud.relabel();
+    usePreferences(ctx.settings, preferences, location.search);
+  };
+  const menus = scripted ? null : createMenus(root, { view, actions: game.actions }, preferences, shipped, calm, changed);
 
   return {
     update(frame) {

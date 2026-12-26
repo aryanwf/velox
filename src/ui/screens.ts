@@ -15,6 +15,9 @@ export interface Screen {
   tab?(step: -1 | 1): void;
 }
 
+/** A key or gamepad button, as handed to a screen that waits for one. */
+export type Press = { readonly key: string } | { readonly button: number };
+
 export interface MenuHost {
   readonly view: UiView;
   readonly actions: UiActions;
@@ -23,6 +26,10 @@ export interface MenuHost {
   has(name: string): boolean;
   show(name: string): void;
   back(): void;
+  /** Saves the preferences and lets everything that shows them follow. */
+  changed(): void;
+  /** Sends every key and button to `take` until it is called with null. */
+  capture(take: ((press: Press) => void) | null): void;
 }
 
 /** A line in a menu list. While focused it is a yellow stripe that enters from the edge of the screen. */
@@ -33,7 +40,7 @@ export function item(label: string, run: () => void, note = ''): HTMLButtonEleme
   return el;
 }
 
-const heading = (text: string) => h('h2', { class: 'heading' }, text);
+export const heading = (text: string) => h('h2', { class: 'heading' }, text);
 
 /** The tail light of the car: a thin bar over two banks of ticks. */
 export function tailLight(): HTMLElement {

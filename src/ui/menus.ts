@@ -1,10 +1,11 @@
 import type { FrameInfo } from '../core/types';
-import type { GameUi } from '../core/ui';
+import type { GameUi, SHIPPED } from '../core/ui';
 import { savePreferences, type Preferences } from '../core/preferences';
 import { Flag, h } from './dom';
 import { drivingHints, keyLabel, padLabel } from './labels';
 import { Navigator } from './navigation';
-import { modesScreen, pauseScreen, resultsScreen, titleScreen, type MenuHost, type Screen } from './screens';
+import { modesScreen, pauseScreen, resultsScreen, titleScreen, type MenuHost, type Press, type Screen } from './screens';
+import { settingsScreen } from './settings';
 import './menu.css';
 
 const HINT_SECONDS = 9;
@@ -20,7 +21,7 @@ export interface Menus {
  * The state of the game decides which menu is at the bottom: title, pause or results. Settings and the like
  * are opened on top of it, and Back returns.
  */
-export function createMenus(root: HTMLElement, { view, actions }: GameUi, preferences: Preferences, calm: () => boolean): Menus {
+export function createMenus(root: HTMLElement, { view, actions }: GameUi, preferences: Preferences, shipped: typeof SHIPPED, calm: () => boolean, changed: () => void): Menus {
   const menu = h('div', { class: 'menu', hidden: '' });
   const hints = h('div', { class: 'hints', 'aria-hidden': 'true' });
   const drivingHint = h('div', { class: 'driving-hint', 'data-off': '' });
@@ -32,12 +33,20 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
   let current: string | null = null;
   let mode = '';
   let hintUntil = 0;
+  let captured: ((press: Press) => void) | null = null;
 
   const host: MenuHost = {
     view,
     actions,
     preferences,
     has: (name) => screens.has(name),
+    changed() {
+      savePreferences(preferences);
+      changed();
+    },
+    capture(take) {
+      captured = take;
+    },
     show(name) {
       stack.push(name);
       present();
@@ -65,7 +74,11 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
       tab: (step) => current !== null && screens.get(current)!.tab?.(step),
       pause: (code) => preferences.keys.pause.includes(code) && pauseOrResume(),
       pausePad: (button) => button === preferences.pad.pause && pauseOrResume(),
-      capture: () => false,
+      capture(press) {
+        if (!captured) return false;
+        captured(press);
+        return true;
+      },
     },
     () => {
       writeHints();
@@ -73,6 +86,7 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
     },
   );
 
+  screens.set('settings', settingsScreen(host, shipped));
   screens.set('modes', modesScreen(host));
   screens.set('pause', pauseScreen(host));
   screens.set('results', resultsScreen(host));
@@ -88,7 +102,9 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
     const pad = navigator.onPad;
     const hint = (key: string, text: string) => h('span', {}, h('kbd', {}, key), text);
     const deeper = stack.length > 0 || base !== 'title';
+    const tabbed = current !== null && screens.get(current)!.tab !== undefined;
     hints.replaceChildren(
+      ...(tabbed ? [h('span', {}, h('kbd', {}, pad ? padLabel(4) : 'Q'), h('kbd', {}, pad ? padLabel(5) : 'E'), 'Page')] : []),
       hint(pad ? padLabel(0) : keyLabel('Enter'), 'Select'),
       ...(deeper ? [hint(pad ? padLabel(1) : keyLabel('Escape'), stack.length > 0 ? 'Back' : base === 'pause' ? 'Resume' : 'Title')] : []),
     );
@@ -118,6 +134,7 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
       return;
     }
     const screen = screens.get(next)!;
+    menu.toggleAttribute('data-wide', screen.el.classList.contains('wide'));
     screen.open();
     screen.el.hidden = false;
     writeHints();
