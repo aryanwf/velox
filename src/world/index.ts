@@ -5,8 +5,10 @@ import { LAYER } from '../core/stages';
 import type { GameContext, WorldModule } from '../core/types';
 import { FACADE_ATTRIBUTES, facadeExtension } from './facade';
 import { createGround } from './ground';
+import { findStretch } from './districts';
+import { ZONES } from './glsl';
 import { createKit, type KitName } from './kit';
-import { ChunkPlan, LAMP, MAX_SIGN_LIGHTS, planChunk, SIGN_COLORS } from './layout';
+import { ChunkPlan, LAMP, LAMPS_PER_CHUNK, MAX_SIGN_LIGHTS, planChunk, SIGN_COLORS } from './layout';
 import { PART_ATTRIBUTES, partExtension } from './parts';
 import { Pool } from './pools';
 import { glyphAtlas, SIGN_ATTRIBUTES, signExtension } from './signs';
@@ -62,6 +64,20 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   cone: { max: 24, reach: 192 },
   pipeBridge: { max: 1, reach: 512, reflect: true },
   lightString: { max: 3, reach: 384, reflect: true },
+  signGantry: { max: 1, reach: 1000, reflect: true },
+  tunnelSection: { max: 8, reach: 1000, reflect: true },
+  tunnelPortal: { max: 1, reach: 1000, reflect: true },
+  laneSignal: { max: 1, reach: 512, reflect: true },
+  jetFan: { max: 1, reach: 256 },
+  parapet: { max: 32, reach: 384 },
+  noiseWall: { max: 32, reach: 448, reflect: true },
+  scaffold: { max: 48, reach: 256, reflect: true },
+  fence: { max: 32, reach: 256 },
+  container: { max: 40, reach: 384, reflect: true },
+  silo: { max: 10, reach: 512, reflect: true },
+  tank: { max: 5, reach: 512, reflect: true },
+  chimney: { max: 2, reach: 1000 },
+  crane: { max: 2, reach: 1000 },
 };
 
 interface Slot {
@@ -110,7 +126,7 @@ export function createWorld(ctx: GameContext): WorldModule {
     ctx.lights.add({ kind, position: new Vector3(), color, intensity, range, volumetric, priority: 1, enabled: true });
   const slots: Slot[] = Array.from({ length: count }, () => ({
     plan: new ChunkPlan(),
-    lamps: Array.from({ length: (2 * CHUNK_LENGTH) / LAMP.spacing }, () => emitter('lamp', new Color(1, 0.74, 0.44), LAMP.intensity, 40, 1)),
+    lamps: Array.from({ length: LAMPS_PER_CHUNK }, () => emitter('lamp', new Color(1, 0.74, 0.44), LAMP.intensity, 40, 1)),
     signs: Array.from({ length: MAX_SIGN_LIGHTS }, () => emitter('sign', new Color(), 0, 24, 0.5)),
   }));
   const placeGround = createGround(ctx, count, textures);
@@ -138,9 +154,9 @@ export function createWorld(ctx: GameContext): WorldModule {
   function placeLights({ plan, lamps, signs: signLights }: Slot): void {
     const base = ctx.space.toZ(plan.index * CHUNK_LENGTH);
     lamps.forEach((lamp, i) => {
-      const side = i % 2 === 0 ? -1 : 1;
-      const offset = (side < 0 ? LAMP.zLeft : LAMP.zRight) + (i >> 1) * LAMP.spacing;
-      lamp.position.set(side * LAMP.headX, LAMP.headY - 0.25, base - offset);
+      const [x, y, z] = plan.lamps[i] as [number, number, number];
+      lamp.position.set(x, y, base + z);
+      lamp.intensity = plan.lampIntensity;
     });
     signLights.forEach((light, i) => {
       const planned = plan.lights[i]!;
@@ -150,6 +166,16 @@ export function createWorld(ctx: GameContext): WorldModule {
       light.color.setRGB(...(SIGN_COLORS[planned.color] as [number, number, number]));
       light.intensity = planned.intensity;
     });
+  }
+
+  /** Tells the shaders where the tunnel and the elevated road are. */
+  function placeZones(first: number): void {
+    for (const [kind, zone] of [['tunnel', ZONES.uTunnel], ['elevated', ZONES.uDeck]] as const) {
+      const stretch = findStretch(kind, first, first + count - 1);
+      if (stretch) zone.value.set(ctx.space.toZ((stretch[1] + 1) * CHUNK_LENGTH), ctx.space.toZ(stretch[0] * CHUNK_LENGTH));
+      else zone.value.set(1, 0);
+    }
+    ctx.uniforms.uShelter.value.copy(ZONES.uTunnel.value);
   }
 
   return {
@@ -164,6 +190,7 @@ export function createWorld(ctx: GameContext): WorldModule {
         placeLights(slot);
       }
       pack(first);
+      placeZones(first);
       placeGround(ctx.space.toZ(first * CHUNK_LENGTH));
       drawnFirst = first;
       drawnOrigin = ctx.space.originS;

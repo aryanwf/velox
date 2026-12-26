@@ -1,4 +1,6 @@
+import { Vector2 } from 'three';
 import type { SurfaceExtension } from '../core/types';
+import { TUNNEL } from './districts';
 import { LAMP } from './layout';
 import { WALL_METALNESS, WALL_TILE_METRES, type SurfaceTextures } from './surfaceTextures';
 
@@ -9,6 +11,13 @@ export function around(source: string, include: string, before: string, after = 
   const token = `#include <${include}>`;
   if (!source.includes(token)) throw new Error(`three.js shader chunk ${include} is missing; src/world needs an update`);
   return source.replace(token, () => `${before}\n${token}\n${after}`);
+}
+
+/** Render z from far to near of the tunnel and of the elevated road in view. Empty while far > near. */
+export const ZONES = { uTunnel: { value: new Vector2(1, 0) }, uDeck: { value: new Vector2(1, 0) } };
+
+export function bindZones(shader: Patchable): void {
+  Object.assign(shader.uniforms, ZONES);
 }
 
 const f = (n: number) => n.toFixed(3);
@@ -71,7 +80,23 @@ float cityNoise(vec2 p) {
  * nearest few lamps, so this takes over further away.
  */
 export const LAMP_LIGHT = /* glsl */ `
+uniform vec2 uTunnel;
+uniform vec2 uDeck;
+bool cityInside(vec2 zone, float z) { return z > zone.x && z < zone.y; }
+/** Two rows of ceiling lamps, one pair per tunnel section. */
+vec3 cityTunnelLight(vec3 p, vec3 n) {
+  float sum = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float x = i == 0 ? -${f(TUNNEL.lampX)} : ${f(TUNNEL.lampX)};
+    float dz = mod(p.z, ${f(TUNNEL.section)}) - ${f(TUNNEL.section / 2)};
+    vec3 d = vec3(x - p.x, ${f(TUNNEL.lampY)} - p.y, -dz);
+    float r2 = dot(d, d) + 1.0;
+    sum += (0.25 + max(dot(n, d) / sqrt(r2), 0.0)) / r2;
+  }
+  return vec3(1.0, 0.76, 0.48) * sum * uNight * 11.0;
+}
 vec3 cityLampLight(vec3 p, vec3 n, float distanceToCamera) {
+  if (cityInside(uTunnel, p.z)) return abs(p.x) < 7.9 && p.y < 6.9 ? cityTunnelLight(p, n) : vec3(0.0);
   float fade = uNight * smoothstep(30.0, 80.0, distanceToCamera);
   if (fade <= 0.0) return vec3(0.0);
   float sum = 0.0;
