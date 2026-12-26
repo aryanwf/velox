@@ -14,22 +14,27 @@ export const HERO_SPEC: VehicleSpec = {
   width: 2,
   height: 1.5,
   hoverHeight: 0.3,
-  pods: corners(0.78, 0.38, 1.75),
+  pods: [
+    [-0.69, 0.38, -1.75],
+    [0.69, 0.38, -1.75],
+    [-0.76, 0.38, 1.77],
+    [0.76, 0.38, 1.77],
+  ],
   thrusters: [
-    [-0.31, 0.48, 2.3],
-    [0.31, 0.48, 2.3],
+    [-0.31, 0.43, 2.3],
+    [0.31, 0.43, 2.3],
   ],
   mass: 1350,
 };
 
 /** Rest positions of the hero's named points, in vehicle space. */
 export const HERO_ATTACH: Readonly<Record<AttachPoint, Vec3>> = {
-  thruster_L: [-0.31, 0.48, 2.3],
-  thruster_R: [0.31, 0.48, 2.3],
-  pod_FL: [-0.78, 0.38, -1.75],
-  pod_FR: [0.78, 0.38, -1.75],
-  pod_RL: [-0.78, 0.38, 1.75],
-  pod_RR: [0.78, 0.38, 1.75],
+  thruster_L: [-0.31, 0.43, 2.3],
+  thruster_R: [0.31, 0.43, 2.3],
+  pod_FL: [-0.69, 0.38, -1.75],
+  pod_FR: [0.69, 0.38, -1.75],
+  pod_RL: [-0.76, 0.38, 1.77],
+  pod_RR: [0.76, 0.38, 1.77],
   tail_L: [-0.78, 0.82, 2.25],
   tail_R: [0.78, 0.82, 2.25],
   spark_FL: [-0.85, 0.55, -2.2],
