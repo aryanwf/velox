@@ -18,7 +18,7 @@ vec3 roadFine = texture2D(uAsphaltAlbedo, roadAt / ${f(ASPHALT_TILE_METRES)}).rg
 vec4 roadDetail = texture2D(uAsphaltDetail, roadAt / ${f(ASPHALT_TILE_METRES)});
 // The same picture four times larger hides the repeat.
 float roadBroad = dot(texture2D(uAsphaltAlbedo, roadAt.yx / 16.0).rgb, vec3(0.333));
-float roadStains = cityNoise(vec2(roadAt.x * 0.5, roadAt.y * 0.125));
+float roadStains = cityNoise(vec2(roadAt.x * 0.5, mod(roadAt.y, 1024.0) * 0.125));
 vec3 roadColor = roadFine * (0.7 + 5.0 * roadBroad) * mix(0.8, 1.25, roadStains);
 
 // Sections repeat after ${1024} m, so an origin shift changes nothing.

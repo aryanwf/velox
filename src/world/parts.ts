@@ -1,3 +1,4 @@
+import { ORIGIN_STEP } from '../core/config';
 import type { SurfaceExtension } from '../core/types';
 import { around, bindMaterialLayers, CITY_NOISE, hazeByHeight, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
 import type { SurfaceTextures } from './surfaceTextures';
@@ -55,6 +56,8 @@ export function partExtension(look: 'clay' | 'pbr', textures: SurfaceTextures): 
         '',
         /* glsl */ `
         vec3 partAt = vNsrStraight;
+        // The same pattern before and after an origin shift.
+        partAt.z = mod(partAt.z, ${ORIGIN_STEP.toFixed(1)});
         float partU = abs(vPartNormal.x) > 0.6 ? partAt.z : partAt.x;
         float partGrime = cityNoise(vec2(partU * 3.0, partAt.y * 0.16)) * 0.6 + cityNoise(vec2(partU * 9.0, partAt.y * 0.7)) * 0.4;
         // Textures are laid on along the axis the surface faces most.

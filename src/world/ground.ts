@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, type Material } from 'three';
-import { CHUNK_LENGTH, ROAD } from '../core/config';
+import { CHUNK_LENGTH, ORIGIN_STEP, ROAD } from '../core/config';
 import { LAYER } from '../core/stages';
 import type { GameContext, SurfaceExtension } from '../core/types';
 import { around, CITY_NOISE, LAMP_LIGHT } from './glsl';
@@ -46,16 +46,16 @@ const pavementExtension = (textures: SurfaceTextures): SurfaceExtension => ({
       shader.fragmentShader,
       'map_fragment',
       /* glsl */ `
-      vec2 slab = vec2(abs(vNsrStraight.x) - ${ROAD.halfWidth.toFixed(1)}, vNsrStraight.z);
+      vec2 slab = vec2(abs(vNsrStraight.x) - ${ROAD.halfWidth.toFixed(1)}, mod(vNsrStraight.z, ${ORIGIN_STEP.toFixed(1)}));
       vec4 slabDetail = texture2D(uPavementDetail, vNsrStraight.zx / 2.0);
       diffuseColor.rgb = texture2D(uPavementAlbedo, vNsrStraight.zx / 2.0).rgb;
       // Granite kerb stones, 1 m long.
       float kerbStone = 1.0 - smoothstep(0.28, 0.3, slab.x);
-      float kerbJoint = smoothstep(0.03, 0.01, abs(fract(slab.y) - 0.5)) * (1.0 - smoothstep(0.1, 0.4, fwidth(slab.y)));
+      float kerbJoint = smoothstep(0.03, 0.01, abs(fract(slab.y) - 0.5)) * (1.0 - smoothstep(0.1, 0.4, fwidth(vNsrStraight.z)));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.185, 0.175) * (0.75 + 0.5 * cityHash(vec2(floor(slab.y + 0.5), 2.0))) * (1.0 - 0.6 * kerbJoint), kerbStone);
       // Grime: large stains, gum near the kerb, a dark line where the walls start.
-      diffuseColor.rgb *= 0.55 + 0.75 * cityNoise(vNsrStraight.xz * vec2(0.6, 0.5));
-      diffuseColor.rgb *= 0.8 + 0.3 * cityNoise(vNsrStraight.xz * vec2(3.0, 2.0));
+      diffuseColor.rgb *= 0.55 + 0.75 * cityNoise(vec2(vNsrStraight.x, slab.y) * vec2(0.6, 0.5));
+      diffuseColor.rgb *= 0.8 + 0.3 * cityNoise(vec2(vNsrStraight.x, slab.y) * vec2(3.0, 2.0));
       diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(2.9, 3.7, slab.x);
       `,
     );
