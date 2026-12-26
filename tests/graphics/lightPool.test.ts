@@ -4,7 +4,7 @@ import { LightRegistry, type LightEmitter } from '../../src/core/lights';
 import { selectFaded, type PooledLight } from '../../src/render/lightPool';
 
 const lamp = (z: number, priority = 1): LightEmitter => ({
-  position: new Vector3(4, 8, z), color: new Color(1, 1, 1), intensity: 300, range: 40, volumetric: 1, priority, enabled: true,
+  kind: 'lamp', position: new Vector3(4, 8, z), color: new Color(1, 1, 1), intensity: 300, range: 40, volumetric: 1, priority, enabled: true,
 });
 
 describe('selectFaded', () => {
