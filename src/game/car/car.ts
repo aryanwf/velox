@@ -21,10 +21,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  * The car model itself knows nothing about lanes or bends.
  */
 export interface Surface {
-  /** Height at a point, metres. */
-  height(x: number, s: number): number;
-  /** What lies there. `speed` in m/s matters in standing water. */
-  ground(x: number, s: number, speed: number, out: Patch): void;
+  /** Asked once per wheel and step: writes what lies there and returns its height. `speed` in m/s matters in standing water. */
+  under(x: number, s: number, speed: number, out: Patch): number;
   /** Curvature of the road, 1/m, + bends right. The car drives straight on; the road turns away under it. */
   curvature(s: number): number;
   /** Metres climbed per metre driven. */
@@ -131,11 +129,11 @@ export class Car implements Body {
     let w = p.speed * sin0 + this.vx * cos0;
 
     const places = [[toFront, -track[0]], [toFront, track[0]], [-toRear, -track[1]], [-toRear, track[1]]] as const;
-    const heights = places.map(([f, r]) => ground.height(p.x + r * cos0 - f * sin0, p.s + r * sin0 + f * cos0));
     const { grounds, patch } = this;
-    places.forEach(([f, r], i) => {
-      ground.ground(p.x + r * cos0 - f * sin0, p.s + r * sin0 + f * cos0, Math.abs(u), patch);
+    const heights = places.map(([f, r], i) => {
+      const height = ground.under(p.x + r * cos0 - f * sin0, p.s + r * sin0 + f * cos0, Math.abs(u), patch);
       mixGround(patch, this.compound, grounds[i]!);
+      return height;
     });
     const mean = (key: 'friction' | 'peak' | 'shape') => (grounds[0]![key] + grounds[1]![key] + grounds[2]![key] + grounds[3]![key]) / 4;
     const slope = ground.slope?.(p.s) ?? 0;

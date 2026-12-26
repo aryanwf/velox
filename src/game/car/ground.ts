@@ -1,5 +1,5 @@
-/** What a wheel can stand on. */
-export type GroundKind = 'asphalt' | 'wet' | 'puddle' | 'pavement' | 'packedSnow' | 'ice' | 'deepSnow';
+/** What a wheel can stand on; the names are those of the track surfaces. */
+export type GroundKind = 'asphalt' | 'wetAsphalt' | 'puddle' | 'pavement' | 'packedSnow' | 'ice' | 'deepSnow';
 
 export interface Ground {
   /** Friction relative to dry asphalt, on summer tyres. */
@@ -14,7 +14,7 @@ export interface Ground {
 
 export const GROUND: Readonly<Record<GroundKind, Ground>> = {
   asphalt: { friction: 1, peak: 1, shape: 1.42, drag: 0 },
-  wet: { friction: 0.88, peak: 1.05, shape: 1.4, drag: 0 },
+  wetAsphalt: { friction: 0.88, peak: 1.05, shape: 1.4, drag: 0 },
   puddle: { friction: 0.62, peak: 1.15, shape: 1.38, drag: 0.02 },
   pavement: { friction: 0.82, peak: 1.05, shape: 1.42, drag: 0.004 },
   packedSnow: { friction: 0.3, peak: 2.3, shape: 1.2, drag: 0.012 },
@@ -26,11 +26,11 @@ export type CompoundId = 'street' | 'rain' | 'slick' | 'winter' | 'studded';
 
 /** Factors on the friction of each ground. */
 export const COMPOUNDS: Readonly<Record<CompoundId, Readonly<Record<GroundKind, number>>>> = {
-  street: { asphalt: 1, wet: 1, puddle: 1, pavement: 1, packedSnow: 1, ice: 1, deepSnow: 1 },
-  rain: { asphalt: 0.95, wet: 1.06, puddle: 1.25, pavement: 0.95, packedSnow: 1.1, ice: 1, deepSnow: 1.1 },
-  slick: { asphalt: 1.14, wet: 0.8, puddle: 0.55, pavement: 1.1, packedSnow: 0.6, ice: 0.8, deepSnow: 0.6 },
-  winter: { asphalt: 0.84, wet: 0.93, puddle: 1.1, pavement: 0.86, packedSnow: 1.35, ice: 1.4, deepSnow: 1.45 },
-  studded: { asphalt: 0.76, wet: 0.84, puddle: 1.05, pavement: 0.78, packedSnow: 1.55, ice: 2.3, deepSnow: 1.5 },
+  street: { asphalt: 1, wetAsphalt: 1, puddle: 1, pavement: 1, packedSnow: 1, ice: 1, deepSnow: 1 },
+  rain: { asphalt: 0.95, wetAsphalt: 1.06, puddle: 1.25, pavement: 0.95, packedSnow: 1.1, ice: 1, deepSnow: 1.1 },
+  slick: { asphalt: 1.14, wetAsphalt: 0.8, puddle: 0.55, pavement: 1.1, packedSnow: 0.6, ice: 0.8, deepSnow: 0.6 },
+  winter: { asphalt: 0.84, wetAsphalt: 0.93, puddle: 1.1, pavement: 0.86, packedSnow: 1.35, ice: 1.4, deepSnow: 1.45 },
+  studded: { asphalt: 0.76, wetAsphalt: 0.84, puddle: 1.05, pavement: 0.78, packedSnow: 1.55, ice: 2.3, deepSnow: 1.5 },
 };
 
 /** Ground under one wheel: `share` of `other`, the rest `kind`. */

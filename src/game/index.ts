@@ -6,12 +6,12 @@ import { Input } from './controls';
 import { createSession } from './session';
 import { Simulation } from './simulation';
 import { createSparks } from './sparks';
-import { Street } from './surface';
+import { straightStreet, TrackSurface } from './surface';
 import { createTunePanel } from './tunePanel';
 
 export function createGame(ctx: GameContext): GameModule {
   const { params, bus, stage } = ctx;
-  const road = new Street((x, s) => ctx.wetness.puddleAt(x, s));
+  const road = new TrackSurface(straightStreet(), (x, s) => ctx.wetness.puddleAt(x, s));
   const sim = new Simulation(params.seed, bus, road);
   const query = new URLSearchParams(location.search);
   const held = Number(query.get('speed'));
