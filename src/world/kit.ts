@@ -61,7 +61,20 @@ export type KitName =
   | 'silo'
   | 'tank'
   | 'chimney'
-  | 'crane';
+  | 'crane'
+  | 'rumble'
+  | 'tyreWall'
+  | 'catchFence'
+  | 'chevronL'
+  | 'chevronR'
+  | 'brake1'
+  | 'brake2'
+  | 'brake3'
+  | 'startGantry'
+  | 'startLine'
+  | 'gridBox'
+  | 'grandstand'
+  | 'crowd';
 
 export type Kit = Record<KitName, BufferGeometry>;
 
@@ -1110,6 +1123,159 @@ function crane(b: Builder): void {
   for (const [x, y] of [[0, h + 8], [33.8, h + 3.8], [17, h + 3.8]]) b.box(x - 0.18, y, -0.18, x + 0.18, y + 0.4, 0.18, red);
 }
 
+/** Kerb to drive over, 4 m along z, rising away from the road. The road is towards -X. */
+function rumble(b: Builder): void {
+  const red = paint(LAYER_OF.concrete, 0.36, 0.035, 0.02);
+  const white = paint(LAYER_OF.concrete, 0.42, 0.42, 0.4);
+  const [w, rise] = [0.95, 0.07];
+  const teeth = 8;
+  for (let i = 0; i < teeth; i++) {
+    const m = i < teeth / 2 ? red : white;
+    const z0 = MODULE / 2 - (i * MODULE) / teeth;
+    const z1 = z0 - MODULE / teeth;
+    // Each tooth faces the oncoming wheels with its gentle side.
+    b.face([[-w / 2, 0.006, z0], [w / 2, rise * 0.5, z0], [w / 2, rise, z1], [-w / 2, 0.012, z1]], m);
+    b.face([[-w / 2, 0.012, z1], [w / 2, rise, z1], [w / 2, rise * 0.5, z1], [-w / 2, 0.006, z1]], m);
+  }
+}
+
+/** Three tyres high and 4 m long, with a painted belt towards the road. */
+function tyreWall(b: Builder): void {
+  const rubber = paint(METAL, 0.022, 0.022, 0.023);
+  const stacks = 6;
+  for (let i = 0; i < stacks; i++) {
+    const z = -MODULE / 2 + (i + 0.5) * (MODULE / stacks);
+    for (let k = 0; k < 3; k++) {
+      b.tube([0, k * 0.27, z], [0, k * 0.27 + 0.13, z], 0.29, 0.335, 8, rubber);
+      b.tube([0, k * 0.27 + 0.13, z], [0, k * 0.27 + 0.265, z], 0.335, 0.29, 8, rubber, k === 2 ? 'b' : '');
+    }
+  }
+  const red = paint(METAL, 0.36, 0.035, 0.02);
+  const white = paint(METAL, 0.42, 0.42, 0.4);
+  for (const [z, m] of [[-MODULE / 2, red], [0, white]] as const) b.box(-0.37, 0.12, z, -0.34, 0.66, z + MODULE / 2, m, 'xY');
+}
+
+/** Fence that leans over the road at the top, 4 m long. */
+function catchFence(b: Builder): void {
+  const half = MODULE / 2;
+  b.bar([0, 0, -half], [0, 3, -half], 0.09, 0.09, STEEL);
+  b.bar([0, 3, -half], [-0.7, 3.8, -half], 0.08, 0.08, STEEL);
+  for (let i = 0; i < 6; i++) b.bar([0, 0.9 + i * 0.42, -half], [0, 0.9 + i * 0.42, half], 0.014, 0.014, STEEL);
+  for (const [x, y] of [[-0.25, 3.28], [-0.5, 3.57], [-0.7, 3.8]] as const) b.bar([x, y, -half], [x, y, half], 0.014, 0.014, STEEL);
+}
+
+/** Lit arrow board, 2.4 m wide, facing +Z. */
+function chevron(b: Builder, right: boolean): void {
+  const yellow = light(1, 0.62, 0.08, 1.7);
+  const s = right ? 1 : -1;
+  b.box(-1.25, 0.55, -0.06, 1.25, 1.75, 0, BLACK);
+  for (const x of [-0.95, 0.95]) b.box(x - 0.04, 0, -0.05, x + 0.04, 0.55, 0, STEEL, 'xXzZ');
+  for (const c of [-0.72, 0.06, 0.84]) {
+    const at = (x: number, y: number): Vec => [s * (c + x), y, 0.012];
+    for (const half of [[at(-0.36, 0.63), at(-0.02, 0.63), at(0.3, 1.15), at(-0.04, 1.15)], [at(-0.04, 1.15), at(0.3, 1.15), at(-0.02, 1.67), at(-0.36, 1.67)]]) {
+      b.face(right ? half : half.reverse(), yellow);
+    }
+  }
+}
+
+/** Countdown board before a corner: three, two, then one slanted bar. Faces +Z. */
+function brakeBoard(b: Builder, bars: number): void {
+  b.box(-0.5, 0.9, -0.04, 0.5, 2.3, 0, light(1, 0.95, 0.86, 0.75), 'xXyYZ');
+  b.box(-0.5, 0.9, -0.05, 0.5, 2.3, -0.04, IRON, 'z');
+  for (const x of [-0.35, 0.35]) b.box(x - 0.03, 0, -0.05, x + 0.03, 0.9, 0, STEEL, 'xXzZ');
+  const red = light(1, 0.06, 0.03, 0.9);
+  for (let i = 0; i < bars; i++) {
+    const y = 1.6 + (i - (bars - 1) / 2) * 0.4;
+    b.face([[-0.42, y - 0.24, 0.01], [0.42, y + 0.06, 0.01], [0.42, y + 0.24, 0.01], [-0.42, y - 0.06, 0.01]], red);
+  }
+}
+
+/** Gantry over the start line with a chequered beam and a row of lamps, facing +Z. */
+function startGantry(b: Builder): void {
+  const [low, high, reach] = [6.1, 7.7, 7.4];
+  const white = light(1, 0.96, 0.88, 1.1);
+  for (const s of [-1, 1]) {
+    b.box(s * reach - 0.3, 0.15, -0.3, s * reach + 0.3, high + 0.2, 0.3, IRON, 'xXYzZ');
+    b.box(s * reach - 0.45, 0.15, -0.45, s * reach + 0.45, 0.9, 0.45, CONCRETE, 'xXYzZ');
+  }
+  b.box(-reach, low, -0.45, reach, high, 0.45, BLACK);
+  const [columns, rows] = [28, 3];
+  const size = (2 * reach - 0.8) / columns;
+  for (let i = 0; i < columns; i++) {
+    for (let j = 0; j < rows; j++) {
+      if ((i + j) % 2) continue;
+      const x = -reach + 0.4 + i * size;
+      const y = high - 0.06 - (j + 1) * (size * 0.8);
+      b.panel('Z', 0.46, x, y, x + size, y + size * 0.8, white);
+    }
+  }
+  for (let i = 0; i < 5; i++) {
+    const x = (i - 2) * 1.1;
+    b.box(x - 0.4, low - 0.02, 0.45, x + 0.4, low + 0.32, 0.6, BLACK);
+    b.disc([x, low + 0.15, 0.615], [0, 0, 1], 0.12, 10, light(0.2, 1, 0.45, 5));
+  }
+  b.box(-reach, low - 0.05, -0.1, reach, low - 0.01, 0.1, light(1, 0.86, 0.62, 5), 'yzZ');
+}
+
+/** Chequered line across the road, painted on. */
+function startLine(b: Builder): void {
+  const white = paint(LAYER_OF.concrete, 0.36, 0.36, 0.34);
+  const black = paint(LAYER_OF.concrete, 0.012, 0.012, 0.012);
+  const size = 0.5;
+  for (let i = 0; i < 24; i++) {
+    for (let j = 0; j < 2; j++) b.box(-6 + i * size, 0.012, (j - 1) * size, -6 + (i + 1) * size, 0.012, j * size, (i + j) % 2 ? white : black, 'Y');
+  }
+}
+
+/** Painted bracket of one place on the grid; the car stands behind its bar (+Z). */
+function gridBox(b: Builder): void {
+  const white = paint(LAYER_OF.concrete, 0.34, 0.34, 0.32);
+  b.box(-1.2, 0.012, -0.08, 1.2, 0.012, 0.08, white, 'Y');
+  for (const x of [-1.2, 1.08]) b.box(x, 0.012, 0.08, x + 0.12, 0.012, 1.3, white, 'Y');
+}
+
+/** 8 m of stand: six steps, a roof and a strip of light. Front edge at x = 0, the road towards -X. */
+export const STAND = { length: 8, rows: 6, depth: 0.85, rise: 0.42, base: 1.1 } as const;
+function grandstand(b: Builder): void {
+  const { length, rows, depth, rise, base } = STAND;
+  const half = length / 2;
+  const seat = paint(METAL, 0.07, 0.11, 0.16);
+  b.box(0, 0, -half, 0.1, base + 0.9, half, PANELS, 'xXY');
+  for (let i = 0; i < rows; i++) {
+    const [x, y] = [0.1 + i * depth, base + i * rise];
+    b.box(x, y - rise, -half, x + depth, y, half, CONCRETE, 'xY');
+    b.box(x + 0.45, y, -half + 0.3, x + 0.85, y + 0.42, half - 0.3, seat, 'xYzZ');
+  }
+  const back = 0.1 + rows * depth;
+  const top = base + rows * rise + 3.2;
+  b.box(back, 0, -half, back + 0.2, top, half, PANELS, 'xXzZ');
+  b.face([[-0.6, top + 0.5, half], [-0.6, top + 0.5, -half], [back + 0.2, top, -half], [back + 0.2, top, half]].reverse() as unknown as Vec[], IRON);
+  b.face([[-0.6, top + 0.52, half], [-0.6, top + 0.52, -half], [back + 0.2, top + 0.02, -half], [back + 0.2, top + 0.02, half]] as unknown as Vec[], IRON);
+  b.bar([back, top - 1.6, -half + 0.2], [0.2, top + 0.4, -half + 0.2], 0.1, 0.14, STEEL);
+  b.box(-0.5, top + 0.36, -half + 0.4, -0.35, top + 0.46, half - 0.4, light(1, 0.88, 0.68, 5), 'xXyzZ');
+}
+
+/** People in the seats of one stand, simple enough for hundreds: a coat, a head and sometimes a raised arm. */
+function crowd(b: Builder): void {
+  const random = mulberry(77);
+  const coats = [[0.03, 0.035, 0.045], [0.1, 0.09, 0.075], [0.22, 0.035, 0.025], [0.04, 0.07, 0.12], [0.3, 0.2, 0.03], [0.16, 0.16, 0.15], [0.03, 0.09, 0.1]] as const;
+  const { length, rows, depth, rise, base } = STAND;
+  for (let row = 0; row < rows; row++) {
+    for (let i = 0; i < 12; i++) {
+      const [present, sway, stands, dye] = [random(), random(), random(), random()];
+      if (present > 0.78) continue;
+      const z = -length / 2 + 0.55 + i * 0.63 + (sway - 0.5) * 0.12;
+      const x = 0.1 + row * depth + (stands < 0.3 ? 0.3 : 0.55);
+      const y = base + row * rise + (stands < 0.3 ? 0.75 : 0.42);
+      const c = coats[Math.floor(dye * coats.length)]!;
+      const coat = paint(METAL, c[0], c[1], c[2]);
+      b.taper(y, [x - 0.13, z - 0.21, x + 0.12, z + 0.21], y + 0.58, [x - 0.1, z - 0.19, x + 0.09, z + 0.19], coat, 'xzZY');
+      b.box(x - 0.09, y + 0.62, z - 0.075, x + 0.08, y + 0.84, z + 0.075, paint(METAL, 0.24, 0.16, 0.11), 'xzZY');
+      if (sway > 0.8) b.bar([x - 0.05, y + 0.5, z + 0.2], [x - 0.12, y + 1.05, z + 0.26], 0.07, 0.07, coat);
+    }
+  }
+}
+
 /** Builds every part once; share the geometries between all instances. Axes and origins are per part. */
 export function createKit(): Kit {
   const make = (draw: (b: Builder) => void): BufferGeometry => {
@@ -1166,6 +1332,19 @@ export function createKit(): Kit {
     tank: make(tank),
     chimney: make(chimney),
     crane: make(crane),
+    rumble: make(rumble),
+    tyreWall: make(tyreWall),
+    catchFence: make(catchFence),
+    chevronL: make((b) => chevron(b, false)),
+    chevronR: make((b) => chevron(b, true)),
+    brake1: make((b) => brakeBoard(b, 1)),
+    brake2: make((b) => brakeBoard(b, 2)),
+    brake3: make((b) => brakeBoard(b, 3)),
+    startGantry: make(startGantry),
+    startLine: make(startLine),
+    gridBox: make(gridBox),
+    grandstand: make(grandstand),
+    crowd: make(crowd),
   };
 }
 

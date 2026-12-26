@@ -1,7 +1,9 @@
 import { CHUNK_LENGTH, ROAD } from '../core/config';
 import type { Rng } from '../core/rng';
+import type { Track } from '../core/track';
 import type { ParkedVehicle } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
+import { NO_RACE, planRace, raceZones, type RaceZones } from './circuit';
 import { districtAt, TUNNEL, type District } from './districts';
 import type { KitName } from './kit';
 import { InstanceList } from './pools';
@@ -179,11 +181,13 @@ const walkYaw = (side: number) => (side < 0 ? Math.PI : 0);
  * Fills a plan for one chunk. The result depends on the index and the rng seed only.
  * Every roll happens at every density, so the quality presets show the same city.
  */
-export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: number): ChunkPlan {
+export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: number, track?: Track): ChunkPlan {
   plan.index = index;
   plan.clear();
   const district = districtAt(index);
   streetLamps(plan);
+  const zones = raceZones(track, index);
+  planRace(plan, track, index, rng.fork('race'), zones, (own, x, z, yaw) => person(plan, own, x, z, 0, yaw));
   if (district.kind === 'tunnel') tunnel(plan, district, rng.fork('tunnel'));
   for (const side of [-1, 1]) {
     const name = side < 0 ? 'left' : 'right';
@@ -201,10 +205,17 @@ export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: num
       streetWall(plan, side, rng.fork(name), density);
       towers(plan, side, rng.fork(`towers-${name}`));
     }
-    pavement(plan, side, rng.fork(`walk-${name}`), density, industrial, isRoadworks(index, district));
+    if (zones.stands(side)) streetLampPosts(plan, side);
+    else pavement(plan, side, rng.fork(`walk-${name}`), density, industrial, zones === NO_RACE && isRoadworks(index, district), zones);
   }
   if (district.kind !== 'tunnel') overhead(plan, index, district, rng.fork('overhead'), density);
   return plan;
+}
+
+function streetLampPosts(plan: ChunkPlan, side: number): void {
+  for (let z = side < 0 ? LAMP.zLeft : LAMP.zRight; z < CHUNK_LENGTH; z += LAMP.spacing) {
+    plan.part('lamp', side * LAMP.poleX, ROAD.kerbHeight, -z, 1, 1, 1, walkYaw(side));
+  }
 }
 
 /** Two chunks in a row, now and then, with hoardings on both sides and scaffolding: a tighter street. */
@@ -509,7 +520,7 @@ const RAIL_MODULE = 4;
  * has a regular row. No row repeats more often than every 3.5 m: at 60 frames a second, a closer
  * one would seem to stand still or run backwards below 380 km/h.
  */
-function kerbLine(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, roadworks: boolean): void {
+function kerbLine(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, roadworks: boolean, zones: RaceZones): void {
   const y = ROAD.kerbHeight;
   const kerb = (d: number) => side * (ROAD.halfWidth + d);
   const yaw = walkYaw(side);
@@ -526,10 +537,10 @@ function kerbLine(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, roadw
     const z = (i + 0.5) * BOLLARD_PITCH;
     const nearLamp = Math.abs(((z - lampAt + LAMP.spacing / 2) % LAMP.spacing) - LAMP.spacing / 2) < 0.8;
     const covered = z > first * RAIL_MODULE - 1 && z < last * RAIL_MODULE + 1;
-    if (!gone && !nearLamp && !covered) plan.part('bollard', kerb(0.55), y, -z);
+    if (!gone && !nearLamp && !covered && !zones.guarded(side, -z)) plan.part('bollard', kerb(0.55), y, -z);
   });
   const part = kind < 0.72 ? 'guardRail' : kind < 0.87 ? 'jersey' : 'hoarding';
-  for (let i = first; i < last; i++) plan.part(part, kerb(0.36), y, -(i + 0.5) * RAIL_MODULE, 1, 1, 1, yaw);
+  for (let i = first; i < last; i++) if (!zones.guarded(side, -(i + 0.5) * RAIL_MODULE)) plan.part(part, kerb(0.36), y, -(i + 0.5) * RAIL_MODULE, 1, 1, 1, yaw);
   if (roadworks) {
     for (let i = 0; i < modules; i++) for (const up of [0, 4, 8]) {
       if (missing[(i * 3 + up) % 18]) continue;
@@ -540,7 +551,7 @@ function kerbLine(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, roadw
     // Cones lead up to it, behind the kerb: the player would drive through them on the road.
     for (let i = 1; i <= 4; i++) {
       const z = first * RAIL_MODULE - i * 3.6;
-      if (z > 0) plan.part('cone', kerb(0.25), y, -z);
+      if (z > 0 && !zones.bend(-z)) plan.part('cone', kerb(0.25), y, -z);
     }
   }
 }
@@ -593,16 +604,16 @@ function banners(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, densit
   }
 }
 
-function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number, industrial: boolean, roadworks: boolean): void {
+function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number, industrial: boolean, roadworks: boolean, zones: RaceZones): void {
   const y = ROAD.kerbHeight;
   const yaw = walkYaw(side);
   const kerb = (d: number) => side * (ROAD.halfWidth + d);
   const lampAt = side < 0 ? LAMP.zLeft : LAMP.zRight;
-  for (let z = lampAt; z < CHUNK_LENGTH; z += LAMP.spacing) plan.part('lamp', side * LAMP.poleX, y, -z, 1, 1, 1, yaw);
-  kerbLine(plan, side, rng, lampAt, roadworks);
+  streetLampPosts(plan, side);
+  kerbLine(plan, side, rng, lampAt, roadworks, zones);
   banners(plan, side, rng, lampAt, industrial || roadworks ? 0 : density);
-  const taken = roadworks ? null : parkedRow(plan, side, rng.fork('parked'), lampAt, industrial);
-  const free = (z: number) => !taken || -z < taken[0] - 3 || -z > taken[1] + 3;
+  const taken = roadworks || zones.bend(0) || zones.bend(-CHUNK_LENGTH / 2) || zones.bend(-CHUNK_LENGTH) ? null : parkedRow(plan, side, rng.fork('parked'), lampAt, industrial);
+  const free = (z: number) => !zones.guarded(side, z) && (!taken || -z < taken[0] - 3 || -z > taken[1] + 3);
   /** Stretches of the walking line that something stands in, in metres from the start of the chunk. */
   const blocked: [number, number][] = taken ? [[taken[0] - 1, taken[1] + 1]] : [];
   // One larger object per third of the chunk, then small ones against the wall.
@@ -620,12 +631,12 @@ function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number, indu
       plan.part('shelter', kerb(1.75), y, z, 1, 1, 1, yaw);
       blocked.push([-z - 2.6, -z + 2.6]);
       const waiting = rng.fork('waiting', i);
-      for (let k = waiting.int(4); k > 0; k--) person(plan, waiting, kerb(waiting.range(1.1, 1.7)), z + waiting.range(-1.8, 1.8), 0, side * -Math.PI / 2);
+      for (let k = waiting.int(4); k > 0; k--) person(plan, waiting, kerb(waiting.range(1.1, 1.7)), z + waiting.range(-1.8, 1.8), 0, side * Math.PI / 2);
     } else if (roll < 0.68) {
       plan.part('kiosk', kerb(2.2), y, z, 1, 1, 1, yaw);
       blocked.push([-z - 1.8, -z + 1.8]);
       const buying = rng.fork('buying', i);
-      for (let k = buying.int(3); k > 0; k--) person(plan, buying, kerb(0.75), z + buying.range(-0.9, 0.9), 0, side * Math.PI / 2);
+      for (let k = buying.int(3); k > 0; k--) person(plan, buying, kerb(0.75), z + buying.range(-0.9, 0.9), 0, side * -Math.PI / 2);
     }
     else if (roll < 0.84) plan.part('treePlanter', kerb(1.6), y, z, 1, 1, 1, rng.range(0, 6));
     else plan.part('barrier', kerb(1.2), y, z, 1, 1, 1, Math.PI / 2);
