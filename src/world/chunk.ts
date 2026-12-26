@@ -71,10 +71,10 @@ export function createWorldAssets(ctx: GameContext) {
       pbr: surfaces.standard({ color: 0xffffff, roughness: 0.9, map: brick }),
     },
     windowFlat: surfaces.flat(0xf2c868),
-    window: surfaces.standard({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.5, roughness: 0.3 }, 'none'),
-    sign: surfaces.standard({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 4, roughness: 0.5 }, 'none'),
+    window: surfaces.standard({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.3 }, 'none'),
+    sign: surfaces.standard({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.8, roughness: 0.5 }, 'none'),
     metal: surfaces.standard({ color: 0x2c3034, roughness: 0.6, metalness: 0.5 }),
-    lampHead: surfaces.standard({ color: 0x000000, emissive: 0xffe4b8, emissiveIntensity: 12 }, 'none'),
+    lampHead: surfaces.standard({ color: 0x000000, emissive: 0xffe4b8, emissiveIntensity: 8 }, 'none'),
   };
 }
 

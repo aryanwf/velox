@@ -87,8 +87,8 @@ export function createHero(ctx: GameContext): Hero {
 
   const emitter = (color: number, intensity: number, range: number): LightEmitter =>
     lights.add({ position: new Vector3(), color: new Color(color), intensity, range, volumetric: 0, priority: 50, enabled: true });
-  const thruster = emitter(0x6fe4ff, 3, 6);
-  const tail = emitter(0xff2a14, 3, 8);
+  const thruster = emitter(0x6fe4ff, 1.2, 6);
+  const tail = emitter(0xff2a14, 1, 8);
   /** Keeps the paint readable in the dark. */
   const fill = emitter(0xffe2b8, 7, 14);
 
@@ -99,8 +99,8 @@ export function createHero(ctx: GameContext): Hero {
       group.rotation.set(0, yaw, -player.roll);
       red.emissiveIntensity = 5 + 6 * player.brake;
       cyan.emissiveIntensity = 5 + 5 * player.boost;
-      tail.intensity = 3 + 5 * player.brake;
-      thruster.intensity = 3 + 6 * player.boost;
+      tail.intensity = 1 + 4 * player.brake;
+      thruster.intensity = 1.2 + 4 * player.boost;
       thruster.position.set(x, 0.3, z + 2.7);
       tail.position.set(x, 0.8, z + 3);
       fill.position.set(x, 4.2, z + 4.2);
