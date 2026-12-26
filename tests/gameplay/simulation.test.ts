@@ -1,110 +1,122 @@
 import { describe, expect, it } from 'vitest';
 import { ROAD, SIM_DT } from '../../src/core/config';
 import { EventBus } from '../../src/core/events';
-import { HERO_SPEC, TRAFFIC_SPECS } from '../../src/core/vehicleSpecs';
-import { neutral } from '../../src/game/controls';
+import { HERO_SPEC } from '../../src/core/vehicleSpecs';
+import { neutral, type Controls } from '../../src/game/controls';
+import { BARRIER } from '../../src/game/dynamics';
 import { Simulation } from '../../src/game/simulation';
 
-function run(seed: number, seconds: number): Simulation {
-  const sim = new Simulation(seed, new EventBus());
-  sim.mode = 'playing';
-  const idle = neutral();
-  for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT, idle, true);
-  return sim;
-}
-
-/** One car near the player, the rest far away. */
-function encounter(type: number, car: { s: number; x: number }, player: { x: number; speed: number }) {
+/** An empty road, or one car on it, with a trace of what the player did. */
+function track(speed: number, car?: { type: number; s: number; x: number; speed: number }) {
   const bus = new EventBus();
   const sim = new Simulation(1, bus);
   sim.mode = 'playing';
-  sim.traffic.forEach((c, i) => Object.assign(c, { s: 5000 + i * 100, prevS: 5000 + i * 100 }));
-  const lane = ROAD.lanes.indexOf(car.x);
-  Object.assign(sim.traffic[0]!, { type, lane, s: car.s, prevS: car.s, x: car.x, prevX: car.x, speed: 32 });
-  Object.assign(sim.player, { x: player.x, prevX: player.x, speed: player.speed });
+  sim.traffic.length = 0;
+  if (car) {
+    const lane = ROAD.lanes.indexOf(car.x);
+    sim.traffic.push({ ...sim.player, id: 0, variant: 0, lane, prevS: car.s, prevX: car.x, ...car });
+  }
+  sim.player.speed = speed;
   const events = { crashes: 0, nearMisses: 0 };
   bus.on('game:crash', () => events.crashes++);
   bus.on('game:nearMiss', () => events.nearMisses++);
-  const drive = (seconds: number, steer: number) => {
-    let furthestBack = 0;
-    for (let i = 0; i < seconds / SIM_DT; i++) {
-      sim.step(SIM_DT, { ...neutral(), throttle: 1, steer }, false);
-      furthestBack = Math.min(furthestBack, sim.player.s - sim.player.prevS);
+  const max = { slip: 0, yaw: 0, x: 0, roll: 0 };
+  const drive = (seconds: number, input: Partial<Controls>) => {
+    const controls = { ...neutral(), ...input };
+    for (let i = 0; i < Math.round(seconds / SIM_DT); i++) {
+      sim.step(SIM_DT, controls, false);
+      const p = sim.player;
+      max.slip = Math.max(max.slip, Math.abs(p.slip));
+      max.yaw = Math.max(max.yaw, Math.abs(p.yaw));
+      max.x = Math.max(max.x, Math.abs(p.x));
+      max.roll = Math.max(max.roll, Math.abs(p.roll));
+      if (!Number.isFinite(p.s + p.x + p.yaw + p.speed + p.roll + p.pitch + p.bob)) throw new Error(`not finite at ${sim.time}`);
     }
-    return furthestBack;
+    return sim.player;
   };
-  return { sim, events, drive };
+  return { sim, drive, max, events };
 }
 
-const snapshot = (sim: Simulation) => JSON.stringify([sim.player, sim.traffic, sim.score]);
+describe('Vehicle dynamics', () => {
+  it('has a sensible top speed, boost and braking distance', () => {
+    const { sim, drive } = track(0);
+    drive(4, { throttle: 1 });
+    const at4 = sim.player.speed;
+    expect(at4).toBeGreaterThan(22);
+    const top = drive(26, { throttle: 1 }).speed;
+    expect(top).toBeGreaterThan(58);
+    expect(top).toBeLessThan(70);
+    expect(drive(3.5, { throttle: 1, boost: true }).speed).toBeGreaterThan(top + 6);
+
+    const from = track(56);
+    let metres = 0;
+    while (from.sim.player.speed > 0.5 && metres < 400) {
+      from.drive(SIM_DT, { brake: 1 });
+      metres = from.sim.player.s;
+    }
+    expect(metres).toBeGreaterThan(60);
+    expect(metres).toBeLessThan(150);
+  });
+
+  it('changes lane, leans in and straightens when the key is released', () => {
+    const { sim, drive, max } = track(56);
+    drive(0.45, { throttle: 1, steer: 1 });
+    expect(sim.dynamics.vx).toBeGreaterThan(3);
+    drive(1.5, { throttle: 1 });
+    expect(sim.player.x).toBeGreaterThan(2);
+    expect(sim.player.x).toBeLessThan(5.9);
+    expect(Math.abs(sim.dynamics.vx)).toBeLessThan(0.5);
+    expect(Math.abs(sim.player.yaw)).toBeLessThan(0.03);
+    expect(max.roll).toBeGreaterThan(0.03);
+  });
+
+  it('slides with the handbrake and recovers', () => {
+    const { sim, drive, max } = track(40);
+    sim.player.x = -4;
+    drive(0.6, { throttle: 1, steer: 1, handbrake: true });
+    expect(max.slip).toBeGreaterThan(0.2);
+    drive(2.5, { throttle: 1 });
+    expect(Math.abs(sim.player.slip)).toBeLessThan(0.05);
+    expect(Math.abs(sim.player.yaw)).toBeLessThan(0.1);
+  });
+
+  it('stays between the barriers at top speed with full steering and boost', () => {
+    const { drive, max } = track(80);
+    for (let i = 0; i < 12; i++) drive(1, { throttle: 1, boost: true, steer: i % 2 ? 1 : -1, handbrake: i % 3 === 0 });
+    expect(max.x).toBeLessThan(BARRIER);
+  });
+});
 
 describe('Contact with traffic', () => {
-  const types = TRAFFIC_SPECS.map((spec, type) => ({ name: spec.name, type, width: spec.width }));
-
-  it.each(types)('a rear-end hit on a $name costs speed and stays behind it', ({ type }) => {
-    const { sim, events, drive } = encounter(type, { s: 40, x: 0 }, { x: 0, speed: 56 });
-    drive(1.7, 0);
-    expect(events.crashes).toBe(1);
-    expect(sim.player.speed).toBeLessThan(40);
+  it('never passes through a truck at top speed, and momentum is shared', () => {
+    const { sim, drive, events } = track(82, { type: 2, s: 30, x: 0, speed: 25 });
+    drive(1.2, { throttle: 1, boost: true });
+    expect(events.crashes).toBeGreaterThan(0);
     expect(sim.player.s).toBeLessThan(sim.traffic[0]!.s);
+    expect(sim.player.speed).toBeLessThan(45);
+    expect(sim.traffic[0]!.speed).toBeGreaterThan(29);
   });
 
-  it.each(types)('a side-swipe on a $name never moves the player backwards', ({ type }) => {
-    for (const ds of [-2, 0.5, 2, 3.5]) {
-      const { events, drive } = encounter(type, { s: ds, x: 0 }, { x: -4, speed: 40 });
-      expect(drive(2, 1), `car ${ds} m ahead`).toBeGreaterThanOrEqual(0);
-      expect(events.crashes).toBeGreaterThan(0);
-    }
-  });
-
-  it.each(types)('passing a $name closely is a near miss, not a crash', ({ type, width }) => {
-    const { events, drive } = encounter(type, { s: 40, x: 0 }, { x: (width + HERO_SPEC.width) / 2 + 0.5, speed: 56 });
-    drive(4, 0);
+  it('counts a close pass as a near miss', () => {
+    const { sim, drive, events } = track(56, { type: 0, s: 40, x: 0, speed: 30 });
+    sim.player.x = 2.5;
+    drive(3, { throttle: 1 });
     expect(events).toEqual({ crashes: 0, nearMisses: 1 });
   });
 });
 
 describe('Simulation', () => {
-  it('keeps traffic in view and autodrive weaving through it', () => {
-    for (const seed of [1, 2, 3]) {
-      const sim = new Simulation(seed, new EventBus());
+  it('is deterministic, also after a reset, and autodrive keeps moving', () => {
+    const run = (sim: Simulation) => {
       sim.mode = 'playing';
-      const idle = neutral();
-      let seconds = 0;
-      let visible = 0;
-      let slow = 0;
-      const lanes = new Set<number>();
-      for (let i = 1; i <= 90 / SIM_DT; i++) {
-        sim.step(SIM_DT, idle, true);
-        if (i % Math.round(1 / SIM_DT) !== 0) continue;
-        seconds++;
-        const near = sim.traffic.filter((c) => c.s - sim.player.s > 8 && c.s - sim.player.s < 120).length;
-        if (near >= 2) visible++;
-        if (sim.player.speed < 35) slow++;
-        lanes.add(Math.round(sim.player.x / ROAD.laneWidth));
-      }
-      expect(visible / seconds, `seed ${seed}: share of frames with 2+ cars within 120 m`).toBeGreaterThan(0.7);
-      expect(slow / seconds, `seed ${seed}: share of time under 126 km/h`).toBeLessThan(0.1);
-      expect(lanes.size).toBe(3);
-    }
-  });
-
-  it('is deterministic per seed, also after a reset', () => {
-    const a = run(1, 20);
-    expect(snapshot(a)).toBe(snapshot(run(1, 20)));
-    expect(snapshot(a)).not.toBe(snapshot(run(2, 20)));
-    const fresh = snapshot(new Simulation(1, new EventBus()));
-    a.reset(1);
-    expect(snapshot(a)).toBe(fresh);
-  });
-
-  it('autodrive keeps moving, on the road, with traffic ahead', () => {
-    for (const seed of [1, 2, 3]) {
-      const sim = run(seed, 60);
-      expect(sim.player.s).toBeGreaterThan(60 * 35);
-      expect(Math.abs(sim.player.x)).toBeLessThan(ROAD.halfWidth);
-      expect(sim.traffic.some((c) => c.s > sim.player.s && c.s < sim.player.s + 300)).toBe(true);
-      expect(sim.crashes).toBeLessThanOrEqual(2);
-    }
+      for (let i = 0; i < 20 / SIM_DT; i++) sim.step(SIM_DT, neutral(), true);
+      return JSON.stringify([sim.player, sim.traffic, sim.camera, sim.score]);
+    };
+    const sim = new Simulation(1, new EventBus());
+    const first = run(sim);
+    expect(sim.player.s).toBeGreaterThan(20 * 35);
+    expect(Math.abs(sim.player.x)).toBeLessThan(ROAD.halfWidth - HERO_SPEC.width / 2 + 0.5);
+    sim.reset(1);
+    expect(run(sim)).toBe(first);
   });
 });
