@@ -1,6 +1,5 @@
 import { BoxGeometry, CylinderGeometry, Group, Mesh, PlaneGeometry, type Matrix4, TorusGeometry, type BufferGeometry, type IUniform, type Object3D, type PerspectiveCamera, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { GraphicsSettings } from '../core/settings';
 import { LAYER } from '../core/stages';
 import type { GameContext, GarageShowroom, SurfaceExtension } from '../core/types';
 import { ROOM_LIGHT } from './heroMaterial';
@@ -121,9 +120,8 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
   let yaw = 2.5;
   let pitch = 0.2;
   let distance = 6.6;
-  const hidden: Object3D[] = [];
-  /** The player's settings, put back on the way out. */
-  let outdoors: Partial<GraphicsSettings> = {};
+  /** What was on screen before, with its layers: rain and splashes switch their own `visible` back on every frame. */
+  const hidden = new Map<Object3D, number>();
 
   return {
     get active() {
@@ -134,18 +132,19 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
       active = true;
       room.visible = true;
       studio.value = 1;
-      const { settings } = ctx;
-      outdoors = { motionBlur: settings.motionBlur, lensDrops: settings.lensDrops };
-      Object.assign(settings, { motionBlur: 0, lensDrops: false } satisfies Partial<GraphicsSettings>);
+      ctx.uniforms.uIndoors.value = 1;
     },
     exit() {
       if (!active) return;
       active = false;
       room.visible = false;
       studio.value = 0;
-      Object.assign(ctx.settings, outdoors);
-      for (const object of hidden) object.visible = true;
-      hidden.length = 0;
+      ctx.uniforms.uIndoors.value = 0;
+      for (const [object, mask] of hidden) {
+        object.visible = true;
+        object.layers.mask = mask;
+      }
+      hidden.clear();
     },
     orbit(nextYaw, nextPitch, nextDistance) {
       yaw = nextYaw;
@@ -156,14 +155,13 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
       if (!active) return;
       // The street is hidden, not unloaded. Chunks may come and go, so this looks again every frame.
       for (const object of scene.children) {
-        if (object === room || object === hero || 'isLight' in object || !object.visible) continue;
+        if (object === room || object === hero || 'isLight' in object || hidden.has(object) || !object.visible) continue;
+        hidden.set(object, object.layers.mask);
         object.visible = false;
-        hidden.push(object);
+        object.layers.mask = 0;
       }
       const z = ctx.space.pivotZ;
       room.position.set(ROOM_X, 0, z);
-      // A roof keeps the rain out. The world sets this again before us in every frame.
-      ctx.uniforms.uShelter.value.set(z - 40, z + 40);
       centre.value.z = z;
       hero.position.set(ROOM_X, 0.022, z);
       hero.rotation.set(0, 0, 0);

@@ -134,6 +134,7 @@ export class Pipeline {
     const { renderer, ctx, size } = this;
     const { scene, camera } = ctx;
     const features = stageFeatures(stage);
+    const indoors = ctx.uniforms.uIndoors.value > 0;
 
     if (features.volumetrics) this.volumetrics.prepare(STAGE_LOOKS[stage]);
     if (features.reflections) this.renderMirror(stage);
@@ -150,8 +151,10 @@ export class Pipeline {
       const occlusion = this.occlusion.render(this.sceneTarget.depthTexture, this.uvToWorld);
       this.volumetrics.apply(this.sceneTarget, occlusion, this.uvToWorld, this.postTarget);
       lit = this.postTarget;
-      this.motionBlur.apply(this.sceneTarget, this.postTarget, this.blurTarget, this.uvToWorld, frame);
-      this.particles.draw(renderer, camera, this.sceneTarget.depthTexture, this.postTarget);
+      if (!indoors) {
+        this.motionBlur.apply(this.sceneTarget, this.postTarget, this.blurTarget, this.uvToWorld, frame);
+        this.particles.draw(renderer, camera, this.sceneTarget.depthTexture, this.postTarget);
+      }
     }
     const o = this.output.uniforms as Record<string, { value: any }>;
     o['uBloom']!.value = features.bloom ? 1 : 0;
@@ -166,9 +169,9 @@ export class Pipeline {
     o['uExposure']!.value = exposure;
     o['uGrade']!.value = features.grade ? 1 : 0;
     (o['uLift']!.value as Vector3).fromArray(STAGE_LOOKS[stage].lift);
-    o['uBoost']!.value = features.grade ? frame.sim.feel.boost : 0;
+    o['uBoost']!.value = features.grade && !indoors ? frame.sim.feel.boost : 0;
     o['uWipeX']!.value = wipeX;
-    this.lens.update(frame, size.x / size.y, features.grade ? ctx.uniforms.uRain.value : 0);
+    this.lens.update(frame, size.x / size.y, features.grade && !indoors ? ctx.uniforms.uRain.value : 0);
     this.quad.material = this.output;
     renderer.setRenderTarget(this.finalTarget);
     this.quad.render(renderer);

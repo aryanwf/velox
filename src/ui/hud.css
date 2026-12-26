@@ -38,11 +38,10 @@
 .hud-clock { left: 50%; top: 6vh; translate: -50% 0; text-align: center; white-space: nowrap; }
 .hud-clock .time { font-size: var(--t-head); font-weight: 700; line-height: 0.75; }
 .hud-clock .time[data-urgent] { color: var(--ember); }
-.hud-clock .distance { font-size: calc(22 * var(--u)); line-height: 1; margin-top: var(--s2); }
-.hud-clock .distance:first-child, .hud-clock [hidden] + .distance { margin-top: 0; }
+.hud .distance { font-size: calc(22 * var(--u)); line-height: 1; margin-top: var(--s2); }
 
 .hud-score { right: var(--edge); top: 6vh; text-align: right; }
-.hud-score .label { font-size: var(--t-label); line-height: 1; margin-bottom: var(--s2); }
+.hud-score .label { font-size: calc(19 * var(--u)); line-height: 1; margin-bottom: var(--s2); }
 .hud-score .points { font-size: var(--t-head); font-weight: 700; line-height: 0.75; }
 .hud-score .combo { display: flex; justify-content: flex-end; align-items: center; gap: var(--s2); margin-top: var(--s2); transition: opacity var(--quick); }
 .hud-score .combo[data-off] { opacity: 0; }

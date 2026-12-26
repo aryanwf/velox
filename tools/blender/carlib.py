@@ -591,6 +591,7 @@ def lighter_copies(meshes):
                 # Wheels must stay round.
                 dec.ratio = max(ratio, .16) if ob["part"].split("_")[0] in WHEEL_PARTS else ratio
                 apply_modifiers(copy)
+                copy.data.validate()
                 finish_smooth(copy, 40)
             total += sum(len(p.vertices) - 2 for p in copy.data.polygons)
             copies.append(copy)
