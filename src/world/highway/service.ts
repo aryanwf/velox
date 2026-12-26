@@ -1,4 +1,4 @@
-import { CanvasTexture, SRGBColorSpace, type Color } from 'three';
+import { CanvasTexture, SRGBColorSpace, type BufferGeometry, type Color } from 'three';
 import type { Rng } from '../../core/rng';
 import { f } from './glsl';
 import type { Prop } from './lapProps';
@@ -17,12 +17,16 @@ export interface Services {
 
 export const servicesAt = (junction: Junction, c: CrossSection): Services => ({ s: junction.middle, x: c.rightMost + SERVICE_EDGE });
 
-/** Forecourt: aRoad.x runs across it. Its first row is SERVICE_HALF before the middle. */
-export function forecourt(at: Services) {
-  const rows = Array.from({ length: (2 * SERVICE_HALF) / 4 + 1 }, (_, i) => ({
-    s: at.s - SERVICE_HALF + i * 4,
-    line: [0, 24, 50, DEPTH].map((d) => ({ x: at.x + d, y: 0, a: d })),
-  }));
+/** Forecourt: aRoad.x runs across it. Its first row is SERVICE_HALF + 2 before the middle. */
+export function forecourt(at: Services): BufferGeometry {
+  // It drops away into the snow all round.
+  const row = (along: number, y: number) => ({
+    s: at.s + along,
+    line: [-2, 0, 24, 50, DEPTH, DEPTH + 2].map((d) => ({ x: at.x + d, y: d < 0 || d > DEPTH ? -0.7 : y, a: d })),
+  });
+  const rows = [row(-SERVICE_HALF - 2, -0.7)];
+  for (let along = -SERVICE_HALF; along <= SERVICE_HALF; along += 4) rows.push(row(along, 0));
+  rows.push(row(SERVICE_HALF + 2, -0.7));
   return sheet(rows, 0);
 }
 
@@ -38,7 +42,8 @@ float lotBay = hwStripe(lot.y, 2.7, 0.12, lotW) * step(34.0, lot.x) * step(lot.x
 lotBay = max(lotBay, hwStripe(lot.y, 4.4, 0.14, lotW) * step(56.0, lot.x) * step(lot.x, 74.0));
 lotBay = max(lotBay, hwBand(lot.x - 11.0, 0.08, lotX) * hwStripe(lot.y, 6.0, 3.0, lotW));
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5), lotBay * smoothstep(0.3, 0.5, hwFbm(lot * 1.9)));
-float lotSnow = smoothstep(0.6, 0.78, lotCloud + 0.12 * hwNoise(lot * 1.7) + 0.3 * smoothstep(70.0, 76.0, lot.x) + 0.4 * smoothstep(1.6, 0.0, lot.x));
+float lotSnow = smoothstep(0.6, 0.78, lotCloud + 0.12 * hwNoise(lot * 1.7) + 0.3 * smoothstep(70.0, 76.0, lot.x) + 0.4 * smoothstep(1.6, 0.0, lot.x)
+  + 0.4 * smoothstep(147.0, 150.0, abs(lot.y)) * step(9.0, lot.x));
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.59, 0.66), lotSnow);
 vec3 lotLight = vec3(0.0);
 for (int i = 0; i < 2; i++) {
@@ -56,7 +61,7 @@ lotLight += vec3(1.0, 0.82, 0.55) * 1.3 * exp(-dot(lotShop, lotShop) / 26.0);
 export const FORECOURT_GLOW = 'totalEmissiveRadiance += diffuseColor.rgb * lotLight * uHwLamps * 0.3183;';
 
 /** Where the solid things stand, as offsets from the middle of the forecourt. */
-export function placeServices(at: Services, rng: Rng, lamp: Color): Record<'canopy' | 'shop' | 'pylon' | 'lampPosts' | 'cars' | 'trucks' | 'lights', Prop[]> & {} {
+export function placeServices(at: Services, rng: Rng, lamp: Color): Record<'canopy' | 'shop' | 'pylon' | 'lampPosts' | 'cars' | 'trucks' | 'lights', Prop[]> {
   const place = (x: number, along: number, more: Partial<Prop> = {}): Prop => ({ s: at.s + along, x: at.x + x, ...more });
   const lampPosts: Prop[] = [];
   const lights: Prop[] = [];

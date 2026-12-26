@@ -21,8 +21,10 @@ const UP = new Vector3(0, 1, 0);
  * Nothing is uploaded while driving.
  */
 export class LapProps {
-  private readonly blocks: { readonly mesh: InstancedMesh; readonly index: number }[] = [];
+  private readonly blocks: { readonly mesh: InstancedMesh; readonly index: number; readonly count: number }[] = [];
   private readonly blockCount: number;
+  /** False until every block has been to the GPU once. */
+  private sent = false;
 
   constructor(
     scene: Scene,
@@ -34,6 +36,8 @@ export class LapProps {
     layer: number,
     props: readonly Prop[],
     name: string,
+    /** Metres that one of them stretches ahead of its place. */
+    private readonly length = 0,
   ) {
     this.blockCount = Math.ceil(lap / BLOCK);
     const sorted = new Map<number, Prop[]>();
@@ -63,17 +67,22 @@ export class LapProps {
       mesh.visible = false;
       mesh.layers.set(layer);
       scene.add(mesh);
-      this.blocks.push({ mesh, index });
+      this.blocks.push({ mesh, index, count: list.length });
     }
   }
 
   /** `lapStart` is the render z of the start of the lap that `from` belongs to; `from` is where the view starts within that lap. */
   show(lapStart: number, from: number): void {
-    for (const { mesh, index } of this.blocks) {
+    // The first frame sends every block to the GPU, those out of sight without drawing them. Later that would cost a hitch.
+    const first = !this.sent;
+    this.sent = true;
+    for (const { mesh, index, count } of this.blocks) {
       const start = index * BLOCK;
       // Near the end of the lap, the first blocks of the next one come into view.
-      const at = start + BLOCK < from ? start + this.lap : start;
-      mesh.visible = at <= from + this.reach;
+      const at = start + BLOCK + this.length < from ? start + this.lap : start;
+      const inView = at <= from + this.reach;
+      mesh.visible = inView || first;
+      mesh.count = inView ? count : 0;
       mesh.position.z = lapStart - at;
     }
   }

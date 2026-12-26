@@ -7,6 +7,7 @@ import detailUrl from '../assets/asphalt_orm.webp';
 import { createUniforms, MAX_CARS } from './glsl';
 import { createGround } from './ground';
 import { createLight, weatherNamed } from './light';
+import { junctions } from './ramps';
 import { createRoadside } from './roadside';
 import { crossSection, VIEW } from './section';
 import { createSky } from './sky';
@@ -36,14 +37,15 @@ export function createWorld(ctx: GameContext): WorldModule {
   const { track, space } = ctx;
   const c = crossSection(track);
   const uniforms = createUniforms();
-  const ground = createGround(ctx, track, c, uniforms, { asphaltAlbedo, asphaltDetail });
-  const roadside = createRoadside(ctx, track, c, uniforms, ctx.rng.fork('highway'));
+  const list = junctions(track, c);
+  const ground = createGround(ctx, track, c, uniforms, { asphaltAlbedo, asphaltDetail }, list);
+  const roadside = createRoadside(ctx, track, c, uniforms, ctx.rng.fork('highway'), list, ground);
 
   const sky = createSky(ctx);
   const light = createLight(weatherNamed(new URLSearchParams(location.search).get('weather')), sky, uniforms);
 
   return {
-    stats: { chunks: ground.length },
+    stats: { chunks: ground.strips.length },
     parked: [],
     environment: light.environment,
     drawDistance: VIEW.ahead,
@@ -52,7 +54,7 @@ export function createWorld(ctx: GameContext): WorldModule {
       light.turn(space.heading);
       const from = player.s - VIEW.behind;
       const lap = Math.floor(from / c.lap) * c.lap;
-      for (const part of [...ground, ...roadside.parts]) part.show(space.toZ(lap), from - lap);
+      for (const part of [...ground.strips, ...roadside.parts]) part.show(space.toZ(lap), from - lap);
 
       uniforms.uHwOrigin.value = track.wrap(space.originS);
       const cars = uniforms.uHwCars.value;
