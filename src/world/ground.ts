@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Group, Mesh, type Material } from 'thr
 import { CHUNK_LENGTH, ORIGIN_STEP, ROAD } from '../core/config';
 import { LAYER } from '../core/stages';
 import type { GameContext, SurfaceExtension } from '../core/types';
-import { around, CITY_NOISE, LAMP_LIGHT } from './glsl';
+import { around, bindZones, CITY_NOISE, LAMP_LIGHT } from './glsl';
 import { DASH } from './layout';
 import { roadExtension } from './road';
 import type { SurfaceTextures } from './surfaceTextures';
@@ -40,6 +40,7 @@ class Strips {
 const pavementExtension = (textures: SurfaceTextures): SurfaceExtension => ({
   key: 'city-pavement',
   patch(shader) {
+    bindZones(shader);
     shader.uniforms['uPavementAlbedo'] = { value: textures.pavementAlbedo };
     shader.uniforms['uPavementDetail'] = { value: textures.pavementDetail };
     let fragment = around(
@@ -47,12 +48,20 @@ const pavementExtension = (textures: SurfaceTextures): SurfaceExtension => ({
       'map_fragment',
       /* glsl */ `
       vec2 slab = vec2(abs(vNsrStraight.x) - ${ROAD.halfWidth.toFixed(1)}, mod(vNsrStraight.z, ${ORIGIN_STEP.toFixed(1)}));
+      // The elevated road has nothing beside it but its own edge.
+      bool onDeck = cityInside(uDeck, vNsrStraight.z);
+      if (onDeck && slab.x > 1.1) discard;
       vec4 slabDetail = texture2D(uPavementDetail, vNsrStraight.zx / 2.0);
       diffuseColor.rgb = texture2D(uPavementAlbedo, vNsrStraight.zx / 2.0).rgb;
       // Granite kerb stones, 1 m long.
       float kerbStone = 1.0 - smoothstep(0.28, 0.3, slab.x);
       float kerbJoint = smoothstep(0.03, 0.01, abs(fract(slab.y) - 0.5)) * (1.0 - smoothstep(0.1, 0.4, fwidth(vNsrStraight.z)));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.185, 0.175) * (0.75 + 0.5 * cityHash(vec2(floor(slab.y + 0.5), 2.0))) * (1.0 - 0.6 * kerbJoint), kerbStone);
+      // Warning paint on the kerb in one stretch of four.
+      float kerbPainted = kerbStone * step(0.75, cityHash(vec2(mod(floor(slab.y / 32.0), 32.0), sign(vNsrStraight.x) + 5.0)));
+      float kerbBand = smoothstep(-0.02, 0.02, (abs(fract(slab.y / 4.0) - 0.5) - 0.25) * 4.0);
+      float kerbWear = smoothstep(0.25, 0.6, cityNoise(vec2(vNsrStraight.x, slab.y) * vec2(9.0, 5.0)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.36, 0.2, 0.03), vec3(0.03), kerbBand), kerbPainted * kerbWear);
       // Grime: large stains, gum near the kerb, a dark line where the walls start.
       diffuseColor.rgb *= 0.55 + 0.75 * cityNoise(vec2(vNsrStraight.x, slab.y) * vec2(0.6, 0.5));
       diffuseColor.rgb *= 0.8 + 0.3 * cityNoise(vec2(vNsrStraight.x, slab.y) * vec2(3.0, 2.0));

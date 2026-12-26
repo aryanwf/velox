@@ -1,4 +1,6 @@
+import { Vector2 } from 'three';
 import type { SurfaceExtension } from '../core/types';
+import { TUNNEL } from './districts';
 import { LAMP } from './layout';
 import { WALL_METALNESS, WALL_TILE_METRES, type SurfaceTextures } from './surfaceTextures';
 
@@ -11,16 +13,11 @@ export function around(source: string, include: string, before: string, after = 
   return source.replace(token, () => `${before}\n${token}\n${after}`);
 }
 
-/** The haze thins upward, so the towers stay visible above the glow at street level. */
-export function hazeByHeight(shader: Patchable): void {
-  shader.vertexShader = around(
-    shader.vertexShader,
-    'fog_vertex',
-    '',
-    /* glsl */ `#ifdef USE_FOG
-      vFogDepth *= mix(1.0, 0.5, smoothstep(12.0, 90.0, nsrWorld.y));
-    #endif`,
-  );
+/** Render z from far to near of the tunnel and of the elevated road in view. Empty while far > near. */
+export const ZONES = { uTunnel: { value: new Vector2(1, 0) }, uDeck: { value: new Vector2(1, 0) } };
+
+export function bindZones(shader: Patchable): void {
+  Object.assign(shader.uniforms, ZONES);
 }
 
 const f = (n: number) => n.toFixed(3);
@@ -38,6 +35,18 @@ vec4 cityMaterial(float layer, vec2 metres, out vec2 bump) {
   vec4 detail = texture(uWallDetail, uv);
   bump = detail.rg * 2.0 - 1.0;
   return vec4(texture(uWallAlbedo, uv).rgb * 2.0, detail.b);
+}
+/** The same, for large walls: layers without a regular pattern blend with a shifted copy of themselves. */
+vec4 cityWall(float layer, vec2 metres, out vec2 bump) {
+  vec4 result = cityMaterial(layer, metres, bump);
+  vec2 dx = dFdx(metres) / CITY_TILE[int(layer)];
+  vec2 dy = dFdy(metres) / CITY_TILE[int(layer)];
+  if (layer == 0.0 || layer == 2.0 || layer == 4.0 || layer == 5.0) {
+    float k = smoothstep(0.35, 0.65, cityNoise(metres * 0.21 + 7.0));
+    vec2 other = metres * 0.77 / CITY_TILE[int(layer)] + 0.37;
+    result.rgb = mix(result.rgb, textureGrad(uWallAlbedo, vec3(other, layer), dx * 0.77, dy * 0.77).rgb * 2.0, k);
+  }
+  return result;
 }
 `;
 
@@ -71,7 +80,23 @@ float cityNoise(vec2 p) {
  * nearest few lamps, so this takes over further away.
  */
 export const LAMP_LIGHT = /* glsl */ `
+uniform vec2 uTunnel;
+uniform vec2 uDeck;
+bool cityInside(vec2 zone, float z) { return z > zone.x && z < zone.y; }
+/** Two rows of ceiling lamps, one pair per tunnel section. */
+vec3 cityTunnelLight(vec3 p, vec3 n) {
+  float sum = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float x = i == 0 ? -${f(TUNNEL.lampX)} : ${f(TUNNEL.lampX)};
+    float dz = mod(p.z, ${f(TUNNEL.section)}) - ${f(TUNNEL.section / 2)};
+    vec3 d = vec3(x - p.x, ${f(TUNNEL.lampY)} - p.y, -dz);
+    float r2 = dot(d, d) + 1.0;
+    sum += (0.25 + max(dot(n, d) / sqrt(r2), 0.0)) / r2;
+  }
+  return vec3(1.0, 0.76, 0.48) * sum * uNight * 11.0;
+}
 vec3 cityLampLight(vec3 p, vec3 n, float distanceToCamera) {
+  if (cityInside(uTunnel, p.z)) return abs(p.x) < 7.9 && p.y < 6.9 ? cityTunnelLight(p, n) : vec3(0.0);
   float fade = uNight * smoothstep(30.0, 80.0, distanceToCamera);
   if (fade <= 0.0) return vec3(0.0);
   float sum = 0.0;

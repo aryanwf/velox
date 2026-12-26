@@ -128,7 +128,9 @@ export class HeroDynamics implements Body {
 
     // Brakes push against the direction of travel, and share the grip with steering.
     const reversing = p.brake > 0 && u < 1;
-    const braking = reversing ? 0 : p.brake * 0.86;
+    const demand = this.steering(p, assist);
+    // The assist eases the brakes while turning, or the car would slide straight on into the barrier.
+    const braking = reversing ? 0 : p.brake * 0.86 * (1 - 0.5 * assist * Math.abs(demand));
     const rearBraking = Math.max(braking, p.handbrake ? 0.45 : 0);
     const sideShare = (used: number) => Math.sqrt(1 - used * used);
 
@@ -137,7 +139,7 @@ export class HeroDynamics implements Body {
     const rear = w + AXLE * this.yawRate;
     const frontAngle = Math.atan2(front, pace);
     // The pods steer to a slip angle, so they turn into a slide by themselves until they reach their stop.
-    const wanted = this.steering(p, assist) * T.peakSlip;
+    const wanted = demand * T.peakSlip;
     p.podSteer = clamp(frontAngle + wanted, -MAX_POD_STEER, MAX_POD_STEER);
     const grip = T.grip * (1 - T.speedGripLoss * this.strain);
     const frontMax = grip * loadFront * sideShare(braking);

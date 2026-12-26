@@ -1,5 +1,6 @@
 import { CHUNK_LENGTH, ROAD } from '../core/config';
 import type { Rng } from '../core/rng';
+import { districtAt, TUNNEL, type District } from './districts';
 import type { KitName } from './kit';
 import { InstanceList } from './pools';
 
@@ -21,7 +22,7 @@ export const DASH = { pitch: CHUNK_LENGTH / 7, start: 0.3 * (CHUNK_LENGTH / 7), 
 
 export const FACADE = { masonry: 0, fins: 1, grid: 2, ribbon: 3, tower: 4, industrial: 5 } as const;
 export type FacadeKind = (typeof FACADE)[keyof typeof FACADE];
-export const SIGN = { lightbox: 0, outline: 1, picture: 2 } as const;
+export const SIGN = { lightbox: 0, outline: 1, picture: 2, plain: 3 } as const;
 
 /** Linear colours; the facade shader uses the same table to tint walls near a sign. */
 export const SIGN_COLORS: readonly (readonly [number, number, number])[] = [
@@ -48,7 +49,7 @@ const SKINS: readonly (readonly [Rgb, number])[] = [
   [[0.13, 0.15, 0.16], 2],
 ];
 const METAL: Rgb = [0.055, 0.06, 0.062];
-const RUST: Rgb = [0.24, 0.15, 0.09];
+const RUST: Rgb = [0.15, 0.115, 0.085];
 
 export interface PlannedLight {
   x: number;
@@ -62,6 +63,7 @@ export const FACADE_EXTRA = 16;
 export const PART_EXTRA = 4;
 export const SIGN_EXTRA = 8;
 export const MAX_SIGN_LIGHTS = 8;
+export const LAMPS_PER_CHUNK = (2 * CHUNK_LENGTH) / LAMP.spacing;
 
 /** Everything that stands in one chunk. Lists are reused, so refilling allocates nothing. */
 export class ChunkPlan {
@@ -71,6 +73,9 @@ export class ChunkPlan {
   readonly parts = new Map<KitName, InstanceList>();
   readonly lights: PlannedLight[] = Array.from({ length: MAX_SIGN_LIGHTS }, () => ({ x: 0, y: 0, z: 0, color: 0, intensity: 0 }));
   lightCount = 0;
+  /** The four lamps with real light, as x, y, z. */
+  readonly lamps: number[][] = Array.from({ length: LAMPS_PER_CHUNK }, () => [0, 0, 0]);
+  lampIntensity: number = LAMP.intensity;
 
   clear(): void {
     this.facades.clear();
@@ -166,13 +171,44 @@ const walkYaw = (side: number) => (side < 0 ? Math.PI : 0);
 export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: number): ChunkPlan {
   plan.index = index;
   plan.clear();
+  const district = districtAt(index);
+  streetLamps(plan);
+  if (district.kind === 'tunnel') tunnel(plan, district, rng.fork('tunnel'));
   for (const side of [-1, 1]) {
-    streetWall(plan, side, rng.fork(side < 0 ? 'left' : 'right'), density);
-    towers(plan, side, rng.fork(side < 0 ? 'towers-left' : 'towers-right'));
-    pavement(plan, side, rng.fork(side < 0 ? 'walk-left' : 'walk-right'), density);
+    const name = side < 0 ? 'left' : 'right';
+    if (district.kind === 'tunnel') continue;
+    if (district.kind === 'elevated') {
+      skyline(plan, side, rng.fork(name), rng.fork(`towers-${name}`), density);
+      deckEdge(plan, side, district, rng.fork(`walk-${name}`));
+      continue;
+    }
+    // Industry thins out over its last five chunks, so downtown begins without a border.
+    const industrial = district.kind === 'industrial' && rng.fork(`mix-${name}`).next() * 5 < district.left + 0.5;
+    if (industrial) {
+      industry(plan, side, rng.fork(name), density);
+    } else {
+      streetWall(plan, side, rng.fork(name), density);
+      towers(plan, side, rng.fork(`towers-${name}`));
+    }
+    pavement(plan, side, rng.fork(`walk-${name}`), density, industrial, isRoadworks(index, district));
   }
-  overhead(plan, index, rng.fork('overhead'), density);
+  if (district.kind !== 'tunnel') overhead(plan, index, district, rng.fork('overhead'), density);
   return plan;
+}
+
+/** Two chunks in a row, now and then, with hoardings on both sides and scaffolding: a tighter street. */
+function isRoadworks(index: number, { kind, since, left }: District): boolean {
+  return (kind === 'downtown' || kind === 'industrial') && since > 8 && left > 2 && index % 13 < 2;
+}
+
+function streetLamps(plan: ChunkPlan): void {
+  plan.lampIntensity = LAMP.intensity;
+  plan.lamps.forEach((lamp, i) => {
+    const side = i % 2 === 0 ? -1 : 1;
+    lamp[0] = side * LAMP.headX;
+    lamp[1] = LAMP.headY - 0.25;
+    lamp[2] = -(side < 0 ? LAMP.zLeft : LAMP.zRight) - (i >> 1) * LAMP.spacing;
+  });
 }
 
 function streetWall(plan: ChunkPlan, side: number, rng: Rng, density: number): void {
@@ -455,27 +491,81 @@ function towers(plan: ChunkPlan, side: number, rng: Rng): void {
 }
 
 const BOLLARD_PITCH = CHUNK_LENGTH / 18;
+const RAIL_MODULE = 4;
 
-function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number): void {
+/**
+ * What stands right at the lane edge. Things this close carry the feeling of speed, so every chunk
+ * has a regular row. No row repeats more often than every 3.5 m: at 60 frames a second, a closer
+ * one would seem to stand still or run backwards below 380 km/h.
+ */
+function kerbLine(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, roadworks: boolean): void {
+  const y = ROAD.kerbHeight;
+  const kerb = (d: number) => side * (ROAD.halfWidth + d);
+  const yaw = walkYaw(side);
+  const roll = rng.next();
+  const kind = roadworks ? 1 : roll;
+  const start = rng.int(6);
+  const span = 6 + rng.int(5);
+  const [from, length] = roadworks ? [0, CHUNK_LENGTH / RAIL_MODULE] : [start, span];
+  const missing = Array.from({ length: 18 }, () => rng.chance(0.05));
+  const modules = CHUNK_LENGTH / RAIL_MODULE;
+  // Bollards as in the reel wherever nothing heavier stands.
+  const [first, last] = kind < 0.5 ? [0, 0] : kind < 0.72 ? [0, modules] : [from, from + length];
+  missing.forEach((gone, i) => {
+    const z = (i + 0.5) * BOLLARD_PITCH;
+    const nearLamp = Math.abs(((z - lampAt + LAMP.spacing / 2) % LAMP.spacing) - LAMP.spacing / 2) < 0.8;
+    const covered = z > first * RAIL_MODULE - 1 && z < last * RAIL_MODULE + 1;
+    if (!gone && !nearLamp && !covered) plan.part('bollard', kerb(0.55), y, -z);
+  });
+  const part = kind < 0.72 ? 'guardRail' : kind < 0.87 ? 'jersey' : 'hoarding';
+  for (let i = first; i < last; i++) plan.part(part, kerb(0.36), y, -(i + 0.5) * RAIL_MODULE, 1, 1, 1, yaw);
+  if (roadworks) {
+    for (let i = 0; i < modules; i++) for (const up of [0, 4, 8]) {
+      if (missing[(i * 3 + up) % 18]) continue;
+      plan.part('scaffold', side * ROAD.buildingLine, y + up, -(i + 0.5) * RAIL_MODULE, 1, 1, 1, wallYaw(side));
+    }
+  }
+  if (kind >= 0.72) {
+    // Cones lead up to it, behind the kerb: the player would drive through them on the road.
+    for (let i = 1; i <= 4; i++) {
+      const z = first * RAIL_MODULE - i * 3.6;
+      if (z > 0) plan.part('cone', kerb(0.25), y, -z);
+    }
+  }
+}
+
+/** Small lit banners on the lamp posts, always at the same height. */
+function banners(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, density: number): void {
+  const keep = rng.next() < 0.42 * density;
+  const color = rng.pick(SIGN_MIX);
+  const seed = rng.int(4096);
+  if (!keep) return;
+  for (let z = lampAt; z < CHUNK_LENGTH; z += LAMP.spacing) {
+    const x = side * (LAMP.poleX + 0.55);
+    addSign(plan, x, 5, -z, 0.72, 2.3, 0.08, SIGN.lightbox, color, seed, 0.6);
+    for (const y of [3.95, 6.05]) plan.part('box', side * (LAMP.poleX + 0.4), y, -z, 0.8, 0.05, 0.05, 0, METAL, 4);
+  }
+}
+
+function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number, industrial: boolean, roadworks: boolean): void {
   const y = ROAD.kerbHeight;
   const yaw = walkYaw(side);
   const kerb = (d: number) => side * (ROAD.halfWidth + d);
   const lampAt = side < 0 ? LAMP.zLeft : LAMP.zRight;
   for (let z = lampAt; z < CHUNK_LENGTH; z += LAMP.spacing) plan.part('lamp', side * LAMP.poleX, y, -z, 1, 1, 1, yaw);
-  for (let i = 0; i < 18; i++) {
-    const missing = rng.chance(0.05);
-    const z = (i + 0.5) * BOLLARD_PITCH;
-    const nearLamp = Math.abs(((z - lampAt + LAMP.spacing / 2) % LAMP.spacing) - LAMP.spacing / 2) < 0.8;
-    if (!missing && !nearLamp) plan.part('bollard', kerb(0.55), y, -z);
-  }
+  kerbLine(plan, side, rng, lampAt, roadworks);
+  banners(plan, side, rng, lampAt, industrial || roadworks ? 0 : density);
   // One larger object per third of the chunk, then small ones against the wall.
   for (let i = 0; i < 3; i++) {
     const keep = rng.next() < 0.75 * density;
     const roll = rng.next();
     const z = -((i + 0.5) * CHUNK_LENGTH) / 3 + rng.range(-5, 5);
     const tint = rng.pick([[1, 1, 1], [1.1, 0.95, 0.8], [0.8, 1, 1.1]] as const);
-    if (!keep) continue;
-    if (roll < 0.4) plan.part('adPanel', kerb(1.7), y, z, 1, 1, 1, 0, tint);
+    if (!keep || roadworks) continue;
+    if (industrial) {
+      if (roll < 0.4) plan.part('barrier', kerb(1.2), y, z, 1, 1, 1, Math.PI / 2);
+      else if (roll < 0.6) plan.part('container', kerb(2.2), y, z, 0.9, 0.95, 0.9, 0, rng.fork(`box-${i}`).pick(CONTAINERS));
+    } else if (roll < 0.4) plan.part('adPanel', kerb(1.7), y, z, 1, 1, 1, 0, tint);
     else if (roll < 0.55) plan.part('shelter', kerb(1.75), y, z, 1, 1, 1, yaw);
     else if (roll < 0.68) plan.part('kiosk', kerb(2.2), y, z, 1, 1, 1, yaw);
     else if (roll < 0.84) plan.part('treePlanter', kerb(1.6), y, z, 1, 1, 1, rng.range(0, 6));
@@ -489,17 +579,239 @@ function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number): voi
   }
 }
 
-function overhead(plan: ChunkPlan, index: number, rng: Rng, density: number): void {
+function overhead(plan: ChunkPlan, index: number, { kind }: District, rng: Rng, density: number): void {
   const gantryZ = -rng.range(20, 44);
   const bridgeZ = -rng.range(8, 56);
+  // Something heavy passes overhead in every chunk: gantry, footbridge, gantry, pipes.
   const phase = ((index % 4) + 4) % 4;
-  if (phase % 2 === 0) plan.part('gantry', 0, 0, gantryZ);
-  if (phase === 1) plan.part('footbridge', 0, rng.range(0, 3), bridgeZ);
-  for (let i = 0; i < 4; i++) {
+  const lift = rng.range(0, 3);
+  const strings = rng.chance(0.3);
+  if (kind === 'elevated') {
+    if (phase % 2 === 0) directionSigns(plan, gantryZ, rng.fork('directions'));
+    return;
+  }
+  if (kind === 'industrial') {
+    if (phase === 0) plan.part('gantry', 0, 0, gantryZ);
+    else plan.part('pipeBridge', 0, lift * 0.6, bridgeZ);
+  } else {
+    if (phase % 2 === 0) plan.part('gantry', 0, 0, gantryZ);
+    if (phase === 1) plan.part('footbridge', 0, lift, bridgeZ);
+    if (phase === 3) plan.part('pipeBridge', 0, lift * 0.5, bridgeZ);
+    if (strings) for (let i = 0; i < 3; i++) plan.part('lightString', 0, 9.5, -(i + 0.5) * (CHUNK_LENGTH / 3), 1.05);
+  }  for (let i = 0; i < 4; i++) {
     const keep = rng.next() < density * 0.8;
     const y = rng.range(11, 21);
     const z = -((i + 0.5) * CHUNK_LENGTH) / 4 + rng.range(-6, 6);
     const yaw = rng.range(-0.3, 0.3);
     if (keep) plan.part('cables', 0, y, z, 1.08, rng.range(0.8, 1.6), 1, yaw);
   }
+}
+
+/* ---------- Tunnel ---------- */
+
+function tunnel(plan: ChunkPlan, { since, left }: District, rng: Rng): void {
+  const sections = CHUNK_LENGTH / TUNNEL.section;
+  for (let i = 0; i < sections; i++) plan.part('tunnelSection', 0, 0, -(i + 0.5) * TUNNEL.section);
+  plan.part('laneSignal', 0, 0, -CHUNK_LENGTH / 2 - 0.5);
+  if (since > 0) plan.part('jetFan', 0, 0, -12);
+  plan.lampIntensity = 90;
+  plan.lamps.forEach((lamp, i) => {
+    lamp[0] = i % 2 === 0 ? -TUNNEL.lampX : TUNNEL.lampX;
+    lamp[1] = TUNNEL.lampY - 0.4;
+    lamp[2] = -(i + 0.25) * (CHUNK_LENGTH / LAMPS_PER_CHUNK);
+  });
+  for (const [present, z, yaw] of [[since === 0, 0, 0], [left === 0, -CHUNK_LENGTH, Math.PI]] as const) {
+    if (!present) continue;
+    plan.part('tunnelPortal', 0, 0, z, 1, 1, 1, yaw);
+    // The block the road runs under. Only its end can be seen, so it needs no depth.
+    const [skin, layer] = rng.pick(SKINS);
+    const s = style(FACADE.grid, rng);
+    const depth = 14;
+    const o = plan.facades.add(0, 9.4 + 22, z + (yaw === 0 ? -depth / 2 : depth / 2), 52, 44, depth);
+    plan.facades.data.set([s.bay, s.floor, s.winW, s.winH, rng.int(4096), FACADE.grid + 0.5, 0.3, 0, ...skin, layer, 0, 0, 0, 0], o);
+    const face = z + (yaw === 0 ? 0.6 : -0.6);
+    for (const x of [-15, 15]) addSign(plan, x, 17, face, 1.8, 9, 0.4, SIGN.outline, x < 0 ? 0 : 3, rng.int(4096), 1);
+    addSign(plan, 0, 8.45, face, 7, 1.1, 0.3, SIGN.lightbox, 0, rng.int(4096), 0.8);
+    addLight(plan, 0, 8.2, z + (yaw === 0 ? 2 : -2), 0, 90);
+  }
+}
+
+/* ---------- Elevated road ---------- */
+
+/** How far the city lies below the elevated deck. */
+const DROP = 13;
+
+/** Moves everything planned since the marks were taken. */
+function shiftSince(plan: ChunkPlan, marks: ReturnType<typeof mark>, dx: number, dy: number): void {
+  const move = (list: InstanceList, from: number) => {
+    for (let i = from; i < list.count; i++) {
+      const o = i * list.stride;
+      list.data[o + 12]! += dx;
+      list.data[o + 13]! += dy;
+    }
+  };
+  move(plan.facades, marks.facades);
+  move(plan.signs, marks.signs);
+  for (const [name, list] of plan.parts) move(list, marks.parts.get(name) ?? 0);
+  for (let i = marks.lights; i < plan.lightCount; i++) {
+    plan.lights[i]!.x += dx;
+    plan.lights[i]!.y += dy;
+  }
+}
+
+const mark = (plan: ChunkPlan) => ({
+  facades: plan.facades.count,
+  signs: plan.signs.count,
+  parts: new Map([...plan.parts].map(([name, list]) => [name, list.count] as const)),
+  lights: plan.lightCount,
+});
+
+/** Beside the elevated road: the street wall further away and lower, with large signs on the roofs. */
+function skyline(plan: ChunkPlan, side: number, rng: Rng, towerRng: Rng, density: number): void {
+  const marks = mark(plan);
+  streetWall(plan, side, rng, density);
+  towers(plan, side, towerRng);
+  const away = rng.range(5, 9);
+  shiftSince(plan, marks, side * away, -DROP);
+  for (let i = 0; i < 2; i++) {
+    const keep = rng.chance(0.55);
+    const w = rng.range(5, 8);
+    const color = rng.pick(SIGN_MIX);
+    const build = rng.pick([SIGN.lightbox, SIGN.outline, SIGN.outline, SIGN.picture]);
+    const seed = rng.int(4096);
+    const y = rng.range(6, 11);
+    const z = -((i + 0.5) * CHUNK_LENGTH) / 2 + rng.range(-10, 10);
+    if (!keep) continue;
+    const x = side * (ROAD.buildingLine + 1.5 + w / 2);
+    const h = build === SIGN.picture ? w * 0.7 : w * 0.3;
+    addSign(plan, x, y, z, w, h, 0.4, build, color, seed, 0.9);
+    // One post from the ground below.
+    plan.part('box', x, (y - h / 2 - DROP) / 2, z - 0.4, 0.5, y - h / 2 + DROP, 0.5, 0, METAL, 4);
+    addLight(plan, x, y, z + 1, build === SIGN.picture ? 3 : color, 80);
+  }
+  plan.part('box', side * 40, -DROP - 0.5, -CHUNK_LENGTH / 2, 66, 1, CHUNK_LENGTH, 0, [0.05, 0.05, 0.05], 0);
+}
+
+function deckEdge(plan: ChunkPlan, side: number, { since, left }: District, rng: Rng): void {
+  const y = ROAD.kerbHeight;
+  const yaw = walkYaw(side);
+  // Noise barriers for a few chunks at a time, on alternating sides, then an open view again.
+  const walled = since > 1 && left > 1 && (since % 6 === 3 || since % 6 === 4) === side < 0 && since % 6 > 1;
+  for (let i = 0; i < CHUNK_LENGTH / RAIL_MODULE; i++) {
+    const z = -(i + 0.5) * RAIL_MODULE;
+    plan.part('parapet', side * (ROAD.halfWidth + 0.32), y, z, 1, 1, 1, yaw);
+    if (walled) plan.part('noiseWall', side * (ROAD.halfWidth + 0.5), y, z, 1, 1, 1, yaw);
+  }
+  const lampAt = side < 0 ? LAMP.zLeft : LAMP.zRight;
+  for (let z = lampAt; z < CHUNK_LENGTH; z += LAMP.spacing) plan.part('lamp', side * LAMP.poleX, y, -z, 1, 1, 1, yaw);
+  const crane = rng.chance(0.16);
+  if (crane) plan.part('crane', side * rng.range(32, 44), -DROP, -rng.range(8, 56), 1, 1.15, 1, rng.range(0, 6));
+}
+
+function directionSigns(plan: ChunkPlan, z: number, rng: Rng): void {
+  plan.part('signGantry', 0, 0, z);
+  for (const x of ROAD.lanes) {
+    const build = rng.chance(0.5) ? SIGN.outline : SIGN.lightbox;
+    addSign(plan, x, 6.9, z + 0.55, 3.2, 1.5, 0.16, build, rng.pick([0, 2, 2, 5]), rng.int(4096), 0.75);
+  }
+  addLight(plan, 0, 6.4, z + 2, 2, 60);
+}
+
+/* ---------- Industry ---------- */
+
+/** Added to the lit share of a building without shops; the facade shader reads it back. */
+const WORKS = 2;
+
+const CONTAINERS: readonly Rgb[] = [
+  [0.5, 0.16, 0.1], [0.14, 0.26, 0.34], [0.5, 0.34, 0.12], [0.2, 0.3, 0.22], [0.42, 0.42, 0.4],
+];
+
+/** Low sheds, yards behind fences, silos and chimneys: more sky and fewer signs than downtown. */
+function industry(plan: ChunkPlan, side: number, rng: Rng, density: number): void {
+  let z = 0;
+  const first = rng.range(26, 38);
+  for (const width of [first, CHUNK_LENGTH - first]) {
+    if (rng.chance(0.58)) shed(plan, side, z - width / 2, width, rng, density);
+    else yard(plan, side, z - width / 2, width, rng);
+    z -= width;
+  }
+  // Something tall in the second row.
+  const roll = rng.next();
+  const at = -rng.range(6, 58);
+  const far = side * rng.range(32, 46);
+  if (roll < 0.35) plan.part('chimney', far, 0, at, 1, rng.range(0.9, 1.35), 1);
+  else if (roll < 0.5) plan.part('crane', far, 0, at, 1, 0.9, 1, rng.range(0, 6));
+  const tower = rng.chance(0.3);
+  const s = style(FACADE.tower, rng);
+  const [skin, layer] = rng.pick(SKINS);
+  const height = rng.range(45, 95);
+  if (tower) {
+    addFacade(plan, {
+      side, front: 58, depth: 20, z: -CHUNK_LENGTH / 2, width: 24, height, ground: 5, kind: FACADE.tower,
+      style: s, skin, layer, lit: 0.15, seed: rng.int(4096),
+    }, NO_GLOW);
+  }
+}
+
+function shed(plan: ChunkPlan, side: number, z: number, width: number, rng: Rng, density: number): void {
+  const kind = rng.pick([FACADE.industrial, FACADE.industrial, FACADE.grid, FACADE.masonry]);
+  const base = style(kind, rng);
+  const floors = 1 + rng.int(3);
+  const layer = rng.pick([6, 6, 1, 1, 7, 0]);
+  const tint = rng.pick([[0.16, 0.17, 0.17], [0.17, 0.13, 0.11], [0.1, 0.14, 0.16], [0.2, 0.17, 0.12]] as const);
+  const ground = rng.range(4.8, 5.8);
+  const b: Building = {
+    side, front: ROAD.buildingLine + rng.range(0, 1.5), depth: 22, z, width: width - 0.3, height: ground + floors * base.floor + 1,
+    ground, kind, style: base, skin: tint, layer, lit: WORKS + rng.range(0.1, 0.4), seed: rng.int(4096),
+  };
+  dress(plan, b, floors, rng, density);
+  // One tall sign at most.
+  const sign = rng.next() < 0.45;
+  const color = rng.pick(SIGN_MIX);
+  const seed = rng.int(4096);
+  if (sign) {
+    const x = side * (b.front - 1);
+    addSign(plan, x, 7.2, z + width * 0.3, 1.3, 4.2, 0.3, SIGN.outline, color, seed, 1);
+    addLight(plan, x, 7.2, z + width * 0.3 + 0.8, color, 50);
+  }
+  addFacade(plan, b, sign ? { z: width * 0.3, y: 7.2, color, strength: 0.5 } : NO_GLOW);
+  // Saw-tooth roof lights.
+  const teeth = Math.floor(width / 6);
+  for (let i = 0; i < teeth; i++) {
+    plan.part('box', side * (b.front + 9), b.height + 0.9, z - width / 2 + (i + 0.5) * (width / teeth), 14, 1.8, 0.4, 0, tint, 6);
+  }
+}
+
+function yard(plan: ChunkPlan, side: number, z: number, width: number, rng: Rng): void {
+  const y = ROAD.kerbHeight;
+  const x = (d: number) => side * (ROAD.buildingLine + d);
+  for (let i = 0; i < Math.floor(width / RAIL_MODULE); i++) {
+    plan.part('fence', x(0.1), y, z + width / 2 - (i + 0.5) * RAIL_MODULE, 1, 1, 1, walkYaw(side));
+  }
+  const kind = rng.next();
+  if (kind < 0.45) {
+    for (let row = 0; row < 3; row++) {
+      for (let i = 0; i < Math.floor(width / 7); i++) {
+        const stack = rng.int(4);
+        for (let k = 0; k < stack; k++) {
+          plan.part('container', x(3 + row * 3), y + k * 2.62, z - width / 2 + 3.6 + i * 6.9, 1, 1, 1, 0, rng.pick(CONTAINERS));
+        }
+      }
+    }
+  } else if (kind < 0.75) {
+    for (let i = 0; i < Math.floor(width / 7); i++) plan.part('silo', x(6), y, z - width / 2 + 4 + i * 6.6, 1, rng.range(0.85, 1.3), 1, walkYaw(side));
+  } else {
+    for (let i = 0; i < Math.floor(width / 13); i++) plan.part('tank', x(8), y, z - width / 2 + 7 + i * 12.5, 1, rng.range(0.8, 1.3), 1);
+  }
+  // A plain shed closes the yard at the back.
+  const [skin, layer] = rng.pick(SKINS);
+  const s = style(FACADE.industrial, rng);
+  addFacade(plan, {
+    side, front: 26, depth: 12, z, width: width - 0.5, height: rng.range(11, 20), ground: 5, kind: FACADE.industrial,
+    style: s, skin, layer, lit: WORKS + 0.3, seed: rng.int(4096),
+  }, NO_GLOW);
+  // Floodlight on a mast, inside the fence.
+  plan.part('pipe', x(1), y, z, 0.18, 11, 0.18, 0, METAL, 4);
+  addSign(plan, x(0.8), 11, z, 1.6, 0.5, 0.3, SIGN.plain, 2, 1, 1);
+  addLight(plan, x(0.4), 10.6, z, 2, 160);
 }

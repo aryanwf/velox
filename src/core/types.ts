@@ -17,10 +17,12 @@ import type { QualitySettings } from './config';
 import type { EventBus } from './events';
 import type { LightRegistry } from './lights';
 import type { UrlParams } from './params';
+import type { Preferences } from './preferences';
 import type { Rng } from './rng';
 import type { GraphicsSettings } from './settings';
 import type { RoadSpace } from './space';
 import type { Stage, StageMaterials } from './stages';
+import type { GameUi } from './ui';
 import type { VehicleConfig } from './vehicleConfig';
 import type { WetnessField } from './wetness';
 
@@ -194,6 +196,8 @@ export interface SharedUniforms {
   readonly uReflectionMatrix: IUniform<Matrix4>;
   /** 0 below stage 3. */
   readonly uReflectionStrength: IUniform<number>;
+  /** Render z from far to near of the roofed stretch in view, such as a tunnel. Empty while x > y. Written by world. */
+  readonly uShelter: IUniform<Vector2>;
   /** Dims emissive surfaces before stage 4. */
   readonly uEmissiveScale: IUniform<number>;
   /** Drawing buffer size in pixels. */
@@ -235,6 +239,8 @@ export interface GameContext {
   readonly quality: QualitySettings;
   /** Changeable while running; the object itself stays the same. */
   readonly settings: GraphicsSettings;
+  /** The player's saved choices: one live object. Whoever changes it calls savePreferences. */
+  readonly preferences: Preferences;
   readonly rng: Rng;
   readonly bus: EventBus;
   readonly space: RoadSpace;
@@ -278,9 +284,11 @@ export interface VehiclesModule {
 /** GAMEPLAY team: src/game/index.ts exports createGame(). */
 export interface GameModule {
   readonly sim: SimState;
+  /** What UI shows and may ask for. */
+  readonly ui: GameUi;
   /** One fixed step. Must not touch the DOM, three.js objects or the wall clock. */
   step(dt: number): void;
-  /** Camera, HUD and audio; once per rendered frame, after vehicles. */
+  /** Camera and audio; once per rendered frame, after vehicles. */
   update(frame: FrameInfo): void;
   reset(seed: number): void;
 }

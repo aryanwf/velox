@@ -1,6 +1,6 @@
 import { ROAD } from '../core/config';
 import type { SurfaceExtension } from '../core/types';
-import { around, CITY_NOISE, LAMP_LIGHT } from './glsl';
+import { around, bindZones, CITY_NOISE, LAMP_LIGHT } from './glsl';
 import { DASH } from './layout';
 import { ASPHALT_TILE_METRES, ROAD_MASK_TILE_METRES, type SurfaceTextures } from './surfaceTextures';
 
@@ -37,7 +37,10 @@ roadColor *= 1.0 - 0.75 * roadMask.r;
 roadColor *= 1.0 - 0.35 * roadOil;
 roadColor = mix(roadColor, vec3(0.008), roadTar * 0.85);
 float roadRough = roadDetail.b * mix(1.0, 0.7, roadTar) * (1.0 - 0.2 * roadOil);
-vec2 roadSlope = (roadDetail.rg * 2.0 - 1.0) * (1.0 - 0.6 * roadPatch);
+// Fine grain turns into a shiny surface with distance; full strength would sparkle in motion.
+float roadGrain = 1.0 - smoothstep(0.004, 0.03, roadPixel);
+vec2 roadSlope = (roadDetail.rg * 2.0 - 1.0) * (1.0 - 0.6 * roadPatch) * mix(0.15, 0.55, roadGrain);
+roadRough = max(roadRough, 0.45);
 
 // Worn paint: white dashes, a white edge line and a thin yellow one outside it.
 float lineX = abs(roadAt.x);
@@ -48,13 +51,20 @@ float dash = smoothstep(-dashSoft, dashSoft, dashPhase) * smoothstep(${f(DASH.le
 dash *= smoothstep(0.075 + acrossSoft, 0.075 - acrossSoft, abs(lineX - ${f(ROAD.laneWidth / 2)}));
 float edgeLine = smoothstep(0.06 + acrossSoft, 0.06 - acrossSoft, abs(lineX - ${f(ROAD.laneWidth * 1.5)}));
 float yellowLine = smoothstep(0.04 + acrossSoft, 0.04 - acrossSoft, abs(lineX - ${f(ROAD.laneWidth * 1.5 + 0.24)}));
-float paintLeft = 1.0 - 0.85 * smoothstep(0.15, 0.75, roadMask.b + 0.35 * roadStains - 0.1);
+float roadWater = uWetness * texture2D(uPuddleMap, roadAt / 32.0).r;
+float paintLeft = 1.0 - 0.92 * smoothstep(0.08, 0.6, roadMask.b + 0.4 * roadStains - 0.08);
 paintLeft *= 1.0 - 0.6 * max(roadMask.r, roadJoint);
-float whitePaint = max(dash, edgeLine) * paintLeft;
+paintLeft *= 1.0 - 0.55 * roadWater;
+// A lane arrow every 128 m, more worn than the lines.
+float arrowAt = mod(-roadAt.y - 44.0, 128.0);
+float arrowX = abs(roadAt.x - clamp(floor(roadAt.x / ${f(ROAD.laneWidth)} + 0.5), -1.0, 1.0) * ${f(ROAD.laneWidth)});
+float arrowHalf = arrowAt < 3.4 ? 0.09 : 0.42 * (5.4 - arrowAt) / 2.0;
+float arrow = step(0.0, arrowAt) * step(arrowAt, 5.4) * smoothstep(arrowHalf + acrossSoft, arrowHalf - acrossSoft, arrowX);
+float whitePaint = max(max(dash, edgeLine) * paintLeft, arrow * paintLeft * 0.7);
 float yellowPaint = yellowLine * paintLeft;
 float paintDirt = 0.65 + 6.0 * dot(roadFine, vec3(0.333));
-roadColor = mix(roadColor, vec3(0.42, 0.42, 0.4) * paintDirt, whitePaint);
-roadColor = mix(roadColor, vec3(0.4, 0.24, 0.035) * paintDirt, yellowPaint);
+roadColor = mix(roadColor, vec3(0.34, 0.34, 0.32) * paintDirt, whitePaint);
+roadColor = mix(roadColor, vec3(0.32, 0.19, 0.03) * paintDirt, yellowPaint);
 roadRough = mix(roadRough, 0.6, max(whitePaint, yellowPaint));
 
 // One manhole in most 32 m stretches, off the wheel tracks.
@@ -71,8 +81,23 @@ if (coverMask > 0.0) {
   roadSlope = mix(roadSlope, coverDetail.rg * 2.0 - 1.0, coverMask);
   roadRough = mix(roadRough, coverDetail.b * 0.8, coverMask);
 }
+// Gully grates in the shoulder, every 16 m on both sides.
+vec2 grateAt = vec2(lineX - 6.24, (fract(roadAt.y / 16.0) - 0.5) * 16.0);
+float grate = smoothstep(roadPixel, 0.0, max(abs(grateAt.x) - 0.2, abs(grateAt.y) - 0.32));
+float grateSlots = mix(0.5, step(0.45, fract(grateAt.y * 12.0)) * step(abs(grateAt.x), 0.16), 1.0 - smoothstep(0.02, 0.06, roadPixel));
+roadColor = mix(roadColor, mix(vec3(0.05), vec3(0.002), grateSlots), grate);
+// Reflective studs in the gaps between dashes, and red ones along the edge lines.
+float studZ = abs(dashPhase - ${f((DASH.length + DASH.pitch) / 2)});
+float studFar = distance(vNsrWorld, cameraPosition);
+vec2 studSize = vec2(0.045, 0.045) + vec2(acrossSoft, dashSoft) * 0.5;
+float studLane = step(abs(lineX - ${f(ROAD.laneWidth / 2)}), studSize.x);
+float studEdge = step(abs(lineX - ${f(ROAD.laneWidth * 1.5 - 0.22)}), studSize.x);
+// Wider when they get smaller than a pixel, and dimmer by the same amount, so they do not flicker.
+float stud = step(studZ, studSize.y) * (0.045 * 0.045) / (studSize.x * studSize.y);
+vec3 roadGlow = (studLane * vec3(1.0, 0.93, 0.78) + studEdge * vec3(1.0, 0.16, 0.06)) * stud * uNight * 5.0 * exp(-studFar / 45.0);
+roadColor = mix(roadColor, vec3(0.3), stud * (studLane + studEdge));
 // Standing water covers the grain.
-roadSlope *= 1.0 - 0.85 * uWetness * texture2D(uPuddleMap, roadAt / 32.0).r;
+roadSlope *= 1.0 - 0.85 * roadWater;
 diffuseColor.rgb = roadColor;
 `;
 
@@ -80,6 +105,7 @@ export function roadExtension(textures: SurfaceTextures): SurfaceExtension {
   return {
     key: 'city-road',
     patch(shader) {
+      bindZones(shader);
       Object.assign(shader.uniforms, {
         uAsphaltAlbedo: { value: textures.asphaltAlbedo },
         uAsphaltDetail: { value: textures.asphaltDetail },
@@ -99,7 +125,7 @@ export function roadExtension(textures: SurfaceTextures): SurfaceExtension {
       fragment = around(
         fragment,
         'emissivemap_fragment',
-        `totalEmissiveRadiance += diffuseColor.rgb
+        `totalEmissiveRadiance += roadGlow + diffuseColor.rgb
           * cityLampLight(vNsrStraight, normalize(vec3(roadSlope.x, 1.0, roadSlope.y)), distance(vNsrWorld, cameraPosition));`,
       );
       shader.fragmentShader = /* glsl */ `

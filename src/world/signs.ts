@@ -1,7 +1,7 @@
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, type Texture } from 'three';
 import type { Rng } from '../core/rng';
 import type { SurfaceExtension } from '../core/types';
-import { around, CITY_NOISE, hazeByHeight } from './glsl';
+import { around, CITY_NOISE } from './glsl';
 
 export const SIGN_ATTRIBUTES = ['aSignColor', 'aSign'] as const;
 
@@ -199,6 +199,12 @@ void signFace() {
     return;
   }
   vec2 h = vec2(width, height) * 0.5;
+  if (build > 2.5) {
+    // A bare lamp panel, for floodlights.
+    signAlbedo = vec3(0.1);
+    signEmissive = tint * power * 5.0;
+    return;
+  }
   if (build > 1.5) {
     vec3 art = signPicture(p / vec2(width, height) + 0.5, seed);
     float inside = smoothstep(px, -px, signBox(p, h - 0.12, 0.0));
@@ -280,7 +286,6 @@ export function signExtension(glyphs: Texture, look: 'clay' | 'pbr'): SurfaceExt
     patch(shader) {
       shader.uniforms['uGlyphs'] = { value: glyphs };
       shader.vertexShader = VERTEX + around(shader.vertexShader, 'begin_vertex', '', VERTEX_MAIN);
-      hazeByHeight(shader);
       let fragment = around(shader.fragmentShader, 'map_fragment', `signFace();\n${look === 'pbr' ? 'diffuseColor.rgb = signAlbedo;' : 'diffuseColor.rgb = mix(vec3(0.42, 0.44, 0.45), signAlbedo, 0.3);'}`);
       fragment = around(fragment, 'emissivemap_fragment', look === 'pbr' ? 'totalEmissiveRadiance = signEmissive;' : '');
       shader.fragmentShader = `${CITY_NOISE}\n${FRAGMENT}\n${fragment}`;

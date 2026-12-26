@@ -1,6 +1,7 @@
 import { Vector3, type BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ROAD } from '../../src/core/config';
+import { TUNNEL } from '../../src/world/districts';
 import { createKit, kitTriangles, LAMP_HEAD, type KitName } from '../../src/world/kit';
 
 const LIMITS: Record<KitName, number> = {
@@ -32,11 +33,33 @@ const LIMITS: Record<KitName, number> = {
   shelter: 180,
   kiosk: 200,
   treePlanter: 250,
+  guardRail: 120,
+  jersey: 50,
+  hoarding: 70,
+  cone: 70,
+  pipeBridge: 300,
+  lightString: 200,
+  signGantry: 500,
+  tunnelSection: 200,
+  tunnelPortal: 120,
+  laneSignal: 60,
+  jetFan: 160,
+  parapet: 40,
+  noiseWall: 50,
+  scaffold: 80,
+  fence: 110,
+  container: 90,
+  silo: 330,
+  tank: 320,
+  chimney: 300,
+  crane: 1100,
 };
 
 const GROUND: KitName[] = [
   'pipe', 'duct', 'waterTank', 'roofUnit', 'antenna', 'roofHut', 'lamp', 'bollard', 'gantry', 'footbridge',
   'bin', 'cabinet', 'standpipe', 'newsbox', 'dumpster', 'barrier', 'adPanel', 'shelter', 'kiosk', 'treePlanter',
+  'guardRail', 'jersey', 'hoarding', 'cone', 'pipeBridge', 'signGantry', 'tunnelSection',
+  'tunnelPortal', 'laneSignal', 'jetFan', 'noiseWall', 'scaffold', 'fence', 'container', 'silo', 'tank', 'chimney', 'crane',
 ];
 
 const WALL: KitName[] = ['pipeBracket', 'acUnit', 'balcony', 'fireEscape', 'louvre', 'duct', 'awning'];
@@ -44,6 +67,8 @@ const WALL: KitName[] = ['pipeBracket', 'acUnit', 'balcony', 'fireEscape', 'louv
 /** Strongest emissive value of each lit part. */
 const LIT: Partial<Record<KitName, number>> = {
   antenna: 3, lamp: 9, bollard: 5, gantry: 3, footbridge: 5, barrier: 4, adPanel: 2.6, shelter: 4, kiosk: 1.5,
+  guardRail: 1.6, jersey: 3, hoarding: 4, lightString: 6, tunnelSection: 7,
+  tunnelPortal: 5, laneSignal: 3, parapet: 3, silo: 4, chimney: 5, crane: 5,
 };
 
 const kit = createKit();
@@ -109,13 +134,22 @@ describe('street kit', () => {
   });
 
   it('leaves the road clear', () => {
-    for (const name of ['gantry', 'footbridge'] as const) {
+    for (const name of ['gantry', 'signGantry', 'footbridge', 'pipeBridge', 'tunnelSection', 'tunnelPortal', 'laneSignal', 'jetFan'] as const) {
       for (const points of triangles(kit[name])) {
         const xs = points.map((p) => p.x);
         if (Math.min(...xs) >= ROAD.halfWidth || Math.max(...xs) <= -ROAD.halfWidth) continue;
         expect(Math.min(...points.map((p) => p.y)), name).toBeGreaterThanOrEqual(ROAD.clearance);
       }
     }
+  });
+
+  it('shows the tunnel lining from within', () => {
+    const normal = kit.tunnelSection.getAttribute('normal');
+    triangles(kit.tunnelSection).forEach((points, t) => {
+      const n = new Vector3().fromBufferAttribute(normal, t * 3);
+      if (points.every((p) => Math.abs(p.x) > TUNNEL.wall - 0.001)) expect(n.x * points[0]!.x).toBeLessThan(0);
+      if (points.every((p) => p.y > TUNNEL.crown - 0.001)) expect(n.y).toBeLessThan(0);
+    });
   });
 
   it('puts LAMP_HEAD in the middle of the lit underside', () => {
