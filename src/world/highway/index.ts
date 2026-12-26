@@ -1,5 +1,4 @@
 import { LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
-import { createEnvironment } from '../../core/environment';
 import type { GameContext, WorldModule } from '../../core/types';
 import { lerpState } from '../../core/types';
 // Files only, no code: both maps use the same asphalt pictures.
@@ -7,6 +6,7 @@ import albedoUrl from '../assets/asphalt_albedo.webp';
 import detailUrl from '../assets/asphalt_orm.webp';
 import { createUniforms, MAX_CARS } from './glsl';
 import { createGround } from './ground';
+import { createLight, weatherNamed } from './light';
 import { createRoadside } from './roadside';
 import { crossSection, VIEW } from './section';
 import { createSky } from './sky';
@@ -40,24 +40,16 @@ export function createWorld(ctx: GameContext): WorldModule {
   const roadside = createRoadside(ctx, track, c, uniforms, ctx.rng.fork('highway'));
 
   const sky = createSky(ctx);
-  sky.top.setRGB(0.008, 0.018, 0.048);
-  sky.horizon.setRGB(0.042, 0.066, 0.12);
-  sky.cloud.setRGB(0.052, 0.066, 0.092);
-  const environment = createEnvironment({ sky: sky.mesh, night: 1, exposure: 1, grade: 'clearNight', lightIntensity: 0.32 });
-  environment.fog.color.setRGB(0.034, 0.054, 0.1);
-  environment.fog.density = 0.00075;
-  environment.sun.direction.set(-0.4, 0.8, -0.3);
-  environment.sun.color.setRGB(0.55, 0.7, 1);
-  environment.sun.intensity = 0.22;
+  const light = createLight(weatherNamed(new URLSearchParams(location.search).get('weather')), sky, uniforms);
 
   return {
     stats: { chunks: ground.length },
     parked: [],
-    environment,
+    environment: light.environment,
     drawDistance: VIEW.ahead,
     update({ sim, alpha, time }) {
       const player = lerpState(sim.player, alpha);
-      sky.turn(space.heading);
+      light.turn(space.heading);
       const from = player.s - VIEW.behind;
       const lap = Math.floor(from / c.lap) * c.lap;
       for (const part of [...ground, ...roadside.parts]) part.show(space.toZ(lap), from - lap);
