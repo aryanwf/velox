@@ -23,6 +23,15 @@ export function clock(seconds: number, tenths = true): string {
   return `${minutes}:${tenths ? rest.toFixed(1).padStart(4, '0') : String(Math.floor(rest)).padStart(2, '0')}`;
 }
 
+/** Lap times: 1:23.456 */
+export function lapTime(seconds: number): string {
+  const ms = Math.round(Math.max(0, seconds) * 1000);
+  return `${Math.floor(ms / 60_000)}:${((ms % 60_000) / 1000).toFixed(3).padStart(6, '0')}`;
+}
+
+/** Against another time: -0.214 is faster. */
+export const delta = (seconds: number, digits = 3): string => `${seconds < 0 ? '-' : '+'}${Math.abs(seconds).toFixed(digits)}`;
+
 export function ordinal(n: number): string {
   const tail = n % 100 >= 11 && n % 100 <= 13 ? 0 : n % 10;
   return `${n}${tail === 1 ? 'st' : tail === 2 ? 'nd' : tail === 3 ? 'rd' : 'th'}`;

@@ -11,6 +11,8 @@ const HINT_SECONDS = 9;
 
 export interface Menus {
   readonly open: boolean;
+  /** The gamepad was used last. */
+  readonly onPad: boolean;
   update(frame: FrameInfo): void;
 }
 
@@ -140,6 +142,9 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
   return {
     get open() {
       return current !== null;
+    },
+    get onPad() {
+      return navigator.onPad;
     },
     update({ sim, time }) {
       navigator.poll(performance.now());

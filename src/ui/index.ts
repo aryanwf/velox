@@ -35,9 +35,9 @@ export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, pref
   return {
     update(frame) {
       const { sim } = frame;
-      if (mocked && sim.mode === 'playing') mockSim(sim);
+      if (mocked) mockSim(sim);
       menus?.update(frame);
-      hud.update(sim, view.session, !menus?.open);
+      hud.update(sim, view.session, !menus?.open, menus?.onPad ?? false);
     },
   };
 }
