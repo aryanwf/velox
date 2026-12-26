@@ -17,6 +17,7 @@ import type { QualitySettings } from './config';
 import type { EventBus } from './events';
 import type { LightRegistry } from './lights';
 import type { UrlParams } from './params';
+import type { Preferences } from './preferences';
 import type { Rng } from './rng';
 import type { GraphicsSettings } from './settings';
 import type { RoadSpace } from './space';
@@ -236,6 +237,8 @@ export interface GameContext {
   readonly quality: QualitySettings;
   /** Changeable while running; the object itself stays the same. */
   readonly settings: GraphicsSettings;
+  /** The player's saved choices: one live object. Whoever changes it calls savePreferences. */
+  readonly preferences: Preferences;
   readonly rng: Rng;
   readonly bus: EventBus;
   readonly space: RoadSpace;

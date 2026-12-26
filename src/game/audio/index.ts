@@ -90,6 +90,8 @@ export function createAudio(ctx: GameContext, volumes: () => Volumes, weather: (
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'KeyM' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if ((e.target as Element | null)?.closest?.('input, select, textarea')) return;
+    // The player's own binding wins.
+    if (Object.values(ctx.preferences.keys).some((codes) => codes.includes('KeyM'))) return;
     muted = !muted;
     try {
       localStorage.setItem(MUTED, muted ? '1' : '0');
