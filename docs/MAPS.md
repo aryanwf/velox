@@ -1,6 +1,6 @@
 # Maps
 
-How a second map plugs in next to the city. The first one is the snow rally in `src/world/snow/`. Types: `src/core/map.ts`.
+How a second map plugs in next to the city. The first one is the snow rally in `src/world/snow/`. Types: `src/core/map.ts` and `src/core/environment.ts`.
 
 **Status: proposal.** The parts marked with an owner are requests to that team.
 
@@ -10,7 +10,7 @@ How a second map plugs in next to the city. The first one is the snow rally in `
 - `main.ts` imports only the map it needs (**Foundation**):
 
   ```ts
-  const maps: Record<MapId, () => Promise<MapEntry>> = {
+  const maps: Partial<Record<MapId, () => Promise<MapEntry>>> = {
     city: () => import('./world'),
     snow: () => import('./world/snow'),
   };
@@ -22,7 +22,7 @@ How a second map plugs in next to the city. The first one is the snow rally in `
 
 ## What render takes from the map
 
-`MapModule.environment` is null for the city, and render keeps its stage looks. Otherwise the map fills in a `MapEnvironment` in `update()` and render reads it in the same frame (**Graphics**):
+`MapModule.environment` is null for the city, and render keeps its stage looks. Otherwise `main.ts` passes it to `render.setEnvironment` once, the map changes it in `update()`, and render reads it in the same frame (**Graphics**):
 
 | Field | Render does |
 |---|---|
@@ -33,7 +33,7 @@ How a second map plugs in next to the city. The first one is the snow rally in `
 | `fog` | density, colour, and a tint towards the sun |
 | `exposure`, `grade` | picks the curve in the output pass |
 | `mirrorY` | height of the mirror plane; null skips the mirror pass |
-| `rain`, `wetness` | 0 on snow |
+| `precipitation`, `wetness` | rain or snow, and how much; wetness is 0 on snow |
 
 Stages 0 to 5 belong to the city. A map with an environment always shows the final look.
 
@@ -51,7 +51,7 @@ Only layers `SHARED`, `DETAIL` and `FULL` cast. Snow ground receives and does no
 In Foundation's track design, forward stays -Z at the player and the road curves away ahead. Everything fixed to the world far away therefore has to turn the other way: sun, sky, mountains. The map does this from the heading of the track at the player, so it needs:
 
 - `ctx.track` and the current heading and height at the player from `ctx.space` (**Foundation**)
-- elevation applied in the same placement function as the curve, with render height 0 staying at the height of the road at the origin, or any other fixed rule that the mirror can use
+- elevation applied in the same placement function as the curve, with render height 0 at the height of the centre line at the player. A lake sets `mirrorY` to its own height minus the player's
 
 ## Ground and surface types
 

@@ -108,18 +108,18 @@ Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb 
 
 ## Maps
 
-A track names its map: `city`, `snow` or `highway`. Each map is a folder with its own world, loaded only when needed:
+A track names its map: `city`, `snow` or `highway` (`MapId` in `src/core/track.ts`). Each map is a folder with its own world, loaded only when needed:
 
 | Map | Folder | Entry |
 |---|---|---|
 | `city` | `src/world/` | `createWorld(ctx): WorldModule` |
-| `snow` | `src/world/snow/` | the same |
+| `snow` | `src/world/snow/` | `createMap`, see `src/core/map.ts` |
 | `highway` | `src/world/highway/` | the same |
 
 - A map folder must not import from another one. Shared helpers move to `src/world/shared/`.
-- `ctx.track.map` decides the sky, light, weather and ground. Graphics keeps a set of looks per map in `src/render/looks.ts`; the map's team proposes the values.
+- `track.map` decides the sky, light, weather and ground. The city's look is in `src/render/looks.ts`; any other map describes its own in a `MapEnvironment`.
 - Changing to a track on another map reloads the page for now. `WorldModule.dispose` is there for unloading without that: it must free every geometry, texture and material it made, and remove its lights.
-- The mirror is a horizontal plane at the height of the centre line, so it suits the city and a frozen lake, not a road with gradients.
+- Render height 0 is the height of the centre line at the player, so the world sinks as the car climbs. The mirror is a horizontal plane, so it suits the city and a frozen lake, not a road with gradients.
 
 ## Frame order
 
@@ -195,6 +195,7 @@ The city's look lives in `src/render/looks.ts`. Any other map describes its own 
 - Render works today with: sun, sky light, fog, exposure, night, wetness and rain. Shadows, grades, shafts, snowfall and `mirrorY` other than 0 are accepted and follow in later PRs.
 
 ## Materials
+
 ```ts
 ctx.surfaces.standard(params, wet, extension)   // stages 1-6; wet: 'road' | 'surface' | 'none'
 ctx.surfaces.flat(color)             // stage 0
@@ -259,6 +260,8 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - Gameplay keeps `game.ui.view` up to date, changing it in place. UI reads it once per frame and asks for things only through `game.ui.actions`.
 - **A null or empty part of the view is not drawn.** A mode with laps sets `session.lap`; when the economy ships, `garage.credits` becomes a number. No UI change is needed.
 - `SHIPPED` in the same file lists systems that UI cannot detect, such as motion blur or liveries. Flip yours in the PR that ships it and its controls appear.
+- Races: `view.events`, `tracks` and `difficulties` fill the screens before a race, `session.grid` the starting grid, `session.dashboard`, `timing` and `map` the instruments, `results.standings` the final order. Assists, gearbox and camera view are in `ctx.preferences`.
+- Ratings run from 0 to 1000 in the classes of `RATING_CLASSES`.
 - UI never shows invented data. `?mock=1` fills every part for design work, in development builds only.
 - Type, colours, spacing, motion and the tick bank are defined once in `src/ui/ui.css`. Sizes are multiples of `--u`, one pixel at 1600x900.
 - The player's choices are in `ctx.preferences` (`src/core/preferences.ts`), one live object. Change it in place and call `savePreferences`; key bindings, volumes, camera effects and stick dead zone follow at once. For blur, drops and resolution also call `usePreferences(ctx.settings, ...)`. The game ignores keys typed into inputs and buttons. Races, cars and credits are saved by Gameplay.
