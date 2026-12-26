@@ -22,8 +22,6 @@ import { FULLSCREEN_VERTEX } from './postShaders';
 const MAX_LIGHTS = 32;
 /** Light that has bounced around in fog loses some of its colour. */
 const WHITE = new Color(1, 1, 1);
-/** Emitters this strong are street lamps (ARCHITECTURE.md: lamp about 300, sign about 80) and shine downwards. */
-const LAMP_INTENSITY = [140, 220] as const;
 
 /**
  * Light scattered towards the camera, with the share of the background that still gets through in alpha.
@@ -218,8 +216,7 @@ export class Volumetrics {
     u['uCount']!.value = this.selected.length;
     this.selected.forEach(({ emitter: e, weight }, i) => {
       const { x, y, z } = e.position;
-      const lamp = (e.intensity - LAMP_INTENSITY[0]) / (LAMP_INTENSITY[1] - LAMP_INTENSITY[0]);
-      (u['uLight']!.value[i] as Vector4).set(x + space.bendX(z), y, z, Math.min(1, Math.max(0, lamp)));
+      (u['uLight']!.value[i] as Vector4).set(x + space.bendX(z), y, z, e.kind === 'lamp' ? 1 : 0);
       (u['uLightColor']!.value[i] as Color).copy(e.color).lerp(WHITE, 0.35).multiplyScalar(e.intensity * e.volumetric * weight);
     });
     u['uScatter']!.value = look.scatter;
