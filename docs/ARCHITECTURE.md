@@ -156,8 +156,15 @@ Players only ever see stage 6. The others are for development (`npm run dev`, `n
 
 Traffic is drawn at stage 0 even though the reel shows none, because the player can hit it.
 
-## Materials
+## Light and air per map
 
+The city's look lives in `src/render/looks.ts`. Any other map describes its own in a `MapEnvironment` (`src/core/environment.ts`): sun, sky light, fog, exposure, grade, shadows, rain or snow, wetness, night and mirror height. `createEnvironment({...})` fills in a clear day.
+
+- `render.setEnvironment(env)` once, before the first frame. After that the map changes the object in place in `update()`.
+- `shadows` is read once, at the first frame. The rest may change every frame.
+- Render works today with: sun, sky light, fog, exposure, night, wetness and rain. Shadows, grades, shafts, snowfall and `mirrorY` other than 0 are accepted and follow in later PRs.
+
+## Materials
 ```ts
 ctx.surfaces.standard(params, wet, extension)   // stages 1-6; wet: 'road' | 'surface' | 'none'
 ctx.surfaces.flat(color)             // stage 0
@@ -189,7 +196,8 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 ## Reflections and lights on vehicles
 
 - `nsrStreet(dir, rough)` is available in the fragment shader of every `ctx.surfaces.standard` material. It returns the real street in that direction (a cube map around the player, projected onto the walls) and 1 in alpha, or 0 where there is none, as in the garage. Use it for paint and glass; `rough` 0 is a mirror.
-- Headlight pools and the red glow behind each car are drawn by render for the player and the five nearest vehicles, from `VehicleState.brake` and `uNight`. Do not add emitters for them.
+- Headlight pools and the red glow behind each car are drawn by render for the player and the five nearest vehicles, from `VehicleState.brake` and `uNight`. Do not add emitters for them. The pools follow `uNight`; the red glow does not.
+- Give vehicle materials `ownLights: true` in their `SurfaceExtension`: their emissive parts then shine by day too. Everything else emissive goes off with the street lamps.
 - Contact shade under bodies and tyres comes from `VehicleSpec` too: size, ground clearance and wheel positions.
 
 ## Reflections and wetness
