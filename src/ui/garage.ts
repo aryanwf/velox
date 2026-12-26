@@ -2,7 +2,7 @@ import type { PerspectiveCamera } from 'three';
 import type { VehiclesModule } from '../core/types';
 import type { CarStat, SHIPPED, TuningItem, UpgradeOption } from '../core/ui';
 import {
-  LIVERIES, PAINT_FINISHES, PART_CATALOG, PART_SLOTS,
+  defaultVehicleConfig, LIVERIES, PAINT_FINISHES, PART_CATALOG, PART_SLOTS,
   type HexColor, type PaintZone, type PartSlot, type VehicleConfig,
 } from '../core/vehicleConfig';
 import { choice, slider, stepper, Tabs, type Control } from './controls';
@@ -141,7 +141,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
         else if (!actions.buyCar(car.model)) return;
         build();
       }, [car.summary, car.rating == null ? '' : ratingText(car.rating), car.price === null ? '' : `${thousands(car.price)} cr`].filter(Boolean).join('  '));
-      el.addEventListener('focus', () => vehicles.applyConfig(car.model === draft.model ? draft : { ...draft, model: car.model }));
+      el.addEventListener('focus', () => vehicles.applyConfig(car.model === draft.model ? draft : defaultVehicleConfig(car.model)));
       return { el, refresh() {} };
     });
   }
@@ -161,6 +161,15 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       ...(shipped.finish ? [finish] : []),
       swatches('Tail lamps', LAMPS, () => draft.lights, edit((v) => (draft.lights = v))),
       ...(shipped.wear ? [slider('Wear', () => draft.wear, edit((v) => (draft.wear = v)), { note: 'Scratches and rust, for looks only.' })] : []),
+      {
+        el: item('Factory paint', () => {
+          const { paint, lights, glass, wear } = defaultVehicleConfig(draft.model);
+          Object.assign(draft, { paint, lights, glass, wear });
+          apply();
+          controls.forEach((c) => c.refresh());
+        }),
+        refresh() {},
+      },
     ];
   }
 

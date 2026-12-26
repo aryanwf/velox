@@ -179,7 +179,7 @@ export function mockView(real: UiView): UiView {
         tuning,
         cars: [
           ...real.garage.cars.map((c) => ({ ...c, rating: 372 })),
-          { model: 'sprinter' as const, name: 'Halden R', summary: 'Light and nervous.', stats: base, rating: 388, price: 9800 },
+          { model: 'rally' as const, name: 'Halden R', summary: 'Light and nervous.', stats: base, rating: 388, price: 9800 },
           { model: 'muscle' as const, name: 'Atlas 4', summary: 'Heavy, loud and very fast in a straight line.', stats: base, rating: 410, price: 14500 },
         ],
       };
