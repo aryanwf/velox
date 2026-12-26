@@ -199,7 +199,9 @@ export class Aids {
         if (release[i]! < 0.85 && this.brake > 0.2) this.absActive = true;
         press *= release[i]!;
       }
-      if (input.handbrake && !front) press += handbrake / 2;
+      // With stability control on, the handbrake starts a slide but does not finish it as a spin.
+      const angle = stability && u > 4 ? Math.abs(Math.atan2(w, u)) : 0;
+      if (input.handbrake && !front) press += (handbrake / 2) * clamp(1 - (angle - 0.35) * 4, 0, 1);
       order.brakes[i] = press;
     }
 
