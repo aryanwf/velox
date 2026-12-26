@@ -1,5 +1,5 @@
 import type { SurfaceExtension } from '../core/types';
-import { around, bindMaterialLayers, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
+import { around, bindZones, bindMaterialLayers, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
 import { SIGN_COLORS } from './layout';
 import type { SurfaceTextures } from './surfaceTextures';
 
@@ -148,6 +148,10 @@ void facade(vec3 toEye) {
   float sideSeed = seed + n.x * 3.0 + n.z * 7.0;
   float distant = smoothstep(0.12, 0.45, max(fw.x, fw.y));
 
+  // Industrial buildings have loading doors where others have shops.
+  bool works = vLook.z >= 2.0;
+  float litShare = works ? vLook.z - 2.0 : vLook.z;
+
   // Which cell: a shop bay on the ground floor, a window bay above.
   bool isGround = p.y < groundH;
   vec2 cellSize;
@@ -167,8 +171,8 @@ void facade(vec3 toEye) {
     halfSize = vec2(cellSize.x * 0.5 - 0.35 - 0.5 * h.y * h.y, 1.38);
     centre = vec2((cell.x + 0.5) * cellSize.x, 1.95);
     recess = 0.35;
-    shop = h.x < 0.68;
-    shutter = !shop && h.x < 0.84 ? 1.0 : 0.0;
+    shop = !works && h.x < 0.68;
+    shutter = !shop && h.x < (works ? 0.6 : 0.84) ? 1.0 : 0.0;
     opening = shop || shutter > 0.5;
     if (h.x > 0.92) { opening = true; halfSize = vec2(0.6, 1.15); centre.y = 1.3; shutter = 2.0; }
   } else {
@@ -188,7 +192,6 @@ void facade(vec3 toEye) {
   // Lit windows come in clumps: neighbouring rooms, sometimes a whole floor.
   float group = floor((cell.x + cell.y * 1.7) / 3.0);
   vec4 g4 = cityHash4(vec2(group + 11.0, cell.y + sideSeed));
-  float litShare = vLook.z;
   bool wholeFloor = cityHash(vec2(cell.y + 3.0, sideSeed)) < litShare * 0.3;
   bool lit = shop ? h.z < 0.86 : wholeFloor || (g4.x < litShare * 1.15 ? h.z < 0.75 : h.z < litShare * 0.22);
 
@@ -228,7 +231,7 @@ void facade(vec3 toEye) {
   #endif
   #ifdef FACADE_PBR
     // Old posters on blank ground-floor walls.
-    if (isGround && !opening && h.y > 0.35) {
+    if (isGround && !opening && !works && h.y > 0.35) {
       vec2 sheet = vec2((p.x - cell.x * cellSize.x) / 0.82, (p.y - 0.9) / 1.15);
       vec2 id = floor(sheet);
       vec4 roll = cityHash4(id + vec2(cell.x * 5.0, sideSeed));
@@ -349,7 +352,7 @@ void facade(vec3 toEye) {
       facEmissive += facAlbedo * (1.0 - cover) * uNight * vec3(0.9, 0.58, 0.28) * exp(-length(outside) * 3.2) * (1.0 - 0.6 * distant);
     }
     // Shop light spilling back onto the piers and the cornice.
-    if (isGround) facEmissive += facAlbedo * uNight * vec3(0.5, 0.32, 0.16) * (0.35 + 0.65 * cityNoise(vec2(p.x * 0.35 + seed, 0.0))) * (1.0 - cover);
+    if (isGround && !works) facEmissive += facAlbedo * uNight * vec3(0.5, 0.32, 0.16) * (0.35 + 0.65 * cityNoise(vec2(p.x * 0.35 + seed, 0.0))) * (1.0 - cover);
   #endif
 }
 `;
@@ -361,6 +364,7 @@ export function facadeExtension(look: FacadeLook, textures: SurfaceTextures): Su
       shader.vertexShader = VERTEX + around(shader.vertexShader, 'begin_vertex', '', VERTEX_MAIN);
       if (look === 'pbr') {
         bindMaterialLayers(shader, textures);
+        bindZones(shader);
       }
       let fragment = shader.fragmentShader;
       fragment = around(
