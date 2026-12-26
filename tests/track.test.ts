@@ -69,7 +69,7 @@ describe('Track', () => {
   });
 
   it('climbs, dips and banks on the snow stage, but not on the lake', () => {
-    const snow = loadTrack('tarnwood');
+    const snow = loadTrack('whitepine');
     const heights = Array.from({ length: snow.length / 4 }, (_, i) => snow.sample(i * 4).height);
     expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(8);
     let ice = 0;

@@ -57,9 +57,9 @@ const LEFT = -0.06;
 const RIGHT = 0.06;
 
 /** Through the forest, down to the lake, across the ice and up the other side. About 4 km. */
-const tarnwood: TrackDefinition = {
-  id: 'tarnwood',
-  name: 'Tarnwood',
+const whitepine: TrackDefinition = {
+  id: 'whitepine',
+  name: 'Whitepine',
   map: 'snow',
   closed: false,
   halfWidth: 4.5,
@@ -104,8 +104,8 @@ const tarnwood: TrackDefinition = {
 const sweep = (degrees: number, radius: number, more: Omit<TrackSegment, 'length' | 'radius'> = {}): TrackSegment =>
   bend(degrees, radius, { ease: 220, bank: (Math.sign(degrees) * 46) / radius, lanes: 4, ...more });
 const run = (length: number, more: Omit<TrackSegment, 'length' | 'radius'> = {}): TrackSegment => straight(length, { ease: 220, lanes: 4, ...more });
-/** The fifth lane, for traffic that leaves or joins. */
-const ramp = (length: number): TrackSegment => straight(length, { ease: 140, lanes: 5 });
+/** The fifth lane. They come in pairs: the first leads to an exit, the second starts at an entry. */
+const ramp = (length: number, more: Omit<TrackSegment, 'length' | 'radius'> = {}): TrackSegment => straight(length, { ease: 140, lanes: 5, ...more });
 
 /** Winter motorway around the invented city of Varnmoor, for top speed: no bend is tighter than 900 m. About 21 km. */
 const varnmoor: TrackDefinition = {
@@ -125,15 +125,15 @@ const varnmoor: TrackDefinition = {
     sweep(80, 950, { climb: 9 }),
     run(466, { climb: 5 }),
     sweep(-35, 1100, { climb: -9 }),
-    run(150),
-    ramp(466),
-    run(150, { climb: 6 }),
+    ramp(235, { ease: 220 }),
+    run(296, { ease: 140 }),
+    ramp(235, { climb: 6 }),
     sweep(55, 900, { climb: 8 }),
     run(644, { climb: -13 }),
     sweep(-40, 1300, { climb: -7 }),
-    run(260),
-    ramp(500),
-    run(214, { climb: 5 }),
+    ramp(270, { ease: 220 }),
+    run(434, { ease: 140 }),
+    ramp(270, { climb: 5 }),
     sweep(50, 1400, { climb: 9 }),
     run(601, { climb: -7 }),
     sweep(65, 1050, { climb: -10 }),
@@ -143,18 +143,22 @@ const varnmoor: TrackDefinition = {
     sweep(-45, 1000, { climb: -8 }),
     run(350, { climb: -5 }),
     sweep(55, 1400, { climb: 7 }),
-    run(250),
-    ramp(480),
-    run(218, { climb: -6 }),
+    ramp(265, { ease: 220 }),
+    run(418, { ease: 140 }),
+    ramp(265, { climb: -6 }),
     sweep(-30, 1600, { climb: 5 }),
     run(445, { climb: 4 }),
     sweep(60, 1200, { climb: -7 }),
-    run(1300, { climb: -10 }),
+    // The services lie in the middle of this one.
+    run(250, { climb: -5 }),
+    ramp(280),
+    run(480, { ease: 140 }),
+    ramp(290, { climb: -5 }),
     sweep(70, 1250, { climb: 5 }),
   ],
 };
 
-export const TRACKS: Readonly<Record<string, TrackDefinition>> = { boulevard, proving, tarnwood, varnmoor };
+export const TRACKS: Readonly<Record<string, TrackDefinition>> = { boulevard, proving, whitepine, varnmoor };
 export const DEFAULT_TRACK = 'boulevard';
 
 const built = new Map<string, Track>();
