@@ -50,7 +50,7 @@ void main() {
     }
   } else {
     // Wet road mostly shows reflections, which move far less than the asphalt under them.
-    amount = 0.4;
+    amount = 0.28;
   }
   vec4 then = uWorldToUv * vec4(before, 1.0);
   vec2 pixels = (vUv - then.xy / then.w) * uSize * amount;
