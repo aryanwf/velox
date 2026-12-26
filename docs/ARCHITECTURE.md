@@ -109,18 +109,18 @@ Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb 
 
 ## Maps
 
-A track names its map: `city`, `snow` or `highway`. Each map is a folder with its own world, loaded only when needed:
+A track names its map: `city`, `snow` or `highway` (`MapId` in `src/core/track.ts`). Each map is a folder with its own world, loaded only when needed:
 
 | Map | Folder | Entry |
 |---|---|---|
 | `city` | `src/world/` | `createWorld(ctx): WorldModule` |
-| `snow` | `src/world/snow/` | the same |
+| `snow` | `src/world/snow/` | `createMap`, see `src/core/map.ts` |
 | `highway` | `src/world/highway/` | the same |
 
 - A map folder must not import from another one. Shared helpers move to `src/world/shared/`.
-- `ctx.track.map` decides the sky, light, weather and ground. Graphics keeps a set of looks per map in `src/render/looks.ts`; the map's team proposes the values.
+- `track.map` decides the sky, light, weather and ground. The city's look is in `src/render/looks.ts`; any other map describes its own in a `MapEnvironment`.
 - Changing to a track on another map reloads the page for now. `WorldModule.dispose` is there for unloading without that: it must free every geometry, texture and material it made, and remove its lights.
-- The mirror is a horizontal plane at the height of the centre line, so it suits the city and a frozen lake, not a road with gradients.
+- Render height 0 is the height of the centre line at the player, so the world sinks as the car climbs. The mirror is a horizontal plane, so it suits the city and a frozen lake, not a road with gradients.
 
 ## Frame order
 
@@ -186,6 +186,14 @@ Players only ever see stage 6. The others are for development (`npm run dev`, `n
 3. **Shared uniforms**, for gradual changes in a custom shader: `uNight`, `uRain`, `uRipple`, `uRoadRoughness`, `uWetness`, `uEmissiveScale` in `ctx.uniforms`. Render sets them before each half.
 
 Traffic is drawn at stage 0 even though the reel shows none, because the player can hit it.
+
+## Light and air per map
+
+The city's look lives in `src/render/looks.ts`. Any other map describes its own in a `MapEnvironment` (`src/core/environment.ts`): sun, sky light, fog, exposure, grade, shadows, rain or snow, wetness, night and mirror height. `createEnvironment({...})` fills in a clear day.
+
+- `render.setEnvironment(env)` once, before the first frame. After that the map changes the object in place in `update()`.
+- `shadows` is read once, at the first frame. The rest may change every frame.
+- Render works today with: sun, sky light, fog, exposure, night, wetness and rain. Shadows, grades, shafts, snowfall and `mirrorY` other than 0 are accepted and follow in later PRs.
 
 ## Materials
 

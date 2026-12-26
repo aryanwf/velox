@@ -17,6 +17,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import type { LightEmitter } from '../core/lights';
+import type { MapEnvironment } from '../core/environment';
 import type { UrlParams } from '../core/params';
 import { Rng } from '../core/rng';
 import { PATH_SAMPLES } from '../core/space';
@@ -113,6 +114,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   let moveSpray: (frame: FrameInfo) => void = () => {};
   let probe: StreetProbe | null = null;
   let warm = false;
+  let environment: MapEnvironment | null = null;
   let setSky: (look: StageLook) => void = () => {};
 
   function applyStage(target: Stage): void {
@@ -134,7 +136,31 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       const e = selected[i];
       light.intensity = e ? e.emitter.intensity * e.weight * look.lamps : 0;
     });
+    if (environment) applyEnvironment(environment);
     ctx!.stageMaterials.apply(target);
+  }
+
+  /** A map's own light and air, over the looks of the city. Shadows, grades, shafts, snowfall and mirrorY follow in later PRs. */
+  function applyEnvironment(env: MapEnvironment): void {
+    const { scene } = ctx!;
+    const dome = scene.getObjectByName('sky');
+    if (dome && env.sky) dome.visible = false;
+    scene.environment = env.light;
+    scene.environmentIntensity = env.lightIntensity;
+    scene.environmentRotation.set(0, env.skyTurn, 0);
+    hemi.intensity = env.light ? 0 : env.lightIntensity;
+    sun.position.copy(env.sun.direction);
+    sun.color.copy(env.sun.color);
+    sun.intensity = env.sun.intensity;
+    fog.color.copy(env.fog.color);
+    fog.density = env.fog.density;
+    uniforms.uNight.value = env.night;
+    uniforms.uEmissiveScale.value = env.night;
+    uniforms.uWetness.value = env.wetness;
+    uniforms.uRain.value = env.precipitation.kind === 'rain' ? env.precipitation.amount : 0;
+    uniforms.uRipple.value = uniforms.uRain.value > 0 ? 1 : 0;
+    uniforms.uReflectionStrength.value = env.mirrorY === null ? 0 : 1;
+    pool.forEach((light) => (light.intensity *= env.night));
   }
 
   /** Builds the shaders of the look on screen, including those of objects that are still out of sight. */
@@ -164,6 +190,10 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveSplashes = createSplashes(ctx, particles);
       moveSpray = createSpray(ctx, particles, boxes);
       setSky = createSky(ctx);
+    },
+
+    setEnvironment(next) {
+      environment = next;
     },
 
     resize(width, height) {
@@ -216,7 +246,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       }
       if (split > 0) {
         applyStage(stage.current);
-        pipeline.render(stage.current, { x: 0, width: split }, stage.wiping ? split : -1, frame, STAGE_LOOKS[stage.current].exposure);
+        pipeline.render(stage.current, { x: 0, width: split }, stage.wiping ? split : -1, frame, environment?.exposure ?? STAGE_LOOKS[stage.current].exposure);
       }
       if (split < width) {
         applyStage(stage.previous);
