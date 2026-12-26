@@ -178,6 +178,9 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - `TrafficCarState.type` indexes `TRAFFIC_SPECS`. `type` and `variant` change when a car is recycled, so read them every frame.
 - Traffic is instanced per type: draw calls must not grow with the number of cars.
 - The hero has three models: simple (`FLAT`), in between (`STAGE1`) and final (`FULL`).
+- `VehicleConfig` (`src/core/vehicleConfig.ts`) is how a car looks: paint, lights, wear, livery, number and parts. It is plain JSON. Save it as is, load it through `parseVehicleConfig`, show it with `vehicles.applyConfig(config)`. `PART_CATALOG` lists the options with labels for the garage UI.
+- `vehicles.attachPoint(name, out)` gives thrusters, pods, tail lamps and spark points on the moving body. Add `ctx.space.bendX(z)` for effects that do not bend themselves.
+- Gameplay may set `pitch`, `podTilt` and `damage` on `PlayerState`. Heave is `bob`. While they are missing, Vehicles derives pitch and pod tilt itself.
 - Flyers are scenery owned by Vehicles. The simulation does not know about them.
 
 ## Camera and framing
