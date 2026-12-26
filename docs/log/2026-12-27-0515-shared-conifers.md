@@ -10,9 +10,13 @@ The snowy conifers of the snow map, moved to `src/world/shared/` so that the Hig
 
 - Seen in the game on the snow map, with an earlier export of the trees and branch textures: the three levels and their shadows. The whole scene had 2.1 to 2.8 M triangles, shadows included.
 - **Not seen yet: the refined export in this branch.** Same names, attributes and layout.
-- **Not seen yet: the impostors**, used from 160 m at `high`. They were finished after the laptop ran out of memory for a browser.
+- **Not seen yet: the impostors**, used from 95 m at `high`. They were finished after the laptop ran out of memory for a browser.
 - Checked: typecheck only.
 
 ## Next
 
 A picture with the impostors, and their brightness against the simplest model.
+
+## Later: fewer triangles
+
+Impostors start at 95 m instead of 160 m. Trees throw their shadow with a model up to 60 m, and beyond that with a flat card of two triangles turned to the sun. On paper that takes a shadow caster from about 200 triangles to 2. Not measured or seen yet.
