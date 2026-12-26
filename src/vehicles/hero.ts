@@ -1,11 +1,12 @@
-import { Group, Mesh, type IUniform, type Object3D, type Vector3 } from 'three';
+import { Color, Group, type Matrix4, Mesh, Vector3, type IUniform, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LAYER } from '../core/stages';
 import type { AttachPoint, GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type PartSlot, type VehicleConfig } from '../core/vehicleConfig';
-import { HERO_ATTACH } from '../core/vehicleSpecs';
-import modelUrl from './assets/hero.glb?url';
+import { HERO_ATTACH, HERO_SPEC } from '../core/vehicleSpecs';
+import modelUrl from './assets/h7.glb?url';
+import { createContactShadow } from './contactShadow';
 import { createDecalAtlas } from './heroDecals';
 import { createHeroMaterials } from './heroMaterial';
 
@@ -16,23 +17,52 @@ export interface Hero {
   readonly group: Group;
   /** 0 on the street, 1 in the showroom: what the paint reflects. */
   readonly studio: IUniform<number>;
+  readonly carInverse: IUniform<Matrix4>;
   readonly config: VehicleConfig;
   applyConfig(config: VehicleConfig): void;
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
-  update(player: PlayerState, x: number, z: number, yaw: number): void;
+  /** `s` is the distance driven, for wheels that have no spin of their own yet. */
+  update(player: PlayerState, x: number, z: number, yaw: number, s: number): void;
 }
 
-const POD_KEYS = ['FL', 'FR', 'RL', 'RR'] as const;
+/** One corner: the hub steers and rides up and down, the spinner turns, the caliper does not. */
+interface Corner {
+  readonly hub: Group;
+  readonly spinner: Group;
+}
 
-/** The model is built by tools/blender/hero.py. It is drawn the same at every stage. */
+/** Parts that are modelled once at the origin and fitted to the four corners. */
+const WHEEL_PART = /^(rims|tyres|disc|caliper)_(?:([a-z]+)_)?([FR])$/;
+
+/** The model is built by tools/blender/h7.py. */
 export function createHero(ctx: GameContext): Hero {
   const group = new Group();
   group.name = 'hero';
-
   const atlas = createDecalAtlas();
   const materials = createHeroMaterials(ctx, atlas.texture);
-  const parts = new Map<string, Object3D>();
-  const pods: { pivot: Group; index: number; rest: number }[] = [];
+  const parts = new Map<string, Object3D[]>();
+  const remember = (name: string, node: Object3D) => parts.set(name, [...(parts.get(name) ?? []), node]);
+
+  const corners: Corner[] = HERO_SPEC.wheels.map(({ position: [x, y, z] }) => {
+    const hub = new Group();
+    const spinner = new Group();
+    hub.position.set(x, y, z);
+    // Modelled for the right-hand side. A half turn keeps the outside out, and the normals too.
+    if (x < 0) spinner.rotation.y = Math.PI;
+    hub.add(spinner);
+    group.add(hub);
+    return { hub, spinner };
+  });
+  const steering = new Group();
+  const marker = model.scene.getObjectByName('steering_at');
+  if (marker) {
+    steering.position.copy(marker.position);
+    steering.quaternion.copy(marker.quaternion);
+  }
+  const column = new Group();
+  steering.add(column);
+  group.add(steering);
+
   for (const node of [...model.scene.children]) {
     if (!(node instanceof Mesh)) continue;
     const { name } = node;
@@ -40,34 +70,47 @@ export function createHero(ctx: GameContext): Hero {
     node.layers.set(LAYER.SHARED);
     if (name === 'glass') node.renderOrder = 2;
     else if (name.startsWith('decal')) node.renderOrder = 1;
-    const pod = /^pods_\w+_(FL|FR|RL|RR)$/.exec(name);
-    if (pod) {
-      // Pods tilt about their own centre.
-      const pivot = new Group();
-      pivot.position.set(pod[1]!.endsWith('L') ? -0.72 : 0.72, 0.38, pod[1]!.startsWith('F') ? -1.75 : 1.77);
-      node.position.sub(pivot.position);
-      pivot.add(node);
-      group.add(pivot);
-      pods.push({ pivot, index: POD_KEYS.indexOf(pod[1] as (typeof POD_KEYS)[number]), rest: pivot.position.y });
+    const wheel = WHEEL_PART.exec(name);
+    if (wheel) {
+      corners.forEach(({ hub, spinner }, i) => {
+        if ((i < 2 ? 'F' : 'R') !== wheel[3]) return;
+        const copy = new Mesh(node.geometry, node.material);
+        copy.layers.set(LAYER.SHARED);
+        if (wheel[1] === 'caliper') {
+          if (i % 2 === 0) copy.scale.x = -1;
+          hub.add(copy);
+        } else spinner.add(copy);
+        remember(name, copy);
+      });
+    } else if (name === 'steering') {
+      column.add(node);
     } else {
       group.add(node);
+      remember(name, node);
     }
-    parts.set(name, node);
   }
 
-  // No registered lights: they left hot spots on the wet road, and the mirror already shows the real lamps.
+  const shadow = createContactShadow(ctx, HERO_SPEC);
+  group.add(shadow);
+
+  // Red light on the road and on whatever is behind, only while braking.
+  const wash = ctx.lights.add({
+    kind: 'vehicle', position: new Vector3(), color: new Color(), intensity: 0, range: 14, volumetric: 0, priority: 50, enabled: true,
+  });
+
   let config = defaultVehicleConfig();
   const applyConfig = (next: VehicleConfig) => {
     config = structuredClone(next);
     materials.apply(config);
     atlas.draw(config);
-    for (const [name, node] of parts) {
+    wash.color.set(config.lights);
+    for (const [name, nodes] of parts) {
       const [, slot, option] = /^(?:decal_)?([a-zA-Z]+)_([a-z]+)/.exec(name) ?? [];
       if (!slot || !(slot in config.parts)) continue;
       // Until an option is modelled, the stock part stays on.
       const wanted = config.parts[slot as PartSlot];
       const exists = [...parts.keys()].some((key) => key.startsWith(`${slot}_${wanted}`));
-      node.visible = option === (exists ? wanted : 'stock');
+      for (const node of nodes) node.visible = option === (exists ? wanted : 'stock');
     }
   };
   applyConfig(config);
@@ -75,6 +118,7 @@ export function createHero(ctx: GameContext): Hero {
   return {
     group,
     studio: materials.uniforms.uStudio,
+    carInverse: materials.uniforms.uCarInverse,
     get config() {
       return config;
     },
@@ -82,19 +126,39 @@ export function createHero(ctx: GameContext): Hero {
     attachPoint(name, out) {
       return out.fromArray(HERO_ATTACH[name]).applyEuler(group.rotation).add(group.position);
     },
-    update(player, x, z, yaw) {
-      const tilt = player.podTilt ?? 0.22 * player.steer;
+    update(player, x, z, yaw, s) {
       group.position.set(x, player.bob, z);
       group.rotation.set(player.pitch, yaw, -player.roll, 'YXZ');
-      for (const { pivot, index, rest } of pods) {
-        pivot.rotation.set(-0.06 * player.thrust - 0.08 * player.boost + 0.12 * player.brake, index < 2 ? -player.podSteer : 0, -tilt, 'YXZ');
-        // The housings leave about 4 cm of travel either way.
-        pivot.position.y = rest + Math.min(0.04, Math.max(-0.04, player.pods[index]?.compression ?? 0));
-      }
-      const { uZoneLight, uDamage } = materials.uniforms;
-      uZoneLight.value[0] = 4 + 7 * player.brake;
-      uZoneLight.value[2] = 6 + 2.5 * player.thrust + 6 * player.boost;
-      uDamage.value = player.damage ?? 0;
+      // Stays flat on the ground whatever the body does.
+      shadow.position.y = 0.012 - player.bob;
+      shadow.rotation.set(-player.pitch, 0, player.roll);
+      group.updateMatrixWorld();
+      materials.uniforms.uCarInverse.value.copy(group.matrixWorld).invert();
+      let heat = 0;
+      corners.forEach(({ hub, spinner }, i) => {
+        const { position, radius, steered } = HERO_SPEC.wheels[i]!;
+        const wheel = player.wheels?.[i];
+        const steer = wheel?.steer ?? (steered ? player.podSteer : 0);
+        const spin = wheel?.spin ?? s / radius;
+        // Without wheel data the tyres stay on the road and the body moves above them.
+        const travel =
+          wheel?.travel ??
+          Math.min(0.06, Math.max(-0.06, -player.bob + position[0] * Math.sin(player.roll) + position[2] * Math.sin(player.pitch)));
+        const side = position[0] < 0 ? -1 : 1;
+        hub.position.y = position[1] + travel;
+        hub.rotation.set(0, -steer, -side * (wheel?.camber ?? -0.018), 'YXZ');
+        spinner.rotation.set(-side * (spin % (2 * Math.PI)), side < 0 ? Math.PI : 0, 0, 'XYZ');
+        heat = Math.max(heat, wheel?.brakeHeat ?? 0);
+      });
+      column.rotation.z = -(player.wheels?.[0]?.steer ?? player.podSteer) * 7;
+
+      const { uZoneLight, uDamage, uBrakeHeat } = materials.uniforms;
+      uZoneLight.value[0] = 2.6 + 5 * player.brake;
+      uZoneLight.value[5] = player.reversing ? 5 : 0;
+      uBrakeHeat.value = heat;
+      uDamage.value = player.damage;
+      wash.intensity = 9 * player.brake;
+      wash.position.set(x, 0.75, z + 3.1);
     },
   };
 }
