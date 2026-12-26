@@ -89,12 +89,12 @@ roadColor = mix(roadColor, mix(vec3(0.05), vec3(0.002), grateSlots), grate);
 // Reflective studs in the gaps between dashes, and red ones along the edge lines.
 float studZ = abs(dashPhase - ${f((DASH.length + DASH.pitch) / 2)});
 float studFar = distance(vNsrWorld, cameraPosition);
-vec2 studSize = vec2(0.055, 0.05) + vec2(acrossSoft, dashSoft) * 0.5;
+vec2 studSize = vec2(0.045, 0.045) + vec2(acrossSoft, dashSoft) * 0.5;
 float studLane = step(abs(lineX - ${f(ROAD.laneWidth / 2)}), studSize.x);
 float studEdge = step(abs(lineX - ${f(ROAD.laneWidth * 1.5 - 0.22)}), studSize.x);
 // Wider when they get smaller than a pixel, and dimmer by the same amount, so they do not flicker.
-float stud = step(studZ, studSize.y) * (0.055 * 0.05) / (studSize.x * studSize.y);
-vec3 roadGlow = (studLane * vec3(1.0, 0.93, 0.78) + studEdge * vec3(1.0, 0.16, 0.06)) * stud * uNight * 9.0 * exp(-studFar / 45.0);
+float stud = step(studZ, studSize.y) * (0.045 * 0.045) / (studSize.x * studSize.y);
+vec3 roadGlow = (studLane * vec3(1.0, 0.93, 0.78) + studEdge * vec3(1.0, 0.16, 0.06)) * stud * uNight * 5.0 * exp(-studFar / 45.0);
 roadColor = mix(roadColor, vec3(0.3), stud * (studLane + studEdge));
 // Standing water covers the grain.
 roadSlope *= 1.0 - 0.85 * roadWater;
