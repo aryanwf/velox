@@ -230,8 +230,11 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - Give vehicle materials `ownLights: true` in their `SurfaceExtension`: their emissive parts then shine by day too. Everything else emissive goes off with the street lamps.
 - Contact shade under bodies and tyres comes from `VehicleSpec` too: size, ground clearance and wheel positions.
 
-## Reflections and wetness
-- The mirror is a second render of the scene from below y = 0, at `quality.reflectionScale` of the screen size. **Everything reflected is drawn twice.** Put small or low props on `DETAIL_NO_REFLECT`.
+## Tyre tracks
+
+`uTyreTracks` remembers where every car's tyres went, over 20 m across and 128 m along the road. In a standard surface, `nsrTracks(vNsrStraight.xz)` returns the depth pressed into snow, the place across the tyre, rubber from sliding, and water pushed aside, each 0..1. What a tyre leaves depends on `track.surface().kind`. The city road already uses rubber and water. Do not draw tracks yourself.
+
+## Reflections and wetness- The mirror is a second render of the scene from below y = 0, at `quality.reflectionScale` of the screen size. **Everything reflected is drawn twice.** Put small or low props on `DETAIL_NO_REFLECT`.
 - The mirror has no clipping plane: a reflected mesh that reaches below y = 0 can cover the reflection. Keep it above.
 - There is one puddle map (`ctx.wetness`), a 32 m tile. Shaders sample `uPuddleMap` at straight world `xz / 32`; the simulation calls `ctx.wetness.puddleAt(x, s)`. Both read the same data, so spray and grip match what is on screen.
 - `uWetness` is the overall amount and is 0 below stage 3.

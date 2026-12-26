@@ -14,7 +14,6 @@ uniform float uBloom;
 uniform float uToneMap;
 uniform float uExposure;
 uniform float uGrade;
-uniform float uGoldenHour;
 uniform vec3 uLift;
 uniform vec2 uSize;
 /** Wipe line in pixels, negative when there is none. */
@@ -38,29 +37,26 @@ vec3 toSrgb(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
 
-/** Values from docs/ART_BIBLE.md, section 10. */
+uniform vec3 uShadows;
+uniform vec3 uHighlights;
+uniform vec2 uSplit;
+uniform vec2 uSaturation;
+/** Black point, contrast, vignette. */
+uniform vec3 uTone;
+
+/** The numbers are in grades.ts. */
 vec3 grade(vec3 c) {
   float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  // Cream belongs to warm light; cyan jets and signs keep their colour.
+  // Cream belongs to warm light; blue signs and sky keep their colour.
   float cool = smoothstep(0.0, 0.12, c.b - c.r);
-  vec3 high = mix(vec3(1.06, 0.98, 0.86), vec3(0.98, 1.0, 1.02), cool);
-  c *= mix(vec3(0.72, 0.98, 1.16), high, smoothstep(0.1, 0.72, luma));
-  c = mix(vec3(luma), c, mix(0.72, 1.05, smoothstep(0.05, 0.45, luma)));
-  c = max(c - 0.022, 0.0) / 0.978;
-  c = mix(c, c * c * (3.0 - 2.0 * c), 0.55);
+  vec3 high = mix(uHighlights, vec3(0.98, 1.0, 1.02), cool);
+  c *= mix(uShadows, high, smoothstep(uSplit.x, uSplit.y, luma));
+  c = mix(vec3(luma), c, mix(uSaturation.x, uSaturation.y, smoothstep(0.05, 0.45, luma)));
+  c = max(c - uTone.x, 0.0) / (1.0 - uTone.x);
+  c = mix(c, c * c * (3.0 - 2.0 * c), uTone.y);
   vec2 p = (vUv - vec2(0.5, 0.56)) * vec2(1.0, 1.05);
-  c *= 1.0 - 0.95 * smoothstep(0.08, 0.62, dot(p, p));
+  c *= 1.0 - uTone.z * smoothstep(0.08, 0.62, dot(p, p));
   return c;
-}
-
-/** Low sun on snow: cream highlights, blue shade that keeps its detail, a soft shoulder. */
-vec3 goldenHour(vec3 c) {
-  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c *= mix(vec3(0.90, 0.965, 1.10), vec3(1.03, 0.995, 0.95), smoothstep(0.12, 0.70, luma));
-  c = mix(vec3(luma), c, 1.10);
-  c = mix(c, c * c * (3.0 - 2.0 * c), 0.45);
-  vec2 p = vUv - 0.5;
-  return c * (1.0 - 0.30 * smoothstep(0.12, 0.62, dot(p, p)));
 }
 
 void main() {
@@ -105,7 +101,7 @@ void main() {
   color = toSrgb(clamp(color, 0.0, 1.0));
   // Ungraded haze is milky: its black is a warm grey.
   color = uLift + color * (1.0 - uLift);
-  if (uGrade > 0.0) color = uGoldenHour > 0.0 ? goldenHour(color) : grade(color);
+  if (uGrade > 0.0) color = grade(color);
 
   if (uWipeX >= 0.0) {
     float d = abs(gl_FragCoord.x - uWipeX) / uSize.y * 1080.0;

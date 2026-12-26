@@ -122,6 +122,7 @@ uniform sampler2D tScene;
 uniform sampler2D tDepth;
 uniform sampler2D tScatter;
 uniform sampler2D tOcclusion;
+uniform vec3 uShaftColor;
 uniform vec2 uSmall;
 uniform vec2 uNearFar;
 
@@ -138,6 +139,7 @@ void main() {
   float here = metres(vUv);
   vec4 sum = vec4(0.0);
   float open_ = 0.0;
+  float shaft = 0.0;
   float total = 0.0;
   for (int i = 0; i < 4; i++) {
     vec2 o = vec2(float(i & 1), float(i >> 1));
@@ -145,7 +147,9 @@ void main() {
     vec2 side = mix(1.0 - f, f, o);
     float w = (side.x * side.y + 0.001) / (0.02 + abs(metres(uv) - here) / here);
     sum += texture2D(tScatter, uv) * w;
-    open_ += texture2D(tOcclusion, uv).r * w;
+    vec3 air = texture2D(tOcclusion, uv).rgb;
+    open_ += air.r * w;
+    shaft += air.b * w;
     total += w;
   }
   sum /= total;
@@ -154,7 +158,7 @@ void main() {
   // Things that shine by themselves are not shaded.
   float shine = smoothstep(0.5, 1.5, max(scene.r, max(scene.g, scene.b)));
   scene *= mix(open_ / total, 1.0, shine);
-  gl_FragColor = vec4(scene * sum.a + sum.rgb, 1.0);
+  gl_FragColor = vec4(scene * sum.a + sum.rgb + uShaftColor * shaft / total, 1.0);
 }
 `;
 
@@ -208,6 +212,7 @@ export class Volumetrics {
       tDepth: { value: null },
       tScatter: { value: null },
       tOcclusion: { value: null },
+      uShaftColor: { value: new Color(0) },
       uSmall: { value: new Vector2() },
       uNearFar: { value: new Vector2() },
     },
@@ -260,6 +265,7 @@ export class Volumetrics {
       (u['uGlowHigh']!.value as Color).copy(map.fog.color);
       (u['uGlowSun']!.value as Color).copy(map.fog.sunColor);
       (u['uSunDirection']!.value as Vector3).copy(map.sun.direction);
+      (this.composite.uniforms['uShaftColor']!.value as Color).copy(map.sun.color).multiplyScalar(map.sun.intensity);
     }
     u['uScatter']!.value = look.scatter;
     // With a map, its fog is drawn here, where it can take the colour of the sun.

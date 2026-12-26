@@ -11,7 +11,6 @@ import { createGround, loadGround } from './ground';
 import { createSunUniforms } from './light';
 import { createRoadside } from './roadside';
 import { createSky, loadSky, skyLight } from './sky';
-import { TyreTracks } from './tracks';
 
 // Loaded before anything is built, so the first frame is already complete.
 const [groundTextures, skyTexture, conifers, roadside] = await Promise.all([loadGround(), loadSky(), loadConifers(), loadGeometry(SNOW_MODELS)]);
@@ -43,9 +42,8 @@ export function createWorld(ctx: GameContext): WorldModule {
   sky.uniforms.uAir.value = environment.fog.color;
   sky.uniforms.uAirSun.value = environment.fog.sunColor;
 
-  const tyres = new TyreTracks();
   const movers = [
-    createGround(ctx, field, sun, groundTextures, tyres),
+    createGround(ctx, field, sun, groundTextures),
     createConifers(ctx, conifers, planTrees(ctx, field), { glow: sun.uGlowColor, shadows: { reach: 230, sun: sun.uSunDirection } }),
     createRoadside(ctx, field, sun, roadside),
   ];
@@ -66,7 +64,6 @@ export function createWorld(ctx: GameContext): WorldModule {
       sky.uniforms.uHeading.value = here.heading;
       environment.mirrorY = lake && s > lake.from - 260 && s < lake.to + 6 ? lake.height - here.height : null;
       for (const move of movers) move(s);
-      tyres.update(frame);
     },
   };
 }

@@ -25,6 +25,7 @@ uniform float uWetness;
 uniform int uCount;
 uniform vec4 uPlace[${MAX_VEHICLES}];
 uniform vec4 uBox[${MAX_VEHICLES}];
+uniform float uGroundY[${MAX_VEHICLES}];
 
 void main() {
   // The nearest of the neighbours owns the pixel, so that antialiased edges move with the object in front.
@@ -44,7 +45,7 @@ void main() {
       if (i >= uCount) break;
       vec2 d = p.xz - uPlace[i].xy;
       vec2 local = vec2(d.x * uPlace[i].w - d.y * uPlace[i].z, d.x * uPlace[i].z + d.y * uPlace[i].w);
-      if (abs(local.x) < uBox[i].x + 0.25 && abs(local.y) < uBox[i].z + 0.25 && p.y < uBox[i].y + 0.35) {
+      if (abs(local.x) < uBox[i].x + 0.25 && abs(local.y) < uBox[i].z + 0.25 && p.y - uGroundY[i] > 0.05 && p.y - uGroundY[i] < uBox[i].y + 0.35) {
         before = p + uTravel + vec3(0.0, 0.0, uBox[i].w * uShutter);
         // The eye follows cars that move along; only what the player really passes streaks.
         amount = i == 0 ? 0.0 : 0.3;
@@ -152,6 +153,7 @@ export class MotionBlur {
         uCount: { value: 0 },
         uPlace: { value: boxes.place },
         uBox: { value: boxes.size },
+        uGroundY: { value: boxes.groundY },
       },
     });
     this.gatherMaterial = new ShaderMaterial({

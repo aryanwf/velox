@@ -2,6 +2,7 @@ import { InstancedBufferAttribute, type IUniform } from 'three';
 import { ROAD } from '../core/config';
 import type { FrameInfo, GameContext } from '../core/types';
 import { quadGeometry, type Particles } from './particles';
+import { ROAD_GLSL } from './surfaces';
 import { FULL_RAIN } from './rain';
 
 const COUNTS = { low: 0, medium: 350, high: 800, ultra: 1400 } as const;
@@ -18,17 +19,16 @@ export function createSplashes(ctx: GameContext, particles: Particles): (frame: 
   const geometry = quadGeometry();
   geometry.setAttribute('spot', new InstancedBufferAttribute(spot, 4));
   geometry.instanceCount = count;
-  const { uTime, uRain, uShelter, uBend, uBendZ } = ctx.uniforms;
+  const { uTime, uRain, uShelter, uPath, uPathZ } = ctx.uniforms;
   const uCalm: IUniform<number> = { value: 1 };
   particles.add('splashes', 0, geometry, {
-    uniforms: { uTime, uRain, uShelter, uBend, uBendZ, uCalm },
+    uniforms: { uTime, uRain, uShelter, uPath, uPathZ, uCalm },
     vertexShader: /* glsl */ `
       attribute vec4 spot;
       uniform float uTime;
       uniform float uRain;
       uniform vec2 uShelter;
-      uniform float uBend;
-      uniform float uBendZ;
+      ${ROAD_GLSL}
       uniform float uCalm;
       varying vec2 vCorner;
       varying float vAge;
@@ -46,7 +46,7 @@ export function createSplashes(ctx: GameContext, particles: Particles): (frame: 
         vSeed = fract(spot.w * 7.13 + turn * 0.61803);
         // Mostly tiny, now and then a fat drop.
         float size = (0.022 + 0.11 * pow(vSeed, 4.0) + 0.03 * spot.z) * (0.4 + 0.9 * vAge);
-        vec4 view = viewMatrix * vec4(x + uBend * (z - uBendZ) * (z - uBendZ), ground + 0.005, z, 1.0);
+        vec4 view = viewMatrix * vec4(nsrPlaced(vec3(x, ground + 0.005, z)), 1.0);
         float lean = (fract(vSeed * 43.7) - 0.5) * 1.1;
         view.xy += vec2(position.x * (0.7 + 0.8 * fract(vSeed * 91.3)) + lean * position.y, position.y * (0.8 + 1.4 * fract(vSeed * 23.9))) * size;
         gl_Position = projectionMatrix * view;
