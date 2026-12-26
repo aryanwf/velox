@@ -76,7 +76,7 @@ export function createConifers(ctx: GameContext, models: ConiferModels, trees: r
           if (i >= 0) kinds.setXY(i, kind, tree.yaw);
         }
       }
-      if (far < shadows && Math.abs(tree.x) < SHADOW_SIDE) shade[kind]![far < 34 ? 0 : 1]!.add(tree, z);
+      if (far < shadows && Math.abs(tree.x) < SHADOW_SIDE) shade[kind]![far < 22 ? 0 : 1]!.add(tree, z);
     }
     kinds.needsUpdate = true;
     for (const batch of all) batch.commit();
