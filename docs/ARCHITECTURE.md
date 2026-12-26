@@ -154,7 +154,7 @@ ctx.surfaces.bend(material)          // any other built-in material
 **Light on other objects and volumetric glow** come from registered emitters:
 
 ```ts
-const lamp = ctx.lights.add({ position, color, intensity, range, volumetric, priority, enabled });
+const lamp = ctx.lights.add({ kind: 'lamp', position, color, intensity, range, volumetric, priority, enabled });
 lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 ```
 
@@ -210,7 +210,7 @@ Per frame at stage 6, **counting the mirror pass**:
 
 - CPU per frame: City 1.5 ms, Vehicles 1 ms, Gameplay 1 ms (all steps), Render 3 ms.
 - These are planning limits, not measurements. Check yours with `npm run shot -- --bench 1` and put the result in the PR.
-- Textures: at most 2048², power of two, with mipmaps, generated from the seed at start-up. Start-up under 5 s in total.
+- Textures: at most 2048², power of two, with mipmaps, generated from the seed at start-up or CC0 files bundled locally, with source and licence recorded beside them. Start-up under 5 s in total.
 
 ## Test hook
 
