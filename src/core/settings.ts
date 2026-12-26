@@ -1,0 +1,33 @@
+export const WEATHERS = ['clear', 'drizzle', 'rain', 'storm'] as const;
+export type Weather = (typeof WEATHERS)[number];
+
+export const TIMES_OF_DAY = ['dusk', 'night', 'dawn'] as const;
+export type TimeOfDay = (typeof TIMES_OF_DAY)[number];
+
+/**
+ * What the player may change while the game runs. Render reads it every frame, so a menu only has to assign.
+ * Weather and time of day apply to stages 5 and 6; the stages below keep the look of the reel.
+ */
+export interface GraphicsSettings {
+  /** 0 off .. 1 full. */
+  motionBlur: number;
+  /** Raindrops on the lens. */
+  lensDrops: boolean;
+  /** Lowers the resolution when frames take too long. Never active in a frozen frame. */
+  dynamicResolution: boolean;
+  weather: Weather;
+  timeOfDay: TimeOfDay;
+}
+
+/** Defaults are the look of the reel. URL: blur=0..1, drops=0, dynres=0, weather=, time=. */
+export function parseSettings(search: string): GraphicsSettings {
+  const q = new URLSearchParams(search);
+  const blur = Number(q.get('blur') || 1);
+  return {
+    motionBlur: Number.isFinite(blur) ? Math.min(1, Math.max(0, blur)) : 1,
+    lensDrops: q.get('drops') !== '0',
+    dynamicResolution: q.get('dynres') !== '0',
+    weather: WEATHERS.find((name) => name === q.get('weather')) ?? 'rain',
+    timeOfDay: TIMES_OF_DAY.find((name) => name === q.get('time')) ?? 'night',
+  };
+}
