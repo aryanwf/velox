@@ -5,7 +5,7 @@ import type { StreetUniforms } from './surfaces';
 import { MAX_VEHICLES, type VehicleBoxes } from './vehicleBoxes';
 
 /** Per vehicle: fine droplets, then puffs of mist. */
-const COUNTS = { low: [24, 12], medium: [60, 20], high: [130, 34], ultra: [220, 50] } as const;
+const COUNTS = { low: [40, 14], medium: [110, 24], high: [260, 40], ultra: [420, 60] } as const;
 
 /**
  * Water thrown up by the tyres. Every particle is a function of time and the vehicle's place, so nothing is stored.
@@ -99,21 +99,21 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
           float radius = 0.16 + age * (hero ? 0.75 : 1.5) * (0.6 + 0.8 * seed);
           view.xy += vCorner * vec2(radius * 1.25, radius);
           gl_Position = projectionMatrix * view;
-          vAlpha = water * fade * (1.0 - age) * seen * smoothstep(1.2, 3.0, far) * (hero ? 0.22 + 0.2 * uFeel : 0.5);
+          vAlpha = water * fade * (1.0 - age) * seen * smoothstep(1.2, 3.0, far) * (hero ? 0.5 + 0.35 * uFeel : 0.95);
         } else {
           // A streak along the path that the camera sees while its shutter is open.
           vec3 drift = turned(kick - vec3(0.0, 9.8 * t, 0.0), place) + vec3(0.0, 0.0, uBox[0].w - box.w);
           vec4 a = projectionMatrix * view;
-          vec4 b = projectionMatrix * viewMatrix * vec4(p + drift * 0.007, 1.0);
+          vec4 b = projectionMatrix * viewMatrix * vec4(p + drift * 0.0045, 1.0);
           vec2 along = normalize((b.xy / b.w - a.xy / a.w) * uResolution + vec2(0.001, 0.0));
           vec4 clip = mix(a, b, position.y);
-          float width = (0.0035 + 0.006 * seed * seed) * projectionMatrix[1][1] * uResolution.y / max(clip.w, 0.1);
+          float width = (0.0025 + 0.004 * seed * seed) * projectionMatrix[1][1] * uResolution.y / max(clip.w, 0.1);
           float shown = max(width, 1.1);
           clip.xy += vec2(-along.y, along.x) * position.x * shown / uResolution * clip.w;
           gl_Position = clip;
-          vAlpha = min(1.0, water * 2.2) * fade * seen * smoothstep(0.8, 1.8, far) * (width / shown) * (0.35 + 0.65 * other);
+          vAlpha = min(1.0, water * 1.6) * fade * seen * smoothstep(0.8, 1.8, far) * (width / shown) * (0.35 + 0.65 * other);
           // Drops are little lenses: some catch a lamp fully.
-          vLight *= 1.6 + 5.0 * step(0.86, seed);
+          vLight = mix(vLight, vec3(dot(vLight, vec3(0.33))), 0.55) * (1.1 + 1.6 * step(0.9, seed));
         }
         if (vAlpha < 0.003 || far < 0.6) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }
@@ -133,7 +133,7 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
           float r = dot(vCorner, vCorner);
           // Torn edges and gaps: two scales of the same noise.
           float wisp = texture2D(uPuddleMap, vCorner * 0.11 + vWisp).r * 0.65 + texture2D(uPuddleMap, vCorner * 0.29 - vWisp).r * 0.35;
-          shape = smoothstep(1.0, 0.1, r) * smoothstep(0.12, 0.85, wisp + 0.25 * (1.0 - r)) * softness(0.3);
+          shape = smoothstep(1.0, 0.1, r) * smoothstep(0.05, 0.75, wisp * 0.8 + 0.3 * (1.0 - r)) * softness(0.3);
         } else {
           shape = (1.0 - vCorner.x * vCorner.x) * (1.0 - vCorner.y * vCorner.y) * softness(0.04);
         }

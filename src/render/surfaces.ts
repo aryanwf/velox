@@ -254,8 +254,11 @@ if (uReflectionStrength > 0.0) {
     + 0.17 * (textureGrad(uReflectionMap, nsrMid - 1.6 * nsrStep, nsrWide, nsrLong).rgb
       + textureGrad(uReflectionMap, nsrMid + 1.6 * nsrStep, nsrWide, nsrLong).rgb);
 
+  // Looking down on it, water mirrors only a few percent. Cars get more, or they would stand on a black hole.
+  nsrMirror *= 1.0 + 1.8 * smoothstep(7.0, 2.0, nsrReach);
+
   float nsrFacing = clamp(dot(nsrView, normalize(vec3(-nsrWater.x, 1.0, -nsrWater.y))), 0.0, 1.0);
-  float nsrFresnel = 0.06 + 0.94 * pow(1.0 - nsrFacing, 3.0);
+  float nsrFresnel = 0.085 + 0.915 * pow(1.0 - nsrFacing, 3.0);
   // The mirror already shows the lamps; their analytic highlight would draw them a second time as a pale round patch.
   outgoingLight -= totalSpecular * uReflectionStrength;
   outgoingLight = mix(outgoingLight, nsrMirror, nsrFresnel * mix(nsrWet, uWetness, 0.6 * nsrFresnel) * uReflectionStrength);
