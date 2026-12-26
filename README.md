@@ -2,7 +2,7 @@
 
 A browser game: a yellow hovercar on a rainy night drive through a dense city, with traffic to dodge. Built with Three.js, Vite and TypeScript, using procedural assets only.
 
-The scene can be switched live between seven looks, from flat boxes to the finished picture: procedural instancing, PBR textures, planar reflections, emissive bloom, volumetric light and color grading.
+Development builds can also show the seven steps from flat boxes to the finished picture with `?stage=0` to `6`. Players only see the finished picture.
 
 - [docs/ART_BIBLE.md](docs/ART_BIBLE.md): the target look
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code fits together

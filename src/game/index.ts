@@ -1,9 +1,9 @@
-import { toStage } from '../core/stages';
 import type { GameContext, GameModule } from '../core/types';
 import { updateChaseCamera } from './chaseCamera';
 import { Input } from './controls';
 import { createHud } from './hud';
 import { Simulation } from './simulation';
+import { createSparks } from './sparks';
 import { createTunePanel } from './tunePanel';
 
 export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
@@ -16,12 +16,11 @@ export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
   if (held > 0) sim.heldSpeed = held / 3.6;
   const scripted = params.autodrive || params.t !== null;
   if (scripted) sim.mode = 'playing';
+  const updateSparks = createSparks(ctx);
   const updateHud = createHud(hudRoot, params.hud);
 
   const input = new Input(window, (code) => {
-    const digit = /^Digit([0-6])$/.exec(code);
-    if (digit) stage.request(toStage(Number(digit[1])));
-    else if ((code === 'Enter' || code === 'PadStart') && sim.mode === 'menu') {
+    if ((code === 'Enter' || code === 'PadStart') && sim.mode === 'menu') {
       sim.reset(params.seed);
       sim.mode = 'playing';
       bus.emit('game:started', {});
@@ -53,8 +52,9 @@ export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
     update(frame) {
       input.poll();
       updateChaseCamera(ctx, frame, sim.camera);
+      updateSparks(frame);
       updatePanel();
-      updateHud(sim, stage.current);
+      updateHud(sim);
     },
     reset(seed) {
       sim.reset(seed);

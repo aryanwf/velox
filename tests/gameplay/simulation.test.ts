@@ -3,8 +3,9 @@ import { ROAD, SIM_DT } from '../../src/core/config';
 import { EventBus } from '../../src/core/events';
 import { HERO_SPEC } from '../../src/core/vehicleSpecs';
 import { neutral, type Controls } from '../../src/game/controls';
-import { BARRIER } from '../../src/game/dynamics';
+import { BARRIER, collide } from '../../src/game/contact';
 import { Simulation } from '../../src/game/simulation';
+import { TrafficCar } from '../../src/game/trafficCar';
 import { TUNING, TUNING_DEFAULTS } from '../../src/game/tuning';
 
 /** An empty road, or one car on it, with a trace of what the player did. */
@@ -14,8 +15,10 @@ function track(speed: number, car?: { type: number; s: number; x: number; speed:
   sim.mode = 'playing';
   sim.traffic.length = 0;
   if (car) {
-    const lane = ROAD.lanes.indexOf(car.x);
-    sim.traffic.push({ ...sim.player, id: 0, variant: 0, lane, prevS: car.s, prevX: car.x, ...car });
+    const other = new TrafficCar(0);
+    Object.assign(other, { type: car.type, lane: ROAD.lanes.indexOf(car.x) });
+    other.place(car.s, car.x, car.speed);
+    sim.traffic.push(other);
   }
   sim.player.speed = speed;
   const events = { crashes: 0, nearMisses: 0 };
@@ -104,6 +107,35 @@ describe('Contact with traffic', () => {
     drive(3, { throttle: 1 });
     TUNING.laneAssist = TUNING_DEFAULTS.laneAssist;
     expect(events).toEqual({ crashes: 0, nearMisses: 1 });
+  });
+});
+
+describe('Collisions', () => {
+  const energy = (sim: Simulation) =>
+    [sim.dynamics, ...sim.traffic].reduce((sum, b) => sum + 0.5 * b.mass * (b.speed ** 2 + b.vx ** 2) + 0.5 * b.inertia * b.yawRate ** 2, 0);
+  const momentum = (sim: Simulation) => [sim.dynamics, ...sim.traffic].reduce((sum, b) => sum + b.mass * b.speed, 0);
+
+  it('keeps momentum, never gains energy, and an off-centre hit turns the car around', () => {
+    const { sim } = track(60, { type: 0, s: 4, x: 0, speed: 25 });
+    sim.player.x = 1.3;
+    const before = { energy: energy(sim), momentum: momentum(sim) };
+    collide(sim.dynamics, sim.traffic[0]!);
+    expect(momentum(sim)).toBeCloseTo(before.momentum, 3);
+    expect(energy(sim)).toBeLessThan(before.energy);
+    expect(Math.abs(sim.traffic[0]!.yawRate)).toBeGreaterThan(0.5);
+  });
+
+  it('a hard hit wrecks a coupe, a brush does not, and the player gets away afterwards', () => {
+    const hard = track(75, { type: 0, s: 20, x: 0, speed: 25 });
+    hard.drive(1, { throttle: 1 });
+    expect(hard.sim.traffic[0]!.wrecked).toBe(true);
+    hard.drive(6, { throttle: 1 });
+    expect(hard.sim.player.speed).toBeGreaterThan(25);
+    expect(hard.sim.player.damage).toBeGreaterThan(0);
+
+    const soft = track(30, { type: 0, s: 12, x: 0, speed: 26 });
+    soft.drive(5, { throttle: 0.4 });
+    expect(soft.sim.traffic[0]!.wrecked).toBe(false);
   });
 });
 
