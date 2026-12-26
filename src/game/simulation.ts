@@ -55,7 +55,7 @@ export class Simulation implements SimState {
   readonly player: PlayerState = {
     ...playerRest(),
     pods: HERO_SPEC.pods.map(() => ({ compression: 0, load: 1 })),
-    wheels: [0, 1, 2, 3].map(() => ({ angle: 0, speed: 0, steer: 0, travel: 0, load: 1, slide: 0 })),
+    wheels: [0, 1, 2, 3].map(() => ({ steer: 0, spin: 0, travel: 0, camber: 0, slip: 0, load: 1, brakeHeat: 0 })),
   };
   score = 0;
   combo = 0;

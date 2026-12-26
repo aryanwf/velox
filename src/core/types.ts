@@ -81,23 +81,8 @@ export interface PodState {
   load: number;
 }
 
-/** One wheel, in the order front left, front right, rear left, rear right. */
-export interface WheelState {
-  /** How far it has turned, radians, for the model. */
-  angle: number;
-  /** Speed of the tread, m/s. Differs from the car's speed when the wheel spins or locks. */
-  speed: number;
-  /** Radians, + points right. */
-  steer: number;
-  /** Metres the suspension is pressed in from its rest position; negative when stretched. */
-  travel: number;
-  /** Weight on the wheel relative to rest; 0 in the air. */
-  load: number;
-  /** 0 gripping .. 1 sliding, spinning or locked: smoke, spray, marks and squeal. */
-  slide: number;
-}
-
 export interface PlayerState extends VehicleState {
+  /** In the order of VehicleSpec.wheels. */
   readonly wheels: readonly WheelState[];
   rpm: number;
   redline: number;
@@ -118,8 +103,6 @@ export interface PlayerState extends VehicleState {
   /** 0..1, decays after a crash. */
   damageFlash: number;
   /* Optional until Gameplay writes them; Vehicles then stops deriving its own. */
-  /** In the order of VehicleSpec.wheels. While absent, wheels follow `podSteer`, `pods` and the distance driven. */
-  readonly wheels?: readonly WheelState[];
   /** In reverse gear: white lights at the back. */
   reversing?: boolean;
   /** 0..1, flame at the exhausts: overrun pops, gear changes, boost. */

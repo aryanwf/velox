@@ -1,3 +1,6 @@
+import type { VehicleSpec } from '../../core/types';
+import { PLAYER_SPECS } from '../../core/vehicleSpecs';
+
 /** Everything that makes one car drive differently from another. SI units: kg, m, N, N m, rad/s unless noted. */
 export interface CarSpec {
   readonly name: string;
@@ -8,10 +11,11 @@ export interface CarSpec {
   /** Axles from the centre of mass, both positive. */
   readonly toFront: number;
   readonly toRear: number;
-  /** Half the distance between the wheels of an axle. */
-  readonly track: number;
+  /** Half the distance between the wheels: front, rear. */
+  readonly track: readonly [number, number];
   readonly massHeight: number;
-  readonly wheelRadius: number;
+  /** Front, rear. */
+  readonly radius: readonly [number, number];
   readonly wheelInertia: number;
   readonly tyres: TyreSpec;
   readonly engine: EngineSpec;
@@ -85,18 +89,27 @@ export interface EngineSpec {
   readonly clutch: number;
 }
 
-/** The player's car: rear-wheel drive, about 335 kW, balanced towards a little understeer until the throttle opens. */
+/** Sizes and weight come from the shared spec, so that physics, hit box and model agree. */
+function measures(v: VehicleSpec) {
+  const cog = v.centreOfGravity;
+  const [front, , rear] = v.wheels;
+  return {
+    name: v.name,
+    mass: v.mass,
+    toFront: cog[2] - front!.position[2],
+    toRear: rear!.position[2] - cog[2],
+    track: [v.trackFront / 2, v.trackRear / 2],
+    massHeight: cog[1],
+    radius: [front!.radius, rear!.radius],
+  } as const;
+}
+
+/** The player's car: mid-engined, rear-wheel drive, about 335 kW. A little understeer until the throttle opens. */
 export const H7: CarSpec = {
-  name: 'H7',
-  mass: 1380,
+  ...measures(PLAYER_SPECS.h7),
   yawInertia: 2150,
   rollInertia: 520,
   pitchInertia: 2000,
-  toFront: 1.33,
-  toRear: 1.32,
-  track: 0.8,
-  massHeight: 0.46,
-  wheelRadius: 0.335,
   wheelInertia: 1.3,
   tyres: { front: 1.22, rear: 1.3, loadLoss: 0.1, peakAngle: 0.135, peakRatio: 0.11, relaxation: 0.32, rolling: 0.012 },
   engine: {

@@ -175,7 +175,7 @@ export class Soundscape {
     to(rain.sprayBand.frequency, 1100 + 1800 * clamp(speed / 80, 0, 1));
 
     const { slide } = this;
-    const sliding = player.wheels.reduce((sum, wheel) => sum + wheel.slide * Math.min(1.5, wheel.load), 0) / 4;
+    const sliding = player.wheels.reduce((sum, wheel) => sum + wheel.slip * Math.min(1.5, wheel.load), 0) / 4;
     const skid = clamp(sliding * 1.8, 0, 1) * clamp((speed + 4) / 12, 0, 1);
     const wet = clamp(weather.rain, 0, 1);
     to(slide.squeal.gain, on * skid * (0.3 - 0.22 * wet), 0.05);

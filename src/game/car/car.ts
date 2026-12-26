@@ -58,6 +58,7 @@ export class Car implements Body {
   readonly omega: Wheels = [0, 0, 0, 0];
   private readonly load: Wheels = [0, 0, 0, 0];
   private readonly squeeze: Wheels = [0, 0, 0, 0];
+  private lastThrottle = 0;
   private heaveRate = 0;
   private rollRate = 0;
   private pitchRate = 0;
@@ -106,12 +107,12 @@ export class Car implements Body {
   reset(): void {
     this.forward = this.right = this.vx = this.yawRate = this.accel = this.lateral = this.heaveRate = this.rollRate = this.pitchRate = 0;
     const p = this.state;
-    this.omega.fill(p.speed / this.spec.wheelRadius);
+    this.omega.forEach((_, i) => (this.omega[i] = p.speed / this.spec.radius[i < 2 ? 0 : 1]));
     this.squeeze.fill(0);
     this.tyres.forEach((t) => t.reset());
     this.drivetrain.reset(p.speed);
     this.aids.reset();
-    p.wheels.forEach((w) => Object.assign(w, { angle: 0, speed: p.speed, steer: 0, travel: 0, load: 1, slide: 0 }));
+    p.wheels.forEach((w) => Object.assign(w, { spin: 0, steer: 0, travel: 0, camber: 0, slip: 0, load: 1, brakeHeat: 0 }));
     this.report();
   }
 
@@ -122,14 +123,14 @@ export class Car implements Body {
 
   step(dt: number, input: Controls, assists: AssistLevels, ground: Surface): void {
     const { spec, state: p, drivetrain, aids, omega } = this;
-    const { toFront, toRear, track, tyres: tyre, wheelRadius } = spec;
+    const { toFront, toRear, track, tyres: tyre, radius } = spec;
     const sin0 = Math.sin(p.yaw);
     const cos0 = Math.cos(p.yaw);
     /** Speed along the nose and to its right. */
     let u = p.speed * cos0 - this.vx * sin0;
     let w = p.speed * sin0 + this.vx * cos0;
 
-    const places = [[toFront, -track], [toFront, track], [-toRear, -track], [-toRear, track]] as const;
+    const places = [[toFront, -track[0]], [toFront, track[0]], [-toRear, -track[1]], [-toRear, track[1]]] as const;
     const heights = places.map(([f, r]) => ground.height(p.x + r * cos0 - f * sin0, p.s + r * sin0 + f * cos0));
     const { grounds, patch } = this;
     places.forEach(([f, r], i) => {
@@ -176,7 +177,7 @@ export class Car implements Body {
         const across = vr * cd - vf * sd;
         const t = this.tyres[i]!;
         const friction = grounds[i]!.friction * TUNING.grip * (front ? tyre.front : tyre.rear * TUNING.rearGrip);
-        t.update(h, tyre, along, across, omega[i]! * wheelRadius, this.load[i]!, rest[front ? 0 : 1], friction, grounds[i]!);
+        t.update(h, tyre, along, across, omega[i]! * radius[front ? 0 : 1], this.load[i]!, rest[front ? 0 : 1], friction, grounds[i]!);
         const rolling = (tyre.rolling + grounds[i]!.drag) * this.load[i]! * clamp(along, -1, 1);
         const tf = t.forward - rolling;
         const bodyForward = tf * cd - t.right * sd;
@@ -184,7 +185,7 @@ export class Car implements Body {
         forward += bodyForward;
         right += bodyRight;
         turn += r * bodyForward - f * bodyRight;
-        omega[i]! -= (h * t.forward * wheelRadius) / spec.wheelInertia;
+        omega[i]! -= (h * t.forward * radius[front ? 0 : 1]) / spec.wheelInertia;
       }
       drivetrain.step(h, omega, order.throttle);
       for (let i = 0; i < 4; i++) {
@@ -232,15 +233,22 @@ export class Car implements Body {
     p.slip = Math.abs(u) + Math.abs(w) < 2 ? 0 : Math.atan2(w, Math.abs(u));
     for (let i = 0; i < 4; i++) {
       const wheel = p.wheels[i] as WheelState;
-      wheel.angle = (wheel.angle + omega[i]! * dt) % (Math.PI * 2);
-      wheel.speed = omega[i]! * wheelRadius;
+      wheel.spin += omega[i]! * dt;
       wheel.steer = i < 2 ? order.angle : 0;
       wheel.travel = this.squeeze[i]!;
       wheel.load = this.load[i]! / rest[i < 2 ? 0 : 1];
-      wheel.slide = wheel.load <= 0 || Math.abs(u) + Math.abs(wheel.speed) < 1.5 ? 0 : clamp((this.tyres[i]!.rho - 0.9) / 2.2, 0, 1);
+      const tread = Math.abs(omega[i]!) * radius[i < 2 ? 0 : 1];
+      wheel.slip = wheel.load <= 0 || Math.abs(u) + tread < 1.5 ? 0 : clamp((this.tyres[i]!.rho - 0.9) / 2.2, 0, 1);
+      // Discs glow after a hard stop from high speed and cool within seconds.
+      const work = (order.brakes[i]! * Math.abs(omega[i]!)) / 260_000;
+      wheel.brakeHeat = clamp(wheel.brakeHeat + (work - wheel.brakeHeat * 0.35) * dt, 0, 1);
       const pod = p.pods[i];
       if (pod) Object.assign(pod, { compression: wheel.travel, load: wheel.load });
     }
+    p.reversing = drivetrain.gear < 0;
+    const pops = drivetrain.shifting > 0 || (this.lastThrottle > 0.6 && p.throttle < 0.2 && p.rpm > p.redline * 0.55);
+    p.exhaustFlame = pops ? 1 : Math.max(0, (p.exhaustFlame ?? 0) - dt * 6);
+    this.lastThrottle = p.throttle;
     this.report();
   }
 
@@ -270,7 +278,7 @@ export class Car implements Body {
     const before = [...squeeze];
     for (let i = 0; i < 4; i++) {
       const f = i < 2 ? toFront : -toRear;
-      const r = i % 2 === 0 ? -track : track;
+      const r = (i % 2 === 0 ? -1 : 1) * track[i < 2 ? 0 : 1];
       squeeze[i] = heights[i]! - (p.bob - r * lean + f * nose);
     }
     for (let i = 0; i < 4; i++) {
@@ -286,7 +294,7 @@ export class Car implements Body {
       load[i] = Math.max(0, base + spring * c + damper * speed + bar * (c - squeeze[i ^ 1]!) + stop);
       const extra = load[i]! - base;
       heave += extra;
-      roll -= (i % 2 === 0 ? -track : track) * extra;
+      roll -= (i % 2 === 0 ? -1 : 1) * track[front ? 0 : 1] * extra;
       pitch += (front ? toFront : -toRear) * extra;
     }
     const air = u * u;

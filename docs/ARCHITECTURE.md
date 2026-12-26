@@ -184,7 +184,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 
 **Everything drives on wheels.** `VehicleSpec` in `src/core/vehicleSpecs.ts` gives length, width, height, ground clearance, wheels, wheelbase, track, mass and centre of gravity. Gameplay uses it for physics and hit boxes, and Vehicles builds models that fit. `PLAYER_SPECS` has one entry per playable car; `HERO_SPEC` is the #07. `pods`, `thrusters` and `hoverHeight` are left from the hovercars and go once nobody reads them.
 
-- Gameplay publishes one `WheelState` per wheel on `PlayerState.wheels`: steer, spin, travel, camber, slip, load and brake heat. It also sets `reversing` and `exhaustFlame`. All are optional until the new physics lands.
+- Gameplay publishes one `WheelState` per wheel on `PlayerState.wheels`: steer, spin, travel, camber, slip, load and brake heat. It also sets `reversing` and `exhaustFlame`.
 
 - `PlayerState` carries `steer`, `throttle`, `brake`, `boost`, `thrust`, `slip`, `podSteer`, `handbrake`, `pods` (compression and load per pod) and `damageFlash` for animation.
 - Every vehicle, traffic included, carries `roll`, `pitch` and `bob`. Apply them as `rotation.set(pitch, yaw, -roll, 'YXZ')`.
@@ -198,12 +198,11 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 
 ### The player's car has wheels
 
-The physics are those of a car on four tyres (`src/game/car/`). The hover models stay until Vehicles replaces them.
+The physics are those of a car on four tyres (`src/game/car/`), with sizes, weight and centre of gravity from `PLAYER_SPECS`.
 
-- `PlayerState.wheels` holds, in the order front left, front right, rear left, rear right: `angle` (turn of the rim), `speed` of the tread, `steer`, `travel` of the suspension, `load` and `slide` (0 grips, 1 slides, for smoke, spray and marks). `rpm`, `redline` and `gear` are for the dashboard and sound.
+- `PlayerState.wheels` is live. `rpm`, `redline` and `gear` are for the dashboard and sound.
 - `bob`, `roll` and `pitch` move the body; the wheels stay on the road by `travel`.
 - The car asks a `Surface` (`src/game/car/car.ts`) for height, ground, curvature, slope, bank and dip at `x` and `s`. Ground kinds and tyre compounds are in `src/game/car/ground.ts`.
-- Axles are 1.33 m ahead of and 1.32 m behind the centre, wheels 0.8 m to each side, with a radius of 0.335 m.
 
 ## Camera and framing
 

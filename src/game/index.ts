@@ -38,7 +38,7 @@ export function createGame(ctx: GameContext): GameModule {
   const updatePanel = query.get('tune') === '1'
     ? createTunePanel(() => {
         const p = sim.player;
-        const wheels = p.wheels.map((w) => `${w.load.toFixed(2)}${w.slide > 0.3 ? '*' : ' '}`);
+        const wheels = p.wheels.map((w) => `${w.load.toFixed(2)}${w.slip > 0.3 ? '*' : ' '}`);
         const { aids } = sim.dynamics;
         return [
           `gear ${p.gear}  ${Math.round(p.rpm)} rpm  ${aids.absActive ? 'ABS' : ''}${aids.tractionActive ? ' TC' : ''}`,
@@ -73,7 +73,7 @@ export function createGame(ctx: GameContext): GameModule {
       updateAudio(frame);
       if (sim.mode === 'playing') {
         const { wheels, damageFlash, brake, throttle } = sim.player;
-        const slide = (a: number, b: number) => Math.max(wheels[a]!.slide, wheels[b]!.slide);
+        const slide = (a: number, b: number) => Math.max(wheels[a]!.slip, wheels[b]!.slip);
         // The triggers tremble when the brakes or the driven wheels are at their limit.
         input.rumble(damageFlash ** 2, 0.35 * slide(0, 2), sim.dynamics.aids.absActive ? 0.5 * brake : 0, 0.45 * throttle * slide(2, 3));
       }

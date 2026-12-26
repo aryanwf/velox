@@ -41,7 +41,7 @@ export class Drivetrain {
 
   /** Engine speed in a gear at a road speed, without wheelspin. */
   rpmIn(gear: number, speed: number): number {
-    return ((Math.abs(speed) / this.spec.wheelRadius) * this.spec.gears.ratios[gear - 1]! * this.spec.gears.final) * RPM;
+    return ((Math.abs(speed) / this.spec.radius[this.spec.drive.front > 0.5 ? 0 : 1]) * this.spec.gears.ratios[gear - 1]! * this.spec.gears.final) * RPM;
   }
 
   /** Full-throttle torque at an engine speed. */
