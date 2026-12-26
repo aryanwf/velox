@@ -14,6 +14,12 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
 
   return {
     hero: hero.group,
+    get config() {
+      return hero.config;
+    },
+    applyConfig: hero.applyConfig,
+    attachPoint: hero.attachPoint,
+    garage: null,
     update(frame) {
       const { player } = frame.sim;
       const { s, x, yaw } = lerpState(player, frame.alpha);
