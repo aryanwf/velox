@@ -1,0 +1,107 @@
+/*
+ * The look of everything drawn over the game, defined once.
+ *
+ * It comes from the car, not from the city: white stencil numerals, near-black panels, and the bank of
+ * vertical ticks from the tail light as the one ornament. Yellow is for the one thing that matters now:
+ * the focused control, a running combo, a new best.
+ * Ember is damage and danger. Ice is boost, like the thrusters.
+ */
+@font-face {
+  font-family: 'Space Grotesk';
+  src: url('./assets/space-grotesk-latin.woff2') format('woff2');
+  font-weight: 300 700;
+  font-display: block;
+}
+
+:root {
+  /* One unit is one pixel at 1600x900 and grows with the screen, so 720p and 4K look alike. */
+  --u: max(0.9px, min(100vw / 1600, 100vh / 900));
+
+  --ink: #08090b;
+  --panel: rgb(9 11 13 / 0.86);
+  --well: rgb(255 255 255 / 0.07);
+  --line: rgb(255 255 255 / 0.16);
+  --text: #fff;
+  --text-soft: rgb(255 255 255 / 0.74);
+  --yellow: #ffd21f;
+  --ember: #ff5a2e;
+  --ice: #bfeeff;
+
+  --t-label: calc(15 * var(--u));
+  --t-body: calc(18 * var(--u));
+  --t-item: calc(25 * var(--u));
+  --t-head: calc(40 * var(--u));
+  --t-title: calc(92 * var(--u));
+
+  --s1: calc(6 * var(--u));
+  --s2: calc(12 * var(--u));
+  --s3: calc(20 * var(--u));
+  --s4: calc(34 * var(--u));
+  --s5: calc(56 * var(--u));
+
+  --edge: 5.5vw;
+
+  /* Whole pixels, or the ticks come out uneven. */
+  --tick: round(up, 3 * var(--u), 1px);
+  --pitch: round(8 * var(--u), 1px);
+
+  --quick: 120ms;
+  --move: 260ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (orientation: portrait) {
+  :root {
+    --u: max(0.85px, min(100vw / 760, 100vh / 1350));
+    --t-title: calc(104 * var(--u));
+    /* The reel's margin. */
+    --edge: 9vw;
+  }
+}
+
+:root[data-calm] {
+  --quick: 0ms;
+  --move: 0ms;
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--text);
+  font: 500 var(--t-body) / 1.35 'Space Grotesk', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+#ui [hidden] { display: none !important; }
+
+.icon { width: 1.1em; height: 1.1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; }
+
+.digits { display: inline-flex; font-variant-numeric: proportional-nums; letter-spacing: 0; }
+.digits > span { width: 0.64em; text-align: center; }
+.digits > span[data-mark] { width: 0.3em; }
+
+/* A bank of ticks. --n is how many, --lit how many are on. */
+.ticks {
+  --off: rgb(255 255 255 / 0.24);
+  position: relative;
+  /* Without the gap after the last tick, so that both ends line up with text. */
+  width: calc((var(--n) - 1) * var(--pitch) + var(--tick));
+  height: calc(11 * var(--u));
+  color: var(--text);
+}
+.ticks::before,
+.ticks::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, var(--off) 0 var(--tick), transparent var(--tick) var(--pitch));
+}
+.ticks::after {
+  background: repeating-linear-gradient(90deg, currentColor 0 var(--tick), transparent var(--tick) var(--pitch));
+  clip-path: inset(0 calc(100% - var(--lit) * var(--pitch) + var(--pitch) - var(--tick)) 0 0);
+}
+
+.prompt { position: absolute; inset: 22% var(--edge) auto; text-align: center; font-size: var(--t-item); }
