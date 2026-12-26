@@ -16,6 +16,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { LightEmitter } from '../core/lights';
 import { layerMask, stageFeatures, type Stage } from '../core/stages';
 import type { GameContext } from '../core/types';
+import { selectFaded, type PooledLight } from './lightPool';
 import { FULLSCREEN_VERTEX, MAX_VOLUME_LIGHTS, OUTPUT_FRAGMENT, VOLUME_FRAGMENT } from './postShaders';
 
 /** Horizontal slice of the screen in pixels. */
@@ -66,7 +67,8 @@ export class Pipeline {
       uWipeX: { value: -1 },
     },
   });
-  private readonly selected: LightEmitter[] = [];
+  private readonly candidates: LightEmitter[] = [];
+  private readonly selected: PooledLight[] = [];
   private readonly forward = new Vector3();
   private readonly target = new Vector3();
 
@@ -89,6 +91,12 @@ export class Pipeline {
     const scale = this.ctx.quality.reflectionScale;
     this.mirrorTarget.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
     this.bloom.setSize(width, height);
+  }
+
+  /** Compiles the materials as they are bound now, for the target the scene is drawn into. */
+  compile(): void {
+    this.renderer.setRenderTarget(this.sceneTarget);
+    this.renderer.compile(this.ctx.scene, this.ctx.camera);
   }
 
   render(stage: Stage, slice: Slice, wipeX: number, time: number, exposure: number): void {
@@ -166,12 +174,12 @@ export class Pipeline {
   private updateVolumeLights(v: Record<string, { value: any }>): void {
     const { camera, lights, quality, space } = this.ctx;
     const max = Math.min(MAX_VOLUME_LIGHTS, quality.maxVolumetricLights);
-    lights.select(camera.position, max, this.selected, true);
+    selectFaded(lights, camera.position, max, this.candidates, this.selected, true);
     v['uCount']!.value = this.selected.length;
-    this.selected.forEach((e, i) => {
+    this.selected.forEach(({ emitter: e, weight }, i) => {
       const position = (v['uLightPos']!.value[i] as Vector3).copy(e.position);
       position.x += space.bendX(position.z);
-      (v['uLightColor']!.value[i] as Color).copy(e.color).multiplyScalar(e.intensity * e.volumetric);
+      (v['uLightColor']!.value[i] as Color).copy(e.color).multiplyScalar(e.intensity * e.volumetric * weight);
     });
     (v['uCamera']!.value as Vector3).copy(camera.position);
     (v['uInvViewProj']!.value as Matrix4).multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
