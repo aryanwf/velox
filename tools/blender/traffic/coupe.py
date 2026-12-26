@@ -1,5 +1,5 @@
 """Low fastback coupe. Light signature: one thin bar across the full width, thicker at the ends."""
-from common import Vehicle, above, back, back_line, both, dashes, nose, nose_line, side_line, sides, top_line
+from common import Vehicle, above, back, back_line, both, dashes, move_arches, nose, nose_line, side_line, sides, top_line
 from kit import curve, loft, prism, rect, ribbon, rounded, symmetric
 
 STATIONS = [-2.3, -2.14, -1.92, -1.6, -1.25, -0.9, -0.5, -0.1, 0.3, 0.68, 1.05, 1.3, 1.6, 1.92, 2.16, 2.3]
@@ -28,6 +28,9 @@ LINES = [
     ('roof1', [(-2.3, 0.35, 1.025), (-1.92, 0.34, 1.05), (-1.6, 0.33, 1.125), (-0.9, 0.31, 1.375), (-0.5, 0.30, 1.435), (-0.1, 0.30, 1.445), (0.3, 0.31, 1.385), (0.68, 0.34, 1.185), (1.05, 0.38, 0.985), (1.3, 0.34, 0.915), (1.6, 0.32, 0.875), (2.3, 0.26, 0.75)]),
     ('roof0', [(-2.3, 0, 1.03), (-1.92, 0, 1.055), (-1.6, 0, 1.135), (-0.9, 0, 1.385), (-0.5, 0, 1.445), (-0.1, 0, 1.455), (0.3, 0, 1.40), (0.68, 0, 1.20), (1.05, 0, 1.00), (1.3, 0, 0.925), (1.6, 0, 0.885), (2.3, 0, 0.755)]),
 ]
+
+# The bulges sit over the wheels.
+LINES = move_arches(LINES, {1.6: 1.4, -1.6: -1.35, -1.55: -1.35})
 
 SIDE_GLASS = [(0.74, 0.985), (0.66, 1.05), (0.34, 1.235), (-0.02, 1.325), (-0.5, 1.325), (-0.95, 1.245), (-1.36, 1.105), (-1.42, 1.06), (-0.9, 1.035), (0.1, 1.0)]
 SIDE_RADII = [0.02, 0.1, 0.4, 0.3, 0.4, 0.4, 0.04, 0.03, 0.5, 0.5]
@@ -58,16 +61,16 @@ def build(spec, lod):
             strip = prism('x', pillar[0], x0, x1)
             s.slab([strip], 0.012, 0.045, 'gloss')
     # ----- wells and seams -----
-    v.arches(s, 0.385, 0.645, lip='paint', lip_width=0.03)
+    v.arches(s, lip='paint', lip_width=0.028)
     if v.near:
-        door = rounded([(0.80, 0.975), (0.86, 0.80), (0.80, 0.45), (-0.62, 0.45), (-0.80, 0.70), (-0.70, 1.02)], [0, 0.2, 0.08, 0.1, 0.25, 0], 4)
+        door = rounded([(0.80, 0.975), (0.86, 0.80), (0.80, 0.45), (-0.80, 0.45), (-0.88, 0.70), (-0.74, 1.02)], [0, 0.2, 0.08, 0.1, 0.25, 0], 4)
         s.carve(side_line(door, inner=0.5), 0.02)
         s.carve([back_line(rounded([(-0.70, 1.2), (-0.74, 0.775), (0.74, 0.775), (0.70, 1.2)], [0, 0.05, 0.05, 0]), depth=-1.95)], 0.02)
         s.carve([top_line(rounded([(-0.62, 1.9), (-0.70, 1.02), (0.70, 1.02), (0.62, 1.9)], [0, 0.08, 0.08, 0]), z=0.6)], 0.018)
         s.carve([nose_line([(-1.2, 0.665), (1.2, 0.665)], depth=1.95)], 0.018)
         s.carve(side_line([(-2.02, 0.70), (-2.9, 0.70)], inner=0.3), 0.016)
-        s.carve([ribbon('x', rect(-1.30, 0.775, -1.14, 0.855, 0.03), 0.006, 0.5, 9, True)], 0.012)
-    s.slab(sides(rounded([(-1.16, 0.33), (1.16, 0.33), (1.12, 0.40), (-1.12, 0.42)], 0.02), 0.4), -0.022, 0.02, 'plastic')
+        s.carve([ribbon('x', rect(-1.62, 0.905, -1.46, 0.965, 0.025), 0.006, 0.5, 9, True)], 0.012)
+    s.slab(sides(rounded([(-0.93, 0.33), (0.98, 0.33), (0.96, 0.40), (-0.92, 0.42)], 0.02), 0.4), -0.022, 0.02, 'plastic')
     v.handle(s, -0.50, 0.83, 0.19)
 
     # ----- tail -----
@@ -121,5 +124,6 @@ def build(spec, lod):
     v.cabin(-0.32, 0.50, 0.35)
     if v.near:
         v.dashboard(0.72, 0.86, 0.66)
-    v.hover_pods(0.31, 0.27, 0.215)
+    v.brakes('caliper')
+    v.underbody(((0.52, 0.27),), 0.046)
     return v

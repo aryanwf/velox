@@ -4,6 +4,7 @@ import math
 import numpy as np
 from mathutils import Matrix, Vector
 
+from wheels import DESIGNS, far_wheel
 from kit import Parts, Shell, drop_faces, prism, rect, ribbon, rounded, thin_panels
 
 FAR = 9.0
@@ -47,14 +48,28 @@ def both(points):
     return [points, [(-u, v) for u, v in reversed(points)]]
 
 
+def move_arches(lines, moves):
+    """Slides the bulges over the wheels along the body: {old y: new y}. The glass house and bonnet lines stay."""
+    low = ('sill', 'low', 'mid', 'shoulder')
+    return [(name, [(moves.get(k[0], k[0]) if name in low else k[0], *k[1:]) for k in keys]) for name, keys in lines]
+
+
 class Vehicle:
+    """
+    Bodies are drawn in model space, in which floor and roof have the round numbers of `model`. objects() lowers them
+    onto the wheels. Everything that belongs to the road goes into `self.r`, in real heights.
+    """
     def __init__(self, spec, lod):
-        self.name, self.length, self.width, self.height, self.floor = (spec[k] for k in ('name', 'length', 'width', 'height', 'hover'))
-        self.pods = spec['pods']
+        self.name, self.length, self.width = spec['name'], spec['length'], spec['width']
+        self.floor, self.height = spec['model']
+        self.clearance, self.top = spec['clearance'], spec['height']
+        self.stretch = (self.top - self.clearance) / (self.height - self.floor)
+        # Front and rear axle: (y, track, tyre radius, tyre width, wheel design).
+        self.axles = spec['axles']
         self.lod = lod
         self.near = lod == 0
         self.level = 2 if self.near else 1
-        self.d = Parts()
+        self.d, self.r = Parts(), Parts()
         self.shells, self.glass = [], []
 
     @property
@@ -83,7 +98,12 @@ class Vehicle:
             shell.parts.remove(pane)
             self.glass.append(pane)
 
+    def model(self, z):
+        """Model height of a height above the road."""
+        return self.floor + (z - self.clearance) / self.stretch
+
     def objects(self):
+        """(body, wheels baked into the lower levels of detail)"""
         for s in self.shells:
             s.flush()
         out = [drop_faces(p) for s in self.shells for p in s.parts]
@@ -91,63 +111,78 @@ class Vehicle:
             out = [thin_panels(out)]
         if self.d.faces:
             out.append(self.d.object())
-        return out
+        lower = Matrix.Translation((0, 0, self.clearance)) @ Matrix.Scale(self.stretch, 4, (0, 0, 1)) @ Matrix.Translation((0, 0, -self.floor))
+        for ob in out + self.glass:
+            ob.data.transform(lower)
+        if self.r.faces:
+            out.append(self.r.object())
+        wheels = Parts()
+        if not self.near:
+            for y, track, r, w, name in self.axles:
+                for side in (-1, 1):
+                    far_wheel(wheels, (side * track / 2, y, r), name, w, r, self.lod, side)
+        return out, [wheels.object()] if wheels.faces else []
 
-    # ---------- hover gear ----------
+    # ---------- running gear ----------
 
-    def arches(self, shell, half, top, deep=0.5, lip=None, lip_width=0.035, radius=0.24, below=0.05):
-        """Pod wells: rounded openings in the flanks, open downwards."""
-        for y in sorted({p[1] for p in self.pods}):
-            base = self.floor - below
-            w = half
-            outline = rounded([(y - w, base), (y + w, base), (y + w * 0.93, top), (y - w * 0.93, top)], [0, 0, radius, radius], 5 if self.near else 3)
+    def arches(self, shell, gap=0.045, deep=0.5, lip=None, lip_width=0.03, axles=None):
+        """Round wheel openings with a lip and an inner liner, so that nobody looks into the cabin through them."""
+        for y, track, r, w, _ in axles or self.axles:
+            big = r + gap
+            seg = 18 if self.near else 9
             inner = self.width / 2 - deep
+            arc = lambda q: [(y + math.cos(a) * q, self.model(r + math.sin(a) * q)) for a in np.linspace(-0.55, math.pi + 0.55, seg + 1)]
+            down = self.floor - 0.3
+            outline = [(y + big, down), *arc(big), (y - big, down)]
             if lip:
-                path = rounded([(y - w - lip_width / 2, base), (y - w * 0.93 - lip_width / 2, top + lip_width / 2), (y + w * 0.93 + lip_width / 2, top + lip_width / 2), (y + w + lip_width / 2, base)],
-                               [0, radius, radius, 0], 5 if self.near else 3)
+                path = [p for p in arc(big + lip_width / 2) if p[1] > self.floor - 0.01]
                 shell.slab([ribbon('x', path, lip_width, inner, FAR), ribbon('x', path, lip_width, -FAR, -inner)], -0.010, 0.012, lip)
             shell.cut([prism('x', outline, inner, FAR), prism('x', outline, -FAR, -inner)])
+            co, _ = shell.hit('x', y, self.model(r + big) + 0.02, 1)
+            x0, x1 = inner - 0.004, co.x - 0.035
+            rim = [p for p in arc(big + 0.003) if p[1] > self.floor - 0.02]
+            verts = [(x, a, b) for a, b in rim for x in (x0, x1)]
+            faces = []
+            for i in range(len(rim) - 1):
+                quad = [2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2]
+                faces += [quad, quad[::-1]]
+            wall = [2 * i for i in range(len(rim))]
+            self.d.add(verts, [*faces, wall, wall[::-1]], 'under', None, True)
 
-    def hover_pods(self, radius, height=0.24, bottom=0.17):
-        """Finned turbine drums with a dashed light ring on the lower rim."""
-        limit = self.width / 2 - 0.012
-        seg = 20 if self.near else 14
-        for px, py, _ in self.pods:
-            if px < 0:
+    def brakes(self, caliper='metal', drums=False):
+        """Discs and calipers stand still, so they are part of the body."""
+        if not self.near:
+            return
+        for k, (y, track, r, w, name) in enumerate(self.axles):
+            rim = DESIGNS[name][2]
+            x = track / 2 + w * 0.02
+            if drums:
                 continue
-            x = min(px, limit - radius)
-            z0, z1 = bottom, bottom + height
-            r = radius
-            at = (x, py, 0)
-            if self.lod == 2:
-                self.d.lathe([(0, z0), (r, z0 + 0.03), (r, z1), (0, z1)], at, 'under', 10, mirror=True)
-                self.d.lathe([(r * 0.99, z0 + 0.0), (r * 1.01, z0 + 0.035)], at, 'pod', 10, mirror=True)
-                continue
-            if self.lod == 1:
-                self.d.lathe([(r * 0.62, z1 + 0.05), (r, z1), (r, z1 - 0.05), (r * 0.88, z1 - 0.07), (r * 0.88, z0 + 0.07), (r, z0 + 0.055), (r * 0.95, z0), (0, z0 + 0.02)], at, 'under', 12, mirror=True)
-            # Housing: top cap, waisted drum, lower rim that carries the lights.
-            else:
-                self.d.lathe([(0, z1 + 0.10), (r * 0.45, z1 + 0.10), (r * 0.62, z1), (r, z1 - 0.01), (r, z1 - 0.055),
-                            (r * 0.88, z1 - 0.07), (r * 0.88, z0 + 0.075), (r, z0 + 0.06), (r, z0 + 0.02), (r * 0.95, z0), (r * 0.80, z0),
-                            (r * 0.74, z0 + 0.045), (0, z0 + 0.05)], at, 'metal' if self.near else 'under', seg, mirror=True)
-            # Yoke: two arms from the well down to the hub.
-            for sy in (-1, 1):
-                self.d.box((r * 0.5, 0.07, 0.05), (x - r * 0.30, py + sy * r * 0.52, z1 + 0.055), 'plastic', 0.012 if self.near else 0, rot=(sy * -0.5, 0, 0), mirror=True)
-            fins = 22 if self.near else 0
-            for i in range(fins):
-                a = math.tau * (i + 0.5) / fins
-                self.d.box((0.012, r * 0.13, height - 0.12), (x + math.cos(a) * r * 0.94, py + math.sin(a) * r * 0.94, (z0 + z1) / 2 + 0.003), 'plastic',
-                           rot=(0, 0, a + math.pi / 2), mirror=True)
-            dashes = 16
-            for i in range(dashes):
-                a0 = math.tau * i / dashes
-                self.d.lathe([(r * 1.004, z0 + 0.024), (r * 1.012, z0 + 0.04), (r * 1.004, z0 + 0.056)], at, 'pod', 2 if self.near else 1, mirror=True,
-                             start=a0, sweep=math.tau / dashes * 0.62)
-            self.d.lathe([(r * 0.76, z0 + 0.012), (r * 0.70, z0 + 0.012)], at, 'pod', seg, mirror=True)
-            if self.near:
-                for i in range(9):
-                    a = math.tau * i / 9
-                    self.d.box((r * 0.5, 0.03, 0.006), (x + math.cos(a) * r * 0.48, py + math.sin(a) * r * 0.48, z0 + 0.03), 'alu', rot=(0.5, 0, a), mirror=True)
+            q = rim * (0.78 if k == 0 else 0.72)
+            self.r.lathe([(q, -0.012), (q, 0.012), (q * 0.55, 0.012), (q * 0.52, 0.004)], (x, y, r), 'brake_disc', 28, rot=(0, math.pi / 2, 0), mirror=True)
+            self.r.lathe([(q * 0.52, 0.004), (q * 0.50, 0.03), (0, 0.03)], (x, y, r), 'under', 16, rot=(0, math.pi / 2, 0), mirror=True)
+            back = -0.80 if k == 0 else 0.80
+            for a in (-0.32, 0.0, 0.32):
+                t = math.pi / 2 + back * 1.5 + a
+                self.r.box((0.050, q * 0.36, q * 0.30), (x + 0.004, y + math.cos(t) * q * 0.86, r + math.sin(t) * q * 0.86), caliper, 0.006, 1, rot=(t - math.pi / 2, 0, 0), mirror=True)
+
+    def underbody(self, exhaust=((0.55, 0.26),), pipe=0.036, beam=True, tips='chrome'):
+        """Silencer, pipes with hollow tips, rear axle and suspension arms, in road space."""
+        d = self.r
+        seg = 16 if self.near else 8
+        tail = -self.length / 2
+        y, track, r, w, _ = self.axles[1]
+        low = self.clearance + 0.05
+        d.box((track - w - 0.05, 0.10, 0.09), (0, y, r - 0.03), 'under', 0.02 if self.near else 0)
+        if self.near:
+            d.box((0.26, 0.30, 0.20), (0, y, r - 0.02), 'under', 0.05, 2)
+            for sign in (1, -1):
+                d.tube([(sign * (track / 2 - w / 2 - 0.02), y, r), (sign * 0.25, y + 0.45, low + 0.04)], 0.028, 'under', 6)
+                d.tube([(sign * (track / 2 - w / 2 - 0.05), y, r), (sign * (track / 2 - w / 2 - 0.10), y, r + 0.30)], 0.035, 'under', 8)
+        for x, z in exhaust:
+            both_sides = x != 0
+            d.box((0.42, 0.26, 0.15), (x * 0.75, tail + 0.42, z + 0.01), 'metal', 0.05 if self.near else 0, 2, mirror=both_sides)
+            d.lathe([(pipe, -0.20), (pipe, 0.0), (pipe * 0.84, 0.0), (pipe * 0.80, -0.10), (0, -0.10)], (x, tail + 0.17, z), tips, seg, rot=(math.pi / 2, 0, 0), mirror=both_sides)
 
     # ---------- fittings ----------
 

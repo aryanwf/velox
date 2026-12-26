@@ -48,10 +48,10 @@ def _occlusion_material(reach, short):
     return m
 
 
-def bake_vertices(pos, nor, index, lamp, pod, reach, ground, spill=True):
+def bake_vertices(pos, nor, index, lamp, reach, ground):
     """
-    Per vertex: occlusion over `reach`, occlusion over 0.2 m, light from the tail lamps, light from the pods.
-    lamp, pod: masks over the triangles that shine.
+    Per vertex: occlusion over `reach`, occlusion over 0.2 m, light from the tail lamps.
+    lamp: mask over the triangles that shine.
     """
     start = time.time()
     scene = require_gpu(1)
@@ -92,16 +92,16 @@ def bake_vertices(pos, nor, index, lamp, pod, reach, ground, spill=True):
     me.materials.append(_occlusion_material(reach, 0.2))
     ao = run('EMIT').copy()
     light = np.zeros((len(pos), 4), 'f4')
-    if spill:
+    if lamp.any():
         white = bpy.data.materials.new('white')
         white.use_nodes = True
         bsdf = white.node_tree.nodes['Principled BSDF']
         bsdf.inputs['Base Color'].default_value = (0.8, 0.8, 0.8, 1)
         bsdf.inputs['Roughness'].default_value = 1
         me.materials.clear()
-        for m in (white, _emitter('lamp', (1, 0, 0), 10)[0], _emitter('pod', (0, 0, 1), 10)[0]):
+        for m in (white, _emitter('lamp', (1, 0, 0), 10)[0]):
             me.materials.append(m)
-        me.polygons.foreach_set('material_index', np.where(lamp, 1, np.where(pod, 2, 0)).astype('i4'))
+        me.polygons.foreach_set('material_index', lamp.astype('i4'))
         me.update()
         scene.cycles.samples = 256
         scene.cycles.max_bounces = 2
@@ -113,5 +113,5 @@ def bake_vertices(pos, nor, index, lamp, pod, reach, ground, spill=True):
     bpy.data.objects.remove(ob)
     if floor:
         bpy.data.objects.remove(floor)
-    print(f'   baked {len(pos)} vertices in {time.time() - start:.1f} s: occlusion {ao[:, 0].mean():.2f}, lamps {light[:, 0].mean():.3f} max {light[:, 0].max():.1f}, pods {light[:, 2].mean():.3f}', flush=True)
-    return ao[:, 0], ao[:, 1], light[:, 0], light[:, 2]
+    print(f'   baked {len(pos)} vertices in {time.time() - start:.1f} s: occlusion {ao[:, 0].mean():.2f}, lamps {light[:, 0].mean():.3f}', flush=True)
+    return ao[:, 0], ao[:, 1], light[:, 0]

@@ -1,5 +1,5 @@
 """Tall two-box SUV. Light signature: a ladder of four short bars high on each rear pillar."""
-from common import Vehicle, above, back, back_line, both, nose, nose_line, side_line, sides, top_line
+from common import Vehicle, above, back, back_line, both, move_arches, nose, nose_line, side_line, sides, top_line
 from kit import curve, loft, prism, rect, ribbon, rounded, symmetric
 
 STATIONS = [-2.4, -2.28, -2.0, -1.6, -1.15, -0.6, 0.0, 0.42, 0.78, 1.12, 1.36, 1.7, 2.05, 2.28, 2.4]
@@ -30,6 +30,9 @@ LINES = [
     ('roof0', [(-2.4, 0, 1.835), (-2.0, 0, 1.875), (-1.15, 0, 1.91), (-0.6, 0, 1.92), (0.0, 0, 1.90), (0.42, 0, 1.76), (0.78, 0, 1.495), (1.12, 0, 1.265), (1.36, 0, 1.205), (1.7, 0, 1.18), (2.4, 0, 1.08)]),
 ]
 
+# The bulges sit over the wheels.
+LINES = move_arches(LINES, {1.6: 1.44, -1.6: -1.4})
+
 
 def build(spec, lod):
     v = Vehicle(spec, lod)
@@ -53,17 +56,17 @@ def build(spec, lod):
     v.window(s, [above(rounded(symmetric([(0.62, 0.08), (0.66, 0.17), (0.755, 0.96), (0.70, 1.06), (0.3, 1.12)]), 0.05), 0.9)])
     s.carve([above(rounded(symmetric([(0.52, -1.35), (0.52, -0.12)]), 0.08), 1.5)], 0.003, 'gloss')
     # ----- wells, cladding, seams -----
-    s.slab(sides(rounded([(-1.24, 0.36), (1.24, 0.36), (1.20, 0.56), (-1.20, 0.58)], 0.03), 0.4), -0.014, 0.02, 'plastic')
-    v.arches(s, 0.41, 0.77, lip='plastic', lip_width=0.075, radius=0.22)
+    s.slab(sides(rounded([(-0.95, 0.36), (0.99, 0.36), (0.97, 0.56), (-0.93, 0.58)], 0.03), 0.4), -0.014, 0.02, 'plastic')
+    v.arches(s, 0.055, lip='plastic', lip_width=0.07)
     if v.near:
         front_door = rounded([(0.92, 1.20), (0.98, 1.0), (0.94, 0.60), (-0.29, 0.60), (-0.31, 1.26)], [0, 0.2, 0.08, 0.05, 0], 4)
-        rear_door = rounded([(-0.31, 0.60), (-0.98, 0.60), (-1.24, 0.95), (-1.27, 1.27)], [0, 0.12, 0.3, 0], 4)
+        rear_door = rounded([(-0.31, 0.60), (-0.88, 0.60), (-0.90, 0.80), (-1.24, 1.09), (-1.27, 1.27)], [0, 0.06, 0.2, 0.1, 0], 4)
         s.carve(side_line(front_door, inner=0.5), 0.02)
         s.carve(side_line(rear_door, inner=0.5), 0.02)
         s.carve([back_line(rounded([(-0.70, 1.88), (-0.835, 1.30), (-0.80, 0.80), (0.80, 0.80), (0.835, 1.30), (0.70, 1.88)], [0, 0.1, 0.06, 0.06, 0.1, 0]), depth=-1.85)], 0.02)
         s.carve([top_line(rounded([(-0.72, 2.1), (-0.82, 1.19), (0.82, 1.19), (0.72, 2.1)], [0, 0.06, 0.06, 0]), z=0.9)], 0.018)
         s.carve([nose_line([(-1.2, 1.0), (1.2, 1.0)], depth=2.0)], 0.018)
-        s.carve([ribbon('x', rect(-1.86, 0.98, -1.68, 1.08, 0.03), 0.006, 0.5, 9, True)], 0.012)
+        s.carve([ribbon('x', rect(-1.80, 1.11, -1.63, 1.19, 0.025), 0.006, 0.5, 9, True)], 0.012)
     v.handle(s, -0.12, 1.04, 0.21)
     v.handle(s, -1.06, 1.05, 0.21)
     # Roof rails.
@@ -120,5 +123,6 @@ def build(spec, lod):
     v.cabin(-0.10, 0.76, 0.38, -1.10)
     if v.near:
         v.dashboard(0.80, 1.10, 0.74)
-    v.hover_pods(0.335, 0.30, 0.235)
+    v.brakes()
+    v.underbody(((0.62, 0.33),), 0.040)
     return v

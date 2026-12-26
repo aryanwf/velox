@@ -88,31 +88,27 @@ def build(spec, lod):
         d.box((0.9, 0.04, 1.9), (-0.72, 4.02, 1.75), 'bus_wall')
 
     # ----- skirt, wells, seams -----
-    s.slab(sides(rounded([(-5.3, 1.20), (5.1, 1.20), (5.1, 1.235), (-5.3, 1.235)], 0.01), 0.8), -0.012, 0.01, 'plastic')
-    s.cut([prism('x', rounded([(-4.47, 0.2), (-3.53, 0.2), (-3.58, 0.98), (-4.42, 0.98)], [0, 0, 0.24, 0.24], 5), a, b) for a, b in ((0.6, 9), (-9, -0.6))])
-    # The front pods sit under the entrance, so their wells are lower.
-    s.cut([prism('x', rounded([(3.53, 0.2), (4.47, 0.2), (4.42, 0.70), (3.58, 0.70)], [0, 0, 0.12, 0.12], 4), a, b) for a, b in ((0.6, 9), (-9, -0.6))])
-    lip = rounded([(-4.495, 0.44), (-4.445, 1.005), (-3.555, 1.005), (-3.505, 0.44)], [0, 0.25, 0.25, 0], 5)
-    s.slab([ribbon('x', lip, 0.05, 0.8, 9), ribbon('x', lip, 0.05, -9, -0.8)], -0.012, 0.012, 'plastic')
+    s.slab(sides(rounded([(-5.3, 1.315), (5.1, 1.315), (5.1, 1.35), (-5.3, 1.35)], 0.01), 0.8), -0.012, 0.01, 'plastic')
+    v.arches(s, 0.06, 0.70, lip='plastic', lip_width=0.05)
     if near:
-        for y in (-3.30, -2.05, -0.80, 0.45, 1.70, 2.95):
-            s.carve(side_line([(y, 0.3), (y, 1.19)], 0.007, 0.8), 0.016)
+        for y in (-4.55, -2.20, -1.05, 0.10, 1.25, 2.33):
+            s.carve(side_line([(y, 0.3), (y, 1.31)], 0.007, 0.8), 0.016)
         s.carve(side_line([(-5.6, 2.80), (5.6, 2.80)], 0.008, 0.8), 0.014)
-        for y0, y1 in ((-3.18, -2.17), (-1.93, -0.92)):
+        for y0, y1 in ((-2.10, -1.15), (-0.95, 0.00)):
             s.carve(sides(rounded([(y0, 0.58), (y1, 0.58), (y1, 1.10), (y0, 1.10)], 0.02), 0.8), 0.008, 'paint')
             for k in range(6):
-                s.carve(sides(rect(y0 + 0.10, 0.65 + k * 0.066, y1 - 0.10, 0.675 + k * 0.066), 0.8), 0.022, 'gap', 'plastic') if y0 < -3 else None
+                s.carve(sides(rect(y0 + 0.10, 0.65 + k * 0.066, y1 - 0.10, 0.675 + k * 0.066), 0.8), 0.022, 'gap', 'plastic') if y0 < -2 else None
         for i in range(9):
             y = -4.6 + i * 1.15
-            s.slab(sides(rect(y - 0.05, 1.14, y + 0.05, 1.165), 0.8), -0.004, 0.01, 'amber')
+            s.slab(sides(rect(y - 0.05, 1.255, y + 0.05, 1.28), 0.8), -0.004, 0.01, 'amber')
         for sign in (1, -1):
-            for text, y, z, size in (('METROLINE', -1.35, 2.98, 0.17), ('42', 2.75, 2.98, 0.19)):
+            for text, y, z, size in (('METROLINE', -1.35, 2.905, 0.13), ('42', 2.75, 2.905, 0.14)):
                 co, _ = s.hit('x', y, z, sign)
-                d.text(text, size, (co.x + sign * 0.006, y, z), 'decal', (math.pi / 2 - 0.12, 0, sign * math.pi / 2))
+                d.text(text, size, (co.x + sign * 0.014, y, z), 'decal', (math.pi / 2 - 0.20, 0, sign * math.pi / 2))
     else:
         for i in range(5):
             y = -4.6 + i * 2.3
-            s.slab(sides(rect(y - 0.05, 1.14, y + 0.05, 1.165), 0.8), -0.004, 0.01, 'amber')
+            s.slab(sides(rect(y - 0.05, 1.255, y + 0.05, 1.28), 0.8), -0.004, 0.01, 'amber')
 
     # ----- tail -----
     lamps = [(1.05, 0.86), (1.05, 1.08), (1.05, 1.30), (1.05, 1.52)]
@@ -171,5 +167,13 @@ def build(spec, lod):
     if near:
         d.box((0.7, 0.7, 0.05), (0, -0.55, 3.25), 'plastic', 0.02, 2)
         d.box((0.7, 0.7, 0.05), (0, 3.45, 3.25), 'plastic', 0.02, 2)
-    v.hover_pods(0.38, 0.33, 0.24)
+    v.brakes(drums=True)
+    # Portal axle, gearbox and exhaust, in road space.
+    g = v.r
+    g.box((1.45, 0.18, 0.20), (0, -2.85, 0.40), 'under', 0.04 if near else 0)
+    g.box((1.7, 0.12, 0.12), (0, 2.95, 0.44), 'under')
+    g.box((1.2, 1.5, 0.22), (0, -4.3, 0.32), 'under', 0.04 if near else 0)
+    g.lathe([(0.055, -0.3), (0.055, 0.0), (0.046, 0.0), (0.044, -0.12), (0, -0.12)], (-0.72, -5.46, 0.36), 'metal', 16 if near else 8, rot=(math.pi / 2, 0, 0))
+    for sign in (1, -1):
+        g.box((0.50, 0.014, 0.34), (sign * 0.96, -3.47, 0.34), 'rubber')
     return v
