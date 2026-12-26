@@ -11,7 +11,7 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
   ctx.scene.add(hero.group);
   const trafficMaterials = createTrafficMaterials(ctx);
   const updateTraffic = createTraffic(ctx, trafficMaterials, MAX_TRAFFIC);
-  const updateFlyers = createFlyers(ctx, trafficMaterials);
+  const updateFlyers = ctx.track.map === 'city' ? createFlyers(ctx, trafficMaterials) : null;
 
   let parked: readonly ParkedVehicle[] = [];
 
@@ -31,7 +31,7 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
       const { s, x, yaw } = lerpState(player, frame.alpha);
       hero.update(player, x, ctx.space.toZ(s), yaw);
       updateTraffic(frame, parked);
-      updateFlyers(frame);
+      updateFlyers?.(frame);
     },
   };
 }

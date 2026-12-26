@@ -11,13 +11,13 @@ import { parseSettings, usePreferences } from './core/settings';
 import { RoadSpace } from './core/space';
 import { StageMaterials, toStage } from './core/stages';
 import { loadTrack } from './core/tracks';
-import { lerpState, type FrameInfo, type GameContext } from './core/types';
+import type { MapId } from './core/track';
+import { lerpState, type FrameInfo, type GameContext, type WorldModule } from './core/types';
 import { WetnessField } from './core/wetness';
 import { createGame } from './game';
 import { createRender, QUALITY_PRESETS } from './render';
 import { createUi } from './ui';
 import { createVehicles } from './vehicles';
-import { createWorld } from './world';
 
 const errors = captureErrors();
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -54,7 +54,13 @@ const ctx: GameContext = {
 };
 
 render.attach(ctx);
+// Each map is loaded only when a track needs it. Add yours here; until then its tracks run through the city.
+const MAPS: Partial<Record<MapId, () => Promise<{ createWorld(ctx: GameContext): WorldModule }>>> = {
+  city: () => import('./world'),
+};
+const { createWorld } = await (MAPS[track.map] ?? MAPS.city!)();
 const world = createWorld(ctx);
+if (world.drawDistance !== undefined) ctx.camera.far = world.drawDistance + 200;
 const vehicles = createVehicles(ctx);
 vehicles.setParked(world.parked);
 const game = createGame(ctx);

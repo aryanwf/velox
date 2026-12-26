@@ -1,8 +1,8 @@
 import { ORIGIN_STEP } from './config';
 import { BANK_EDGE, between, drawnOffset, TRACK_STEP, trackPoint, type Track } from './track';
 
-/** Samples of the curve around the player: 192 m behind and 1.85 km ahead. */
-export const PATH_SAMPLES = 1024;
+/** Samples of the curve around the player: 192 m behind and 2.3 km ahead. */
+export const PATH_SAMPLES = 1280;
 const PATH_BEHIND = 96;
 
 /**
@@ -18,6 +18,10 @@ export class RoadSpace {
   pivotZ = 0;
   /** Curvature at the player, 1/m; + curves right. */
   curvature = 0;
+  /** Direction of the road at the player on the map, radians, 0 towards -Z and growing clockwise. */
+  heading = 0;
+  /** Height of the centre line at the player on the map. What is drawn is measured from here. */
+  height = 0;
   /**
    * The curve for the shaders, two rows of PATH_SAMPLES texels:
    * x, z, heading, curvature; then height, grade, bank and where the banking ends.
@@ -42,6 +46,8 @@ export class RoadSpace {
     this.pivotZ = this.toZ(playerS);
     const here = track.sample(playerS, HERE);
     this.curvature = here.curvature;
+    this.heading = here.heading;
+    this.height = here.height;
     const sin = Math.sin(here.heading);
     const cos = Math.cos(here.heading);
     const first = Math.floor(playerS / TRACK_STEP) - PATH_BEHIND;

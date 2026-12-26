@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHUNK_LENGTH, ROAD } from '../src/core/config';
-import { drawnOffset, SURFACES, Track, type SurfaceSample } from '../src/core/track';
+import { drawnOffset, Track, type SurfaceSample } from '../src/core/track';
 import { loadTrack, TRACKS } from '../src/core/tracks';
 
 describe.each(Object.keys(TRACKS))('track %s', (id) => {
@@ -60,22 +60,21 @@ describe('Track', () => {
   });
 
   it('describes the ground under a wheel', () => {
-    const out: SurfaceSample = { height: 0, normal: [0, 1, 0], grip: 1, curvature: 0, kind: 'asphalt' };
-    const dry = SURFACES.asphalt.grip;
-    expect(track.surface(10, 0, out)).toMatchObject({ height: 0, grip: dry, kind: 'asphalt' });
-    expect(track.surface(10, 0, out, 1, 1)).toMatchObject({ grip: SURFACES.puddle.grip, kind: 'puddle' });
+    const out: SurfaceSample = { height: 0, normal: [0, 1, 0], wet: 0, water: 0, curvature: 0, kind: 'asphalt' };
+    expect(track.surface(10, 0, out)).toMatchObject({ height: 0, wet: 0, kind: 'asphalt' });
+    expect(track.surface(10, 0, out, 1, 1)).toMatchObject({ water: 1, wet: 1, kind: 'puddle' });
     expect(track.surface(10, 8, out)).toMatchObject({ height: ROAD.kerbHeight, kind: 'pavement' });
     track.surface(10, ROAD.halfWidth + 0.1, out);
     expect(out.normal[0]).toBeLessThan(0);
   });
 
   it('climbs, dips and banks on the snow stage, but not on the lake', () => {
-    const snow = loadTrack('frostline');
+    const snow = loadTrack('tarnwood');
     const heights = Array.from({ length: snow.length / 4 }, (_, i) => snow.sample(i * 4).height);
     expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(8);
     let ice = 0;
     for (let s = 0; s < snow.length; s += 4) {
-      const out = snow.surface(s, 0, { height: 0, normal: [0, 1, 0], grip: 1, curvature: 0, kind: 'asphalt' });
+      const out = snow.surface(s, 0, { height: 0, normal: [0, 1, 0], wet: 0, water: 0, curvature: 0, kind: 'asphalt' });
       expect(Math.hypot(...out.normal)).toBeCloseTo(1, 6);
       expect(snow.height(s, 3)).toBeCloseTo(snow.surface(s, 3, out).height, 6);
       const p = snow.sample(s);
@@ -92,8 +91,11 @@ describe('Track', () => {
   });
 
   it('opens and closes lanes on the highway, with traffic the other way behind the median', () => {
-    const road = loadTrack('northline');
-    expect(road.length).toBeGreaterThan(8000);
+    const road = new Track({
+      id: 'h', name: 'h', map: 'highway', closed: false, lanes: 4, laneWidth: 3.6, shoulderWidth: 2.8, innerShoulder: 1.2, oncoming: { lanes: 4, median: 5 },
+      segments: [{ length: 600 }, { length: 700, radius: 1200, ease: 200, bank: 0.035, climb: 8 }, { length: 500, lanes: 3, ease: 100 }, { length: 700, ease: 100 }],
+    });
+    expect(road.edge(0, -1)).toBeCloseTo(-8.4, 6);
     const counts = new Set(Array.from({ length: road.length / 8 }, (_, i) => road.lanes(i * 8).length));
     expect([...counts].sort()).toEqual([3, 4]);
     for (let s = 0; s < road.length; s += 16) {
@@ -101,7 +103,7 @@ describe('Track', () => {
       expect(lanes[0]).toBeCloseTo(-5.4, 6);
       expect(lanes[lanes.length - 1]! + 1.8).toBeLessThanOrEqual(road.edge(s, 1));
     }
-    const out: SurfaceSample = { height: 0, normal: [0, 1, 0], grip: 1, curvature: 0, kind: 'asphalt' };
+    const out: SurfaceSample = { height: 0, normal: [0, 1, 0], wet: 0, water: 0, curvature: 0, kind: 'asphalt' };
     const other = road.oncomingLanes();
     expect(other.length).toBe(4);
     expect(road.surface(100, other[0]!, out).kind).toBe('asphalt');
