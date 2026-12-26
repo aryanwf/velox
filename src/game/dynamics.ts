@@ -1,22 +1,17 @@
 import { ROAD } from '../core/config';
 import type { PlayerState, PodState } from '../core/types';
 import { HERO_SPEC } from '../core/vehicleSpecs';
+import type { Body } from './contact';
 import type { Controls } from './controls';
 import { TUNING } from './tuning';
 
 const G = 9.81;
-/** Bollards and lamp posts stand just behind the kerb. */
-export const BARRIER = ROAD.halfWidth + 0.45;
-const HALF_LENGTH = HERO_SPEC.length / 2;
-const HALF_WIDTH = HERO_SPEC.width / 2;
 const TRACK = HERO_SPEC.pods[1]![0];
 const AXLE = HERO_SPEC.pods[3]![2];
 const ROLL_INERTIA = 480;
 const PITCH_INERTIA = 1900;
 const MAX_POD_STEER = 0.6;
 const REVERSE_SPEED = 7;
-const WALL_BOUNCE = 0.22;
-const WALL_FRICTION = 0.28;
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -49,7 +44,9 @@ export interface Surroundings {
  * The hero as a rigid body: position, heading and their rates in the plane, and heave, roll and pitch on four sprung pods.
  * Sideways force comes from the pods' field and saturates with slip, so heading and direction of travel can differ.
  */
-export class HeroDynamics {
+export class HeroDynamics implements Body {
+  readonly halfLength = HERO_SPEC.length / 2;
+  readonly halfWidth = HERO_SPEC.width / 2;
   /** Velocity across the road, m/s, + is right. The velocity along it is player.speed. */
   vx = 0;
   /** + turns the nose left. */
@@ -66,6 +63,37 @@ export class HeroDynamics {
   private readonly ground = HERO_SPEC.pods.map(() => 0);
 
   constructor(readonly state: PlayerState) {}
+
+  get s(): number {
+    return this.state.s;
+  }
+  set s(v: number) {
+    this.state.s = v;
+  }
+  get x(): number {
+    return this.state.x;
+  }
+  set x(v: number) {
+    this.state.x = v;
+  }
+  get yaw(): number {
+    return this.state.yaw;
+  }
+  set yaw(v: number) {
+    this.state.yaw = v;
+  }
+  get speed(): number {
+    return this.state.speed;
+  }
+  set speed(v: number) {
+    this.state.speed = v;
+  }
+  get mass(): number {
+    return TUNING.mass;
+  }
+  get inertia(): number {
+    return TUNING.yawInertia;
+  }
 
   reset(): void {
     this.vx = this.yawRate = this.heaveRate = this.rollRate = this.pitchRate = this.accel = this.strain = 0;
@@ -143,53 +171,9 @@ export class HeroDynamics {
     this.suspend(dt, ax, ay);
   }
 
-  /** Applies an impulse in N s at a point given relative to the centre of mass. */
-  push(alongS: number, alongX: number, atS: number, atX: number): void {
-    const { mass, yawInertia } = TUNING;
-    this.state.speed += alongS / mass;
-    this.vx += alongX / mass;
-    // + yaw is left, so a push to the left ahead of the centre is positive.
-    this.yawRate += (atX * alongS - atS * alongX) / yawInertia;
-    const { yaw } = this.state;
-    const forward = alongS * Math.cos(yaw) - alongX * Math.sin(yaw);
-    const right = alongS * Math.sin(yaw) + alongX * Math.cos(yaw);
+  knock(forward: number, right: number): void {
     this.pitchRate = clamp(this.pitchRate + (forward * 0.12) / PITCH_INERTIA, -2, 2);
     this.rollRate = clamp(this.rollRate - (right * 0.12) / ROLL_INERTIA, -2.5, 2.5);
-  }
-
-  /** Inverse mass felt by a push along (nS, nX) at a point. */
-  inverseMass(nS: number, nX: number, atS: number, atX: number): number {
-    const lever = atX * nS - atS * nX;
-    return 1 / TUNING.mass + (lever * lever) / TUNING.yawInertia;
-  }
-
-  /** Corners against the barriers, with bounce and scraping friction. Returns the hardest closing speed, 0 without a hit. */
-  hitBarriers(): number {
-    const p = this.state;
-    const sin = Math.sin(p.yaw);
-    const cos = Math.cos(p.yaw);
-    let hardest = 0;
-    let depth = 0;
-    for (const f of [HALF_LENGTH, -HALF_LENGTH]) {
-      for (const r of [HALF_WIDTH, -HALF_WIDTH]) {
-        const atX = r * cos - f * sin;
-        const atS = r * sin + f * cos;
-        const side = Math.sign(p.x);
-        const over = side * (p.x + atX) - BARRIER;
-        if (over <= 0) continue;
-        if (over > Math.abs(depth)) depth = side * over;
-        const closing = side * (this.vx - this.yawRate * atS);
-        if (closing <= 0) continue;
-        hardest = Math.max(hardest, closing);
-        const bounce = closing > 1 ? WALL_BOUNCE : 0;
-        const normal = ((1 + bounce) * closing) / this.inverseMass(0, side, atS, atX);
-        const sliding = p.speed + this.yawRate * atX;
-        const grip = Math.min(WALL_FRICTION * normal, Math.abs(sliding) / this.inverseMass(1, 0, atS, atX));
-        this.push(-Math.sign(sliding) * grip, -side * normal, atS, atX);
-      }
-    }
-    p.x -= depth;
-    return hardest;
   }
 
   private readControls(dt: number, input: Controls): void {
