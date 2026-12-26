@@ -8,6 +8,7 @@ import { createGround } from './ground';
 import { findStretch } from './districts';
 import { ZONES } from './glsl';
 import { createKit, type KitName } from './kit';
+import { AIR_ATTRIBUTES, airExtension, airGeometry, PEOPLE_ATTRIBUTES, peopleExtension, personGeometry } from './life';
 import { ChunkPlan, LAMP, LAMPS_PER_CHUNK, MAX_SIGN_LIGHTS, planChunk, SIGN_COLORS } from './layout';
 import { PART_ATTRIBUTES, partExtension } from './parts';
 import { Pool } from './pools';
@@ -84,6 +85,7 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
 const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence', 'scaffold']);
 /** Metres ahead at which parked vehicles are still drawn. */
 const PARKED_REACH = 256;
+const PEOPLE_REACH = 160;
 
 interface Slot {
   readonly plan: ChunkPlan;
@@ -131,6 +133,14 @@ export function createWorld(ctx: GameContext): WorldModule {
     parts.set(name, pool);
   }
 
+  const personMaterial = surfaces.standard({ roughness: 0.75 }, 'surface', peopleExtension);
+  const people = [false, true].map(
+    (umbrella) => new Pool(scene, personGeometry(umbrella), personMaterial, LAYER.DETAIL_NO_REFLECT, 26, reach(PEOPLE_REACH), PEOPLE_ATTRIBUTES),
+  );
+  const airMaterial = surfaces.standard({ transparent: true, depthWrite: false, roughness: 1 }, 'none', airExtension);
+  const air = new Pool(scene, airGeometry(), airMaterial, LAYER.FX, 30, reach(PEOPLE_REACH), AIR_ATTRIBUTES);
+  air.mesh.renderOrder = 5;
+
   const emitter = (kind: LightEmitter['kind'], color: Color, intensity: number, range: number, volumetric: number) =>
     ctx.lights.add({ kind, position: new Vector3(), color, intensity, range, volumetric, priority: 1, enabled: true });
   const slots: Slot[] = Array.from({ length: count }, () => ({
@@ -147,7 +157,7 @@ export function createWorld(ctx: GameContext): WorldModule {
 
   /** Copies every chunk in reach into the pools. Runs when a chunk is replaced or the origin moves. */
   function pack(first: number): void {
-    const pools = [facades, signs, ...parts.values()];
+    const pools = [facades, signs, ...people, air, ...parts.values()];
     for (const pool of pools) pool.begin();
     parked.length = 0;
     for (let i = 0; i < count; i++) {
@@ -155,6 +165,8 @@ export function createWorld(ctx: GameContext): WorldModule {
       const z = ctx.space.toZ(plan.index * CHUNK_LENGTH);
       facades.append(plan.facades, z);
       signs.append(plan.signs, z);
+      people.forEach((pool, k) => i < pool.reach && pool.append(plan.people[k]!, z));
+      if (i < air.reach) air.append(plan.air, z);
       if (i < reach(PARKED_REACH)) for (const car of plan.parked) parked.push({ ...car, s: car.s + plan.index * CHUNK_LENGTH });
       for (const [name, list] of plan.parts) {
         const pool = parts.get(name)!;

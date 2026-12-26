@@ -1,4 +1,4 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, PlaneGeometry, TorusGeometry, type BufferGeometry, type IUniform, type Object3D, type PerspectiveCamera, Vector3 } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Mesh, PlaneGeometry, type Matrix4, TorusGeometry, type BufferGeometry, type IUniform, type Object3D, type PerspectiveCamera, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAYER } from '../core/stages';
 import type { GameContext, GarageShowroom, SurfaceExtension } from '../core/types';
@@ -35,9 +35,9 @@ float joint = smoothstep(0.4965, 0.4985, max(slab.x, slab.y));
 float ring = smoothstep(0.03, 0.015, abs(length(floorAt) - 3.05));
 diffuseColor.rgb *= mix(0.65, 1.1, stain) * (1.0 - 0.7 * joint);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.37, 0.03), ring * step(0.25, stain));
-// Contact shadow of the hovering car.
+// Contact shadow, deepest under the sills.
 vec2 under = max(abs(floorAt) - vec2(0.7, 1.9), 0.0);
-diffuseColor.rgb *= 1.0 - 0.75 * exp(-dot(under, under) * 5.0);
+diffuseColor.rgb *= 1.0 - 0.75 * exp(-dot(under, under) * 9.0);
 `;
 const FLOOR_MIRROR = /* glsl */ `{
   vec4 seen = uReflectionMatrix * vec4(vNsrWorld, 1.0);
@@ -54,11 +54,11 @@ const FLOOR_MIRROR = /* glsl */ `{
 
 export interface Garage extends GarageShowroom {
   /** Moves the car into the room; called after the hero's own update. */
-  pose(hero: Object3D, time: number): void;
+  pose(hero: Object3D): void;
 }
 
 /** A workshop bay with softboxes, beside the street. It uses the normal render pipeline, mirror included. */
-export function createGarage(ctx: GameContext, studio: IUniform<number>): Garage {
+export function createGarage(ctx: GameContext, studio: IUniform<number>, carInverse: IUniform<Matrix4>): Garage {
   const { surfaces, scene } = ctx;
   const room = new Group();
   room.name = 'garage';
@@ -147,7 +147,7 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>): Garage
       pitch = Math.min(1.2, Math.max(0.02, nextPitch));
       distance = Math.min(11, Math.max(3.2, nextDistance));
     },
-    pose(hero, time) {
+    pose(hero) {
       if (!active) return;
       // The street is hidden, not unloaded. Chunks may come and go, so this looks again every frame.
       for (const object of scene.children) {
@@ -158,8 +158,10 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>): Garage
       const z = ctx.space.pivotZ;
       room.position.set(ROOM_X, 0, z);
       centre.value.z = z;
-      hero.position.set(ROOM_X, 0.03 + 0.012 * Math.sin(time * 1.6), z);
-      hero.rotation.set(0.004 * Math.sin(time * 1.1), 0, 0.005 * Math.sin(time * 0.9));
+      hero.position.set(ROOM_X, 0.022, z);
+      hero.rotation.set(0, 0, 0);
+      hero.updateMatrixWorld();
+      carInverse.value.copy(hero.matrixWorld).invert();
     },
     aim(camera: PerspectiveCamera) {
       if (!active) return;

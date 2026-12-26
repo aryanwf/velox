@@ -54,6 +54,21 @@ describe('planChunk', () => {
     expect(districtAt(CYCLE_CHUNKS + 3)).toEqual(districtAt(3));
   });
 
+  it('keeps people on the pavement', () => {
+    let people = 0;
+    for (let i = 0; i < CYCLE_CHUNKS; i++) {
+      for (const list of plan(i).people) {
+        for (const r of rows(list)) {
+          people++;
+          expect(Math.abs(r[12]!)).toBeGreaterThan(ROAD.halfWidth + 0.5);
+          expect(-r[14]! - r[17]!).toBeGreaterThanOrEqual(-3);
+          expect(-r[14]! + r[17]!).toBeLessThanOrEqual(CHUNK_LENGTH + 3);
+        }
+      }
+    }
+    expect(people).toBeGreaterThan(200);
+  });
+
   it('is fast enough to run while driving', () => {
     const p = new ChunkPlan();
     for (let i = 0; i < 300; i++) planChunk(p, i, new Rng(1).fork('chunk', i), 1);

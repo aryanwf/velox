@@ -149,7 +149,8 @@ void main() {
     total += w;
   }
   sum /= total;
-  vec3 scene = texture2D(tScene, vUv).rgb;
+  // Also stops a single invalid pixel from spreading through the bloom.
+  vec3 scene = clamp(texture2D(tScene, vUv).rgb, 0.0, 200.0);
   // Things that shine by themselves are not shaded.
   float shine = smoothstep(0.5, 1.5, max(scene.r, max(scene.g, scene.b)));
   scene *= mix(open_ / total, 1.0, shine);
