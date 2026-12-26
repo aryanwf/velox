@@ -7,6 +7,7 @@ import { FixedClock } from './core/loop';
 import { parseParams } from './core/params';
 import { loadPreferences } from './core/preferences';
 import { Rng } from './core/rng';
+import { parseSettings } from './core/settings';
 import { RoadSpace } from './core/space';
 import { StageMaterials, toStage } from './core/stages';
 import { lerpState, type FrameInfo, type GameContext } from './core/types';
@@ -32,6 +33,7 @@ const ctx: GameContext = {
   camera: new PerspectiveCamera(60, 1, 0.3, quality.drawDistance + 200),
   params,
   quality,
+  settings: parseSettings(location.search),
   rng,
   bus: new EventBus(),
   space: new RoadSpace(),

@@ -1,34 +1,29 @@
 import { ROAD } from '../core/config';
 import type { PlayerState, PodState } from '../core/types';
 import { HERO_SPEC } from '../core/vehicleSpecs';
+import type { Body } from './contact';
 import type { Controls } from './controls';
 import { TUNING } from './tuning';
 
 const G = 9.81;
-/** Bollards and lamp posts stand just behind the kerb. */
-export const BARRIER = ROAD.halfWidth + 0.45;
-const HALF_LENGTH = HERO_SPEC.length / 2;
-const HALF_WIDTH = HERO_SPEC.width / 2;
 const TRACK = HERO_SPEC.pods[1]![0];
 const AXLE = HERO_SPEC.pods[3]![2];
 const ROLL_INERTIA = 480;
 const PITCH_INERTIA = 1900;
 const MAX_POD_STEER = 0.6;
 const REVERSE_SPEED = 7;
-const WALL_BOUNCE = 0.22;
-const WALL_FRICTION = 0.28;
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
 /** Height of the surface the pods feel. The drawn road is flat, so this stays within a few centimetres. */
-export function groundHeight(x: number, s: number): number {
+export function groundHeight(x: number, s: number, scale = 1): number {
   const waves =
     0.016 * Math.sin(s * 0.27 + x * 0.35) +
     0.009 * Math.sin(s * 0.71 - x * 0.9 + 1.3) +
     0.004 * Math.sin(s * 2.3 + x * 1.7);
   const kerb = ROAD.kerbHeight * smooth(clamp((Math.abs(x) - ROAD.halfWidth) / 0.25, 0, 1));
-  return waves * TUNING.roughness + kerb;
+  return waves * TUNING.roughness * scale + kerb;
 }
 
 /** Sideways force, as a share of the maximum, for a slip angle: rises to 1 at peakSlip, then falls to slideGrip. */
@@ -49,7 +44,9 @@ export interface Surroundings {
  * The hero as a rigid body: position, heading and their rates in the plane, and heave, roll and pitch on four sprung pods.
  * Sideways force comes from the pods' field and saturates with slip, so heading and direction of travel can differ.
  */
-export class HeroDynamics {
+export class HeroDynamics implements Body {
+  readonly halfLength = HERO_SPEC.length / 2;
+  readonly halfWidth = HERO_SPEC.width / 2;
   /** Velocity across the road, m/s, + is right. The velocity along it is player.speed. */
   vx = 0;
   /** + turns the nose left. */
@@ -59,12 +56,48 @@ export class HeroDynamics {
   pitchRate = 0;
   /** Acceleration along the nose in the last step, m/s². */
   accel = 0;
+  /** SpeedFeel.speed: steering gets heavier, grip thinner and the road rougher with it. */
+  strain = 0;
+  /** Lane the assist settles into after a tap; null while steering. */
+  private laneGoal: number | null = null;
   private readonly ground = HERO_SPEC.pods.map(() => 0);
 
   constructor(readonly state: PlayerState) {}
 
+  get s(): number {
+    return this.state.s;
+  }
+  set s(v: number) {
+    this.state.s = v;
+  }
+  get x(): number {
+    return this.state.x;
+  }
+  set x(v: number) {
+    this.state.x = v;
+  }
+  get yaw(): number {
+    return this.state.yaw;
+  }
+  set yaw(v: number) {
+    this.state.yaw = v;
+  }
+  get speed(): number {
+    return this.state.speed;
+  }
+  set speed(v: number) {
+    this.state.speed = v;
+  }
+  get mass(): number {
+    return TUNING.mass;
+  }
+  get inertia(): number {
+    return TUNING.yawInertia;
+  }
+
   reset(): void {
-    this.vx = this.yawRate = this.heaveRate = this.rollRate = this.pitchRate = this.accel = 0;
+    this.vx = this.yawRate = this.heaveRate = this.rollRate = this.pitchRate = this.accel = this.strain = 0;
+    this.laneGoal = null;
     const p = this.state;
     HERO_SPEC.pods.forEach(([px, , pz], i) => {
       this.ground[i] = groundHeight(p.x + px, p.s - pz);
@@ -95,7 +128,9 @@ export class HeroDynamics {
 
     // Brakes push against the direction of travel, and share the grip with steering.
     const reversing = p.brake > 0 && u < 1;
-    const braking = reversing ? 0 : p.brake * 0.92;
+    const demand = this.steering(p, assist);
+    // The assist eases the brakes while turning, or the car would slide straight on into the barrier.
+    const braking = reversing ? 0 : p.brake * 0.86 * (1 - 0.5 * assist * Math.abs(demand));
     const rearBraking = Math.max(braking, p.handbrake ? 0.45 : 0);
     const sideShare = (used: number) => Math.sqrt(1 - used * used);
 
@@ -104,10 +139,11 @@ export class HeroDynamics {
     const rear = w + AXLE * this.yawRate;
     const frontAngle = Math.atan2(front, pace);
     // The pods steer to a slip angle, so they turn into a slide by themselves until they reach their stop.
-    const wanted = this.steering(p, assist) * T.peakSlip;
+    const wanted = demand * T.peakSlip;
     p.podSteer = clamp(frontAngle + wanted, -MAX_POD_STEER, MAX_POD_STEER);
-    const frontMax = T.grip * loadFront * sideShare(braking);
-    const rearMax = T.grip * T.rearGrip * loadRear * sideShare(rearBraking) * (p.handbrake ? T.handbrakeGrip : 1);
+    const grip = T.grip * (1 - T.speedGripLoss * this.strain);
+    const frontMax = grip * loadFront * sideShare(braking);
+    const rearMax = grip * T.rearGrip * loadRear * sideShare(rearBraking) * (p.handbrake ? T.handbrakeGrip : 1);
     // At walking pace the force may stop the sliding, not reverse it.
     const settle = (0.25 * T.mass) / dt;
     const limit = (force: number, slide: number) => (pace > 8 ? force : clamp(force, -Math.abs(slide) * settle, Math.abs(slide) * settle));
@@ -137,59 +173,15 @@ export class HeroDynamics {
     this.suspend(dt, ax, ay);
   }
 
-  /** Applies an impulse in N s at a point given relative to the centre of mass. */
-  push(alongS: number, alongX: number, atS: number, atX: number): void {
-    const { mass, yawInertia } = TUNING;
-    this.state.speed += alongS / mass;
-    this.vx += alongX / mass;
-    // + yaw is left, so a push to the left ahead of the centre is positive.
-    this.yawRate += (atX * alongS - atS * alongX) / yawInertia;
-    const { yaw } = this.state;
-    const forward = alongS * Math.cos(yaw) - alongX * Math.sin(yaw);
-    const right = alongS * Math.sin(yaw) + alongX * Math.cos(yaw);
+  knock(forward: number, right: number): void {
     this.pitchRate = clamp(this.pitchRate + (forward * 0.12) / PITCH_INERTIA, -2, 2);
     this.rollRate = clamp(this.rollRate - (right * 0.12) / ROLL_INERTIA, -2.5, 2.5);
-  }
-
-  /** Inverse mass felt by a push along (nS, nX) at a point. */
-  inverseMass(nS: number, nX: number, atS: number, atX: number): number {
-    const lever = atX * nS - atS * nX;
-    return 1 / TUNING.mass + (lever * lever) / TUNING.yawInertia;
-  }
-
-  /** Corners against the barriers, with bounce and scraping friction. Returns the hardest closing speed, 0 without a hit. */
-  hitBarriers(): number {
-    const p = this.state;
-    const sin = Math.sin(p.yaw);
-    const cos = Math.cos(p.yaw);
-    let hardest = 0;
-    let depth = 0;
-    for (const f of [HALF_LENGTH, -HALF_LENGTH]) {
-      for (const r of [HALF_WIDTH, -HALF_WIDTH]) {
-        const atX = r * cos - f * sin;
-        const atS = r * sin + f * cos;
-        const side = Math.sign(p.x);
-        const over = side * (p.x + atX) - BARRIER;
-        if (over <= 0) continue;
-        if (over > Math.abs(depth)) depth = side * over;
-        const closing = side * (this.vx - this.yawRate * atS);
-        if (closing <= 0) continue;
-        hardest = Math.max(hardest, closing);
-        const bounce = closing > 1 ? WALL_BOUNCE : 0;
-        const normal = ((1 + bounce) * closing) / this.inverseMass(0, side, atS, atX);
-        const sliding = p.speed + this.yawRate * atX;
-        const grip = Math.min(WALL_FRICTION * normal, Math.abs(sliding) / this.inverseMass(1, 0, atS, atX));
-        this.push(-Math.sign(sliding) * grip, -side * normal, atS, atX);
-      }
-    }
-    p.x -= depth;
-    return hardest;
   }
 
   private readControls(dt: number, input: Controls): void {
     const T = TUNING;
     const p = this.state;
-    const rate = T.steerSpeed * dt;
+    const rate = T.steerSpeed * (1 - T.speedSteerLoss * this.strain) * dt;
     p.steer += clamp(input.steer - p.steer, -rate, rate);
     p.brake = input.brake;
     p.handbrake = input.handbrake;
@@ -208,16 +200,38 @@ export class HeroDynamics {
     const T = TUNING;
     const fast = Math.max(6, Math.abs(p.speed));
     // Steering sets a direction of travel. The assist brings the car there, and back along the road on release.
-    const target = p.steer * Math.min(T.laneSpeed, fast * 0.6);
-    const bend = clamp((target - this.vx) * T.steerResponse, -T.cornering, T.cornering);
+    const reach = Math.min(T.laneSpeed, fast * 0.6);
+    const settling = this.settle(reach);
+    const target = p.steer * reach + (settling - p.steer * reach) * (1 - Math.min(1, Math.abs(p.steer) * 4)) * T.laneAssist;
+    const cornering = T.cornering * (1 - T.speedSteerLoss * this.strain);
+    const bend = clamp((target - this.vx) * T.steerResponse, -cornering, cornering);
     // Below about 20 km/h the heading matters more than the direction of travel.
     const course = Math.atan2(target, fast);
     const slow = clamp(1 - Math.abs(p.speed) / 8, 0, 1);
-    const turn = (bend / T.cornering) * (1 - slow) + clamp((course + p.yaw) * 2.5, -1, 1) * slow;
+    const turn = (bend / cornering) * (1 - slow) + clamp((course + p.yaw) * 2.5, -1, 1) * slow;
     // Turn rate that fits the bend; any more is a spin and gets countered.
     const spin = this.yawRate + bend / fast;
     const helped = clamp(turn + spin * 1.1 + (p.yaw + course) * 1.6, -1, 1);
     return p.steer + (helped - p.steer) * assist;
+  }
+
+  /** Sideways speed that brings the car into a lane once the steering is let go, so that a tap is one lane. */
+  private settle(reach: number): number {
+    const p = this.state;
+    if (Math.abs(p.steer) > 0.25) {
+      this.laneGoal = null;
+      return 0;
+    }
+    if (this.laneGoal === null || Math.abs(this.laneGoal - p.x) > ROAD.laneWidth * 1.1) {
+      const heading = Math.abs(this.vx) > 0.8 ? Math.sign(this.vx) : 0;
+      // The first lane ahead of the drift that the car can still stop in; otherwise the nearest.
+      const stop = p.x + (heading * this.vx * this.vx) / (2.6 * TUNING.cornering);
+      const ahead = ROAD.lanes.filter((x) => heading !== 0 && (x - stop) * heading > -0.6 && (x - p.x) * heading > 0.3);
+      const choices = ahead.length > 0 ? ahead : ROAD.lanes;
+      this.laneGoal = choices.reduce((near, x) => (Math.abs(x - stop) < Math.abs(near - stop) ? x : near));
+    }
+    const off = this.laneGoal - p.x;
+    return Math.sign(off) * Math.min(reach, Math.abs(off) * 2.6, Math.sqrt(2 * 7 * Math.abs(off)));
   }
 
   private suspend(dt: number, ax: number, ay: number): void {
@@ -234,7 +248,7 @@ export class HeroDynamics {
     const cos = Math.cos(p.yaw);
     HERO_SPEC.pods.forEach(([right, , back], i) => {
       const ahead = -back;
-      const ground = groundHeight(p.x + right * cos - ahead * sin, p.s + right * sin + ahead * cos);
+      const ground = groundHeight(p.x + right * cos - ahead * sin, p.s + right * sin + ahead * cos, 1 + T.speedBusy * this.strain);
       const groundRate = clamp((ground - (this.ground[i] as number)) / dt, -1.5, 1.5);
       this.ground[i] = ground;
       const squeeze = ground - (p.bob - right * Math.sin(p.roll) + ahead * Math.sin(p.pitch));

@@ -56,6 +56,12 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   shelter: { max: 6, reach: 384, reflect: true },
   kiosk: { max: 6, reach: 384, reflect: true },
   treePlanter: { max: 6, reach: 320 },
+  guardRail: { max: 32, reach: 256 },
+  jersey: { max: 32, reach: 320 },
+  hoarding: { max: 32, reach: 384, reflect: true },
+  cone: { max: 24, reach: 192 },
+  pipeBridge: { max: 1, reach: 512, reflect: true },
+  lightString: { max: 3, reach: 384, reflect: true },
 };
 
 interface Slot {
@@ -100,12 +106,12 @@ export function createWorld(ctx: GameContext): WorldModule {
     parts.set(name, pool);
   }
 
-  const emitter = (color: Color, intensity: number, range: number, volumetric: number) =>
-    ctx.lights.add({ position: new Vector3(), color, intensity, range, volumetric, priority: 1, enabled: true });
+  const emitter = (kind: LightEmitter['kind'], color: Color, intensity: number, range: number, volumetric: number) =>
+    ctx.lights.add({ kind, position: new Vector3(), color, intensity, range, volumetric, priority: 1, enabled: true });
   const slots: Slot[] = Array.from({ length: count }, () => ({
     plan: new ChunkPlan(),
-    lamps: Array.from({ length: (2 * CHUNK_LENGTH) / LAMP.spacing }, () => emitter(new Color(1, 0.74, 0.44), LAMP.intensity, 40, 1)),
-    signs: Array.from({ length: MAX_SIGN_LIGHTS }, () => emitter(new Color(), 0, 24, 0.5)),
+    lamps: Array.from({ length: (2 * CHUNK_LENGTH) / LAMP.spacing }, () => emitter('lamp', new Color(1, 0.74, 0.44), LAMP.intensity, 40, 1)),
+    signs: Array.from({ length: MAX_SIGN_LIGHTS }, () => emitter('sign', new Color(), 0, 24, 0.5)),
   }));
   const placeGround = createGround(ctx, count, textures);
 

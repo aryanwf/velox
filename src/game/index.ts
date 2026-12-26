@@ -3,6 +3,7 @@ import { updateChaseCamera } from './chaseCamera';
 import { Input } from './controls';
 import { createSession } from './session';
 import { Simulation } from './simulation';
+import { createSparks } from './sparks';
 import { createTunePanel } from './tunePanel';
 
 export function createGame(ctx: GameContext): GameModule {
@@ -10,8 +11,12 @@ export function createGame(ctx: GameContext): GameModule {
   // The road is wet from stage 3 on, and grips accordingly.
   const road = { wet: 0, puddleAt: (x: number, s: number) => ctx.wetness.puddleAt(x, s) };
   const sim = new Simulation(params.seed, bus, road);
+  const query = new URLSearchParams(location.search);
+  const held = Number(query.get('speed'));
+  if (held > 0) sim.heldSpeed = held / 3.6;
   const scripted = params.autodrive || params.t !== null;
   if (scripted) sim.mode = 'playing';
+  const updateSparks = createSparks(ctx);
   const session = createSession(ctx, sim);
 
   const input = new Input(window, (code) => {
@@ -24,7 +29,7 @@ export function createGame(ctx: GameContext): GameModule {
   });
 
   const degrees = (radians: number) => ((radians * 180) / Math.PI).toFixed(1);
-  const updatePanel = new URLSearchParams(location.search).get('tune') === '1'
+  const updatePanel = query.get('tune') === '1'
     ? createTunePanel(() => {
         const p = sim.player;
         return [
@@ -47,6 +52,7 @@ export function createGame(ctx: GameContext): GameModule {
     update(frame) {
       input.poll();
       updateChaseCamera(ctx, frame, sim.camera);
+      updateSparks(frame);
       updatePanel();
     },
     reset(seed) {

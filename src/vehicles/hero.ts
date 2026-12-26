@@ -90,7 +90,7 @@ export function createHero(ctx: GameContext): Hero {
   add(merge(ticks.map((x) => box(0.012, 0.09, 0.02, x, 0.71, 2.28))), red, LAYER.FULL);
 
   const emitter = (color: number, intensity: number, range: number): LightEmitter =>
-    lights.add({ position: new Vector3(), color: new Color(color), intensity, range, volumetric: 0, priority: 50, enabled: true });
+    lights.add({ kind: 'vehicle', position: new Vector3(), color: new Color(color), intensity, range, volumetric: 0, priority: 50, enabled: true });
   const thruster = emitter(0x6fe4ff, 1.2, 6);
   const tail = emitter(0xff2a14, 1, 8);
   /** Keeps the paint readable in the dark. */
