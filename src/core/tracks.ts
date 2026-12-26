@@ -100,33 +100,59 @@ const frostline: TrackDefinition = {
   ],
 };
 
-/** Placeholder for the Highway team: long banked bends, gentle gradients, and a lane that closes and opens again. */
-const northline: TrackDefinition = {
-  id: 'northline',
-  name: 'Northline',
+/** A bend of the motorway. It leans in more the tighter it is. */
+const sweep = (degrees: number, radius: number, more: Omit<TrackSegment, 'length' | 'radius'> = {}): TrackSegment =>
+  bend(degrees, radius, { ease: 220, bank: (Math.sign(degrees) * 46) / radius, lanes: 4, ...more });
+const run = (length: number, more: Omit<TrackSegment, 'length' | 'radius'> = {}): TrackSegment => straight(length, { ease: 220, lanes: 4, ...more });
+/** The fifth lane, for traffic that leaves or joins. */
+const ramp = (length: number): TrackSegment => straight(length, { ease: 140, lanes: 5 });
+
+/** Winter motorway around the invented city of Varnmoor, for top speed: no bend is tighter than 900 m. About 21 km. */
+const varnmoor: TrackDefinition = {
+  id: 'varnmoor',
+  name: 'Varnmoor Ring',
   map: 'highway',
-  closed: false,
-  lanes: 4,
+  closed: true,
+  lanes: 5,
   laneWidth: 3.6,
-  shoulderWidth: 2.8,
+  shoulderWidth: 3,
   oncoming: { lanes: 4, median: 5 },
   runoff: 0.4,
+// The straights are already solved, so that the loop closes at once when it loads.
   segments: [
-    straight(700),
-    bend(35, 1200, { ease: 200, bank: 0.035, climb: 8 }),
-    straight(600, { ease: 200, climb: 6 }),
-    bend(-55, 900, { ease: 200, bank: -0.045, climb: -10 }),
-    straight(700, { ease: 200, lanes: 3 }),
-    bend(40, 1000, { ease: 200, bank: 0.04, lanes: 3, climb: 5 }),
-    straight(900, { ease: 200, climb: -12 }),
-    bend(-30, 1500, { ease: 200, bank: -0.03 }),
-    straight(600, { ease: 200, climb: 9 }),
-    bend(45, 850, { ease: 200, bank: 0.045 }),
-    straight(1200, { ease: 200 }),
+    run(901),
+    sweep(80, 950, { climb: 9 }),
+    run(466, { climb: 5 }),
+    sweep(-35, 1100, { climb: -9 }),
+    run(150),
+    ramp(466),
+    run(150, { climb: 6 }),
+    sweep(55, 900, { climb: 8 }),
+    run(644, { climb: -13 }),
+    sweep(-40, 1300, { climb: -7 }),
+    run(260),
+    ramp(500),
+    run(214, { climb: 5 }),
+    sweep(50, 1400, { climb: 9 }),
+    run(601, { climb: -7 }),
+    sweep(65, 1050, { climb: -10 }),
+    run(386, { climb: 6 }),
+    sweep(75, 1000, { climb: 9 }),
+    run(362, { climb: 4 }),
+    sweep(-45, 1000, { climb: -8 }),
+    run(350, { climb: -5 }),
+    sweep(55, 1400, { climb: 7 }),
+    run(250),
+    ramp(480),
+    run(218, { climb: -6 }),
+    sweep(-30, 1600, { climb: 5 }),
+    run(445, { climb: 4 }),
+    sweep(60, 1200, { climb: -7 }),
+    run(1300, { climb: -10 }),
+    sweep(70, 1250, { climb: 5 }),
   ],
 };
-
-export const TRACKS: Readonly<Record<string, TrackDefinition>> = { boulevard, proving, frostline, northline };
+export const TRACKS: Readonly<Record<string, TrackDefinition>> = { boulevard, proving, frostline, varnmoor };
 export const DEFAULT_TRACK = 'boulevard';
 
 const built = new Map<string, Track>();
