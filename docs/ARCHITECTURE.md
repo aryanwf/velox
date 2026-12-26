@@ -78,6 +78,19 @@ The road surface is at y = 0 and must stay flat: it is the mirror plane.
 
 `ctx.uniforms.uShelter` holds the render-z range of the tunnel in view. Rain skips it; use it for anything else that should stop under a roof.
 
+## Tracks
+
+`src/core/track.ts` defines a route by its curvature, and `src/core/tracks.ts` lists the routes. The simulation, the shaders and the camera all read the same curve.
+
+- A position is `s` along the centre line and `x` to the right of it, as before. **Curvature is in 1/m, and + turns right.** `s` keeps growing over laps; `track.wrap(s)`, `track.lap(s)` and `track.chunk(index)` give the place within the lap.
+- A definition is a list of segments: length, radius, ease (metres to turn into the bend), district and kerb distance. For a circuit the straights are adjusted until the ends meet and the lap is a whole number of chunks, so lengths need only be roughly right. A layout that cannot close throws.
+- **Driving on a bend.** `ds/dt = speed * track.progress(s, x)`, because the inside of a bend is shorter. While the road turns by `w = curvature * ds/dt`, a car that goes straight sees its `yaw` grow by `w` per second, its `vx` change by `-w * speed` and its `speed` by `+w * vx`.
+- `track.surface(s, x, out, water)` gives height, normal, grip and curvature for one wheel. The ground is flat apart from the kerb.
+- `track.corners`, `track.checkpoints` and `track.gridSlot(n)` serve race logic, markers and AI.
+- `track.room(s, side)` is how far from the centre line content may reach before it meets the centre of a bend or another part of the route. Keep buildings within it.
+
+Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb needs a radius of more than 13 m. Parts of a route need at least 24 m between centre lines. Both are checked in `tests/track.test.ts` for every listed track.
+
 ## Frame order
 
 ```
