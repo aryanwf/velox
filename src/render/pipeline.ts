@@ -214,7 +214,15 @@ export class Pipeline {
     const volumetrics = stageFeatures(stage).volumetrics;
     // The blend that follows builds the mipmaps.
     this.mirrorTarget.texture.generateMipmaps = !volumetrics;
+    // Vehicles read the mirror image too, but not while it is being drawn.
+    const strength = uniforms.uReflectionStrength.value;
+    uniforms.uReflectionStrength.value = 0;
+    uniforms.uReflectionMap.value = null;
+    this.road.uReflectionDepth.value = null;
     this.renderer.render(scene, mirror);
+    uniforms.uReflectionStrength.value = strength;
+    uniforms.uReflectionMap.value = this.mirrorTarget.texture;
+    this.road.uReflectionDepth.value = this.mirrorTarget.depthTexture;
     if (volumetrics) {
       this.mirrorTarget.texture.generateMipmaps = true;
       this.volumetrics.addToMirror(this.mirrorTarget, this.road.uReflectionInverse.value, mirror.position);
