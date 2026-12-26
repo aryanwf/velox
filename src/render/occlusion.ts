@@ -58,7 +58,8 @@ void main() {
     }
     open_ = 1.0 - clamp(sum / float(DIRECTIONS) * 1.5, 0.0, 0.85) * smoothstep(70.0, 35.0, dist);
   }
-  if (p.y < 0.3) {
+  // The road only: a tyre shaded as well would vanish into its own shadow.
+  if (p.y < 0.04) {
     for (int i = 0; i < ${MAX_VEHICLES}; i++) {
       if (i >= uCount) break;
       vec2 d = p.xz - uPlace[i].xy;

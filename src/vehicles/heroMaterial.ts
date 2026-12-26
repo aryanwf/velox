@@ -1,4 +1,4 @@
-import { Color, Vector4, type IUniform, type MeshStandardMaterial, type Texture } from 'three';
+import { Color, DoubleSide, Matrix4, Vector4, type IUniform, type MeshStandardMaterial, type Texture } from 'three';
 import type { GameContext, SurfaceExtension } from '../core/types';
 import { LIVERIES, type PaintFinish, type VehicleConfig } from '../core/vehicleConfig';
 
@@ -6,6 +6,7 @@ import { LIVERIES, type PaintFinish, type VehicleConfig } from '../core/vehicleC
 const ZONES = [
   'primary', 'secondary', 'accent', 'trim', 'metal', 'steel', 'rubber', 'rust',
   'tail', 'amber', 'glow', 'head', 'screen', 'interior', 'plate', 'copper',
+  'glass', 'caliper', 'disc', 'reverse', 'rim', 'leather', 'belt', 'accent2', 'mirror',
 ] as const;
 type Zone = (typeof ZONES)[number];
 const FIRST_LIGHT = ZONES.indexOf('tail');
@@ -22,7 +23,7 @@ const FINISH: Record<PaintFinish, [number, number, number, number]> = {
 const FIXED: Partial<Record<Zone, [color: number, ...surface: [number, number, number, number]]>> = {
   metal: [0x35383b, 0.45, 0.85, 0, 0],
   steel: [0x5e5f5e, 0.36, 1, 0, 0],
-  rubber: [0x0b0c0d, 0.85, 0, 0, 0],
+  rubber: [0x131416, 0.82, 0, 0, 0],
   rust: [0x5a2c14, 0.9, 0.2, 0, 0],
   interior: [0x1c1a18, 0.8, 0, 0, 0],
   plate: [0xb4bba8, 0.5, 0, 0.2, 0],
@@ -30,15 +31,29 @@ const FIXED: Partial<Record<Zone, [color: number, ...surface: [number, number, n
   amber: [0xff8a1a, 0.4, 0, 0, 0],
   head: [0xe6f1ff, 0.4, 0, 0, 0],
   screen: [0x3fc6d8, 0.4, 0, 0, 0],
+  caliper: [0xc01a10, 0.35, 0, 0.8, 0],
+  disc: [0x9a9792, 0.36, 0.55, 0.3, 0],
+  reverse: [0xdfe6ea, 0.3, 0, 0.6, 0],
+  rim: [0x74787d, 0.34, 0.75, 0.6, 0],
+  leather: [0x17161a, 0.62, 0, 0, 0],
+  belt: [0xa01414, 0.75, 0, 0, 0],
+  mirror: [0xc4ccd4, 0.04, 1, 0, 0],
 };
 
 export interface HeroUniforms {
   readonly uZoneColor: IUniform<Color[]>;
   readonly uZoneSurface: IUniform<Vector4[]>;
-  /** tail, amber, glow, head and screen brightness. */
+  /** Brightness of tail, amber, glow, head and screen, and of the reversing lamps. */
   readonly uZoneLight: IUniform<number[]>;
   readonly uWear: IUniform<number>;
   readonly uDamage: IUniform<number>;
+  /** 0 cold .. 1 glowing discs. */
+  readonly uBrakeHeat: IUniform<number>;
+  /** 0 clean .. 1 caked with snow. */
+  readonly uSnow: IUniform<number>;
+  readonly uStudio: IUniform<number>;
+  /** World to car, so that turning wheels are lit and dirtied by where they are on the car. */
+  readonly uCarInverse: IUniform<Matrix4>;
   readonly uLivery: IUniform<number>;
   readonly uDecals: IUniform<Texture | null>;
 }
@@ -46,10 +61,12 @@ export interface HeroUniforms {
 const VERTEX_HEAD = /* glsl */ `
 attribute vec2 uv1;
 attribute vec2 uv2;
+uniform mat4 uCarInverse;
 varying float vZone;
 varying vec3 vMasks;
 varying vec2 vPart;
 varying vec3 vCar;
+varying vec3 vPlace;
 varying vec3 vCarNormal;
 varying vec3 vStreetNormal;
 `;
@@ -60,8 +77,30 @@ vZone = uv1.x * 32.0;
 vMasks = vec3(uv2.x, 1.0 - uv2.y, 1.0 - uv1.y);
 vPart = uv;
 vCar = position;
+vPlace = (uCarInverse * modelMatrix * vec4(position, 1.0)).xyz;
 vCarNormal = normal;
 vStreetNormal = mat3(modelMatrix) * normal;
+`;
+
+/** Diffuse light from the softboxes in garage.ts at a point given from the turntable. */
+export const ROOM_LIGHT = /* glsl */ `
+vec3 roomLight(vec3 p, vec3 n) {
+  vec3 sum = vec3(0.10, 0.105, 0.11) * (0.75 + 0.25 * n.y);
+  for (int i = 0; i < 4; i++) {
+    bool low = i > 1;
+    float side = i % 2 == 0 ? -1.0 : 1.0;
+    vec3 lamp = vec3(side * (low ? 7.5 : 2.6), low ? 2.2 : 4.1, clamp(p.z, -3.5, 3.5));
+    vec3 d = lamp - p;
+    float l2 = dot(d, d) + 0.6;
+    sum += (low ? vec3(0.82, 0.92, 1.0) * 13.0 : vec3(1.0, 0.95, 0.87) * 15.0) * max(dot(n, d) / sqrt(l2) * 0.85 + 0.15, 0.0) / l2;
+  }
+  for (int i = 0; i < 2; i++) {
+    vec3 d = vec3(clamp(p.x, -2.0, 2.0), 3.4, i == 0 ? -6.0 : 6.0) - p;
+    float l2 = dot(d, d) + 0.6;
+    sum += vec3(1.0, 0.95, 0.87) * 13.0 * max(dot(n, d) / sqrt(l2) * 0.85 + 0.15, 0.0) / l2;
+  }
+  return sum;
+}
 `;
 
 /**
@@ -69,7 +108,24 @@ vStreetNormal = mat3(modelMatrix) * normal;
  * The lamp rows slide over the paint as the car drives. Shared with the glass.
  */
 export const STREET_REFLECTION = /* glsl */ `
+/** The softboxes of garage.ts, seen from the car. */
+vec3 studioReflection(vec3 dir, float rough) {
+  float soft_ = 0.05 + rough * 0.9;
+  vec3 seen = mix(vec3(0.035, 0.036, 0.038), vec3(0.13, 0.14, 0.15), smoothstep(-0.3, 0.9, dir.y));
+  if (dir.y > 0.01) {
+    vec2 hit = dir.xz * (3.4 / dir.y);
+    float edge = soft_ * 2.6;
+    float side = smoothstep(0.55 + edge, 0.55 - edge * 0.3, abs(abs(hit.x) - 2.6)) * smoothstep(3.5 + edge, 3.5 - edge, abs(hit.y));
+    float ends = smoothstep(0.25 + edge, 0.25 - edge * 0.2, abs(abs(hit.y) - 4.5)) * smoothstep(2.0 + edge, 2.0 - edge, abs(hit.x));
+    seen += vec3(1.0, 0.95, 0.87) * (side * 11.0 + ends * 7.0) / (1.0 + rough * 2.0);
+  }
+  // Cool strip along the walls.
+  seen += vec3(0.35, 0.75, 1.0) * 0.35 * exp(-pow((dir.y - 0.05) / (0.02 + rough * 0.3), 2.0)) / (1.0 + rough * 5.0);
+  return seen;
+}
+
 vec3 streetReflection(vec3 from, vec3 dir, float rough, float night) {
+  if (uStudio > 0.5) return studioReflection(dir, rough);
   float blur = 0.03 + rough;
   float up = dir.y;
   vec3 day = mix(vec3(0.30, 0.34, 0.38), vec3(0.42, 0.54, 0.68), smoothstep(-0.05, 0.7, up));
@@ -114,11 +170,15 @@ varying float vZone;
 varying vec3 vMasks;
 varying vec2 vPart;
 varying vec3 vCar;
+varying vec3 vPlace;
 varying vec3 vCarNormal;
 varying vec3 vStreetNormal;
-uniform vec3 uZoneColor[16];
-uniform vec4 uZoneSurface[16];
-uniform float uZoneLight[5];
+uniform vec3 uZoneColor[${ZONES.length}];
+uniform vec4 uZoneSurface[${ZONES.length}];
+uniform float uZoneLight[6];
+uniform float uBrakeHeat;
+uniform float uSnow;
+uniform float uStudio;
 uniform float uWear;
 uniform float uDamage;
 uniform float uLivery;
@@ -136,6 +196,10 @@ float carNoise(vec3 p) {
   float hi = mix(mix(nsrHash(b), nsrHash(b + vec2(1, 0)), f.x), mix(nsrHash(b + vec2(0, 1)), nsrHash(b + vec2(1, 1)), f.x), f.y);
   return mix(lo, hi, f.z);
 }
+/** Colour of metal from cold (0) to orange (1). */
+vec3 heatGlow(float heat) {
+  return vec3(3.4, 0.75, 0.10) * heat * heat * vec3(1.0, heat, heat * heat);
+}
 float carFbm(vec3 p) {
   return carNoise(p) * 0.55 + carNoise(p * 2.3 + 11.0) * 0.28 + carNoise(p * 5.1 + 31.0) * 0.17;
 }
@@ -145,6 +209,7 @@ float carScratch(vec2 p, float amount) {
   float where = carNoise(vec3(p * 5.0, 8.0));
   return smoothstep(0.022, 0.004, line) * smoothstep(1.0 - amount, 1.12 - amount, where);
 }
+${ROOM_LIGHT}
 ${STREET_REFLECTION}
 `;
 
@@ -160,9 +225,12 @@ float big = carFbm(vCar * 2.6);
 float fine = carFbm(vCar * 19.0);
 if (zone >= ${FIRST_LIGHT} && zone < ${FIRST_LIGHT + 5}) {
   // Bright light sources burn towards white in the middle.
-  carGlow = mix(carBase, vec3(1.0), zone == 10 ? 0.38 : 0.0) * uZoneLight[zone - ${FIRST_LIGHT}];
+  carGlow = mix(carBase, zone == 8 ? vec3(1.0, 0.42, 0.10) : vec3(1.0), zone == 10 ? 0.38 : zone == 8 ? 0.10 : 0.0) * uZoneLight[zone - ${FIRST_LIGHT}];
   carBase *= 0.25;
 }
+if (zone == ${ZONES.indexOf('reverse')}) carGlow = carBase * uZoneLight[5];
+// Hot discs: dull red first, then orange. Hottest where the pads run.
+if (zone == ${ZONES.indexOf('disc')}) carGlow = heatGlow(uBrakeHeat * smoothstep(0.08, 0.13, length(vCar.yz)));
 ${decal ? /* glsl */ `
 vec4 ink = texture2D(uDecals, vPart);
 carBase = ink.rgb;
@@ -190,7 +258,7 @@ if (painted) {
   // Sun-bleached and stained in broad patches.
   carBase *= mix(1.0, 0.74 + 0.42 * big, carWear);
   // Edges chip first: undercoat, then metal.
-  float chipAt = masks.g * (0.65 + 0.75 * fine) + 0.16 * smoothstep(0.62, 0.85, big);
+  float chipAt = masks.g * (0.65 + 0.75 * fine) * smoothstep(0.36, 0.58, carNoise(vCar * 4.0 + 20.0)) + 0.16 * smoothstep(0.62, 0.85, big);
   float chip = smoothstep(1.00 - carWear * 0.80, 1.08 - carWear * 0.80, chipAt);
   float spot = smoothstep(0.80 - 0.10 * carWear, 0.84 - 0.10 * carWear, fine) * smoothstep(0.45, 0.7, big) * carWear;
   chip = max(chip, spot);
@@ -207,15 +275,25 @@ if (painted) {
   carSurface.z *= 1.0 - max(chip, scratch * 0.7);
 }
 // Dirt settles in seams, runs down the sides and climbs from the road.
-float low = smoothstep(0.75, 0.30, vCar.y);
+float low = smoothstep(0.62, 0.15, vPlace.y) * (zone == ${ZONES.indexOf('rim')} || zone == ${ZONES.indexOf('disc')} || zone == ${ZONES.indexOf('caliper')} ? 0.45 : 1.0);
 float runs = carNoise(vec3(vCar.x * 26.0, vCar.y * 1.6, vCar.z * 26.0)) * (1.0 - abs(vCarNormal.y));
 float seam = smoothstep(0.12, 0.55, masks.b);
-float dirt = seam * (0.55 + 0.6 * fine) + (low * 0.55 + 0.30 * runs * smoothstep(1.05, 0.55, vCar.y)) * smoothstep(0.30, 0.65, big + 0.25 * fine)
+float dirt = seam * (0.35 + 0.45 * fine) + (low * 0.55 + 0.30 * runs * smoothstep(1.05, 0.55, vPlace.y)) * smoothstep(0.30, 0.65, big + 0.25 * fine)
   + 0.42 * smoothstep(0.46, 0.72, big) * (0.5 + 0.8 * fine);
 dirt = clamp(dirt * (0.18 + carWear * 0.95), 0.0, 0.92) * (zone >= ${FIRST_LIGHT} && zone < ${FIRST_LIGHT + 5} ? 0.0 : 1.0);
 carBase = mix(carBase, vec3(0.030, 0.023, 0.016), dirt);
 carSurface.x = mix(carSurface.x, 0.85, dirt * 0.8);
 carSurface.z *= 1.0 - dirt;
+// Snow thrown up by the wheels: tail, sills and arches first, then whatever faces up.
+if (uSnow > 0.0 && zone != ${ZONES.indexOf('interior')} && zone != ${ZONES.indexOf('leather')} && zone != ${ZONES.indexOf('screen')}) {
+  float thrown = smoothstep(0.95, 0.25, vPlace.y) * (0.45 + 0.55 * smoothstep(-0.6, 2.0, vPlace.z)) + 0.55 * smoothstep(1.9, 2.25, vPlace.z);
+  float settled = smoothstep(0.55, 0.95, vCarNormal.y) * 0.5;
+  float cake = max(thrown, settled) + 0.45 * (big - 0.5) + 0.35 * (fine - 0.5) + 0.35 * seam;
+  float snow = smoothstep(1.0 - uSnow * 0.95, 1.12 - uSnow * 0.95, cake) * smoothstep(0.0, 0.08, uSnow);
+  carBase = mix(carBase, vec3(0.78, 0.82, 0.88) * (0.86 + 0.2 * fine), snow);
+  carSurface = mix(carSurface, vec4(0.92, 0.0, 0.0, 0.0), snow);
+  carGlow *= 1.0 - 0.75 * snow;
+}
 diffuseColor.rgb = carBase;
 `;
 
@@ -230,7 +308,7 @@ const FRAGMENT_DENTS = /* glsl */ `#include <normal_fragment_maps>
   vec3 r2 = cross(normal, px);
   float det = dot(px, r1);
   vec3 slope = sign(det) * (dFdx(height) * r1 + dFdy(height) * r2);
-  if (zone < 4) normal = normalize(abs(det) * normal - slope);
+  if (zone < 3) normal = normalize(abs(det) * normal - slope);
 }
 `;
 
@@ -242,35 +320,43 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   // Street lamps are point lights of 300 cd; their real shape comes from streetReflection.
   reflectedLight.directSpecular = min(reflectedLight.directSpecular * mix(1.0, ao, 0.8), vec3(0.16));
   vec3 worldNormal = normalize(inverseTransformDirection(normal, viewMatrix));
-  vec3 smoothNormal = normalize(vStreetNormal);
+  vec3 smoothNormal = normalize(vStreetNormal) * (gl_FrontFacing ? 1.0 : -1.0);
   vec3 coatNormal = normalize(mix(worldNormal, smoothNormal, 0.45));
   // Standing drops on anything that faces up.
-  float wetTop = uRain * smoothstep(0.25, 0.8, smoothNormal.y);
+  float wetTop = uRain * (1.0 - uStudio) * smoothstep(0.25, 0.8, smoothNormal.y);
   if (wetTop > 0.0) {
     vec2 grid = vCar.xz * 62.0;
     vec2 id = floor(grid);
     vec2 off = fract(grid) - 0.5 - 0.5 * (vec2(nsrHash(id + 40.0), nsrHash(id + 90.0)) - 0.5);
     float size = 0.12 + 0.22 * nsrHash(id + 140.0);
     float d = length(off);
+    // Fades out before the drops become smaller than a pixel and sparkle.
+    wetTop *= smoothstep(0.9, 0.3, max(length(dFdx(grid)), length(dFdy(grid))));
     float drop = smoothstep(size, size * 0.7, d) * step(0.45, nsrHash(id + 190.0));
     coatNormal = normalize(coatNormal + vec3(off.x, 0.0, off.y) * drop * 2.6 * wetTop);
   }
   vec3 mirrored = reflect(-toEye, coatNormal);
   float open_ = ao * ao;
-  float coat = max(carSurface.z, uWetness * 0.6 * (1.0 - 0.5 * dirt) * (zone == 6 ? 0.3 : 1.0));
+  float coat = max(carSurface.z, uWetness * (1.0 - uStudio) * 0.6 * (1.0 - 0.5 * dirt) * (zone == 6 ? 0.55 : zone == ${ZONES.indexOf('interior')} || zone == ${ZONES.indexOf('leather')} ? 0.0 : 1.0));
   // A worn, satin surface scatters most of the sheen at shallow angles.
   float grazing = pow(1.0 - clamp(dot(coatNormal, toEye), 0.0, 1.0), 5.0) * mix(0.12, 0.8, coat * coat);
   vec3 base = streetReflection(vNsrStraight, reflect(-toEye, worldNormal), roughnessFactor, uNight);
   vec3 f0 = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor);
   reflectedLight.indirectSpecular += base * (f0 + (1.0 - f0) * grazing * (1.0 - roughnessFactor)) * open_ * (1.0 - 0.5 * roughnessFactor);
   vec3 lacquer = streetReflection(vNsrStraight, mirrored, 0.02 + 0.10 * (1.0 - coat), uNight);
-  reflectedLight.indirectSpecular += lacquer * coat * (0.04 + 0.16 * uWetness + 0.8 * grazing) * open_;
+  reflectedLight.indirectSpecular += lacquer * coat * (0.05 + 0.16 * uWetness * (1.0 - uStudio) + 0.87 * grazing) * open_;
   // Light from the street as a whole, so the car never sinks into the dark.
   vec3 around = streetReflection(vNsrStraight, normalize(worldNormal + vec3(0.0, 0.25, 0.0)), 1.0, uNight);
-  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * 0.35;
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * mix(mix(0.10, 0.35, smoothstep(0.15, 0.85, vPlace.y)) * (zone == 6 ? 5.0 : 1.0), 0.25, uStudio);
   // Soft key from above and behind, as if the street behind the camera lit the car.
-  float key = pow(clamp(dot(worldNormal, vec3(0.10, 0.80, 0.59)) * 0.6 + 0.4, 0.0, 1.0), 1.5);
-  reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * vec3(1.0, 0.95, 0.84) * key * ao * 0.40 * uNight;
+  float key = pow(clamp(dot(worldNormal, vec3(0.10, 0.93, 0.35)) * 0.72 + 0.28, 0.0, 1.0), 1.7) * smoothstep(0.10, 0.92, vPlace.y);
+  if (uStudio > 0.5) reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * roomLight(vPlace, worldNormal) * mix(ao, 1.0, 0.15);
+  // Spill of the car's own lights on the panels around them.
+  vec2 toBar = vec2(max(abs(vPlace.x) - 0.85, 0.0), length(vec2(vPlace.y - 0.79, vPlace.z - 2.27)));
+  reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[8] * uZoneLight[0] * 0.055 * exp(-dot(toBar, toBar) * 90.0);
+  // Underglow, if the owner fitted any.
+  reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[10] * 1.2 * smoothstep(0.45, 0.05, vPlace.y) * (0.6 - 0.4 * worldNormal.y);
+  reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * vec3(1.0, 0.95, 0.84) * key * ao * 0.52 * uNight * (1.0 - uStudio);
 }
 `;
 
@@ -292,15 +378,16 @@ function extension(uniforms: HeroUniforms, decal: boolean): SurfaceExtension {
   };
 }
 
-const glassExtension: SurfaceExtension = {
+const glassExtension = (uStudio: IUniform<number>): SurfaceExtension => ({
   key: 'hero-glass',
   patch(shader) {
+    shader.uniforms['uStudio'] = uStudio;
     shader.vertexShader =
       'varying vec3 vStreetNormal;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStreetNormal = mat3(modelMatrix) * normal;');
     // FRAGMENT_HEAD of surfaces.ts comes first and declares nsrHash.
     shader.fragmentShader =
-      `varying vec3 vStreetNormal;\nuniform float uNight;\n${STREET_REFLECTION}\n` +
+      `varying vec3 vStreetNormal;\nuniform float uNight;\nuniform float uStudio;\n${STREET_REFLECTION}\n` +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         /* glsl */ `{
@@ -308,13 +395,13 @@ const glassExtension: SurfaceExtension = {
           vec3 n = normalize(vStreetNormal) * (gl_FrontFacing ? 1.0 : -1.0);
           float fresnel = 0.13 + 0.87 * pow(1.0 - clamp(dot(n, toEye), 0.0, 1.0), 5.0);
           vec3 seen = streetReflection(vNsrStraight, reflect(-toEye, n), 0.01, uNight);
-          outgoingLight = outgoingLight * 0.4 + seen * fresnel * 2.2;
+          outgoingLight = outgoingLight * 0.4 + min(seen * fresnel * 2.2, vec3(uStudio > 0.5 ? 0.16 : 4.0));
           diffuseColor.a = clamp(opacity + fresnel, 0.0, 1.0);
         }
         #include <opaque_fragment>`,
       );
   },
-};
+});
 
 export interface HeroMaterials {
   readonly body: MeshStandardMaterial;
@@ -328,19 +415,23 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
   const uniforms: HeroUniforms = {
     uZoneColor: { value: ZONES.map((zone) => new Color(FIXED[zone]?.[0] ?? 0x808080)) },
     uZoneSurface: { value: ZONES.map((zone) => new Vector4(...(FIXED[zone]?.slice(1) as [number, number, number, number] | undefined ?? [0.5, 0, 0, 0]))) },
-    uZoneLight: { value: [5, 4, 6, 6, 0.8] },
+    uZoneLight: { value: [5, 4, 6, 6, 0.8, 0] },
     uWear: { value: 0 },
     uDamage: { value: 0 },
+    uBrakeHeat: { value: 0 },
+    uSnow: { value: 0 },
+    uStudio: { value: 0 },
+    uCarInverse: { value: new Matrix4() },
     uLivery: { value: 0 },
     uDecals: { value: decals },
   };
-  const body = ctx.surfaces.standard({ roughness: 1, metalness: 0 }, 'surface', extension(uniforms, false));
+  const body = ctx.surfaces.standard({ roughness: 1, metalness: 0, side: DoubleSide }, 'surface', extension(uniforms, false));
   const ink = ctx.surfaces.standard(
     { roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 },
     'surface',
     extension(uniforms, true),
   );
-  const glass = ctx.surfaces.standard({ roughness: 0.05, transparent: true, opacity: 0.8, depthWrite: false }, 'none', glassExtension);
+  const glass = ctx.surfaces.standard({ roughness: 0.05, transparent: true, opacity: 0.8, depthWrite: false }, 'none', glassExtension(uniforms.uStudio));
   const zoneColor = (zone: Zone) => uniforms.uZoneColor.value[ZONES.indexOf(zone)]!;
 
   return {
@@ -355,6 +446,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
       }
       zoneColor('tail').set(config.lights);
       zoneColor('glow').set(config.glow);
+      zoneColor('accent2').set(config.paint.primary.color);
       glass.color.set(config.glass);
       uniforms.uWear.value = config.wear;
       uniforms.uLivery.value = LIVERIES.indexOf(config.livery);

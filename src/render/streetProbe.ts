@@ -90,6 +90,9 @@ export class StreetProbe {
     const camera = rig.children[this.face] as PerspectiveCamera;
     // Everything but the player's own car, which would block the view.
     camera.layers.mask = (1 << LAYER.SHARED) | (1 << LAYER.DETAIL) | (1 << LAYER.GROUND);
+    const hero = scene.getObjectByName('hero');
+    const heroShown = hero?.visible ?? false;
+    if (hero) hero.visible = false;
     const { uStreetA, uStreetB, uStreetOn } = this.street;
     const kept = [uStreetA.value, uStreetB.value, uniforms.uReflectionMap.value, uniforms.uReflectionStrength.value] as const;
     uStreetA.value = uStreetB.value = uniforms.uReflectionMap.value = null;
@@ -99,5 +102,6 @@ export class StreetProbe {
     renderer.render(scene, camera);
     [uStreetA.value, uStreetB.value, uniforms.uReflectionMap.value, uniforms.uReflectionStrength.value] = kept;
     uStreetOn.value = 1;
+    if (hero) hero.visible = heroShown;
   }
 }
