@@ -45,7 +45,7 @@ export const STAGE_LOOKS: Readonly<Record<Stage, StageLook>> = {
   1: DUSK,
   2: DUSK,
   3: { ...DUSK, wetness: 1, reflection: 1, roadRoughness: 0.8 },
-  4: NIGHT,
+  4: { ...NIGHT, hemi: 0.45, exposure: 0.75 },
   5: { ...HAZE, exposure: 0.85 },
   6: { ...HAZE, exposure: 0.6 },
 };

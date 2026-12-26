@@ -12,11 +12,11 @@ import {
   WebGLRenderTarget,
   type WebGLRenderer,
 } from 'three';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { LightEmitter } from '../core/lights';
 import { layerMask, stageFeatures, type Stage } from '../core/stages';
 import type { GameContext } from '../core/types';
+import { Bloom, BLOOM_TIGHT, BLOOM_WIDE } from './bloom';
 import { selectFaded, type PooledLight } from './lightPool';
 import type { RoadUniforms } from './surfaces';
 import { FULLSCREEN_VERTEX, MAX_VOLUME_LIGHTS, OUTPUT_FRAGMENT, VOLUME_FRAGMENT } from './postShaders';
@@ -44,7 +44,7 @@ export class Pipeline {
     depthTexture: new DepthTexture(1, 1, UnsignedIntType),
   });
   private readonly mirrorCamera = new PerspectiveCamera();
-  private readonly bloom = new UnrealBloomPass(new Vector2(1, 1), 0.22, 0.5, 1);
+  private readonly bloom = new Bloom();
   private readonly quad = new FullScreenQuad();
   private readonly volume = new ShaderMaterial({
     vertexShader: FULLSCREEN_VERTEX,
@@ -69,6 +69,8 @@ export class Pipeline {
     depthWrite: false,
     uniforms: {
       tColor: { value: null },
+      tBloom: { value: null },
+      uBloom: { value: 0 },
       uToneMap: { value: 1 },
       uExposure: { value: 1 },
       uGrade: { value: 1 },
@@ -131,11 +133,14 @@ export class Pipeline {
     if (features.volumetrics) this.updateVolumeLights(v);
     this.drawQuad(this.volume, this.postTarget);
 
-    if (features.bloom) {
-      this.bloom.render(renderer, this.postTarget, this.postTarget, 0, false);
-    }
-
     const o = this.output.uniforms as Record<string, { value: any }>;
+    o['uBloom']!.value = features.bloom ? 1 : 0;
+    if (features.bloom) {
+      // Clear air at stage 4 keeps the glow tight; haze spreads it.
+      const weights = features.volumetrics ? BLOOM_WIDE : BLOOM_TIGHT;
+      const left = slice.x / size.x;
+      o['tBloom']!.value = this.bloom.render(renderer, this.postTarget.texture, left, left + slice.width / size.x, weights);
+    }
     o['tColor']!.value = this.postTarget.texture;
     o['uToneMap']!.value = features.bloom ? 1 : 0;
     o['uExposure']!.value = exposure;

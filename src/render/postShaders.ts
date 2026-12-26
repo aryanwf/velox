@@ -45,6 +45,8 @@ void main() {
 export const OUTPUT_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tColor;
+uniform sampler2D tBloom;
+uniform float uBloom;
 uniform float uToneMap;
 uniform float uExposure;
 uniform float uGrade;
@@ -62,7 +64,9 @@ vec3 toSrgb(vec3 c) {
 }
 
 void main() {
-  vec3 color = texture2D(tColor, vUv).rgb * uExposure;
+  vec3 color = texture2D(tColor, vUv).rgb;
+  if (uBloom > 0.0) color += texture2D(tBloom, vUv).rgb * uBloom;
+  color *= uExposure;
   color = mix(clamp(color, 0.0, 1.0), aces(color), uToneMap);
   color = toSrgb(color);
 
