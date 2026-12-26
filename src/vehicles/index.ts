@@ -1,5 +1,6 @@
 import { lerpState, type GameContext, type VehiclesModule } from '../core/types';
 import { createFlyers } from './flyers';
+import { createGarage } from './garage';
 import { createHero } from './hero';
 import { createTraffic } from './traffic';
 
@@ -11,6 +12,13 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
   const updateTraffic = createTraffic(ctx, MAX_TRAFFIC);
 
   const updateFlyers = createFlyers(ctx);
+  const garage = createGarage(ctx, hero.studio);
+  // For screenshots: ?garage=yaw,pitch,distance
+  const view = new URLSearchParams(location.search).get('garage')?.split(',').map(Number);
+  if (view) {
+    garage.enter();
+    if (view.length === 3 && view.every(Number.isFinite)) garage.orbit(view[0]!, view[1]!, view[2]!);
+  }
 
   return {
     hero: hero.group,
@@ -19,13 +27,14 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
     },
     applyConfig: hero.applyConfig,
     attachPoint: hero.attachPoint,
-    garage: null,
+    garage,
     update(frame) {
       const { player } = frame.sim;
       const { s, x, yaw } = lerpState(player, frame.alpha);
       hero.update(player, x, ctx.space.toZ(s), yaw);
       updateTraffic(frame);
       updateFlyers(frame);
+      garage.pose(hero.group, frame.time);
     },
   };
 }
