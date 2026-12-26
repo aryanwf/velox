@@ -25,7 +25,7 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 
 - Teams import from `src/core/` and their own folder only, never from each other. `main.ts` connects the modules.
 - A change to `src/core/` goes in its own small PR, so that other teams see it. Adding is fine; renaming or changing meaning needs agreement from the teams that use it.
-- Team tests go in `tests/<team>/`.
+- Team tests go in `tests/<team>/` (`city`, `vehicles`, `graphics`, `gameplay`). Gameplay also updates `scripts/play.mjs` when the controls or menus change.
 - New npm dependencies need a foundation PR.
 
 ## Units and axes
@@ -52,6 +52,8 @@ The street is **simulated and built straight**. Shaders then bend it sideways ah
 - A custom `ShaderMaterial` has to apply the bend itself, using `uBend` and `uBendZ`.
 - Positions used on the CPU (a label, a particle) add `ctx.space.bendX(z)`. Registered lights are bent for you.
 - Bounding spheres do not know about the bend. If something disappears at the edge of the screen, enlarge its sphere.
+- `material.clone()` drops the bend and the wetness, because three.js does not copy shader hooks. Ask `ctx.surfaces` for a second material instead.
+- Shadow maps do not follow the bend. There are none now; Graphics would have to add the bend to the depth material first.
 - The bend is visual only: there is no sideways force in the physics.
 
 ## Road
@@ -91,7 +93,9 @@ Render       render.render(frame)   once, or twice during a wipe
 - A chunk is 64 m (`CHUNK_LENGTH`). Chunk `i` covers `s` from `64 i` to `64 (i + 1)`.
 - The pool has a fixed size, set by `quality.drawDistance`. Buffers are allocated once.
 - When a chunk falls more than 64 m behind the player it is refilled by `populate(index, rng)`. Its content must depend on the seed and the index alone.
-- At most one chunk is refilled per frame, except after a jump. Keep `populate` under 2 ms.
+- Driving refills at most one chunk per frame. A restart or `stepTo` refills all of them in one frame. Keep `populate` under 2 ms.
+- Draw random numbers in the same order at every `propDensity`: roll first, then decide whether to place. Otherwise each quality preset gets a different city.
+- Nothing is torn down: modules, materials and emitters live as long as the page. Allocate at start-up and reuse; changing the quality preset means reloading the page with `quality=` in the URL. Anything you do create while driving, you must also `dispose()`.
 - `place(z)` runs every frame and moves the group and its light emitters.
 
 ## Stages
@@ -132,14 +136,15 @@ Traffic is drawn at stage 0 even though the reel shows none, because the player 
 ## Materials
 
 ```ts
-ctx.surfaces.standard(params, wet)   // stages 1-6; wet: 'road' | 'surface' | 'none'
+ctx.surfaces.standard(params, wet, extension)   // stages 1-6; wet: 'road' | 'surface' | 'none'
 ctx.surfaces.flat(color)             // stage 0
 ctx.surfaces.bend(material)          // any other built-in material
 ```
 
 - `'road'` gets puddles and the planar reflection. Use it only for flat surfaces at y ≈ 0 on `LAYER.GROUND`.
 - `'surface'` gets darker and glossier in the wet. `'none'` ignores wetness.
-- Do not set `onBeforeCompile` on these materials: it would replace ours. Ask Graphics for a hook.
+- Do not set `onBeforeCompile` on these materials: it would replace ours. Pass a `SurfaceExtension` (`src/core/types.ts`) to add your own shader code, for example an atlas lookup per instance. `uTime`, `uWetness`, `uRipple`, `uRoadRoughness`, `uEmissiveScale`, `vNsrStraight` and `vNsrWorld` are already declared in the fragment shader, and `uBend` and `uBendZ` in the vertex shader; do not declare them again.
+- Give an instanced mesh its `instanceColor` before the first frame. One that appears later recompiles the material.
 - Vertex and instance colours also tint `emissive`, so one instanced mesh can hold signs of many colours.
 
 ## Bloom and light
@@ -155,11 +160,13 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 
 - Never add a three.js light to the scene. Changing the number of lights recompiles every shader.
 - Render gives a fixed pool of real lights to the strongest emitters near the camera, and draws glow for the strongest with `volumetric > 0`. The pool sizes are in the quality preset.
+- The real-light pool is small (4 at `low`, 8 at `high`) and the hero already takes 3. Traffic must not register one light per car: use emissive surfaces and reflections instead.
 - Emitters are cheap, but register groups: one per lamp or large sign, none per window.
 
 ## Reflections and wetness
 
 - The mirror is a second render of the scene from below y = 0, at `quality.reflectionScale` of the screen size. **Everything reflected is drawn twice.** Put small or low props on `DETAIL_NO_REFLECT`.
+- The mirror has no clipping plane: a reflected mesh that reaches below y = 0 can cover the reflection. Keep it above.
 - There is one puddle map (`ctx.wetness`), a 32 m tile. Shaders sample `uPuddleMap` at straight world `xz / 32`; the simulation calls `ctx.wetness.puddleAt(x, s)`. Both read the same data, so spray and grip match what is on screen.
 - `uWetness` is the overall amount and is 0 below stage 3.
 
