@@ -3,6 +3,8 @@ import type {
   IUniform,
   Material,
   Matrix4,
+  MeshDepthMaterial,
+  MeshDepthMaterialParameters,
   MeshStandardMaterial,
   MeshStandardMaterialParameters,
   Object3D,
@@ -295,6 +297,8 @@ export interface SurfaceFactory {
   standard(params: MeshStandardMaterialParameters, wet?: WetKind, extension?: SurfaceExtension, placement?: Placement): MeshStandardMaterial;
   /** Stage 0: plain diffuse colour, no textures. */
   flat(color: number | Color, options?: { map?: Texture; vertexColors?: boolean }, placement?: Placement): Material;
+  /** Depth of a shadow caster. It must be placed, and changed by the extension, exactly like its visible material. */
+  depth(extension?: SurfaceExtension, placement?: Placement, params?: MeshDepthMaterialParameters): MeshDepthMaterial;
   /** Adds the road bend to any other built-in three.js material. Required for everything placed along the street. */
   bend<T extends Material>(material: T, placement?: Placement): T;
 }
@@ -348,6 +352,8 @@ export interface WorldModule {
   readonly parked: readonly ParkedVehicle[];
   update(frame: FrameInfo): void;
   readonly stats: { readonly chunks: number };
+  /** The light and air of this map. Left out: the looks of the city. */
+  readonly environment?: MapEnvironment;
   /** Metres ahead at which the map ends, when that is not quality.drawDistance. */
   readonly drawDistance?: number;
   /** Frees everything the map made. Needed once maps change without a page reload. */

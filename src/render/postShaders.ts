@@ -14,6 +14,7 @@ uniform float uBloom;
 uniform float uToneMap;
 uniform float uExposure;
 uniform float uGrade;
+uniform float uGoldenHour;
 uniform vec3 uLift;
 uniform vec2 uSize;
 /** Wipe line in pixels, negative when there is none. */
@@ -50,6 +51,16 @@ vec3 grade(vec3 c) {
   vec2 p = (vUv - vec2(0.5, 0.56)) * vec2(1.0, 1.05);
   c *= 1.0 - 0.95 * smoothstep(0.08, 0.62, dot(p, p));
   return c;
+}
+
+/** Low sun on snow: cream highlights, blue shade that keeps its detail, a soft shoulder. */
+vec3 goldenHour(vec3 c) {
+  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c *= mix(vec3(0.80, 0.93, 1.20), vec3(1.05, 0.995, 0.90), smoothstep(0.12, 0.70, luma));
+  c = mix(vec3(luma), c, 1.10);
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.45);
+  vec2 p = vUv - 0.5;
+  return c * (1.0 - 0.42 * smoothstep(0.12, 0.62, dot(p, p)));
 }
 
 void main() {
@@ -94,7 +105,7 @@ void main() {
   color = toSrgb(clamp(color, 0.0, 1.0));
   // Ungraded haze is milky: its black is a warm grey.
   color = uLift + color * (1.0 - uLift);
-  if (uGrade > 0.0) color = grade(color);
+  if (uGrade > 0.0) color = uGoldenHour > 0.0 ? goldenHour(color) : grade(color);
 
   if (uWipeX >= 0.0) {
     float d = abs(gl_FragCoord.x - uWipeX) / uSize.y * 1080.0;

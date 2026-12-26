@@ -16,6 +16,8 @@ uniform mat4 uWorldToUv;
 /** Camera travel while the shutter is open, and the shutter itself in seconds. */
 uniform vec3 uTravel;
 uniform float uShutter;
+/** Share of its real motion that the ground shows. */
+uniform float uGround;
 uniform vec2 uSize;
 uniform float uBend;
 uniform float uBendZ;
@@ -49,7 +51,7 @@ void main() {
     }
   } else {
     // Wet road mostly shows reflections, which move far less than the asphalt under them.
-    amount = 0.28;
+    amount = uGround;
   }
   vec4 then = uWorldToUv * vec4(before, 1.0);
   vec2 pixels = (vUv - then.xy / then.w) * uSize * amount;
@@ -140,6 +142,7 @@ export class MotionBlur {
         uWorldToUv: { value: new Matrix4() },
         uTravel: { value: new Vector3() },
         uShutter: { value: 0 },
+        uGround: { value: 0.28 },
         uSize: { value: this.size },
         uBend,
         uBendZ,
@@ -179,6 +182,7 @@ export class MotionBlur {
     // The camera follows the car sideways with a lag.
     (u['uTravel']!.value as Vector3).set(sideways(player) * 0.5 * shutter, 0, -player.speed * shutter);
     u['uShutter']!.value = shutter;
+    u['uGround']!.value = this.ctx.uniforms.uWetness.value > 0 ? 0.28 : 1;
     u['uCount']!.value = this.boxes.count;
     this.draw(this.velocityMaterial, this.velocity);
     const g = this.gatherMaterial.uniforms;

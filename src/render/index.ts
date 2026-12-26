@@ -24,6 +24,7 @@ import type { FrameInfo, GameContext, RenderModule, SharedUniforms } from '../co
 import type { WetnessField } from '../core/wetness';
 import { selectFaded, type PooledLight } from './lightPool';
 import { STAGE_LOOKS, type StageLook } from './looks';
+import { MapShadows } from './mapShadows';
 import { Particles } from './particles';
 import { Pipeline } from './pipeline';
 import { QUALITY_PRESETS } from './quality';
@@ -100,6 +101,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   let moveSpray: (frame: FrameInfo) => void = () => {};
   let warm = false;
   let environment: MapEnvironment | null = null;
+  let shadows: MapShadows | null = null;
   let setSky: (look: StageLook) => void = () => {};
 
   function applyStage(target: Stage): void {
@@ -124,7 +126,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     ctx!.stageMaterials.apply(target);
   }
 
-  /** A map's own light and air, over the looks of the city. Shadows, grades, shafts, snowfall and mirrorY follow in later PRs. */
+  /** A map's own light and air, over the looks of the city. The volumetric pass draws its fog; shafts and snowfall follow. */
   function applyEnvironment(env: MapEnvironment): void {
     const { scene } = ctx!;
     const dome = scene.getObjectByName('sky');
@@ -137,7 +139,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     sun.color.copy(env.sun.color);
     sun.intensity = env.sun.intensity;
     fog.color.copy(env.fog.color);
-    fog.density = env.fog.density;
+    fog.density = 0;
     uniforms.uNight.value = env.night;
     uniforms.uEmissiveScale.value = env.night;
     uniforms.uWetness.value = env.wetness;
@@ -177,6 +179,12 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
 
     setEnvironment(next) {
       environment = next;
+      if (!next || !ctx || !pipeline) return;
+      pipeline.environment = next;
+      if (!next.shadows) return;
+      // One sun with shadows for the two plain lights. Before the first frame, so that no shader is built twice.
+      ctx.scene.remove(sun, hemi);
+      shadows = new MapShadows(renderer, ctx, next);
     },
 
     resize(width, height) {
@@ -203,6 +211,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveRain(frame);
       moveSplashes(frame);
       moveSpray(frame);
+      shadows?.update();
       ctx.camera.updateMatrixWorld();
       ctx.scene.updateMatrixWorld();
 

@@ -13,6 +13,7 @@ import {
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { layerMask, stageFeatures, type Stage } from '../core/stages';
+import type { MapEnvironment } from '../core/environment';
 import type { FrameInfo, GameContext } from '../core/types';
 import { ANTIALIAS_FRAGMENT } from './antialias';
 import { Bloom, BLOOM_TIGHT, BLOOM_WIDE } from './bloom';
@@ -33,6 +34,8 @@ export interface Slice {
 }
 
 const BIAS = new Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+
+const NO_LIFT = [0, 0, 0] as const;
 
 const MIRROR_MARGIN = 1.12;
 
@@ -68,6 +71,7 @@ export class Pipeline {
       uToneMap: { value: 1 },
       uExposure: { value: 1 },
       uGrade: { value: 1 },
+      uGoldenHour: { value: 0 },
       uLift: { value: new Vector3() },
       uSize: { value: this.size },
       uWipeX: { value: -1 },
@@ -85,6 +89,8 @@ export class Pipeline {
     uniforms: { tColor: { value: this.finalTarget.texture }, uSize: { value: this.size }, uTime: { value: 0 }, uGrain: { value: 0 } },
   });
   private readonly occlusion: Occlusion;
+  /** Set on maps that bring their own light. */
+  environment: MapEnvironment | null = null;
   private readonly uvToWorld = new Matrix4();
   private readonly forward = new Vector3();
   private readonly target = new Vector3();
@@ -136,8 +142,9 @@ export class Pipeline {
     const features = stageFeatures(stage);
     const indoors = ctx.uniforms.uIndoors.value > 0;
 
-    if (features.volumetrics) this.volumetrics.prepare(STAGE_LOOKS[stage]);
-    if (features.reflections) this.renderMirror(stage);
+    const map = this.environment;
+    if (features.volumetrics) this.volumetrics.prepare(STAGE_LOOKS[stage], map);
+    if (features.reflections && map?.mirrorY !== null) this.renderMirror(stage, map?.mirrorY ?? 0);
 
     this.sceneTarget.scissorTest = true;
     this.sceneTarget.scissor.set(slice.x, 0, slice.width, size.y);
@@ -168,7 +175,8 @@ export class Pipeline {
     o['uToneMap']!.value = features.bloom ? 1 : 0;
     o['uExposure']!.value = exposure;
     o['uGrade']!.value = features.grade ? 1 : 0;
-    (o['uLift']!.value as Vector3).fromArray(STAGE_LOOKS[stage].lift);
+    (o['uLift']!.value as Vector3).fromArray(map ? NO_LIFT : STAGE_LOOKS[stage].lift);
+    o['uGoldenHour']!.value = map?.grade === 'goldenHour' ? 1 : 0;
     o['uBoost']!.value = features.grade && !indoors ? frame.sim.feel.boost : 0;
     o['uWipeX']!.value = wipeX;
     this.lens.update(frame, size.x / size.y, features.grade && !indoors ? ctx.uniforms.uRain.value : 0);
@@ -187,7 +195,8 @@ export class Pipeline {
     renderer.setScissorTest(false);
   }
 
-  private renderMirror(stage: Stage): void {
+  /** `level` is the height of the mirror plane. */
+  private renderMirror(stage: Stage, level: number): void {
     const { scene, camera, uniforms } = this.ctx;
     const mirror = this.mirrorCamera;
     camera.updateMatrixWorld();
@@ -195,8 +204,8 @@ export class Pipeline {
     mirror.position.setFromMatrixPosition(camera.matrixWorld);
     this.target.copy(mirror.position).add(this.forward);
     mirror.up.setFromMatrixColumn(camera.matrixWorld, 1);
-    mirror.position.y *= -1;
-    this.target.y *= -1;
+    mirror.position.y = 2 * level - mirror.position.y;
+    this.target.y = 2 * level - this.target.y;
     mirror.up.y *= -1;
     mirror.lookAt(this.target);
     mirror.near = camera.near;
@@ -214,7 +223,8 @@ export class Pipeline {
       .multiply(mirror.matrixWorldInverse);
     this.road.uReflectionInverse.value.copy(uniforms.uReflectionMatrix.value).invert();
     this.renderer.setRenderTarget(this.mirrorTarget);
-    const volumetrics = stageFeatures(stage).volumetrics;
+    // The haze of the mirror image is worked out for a plane at 0.
+    const volumetrics = stageFeatures(stage).volumetrics && !this.environment;
     // The blend that follows builds the mipmaps.
     this.mirrorTarget.texture.generateMipmaps = !volumetrics;
     // Vehicles read the mirror image too, but not while it is being drawn.
