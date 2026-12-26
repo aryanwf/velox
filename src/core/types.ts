@@ -249,6 +249,8 @@ export interface SharedUniforms {
   readonly uShelter: IUniform<Vector2>;
   /** Dims emissive surfaces before stage 4. */
   readonly uEmissiveScale: IUniform<number>;
+  /** 1 while the showroom is on screen: no rain, spray, lens drops or motion blur. Written by vehicles. */
+  readonly uIndoors: IUniform<number>;
   /** Drawing buffer size in pixels. */
   readonly uResolution: IUniform<Vector2>;
 }

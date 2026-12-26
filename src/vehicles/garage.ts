@@ -131,12 +131,14 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
       active = true;
       room.visible = true;
       studio.value = 1;
+      ctx.uniforms.uIndoors.value = 1;
     },
     exit() {
       if (!active) return;
       active = false;
       room.visible = false;
       studio.value = 0;
+      ctx.uniforms.uIndoors.value = 0;
       for (const object of hidden) object.visible = true;
       hidden.length = 0;
     },
