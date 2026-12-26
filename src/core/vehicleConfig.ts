@@ -8,7 +8,7 @@ export const VEHICLE_CONFIG_VERSION = 1;
 /** '#rrggbb', lower case: what <input type="color"> gives. */
 export type HexColor = `#${string}`;
 
-export const VEHICLE_MODELS = ['h7', 'sprinter', 'muscle', 'cruiser'] as const;
+export const VEHICLE_MODELS = ['h7', 'hatch', 'muscle', 'rally', 'gt', 'hyper'] as const;
 export type VehicleModelId = (typeof VEHICLE_MODELS)[number];
 
 /** Paint zones. `primary` is the body, `secondary` the replacement and contrast panels, `accent` the stripes, `trim` the dark parts. */
@@ -45,20 +45,20 @@ export const PART_CATALOG = {
     { id: 'gt', label: 'GT wing' },
     { id: 'none', label: 'No spoiler' },
   ],
-  diffuser: [
-    { id: 'stock', label: 'Finned diffuser' },
+  rearBumper: [
+    { id: 'stock', label: 'Stock diffuser' },
     { id: 'race', label: 'Race tunnel' },
-    { id: 'guard', label: 'Skid guard' },
+    { id: 'street', label: 'Street bumper' },
   ],
-  thrusters: [
-    { id: 'stock', label: 'Twin turbine' },
-    { id: 'vector', label: 'Vectoring petals' },
-    { id: 'quad', label: 'Quad jets' },
+  rims: [
+    { id: 'stock', label: 'Stock alloys' },
+    { id: 'mesh', label: 'Mesh' },
+    { id: 'dish', label: 'Deep dish' },
   ],
-  pods: [
-    { id: 'stock', label: 'Finned drums' },
-    { id: 'ring', label: 'Open rings' },
-    { id: 'shrouded', label: 'Shrouded discs' },
+  tyres: [
+    { id: 'stock', label: 'Sport' },
+    { id: 'slick', label: 'Semi-slick' },
+    { id: 'rally', label: 'Rally' },
   ],
 } as const;
 
@@ -77,7 +77,7 @@ export interface VehicleConfig {
   glass: HexColor;
   /** Tail lamps and light bar. */
   lights: HexColor;
-  /** Thrusters, pods and underglow. */
+  /** Underglow. Black is off. */
   glow: HexColor;
   /** 0 pristine .. 1 battered. Cosmetic; crash damage is PlayerState.damage. */
   wear: number;
@@ -87,31 +87,43 @@ export interface VehicleConfig {
   parts: PartSelection;
 }
 
-/** The reel's weathered yellow #07. A fresh copy each time, so callers may edit it. */
+type Look = Pick<VehicleConfig, 'wear' | 'livery' | 'number'> & { readonly paint: Partial<Record<PaintZone, Paint>> };
+
+/** How each car leaves the factory, where it differs from the #07. */
+const FACTORY: Record<VehicleModelId, Look> = {
+  h7: { paint: {}, wear: 0.6, livery: 'works', number: '07' },
+  hatch: { paint: { primary: { color: '#c8ccd0', finish: 'pearl' }, secondary: { color: '#16181b', finish: 'gloss' }, accent: { color: '#c01818', finish: 'gloss' } }, wear: 0, livery: 'none', number: '' },
+  muscle: { paint: { primary: { color: '#5c0f14', finish: 'metallic' }, secondary: { color: '#111315', finish: 'satin' }, accent: { color: '#e8e4da', finish: 'gloss' } }, wear: 0, livery: 'stripes', number: '' },
+  rally: { paint: { primary: { color: '#1d4fa8', finish: 'pearl' }, secondary: { color: '#e9ecef', finish: 'gloss' }, accent: { color: '#ff7a1a', finish: 'gloss' } }, wear: 0.25, livery: 'splinter', number: '24' },
+  gt: { paint: { primary: { color: '#31443a', finish: 'metallic' }, secondary: { color: '#1a1d1f', finish: 'gloss' }, accent: { color: '#b9a77a', finish: 'satin' } }, wear: 0, livery: 'none', number: '' },
+  hyper: { paint: { primary: { color: '#23262b', finish: 'metallic' }, secondary: { color: '#0d0f11', finish: 'gloss' }, accent: { color: '#ff5a1f', finish: 'gloss' } }, wear: 0, livery: 'none', number: '' },
+};
+
+/** The car as it is sold: the weathered yellow #07, or one of the others in factory paint. A fresh copy each time. */
 export function defaultVehicleConfig(model: VehicleModelId = 'h7'): VehicleConfig {
+  const { paint, ...look } = FACTORY[model];
+  const zone = (name: PaintZone, fallback: Paint): Paint => ({ ...(paint[name] ?? fallback) });
   return {
     version: VEHICLE_CONFIG_VERSION,
     model,
     paint: {
-      primary: { color: '#e6ad0c', finish: 'satin' },
-      secondary: { color: '#b9c3ca', finish: 'matte' },
-      accent: { color: '#101214', finish: 'satin' },
-      trim: { color: '#14171a', finish: 'satin' },
+      primary: zone('primary', { color: '#e6ad0c', finish: 'satin' }),
+      secondary: zone('secondary', { color: '#98a5ad', finish: 'matte' }),
+      accent: zone('accent', { color: '#101214', finish: 'satin' }),
+      trim: zone('trim', { color: '#14171a', finish: 'satin' }),
     },
     glass: '#0c1a1e',
     lights: '#ff2a10',
-    glow: '#6fe4ff',
-    wear: 0.6,
-    livery: 'works',
-    number: '07',
+    glow: '#000000',
+    ...look,
     parts: {
       frontBumper: 'stock',
       hood: 'stock',
       sideSkirts: 'stock',
       spoiler: 'stock',
-      diffuser: 'stock',
-      thrusters: 'stock',
-      pods: 'stock',
+      rearBumper: 'stock',
+      rims: 'stock',
+      tyres: 'stock',
     },
   };
 }
