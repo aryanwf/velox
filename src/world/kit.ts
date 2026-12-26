@@ -40,7 +40,13 @@ export type KitName =
   | 'adPanel'
   | 'shelter'
   | 'kiosk'
-  | 'treePlanter';
+  | 'treePlanter'
+  | 'guardRail'
+  | 'jersey'
+  | 'hoarding'
+  | 'cone'
+  | 'pipeBridge'
+  | 'lightString';
 
 export type Kit = Record<KitName, BufferGeometry>;
 
@@ -811,6 +817,80 @@ function treePlanter(b: Builder): void {
   }
 }
 
+/** Kerb-side parts are 4 m modules along z that join end to end; the road is towards -X. */
+const MODULE = 4;
+
+function guardRail(b: Builder): void {
+  const reflector = light(1, 0.62, 0.2, 1.6);
+  for (const y of [0.98, 0.62]) b.bar([0, y, -MODULE / 2], [0, y, MODULE / 2], 0.05, 0.07, STEEL);
+  b.box(-0.05, 0, -0.04, 0.05, 1.06, 0.04, STEEL, 'xXYzZ');
+  b.box(-0.04, 0.72, 0.042, 0.04, 0.88, 0.05, reflector, 'xZ');
+  b.bar([0, 0.12, -MODULE / 2], [0, 0.12, MODULE / 2], 0.03, 0.03, IRON);
+}
+
+function jersey(b: Builder): void {
+  const end = MODULE / 2 - 0.03;
+  b.taper(0, [-0.3, -end, 0.3, end], 0.25, [-0.17, -end, 0.17, end], CONCRETE, 'xXzZ');
+  b.taper(0.25, [-0.17, -end, 0.17, end], 0.85, [-0.09, -end, 0.09, end], CONCRETE, 'xXzZY');
+  // A reflector post on every block gives the row its rhythm.
+  b.box(-0.05, 0.85, -0.03, 0.05, 1.12, 0.03, BLACK, 'xXYzZ');
+  b.box(-0.06, 0.95, -0.035, 0.06, 1.1, 0.035, light(1, 0.45, 0.1, 3), 'xXzZ');
+}
+
+function hoarding(b: Builder): void {
+  const board = paint(LAYER_OF.paintedMetal, 0.1, 0.12, 0.13);
+  const white = paint(METAL, 0.42, 0.42, 0.4);
+  const red = paint(METAL, 0.34, 0.05, 0.03);
+  const half = MODULE / 2;
+  b.box(-0.03, 0.06, -half, 0.03, 2.3, half, board, 'xXY');
+  for (const z of [-half + 0.06, 0]) b.box(-0.09, 0, z - 0.05, -0.03, 2.4, z + 0.05, STEEL, 'xYzZ');
+  // Slanted warning blocks along the board.
+  for (let i = 0; i < 4; i++) {
+    const z = -half + i;
+    const m = i % 2 ? white : red;
+    b.face([[-0.035, 0.95, z], [-0.035, 0.95, z + 1], [-0.035, 1.25, z + 1], [-0.035, 1.25, z]], m);
+  }
+  b.bar([0.03, 0.1, half - 0.1], [0.9, 0.05, half - 0.1], 0.06, 0.06, IRON);
+  b.box(-0.09, 2.4, -0.08, 0.05, 2.56, 0.08, light(1, 0.42, 0.08, 4), 'xXYzZ');
+}
+
+function cone(b: Builder): void {
+  const orange = paint(METAL, 0.42, 0.1, 0.02);
+  const white = paint(METAL, 0.45, 0.45, 0.43);
+  b.box(-0.19, 0, -0.19, 0.19, 0.04, 0.19, BLACK, 'xXYzZ');
+  b.tube([0, 0.04, 0], [0, 0.3, 0], 0.14, 0.095, 8, orange);
+  b.tube([0, 0.3, 0], [0, 0.48, 0], 0.095, 0.065, 8, white);
+  b.tube([0, 0.48, 0], [0, 0.74, 0], 0.065, 0.025, 8, orange, 'b');
+}
+
+/** Service pipes crossing the street in a light truss. */
+function pipeBridge(b: Builder): void {
+  const [w, y] = [10.5, 8.2];
+  for (const [dy, dz, r] of [[0.45, -0.35, 0.26], [0.4, 0.3, 0.2], [0.95, 0, 0.14]] as const) {
+    b.tube([-w, y + dy, dz], [w, y + dy, dz], r, r, 8, dz === 0 ? RUST : STEEL);
+  }
+  for (const z of [-0.7, 0.7]) {
+    b.bar([-w, y, z], [w, y, z], 0.1, 0.16, IRON);
+    b.bar([-w, y + 1.3, z], [w, y + 1.3, z], 0.1, 0.12, IRON);
+    for (let i = 0; i < 10; i++) {
+      const x = -w + i * (w / 5);
+      const up = i % 2;
+      b.bar([x, y + (up ? 1.3 : 0), z], [x + w / 5, y + (up ? 0 : 1.3), z], 0.06, 0.08, IRON);
+    }
+  }
+  for (let i = 0; i <= 5; i++) b.bar([-w + i * (w / 2.5), y, -0.7], [-w + i * (w / 2.5), y, 0.7], 0.1, 0.12, IRON);
+}
+
+/** A sagging cable with small warm bulbs. */
+function lightString(b: Builder): void {
+  const at = (t: number): Vector3 => new Vector3(-10 + 20 * t, -1.1 * 4 * t * (1 - t), 0);
+  b.sweep(Array.from({ length: 13 }, (_, i) => at(i / 12)), 0.02, 3, BLACK);
+  for (let i = 1; i < 12; i++) {
+    const p = at(i / 12);
+    b.box(p.x - 0.07, p.y - 0.2, -0.07, p.x + 0.07, p.y - 0.04, 0.07, light(1, 0.7, 0.38, 6), 'xXyzZ');
+  }
+}
+
 /** Builds every part once; share the geometries between all instances. Axes and origins are per part. */
 export function createKit(): Kit {
   const make = (draw: (b: Builder) => void): BufferGeometry => {
@@ -847,6 +927,12 @@ export function createKit(): Kit {
     shelter: make(shelter),
     kiosk: make(kiosk),
     treePlanter: make(treePlanter),
+    guardRail: make(guardRail),
+    jersey: make(jersey),
+    hoarding: make(hoarding),
+    cone: make(cone),
+    pipeBridge: make(pipeBridge),
+    lightString: make(lightString),
   };
 }
 
