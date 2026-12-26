@@ -27,13 +27,8 @@ export function createGame(ctx: GameContext): GameModule {
   const updateSparks = createSparks(ctx);
   const session = createSession(ctx, sim);
 
-  const input = new Input(window, ctx.preferences, (press) => {
-    if (press === 'pause') {
-      if (sim.mode === 'playing') session.actions.pause();
-      else if (sim.mode === 'paused') session.actions.resume();
-      else if (input.usingPad && sim.mode === 'menu') session.actions.start('free');
-    } else if (sim.mode === 'menu') session.actions.start('free');
-  });
+  // Pausing and starting are up to the menus in src/ui/.
+  const input = new Input(window, ctx.preferences);
 
   const degrees = (radians: number) => ((radians * 180) / Math.PI).toFixed(1);
   const updatePanel = query.get('tune') === '1'

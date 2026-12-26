@@ -28,16 +28,14 @@ const PAD_RIGHT = 15;
  */
 export class Input {
   readonly controls = neutral();
-  /** The gamepad was touched last. */
-  usingPad = false;
   private readonly down = new Set<string>();
-  private padPause = false;
+  /** The gamepad was touched last. */
+  private usingPad = false;
   private lastRumble = 0;
 
   constructor(
     target: Window,
     private readonly preferences: Preferences,
-    private readonly onPress: (press: 'pause' | 'start') => void,
   ) {
     target.addEventListener('keydown', (e) => {
       // Typing in a field or working a menu control is not driving.
@@ -48,8 +46,6 @@ export class Input {
       this.usingPad = false;
       this.down.add(e.code);
       this.refresh();
-      if (action === 'pause') onPress('pause');
-      else if (e.code === 'Enter') onPress('start');
     });
     target.addEventListener('keyup', (e) => {
       this.down.delete(e.code);
@@ -116,8 +112,5 @@ export class Input {
     c.shiftDown ||= held('shiftDown') > 0.5;
     c.digital = !this.usingPad || across !== 0;
     c.recover ||= held('recover') > 0.5;
-    const pause = held('pause') > 0.5;
-    if (pause && !this.padPause) this.onPress('pause');
-    this.padPause = pause;
   }
 }

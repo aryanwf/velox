@@ -61,7 +61,10 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
     await page.waitForTimeout(500);
     after = await state();
     check('P pauses', after.mode === 'paused' && after.position.s === before.position.s, `${after.mode}, moved ${(after.position.s - before.position.s).toFixed(2)} m`);
-    await page.keyboard.press('KeyP');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    after = await state();
+    check('Escape resumes', after.mode === 'playing', after.mode);
 
     await page.keyboard.press('Digit0');
     await page.waitForTimeout(100);
@@ -76,6 +79,20 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
     after = await state();
     check('the wipe finishes', !after.wiping, `wiping ${after.wiping}`);
     errors.push(...after.errors);
+
+    const focused = () => page.evaluate(() => document.activeElement?.textContent ?? '');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('ArrowUp');
+    await page.waitForTimeout(100);
+    const last = await focused();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(200);
+    const again = await focused();
+    check('End run, by keyboard alone, leads to the results', last === 'End run' && again === 'Drive again', `${last}, then ${again}`);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(200);
+    after = await state();
+    check('Drive again starts a new run', after.mode === 'playing' && after.position.s < 60, `${after.mode} at ${after.position.s.toFixed(0)} m`);
   }
 
   // stepTo and restarts jump along the road. The picture must not depend on where the jump started.
