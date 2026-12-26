@@ -64,7 +64,7 @@ const LIMITS: Record<KitName, number> = {
   startGantry: 260,
   startLine: 100,
   gridBox: 6,
-  grandstand: 90,
+  grandstand: 120,
   crowd: 1400,
 };
 

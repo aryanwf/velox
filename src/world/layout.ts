@@ -253,7 +253,7 @@ function streetWall(plan: ChunkPlan, side: number, rng: Rng, density: number): v
     const floors = 4 + rng.int(6);
     const b: Building = {
       side,
-      front: ROAD.buildingLine + rng.pick([0, 0.2, 0.5, 0.9, 1.4]),
+      front: ROAD.buildingLine + setback + rng.pick([0, 0.2, 0.5, 0.9, 1.4]),
       depth: 15,
       z: z - width / 2,
       width: width - 0.04,

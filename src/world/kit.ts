@@ -1257,7 +1257,8 @@ function grandstand(b: Builder): void {
 
 /** People in the seats of one stand, simple enough for hundreds: a coat, a head and sometimes a raised arm. */
 function crowd(b: Builder): void {
-  const random = mulberry(77);
+  let state = 77;
+  const random = (): number => (state = (state * 16807) % 2147483647) / 2147483647;
   const coats = [[0.03, 0.035, 0.045], [0.1, 0.09, 0.075], [0.22, 0.035, 0.025], [0.04, 0.07, 0.12], [0.3, 0.2, 0.03], [0.16, 0.16, 0.15], [0.03, 0.09, 0.1]] as const;
   const { length, rows, depth, rise, base } = STAND;
   for (let row = 0; row < rows; row++) {

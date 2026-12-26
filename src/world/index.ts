@@ -79,6 +79,19 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   tank: { max: 5, reach: 512, reflect: true },
   chimney: { max: 2, reach: 1000 },
   crane: { max: 2, reach: 1000 },
+  rumble: { max: 20, reach: 320 },
+  tyreWall: { max: 14, reach: 256 },
+  catchFence: { max: 18, reach: 256 },
+  chevronL: { max: 5, reach: 384, reflect: true },
+  chevronR: { max: 5, reach: 384, reflect: true },
+  brake1: { max: 2, reach: 320, reflect: true },
+  brake2: { max: 2, reach: 320, reflect: true },
+  brake3: { max: 2, reach: 320, reflect: true },
+  startGantry: { max: 1, reach: 1000, reflect: true },
+  startLine: { max: 1, reach: 320 },
+  gridBox: { max: 6, reach: 192 },
+  grandstand: { max: 8, reach: 384, reflect: true },
+  crowd: { max: 8, reach: 256 },
 };
 
 /** Metres ahead at which parked vehicles are still drawn. */
