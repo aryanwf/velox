@@ -6,8 +6,8 @@ import type { GameContext, SurfaceExtension } from '../core/types';
  * What a surface is comes from two vertex attributes written by tools/blender/traffic/output.py:
  *   _col  sRGB colour, and how much of the instance's paint replaces it
  *   _mat  roughness, metalness, ambient occlusion, kind x 20
- * _lamps and _pods hold the light that the vehicle's own lamps and pods throw on it, baked in Blender;
- * on the number plate they are its texture coordinates.
+ * _glow holds the light that the vehicle's own lamps throw on it, baked in Blender.
+ * On the number plate, _glow and _extra are its texture coordinates.
  */
 
 /** Dents: how far the skin is pushed in, metres. The same function moves the vertices and bends the light. */
@@ -42,8 +42,8 @@ const VERTEX_HEAD = /* glsl */ `
 ${DENTS}
 attribute vec4 _col;
 attribute vec4 _mat;
-attribute float _lamps;
-attribute float _pods;
+attribute float _glow;
+attribute float _extra;
 attribute vec4 iPaint;
 attribute vec4 iState;
 attribute vec4 iMore;
@@ -65,7 +65,7 @@ vCarState = iState;
 vCarMore = iMore;
 vCarPos = position * iState.w;
 vCarNormal = normal;
-vCarSpill = vec2(_lamps, _pods);
+vCarSpill = vec2(_glow, _extra);
 if (iMore.x > 0.0) {
   // Towards the middle of the body, whatever the normal is: split edges must not open.
   vec3 inward = -normalize(vec3(vCarPos.x, vCarPos.y - 0.9, vCarPos.z * 0.35) + 1e-3);
@@ -80,7 +80,7 @@ varying vec4 vCarCol;
 varying vec4 vCarMat;
 varying vec4 vCarPaint; // linear paint colour, wear 0..1
 varying vec4 vCarState; // brake, seed, lamp signal, model scale
-varying vec4 vCarMore; // damage, fade, siren, lamp power
+varying vec4 vCarMore; // damage, fade, wheel radius or 0, lamp power
 varying vec3 vCarPos;
 varying vec3 vCarNormal;
 varying vec2 vCarSpill;
@@ -160,13 +160,15 @@ float carMask = vCarCol.a;
 if (carMask > 0.0) carAlbedo = vCarPaint.rgb * carMask;
 // Levels of detail swap through a screen-door fade: one shows the pixels that the other leaves out.
 float carFade = vCarMore.y;
-if (abs(carFade) < 1.0) {
+if (abs(carFade) < 0.999) {
   float door = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   if (carFade > 0.0 ? door >= carFade : door < -carFade) discard;
 }
 float carDamage = vCarMore.x;
 if (carKind == 10) carAlbedo = mix(carAlbedo, vec3(0.008, 0.010, 0.012), carPlate(vCarSpill, vCarState.y));
 float carAo = vCarMat.b;
+// A turning wheel cannot carry baked shade: darken whatever is up in the arch.
+if (vCarMore.z > 0.0) carAo *= mix(1.0, 0.45, smoothstep(1.1, 1.9, vNsrStraight.y / vCarMore.z));
 float carRough = vCarMat.r;
 float carCoat = step(0.5, carMask);
 
@@ -226,16 +228,15 @@ float carBrake = vCarState.x;
 float carSide = vCarPos.x < 0.0 ? 1.0 : 2.0;
 // Lamp power below 1 means a wreck: its lamps stutter, and one side may be dead for good.
 float carPower = vCarMore.w;
-float carAlive = carPower >= 1.0 ? 1.0 : carPower * step(0.45, nsrHash(vec2(carSide, vCarState.y * 91.0)));
-// Signal: 1 left, 2 right, 3 both flashing amber, 4 white lamps.
+float carAlive = carPower > 0.99 ? 1.0 : carPower * step(0.45, nsrHash(vec2(carSide, vCarState.y * 91.0)));
+// Signal: 1 left, 2 right, 3 both flashing amber.
 float carSignal = floor(vCarState.z + 0.5);
 bool carFlash = (carSignal == 3.0 || carSignal == carSide) && abs(vCarPos.x) > 0.3;
-vec3 carLamp = carSignal == 4.0 ? vec3(1.0, 0.92, 0.80) : vec3(1.0, 0.055, 0.016);
+const vec3 carLamp = vec3(1.0, 0.055, 0.016);
 vec3 carGlow = vec3(0.0);
 if (carKind == 1) carGlow = carLamp * (2.6 + 5.4 * carBrake) * carAlive;
 // The outer brake lamps and the daytime strips at the front double as indicators. Hazards have their own battery.
 else if (carKind == 2) carGlow = carFlash ? CAR_AMBER * 11.0 : carLamp * mix(0.5, 15.0, carBrake) * carAlive;
-else if (carKind == 3) carGlow = vec3(0.16, 0.66, 1.0) * 2.4 * (carPower >= 1.0 ? 1.0 : 0.05 + 0.22 * carPower);
 else if (carKind == 4) carGlow = vec3(1.0, 0.78, 0.50) * 2.2 * carPower;
 else if (carKind == 5) carGlow = CAR_AMBER * (carFlash ? 11.0 : 2.0 * carAlive);
 else if (carKind == 6) carGlow = carFlash ? CAR_AMBER * 9.0 : vec3(0.86, 0.92, 1.0) * 0.8 * carAlive;
@@ -245,11 +246,11 @@ else if (carKind == 8) {
   carGlow = vec3(1.0, 0.74, 0.46) * mix(0.10, 0.62, smoothstep(seats - 0.05, seats + 0.10, vCarPos.y)) * (0.7 + 0.5 * smoothstep(2.0, 2.7, vCarPos.y)) * carPower;
 } else if (carKind == 9) carGlow = carAlbedo * vec3(1.0, 0.76, 0.48) * (0.35 + 1.1 * carAo) * (0.15 + 0.85 * carPower);
 else if (carKind == 10) carGlow = carAlbedo * 0.16 * carAlive;
-// The glow of the lamps on the paint around them, and of the pods on the wells and the floor.
+// The glow of the lamps on the paint around them.
 if (carKind != 10) {
-  vec2 carSpill = vCarSpill * vCarSpill * 4.0;
+  float carSpill = vCarSpill.x * vCarSpill.x * 4.0;
   vec3 near = carFlash ? CAR_AMBER * 1.6 : carLamp * (0.40 + 1.3 * carBrake) * carAlive;
-  carGlow += (carAlbedo + 0.02) * (near * carSpill.x + vec3(0.16, 0.66, 1.0) * carSpill.y * 0.6 * carPower);
+  carGlow += (carAlbedo + 0.02) * near * carSpill;
 }
 totalEmissiveRadiance = carGlow;
 `;
@@ -358,8 +359,8 @@ function plateGlyphs(): Texture {
   return texture;
 }
 
-/** 0 none, 1 left, 2 right, 3 hazards; 4 turns the red lamps white. */
-export type Signal = 0 | 1 | 2 | 3 | 4;
+/** 0 none, 1 left, 2 right, 3 hazards. */
+export type Signal = 0 | 1 | 2 | 3;
 
 /** How one vehicle looks in this frame. */
 export interface Look {
@@ -373,7 +374,7 @@ export interface Look {
   signal: Signal;
   /** 0 intact .. 1: scrapes, dents, cracked glass. */
   damage: number;
-  /** Power of lamps and pods: 1 is healthy; anything less is a wreck. */
+  /** Power of the lamps: 1 is healthy; anything less is a wreck. */
   lights: number;
 }
 
@@ -384,7 +385,7 @@ export class Fleet {
   private readonly state: InstancedBufferAttribute;
   private readonly more: InstancedBufferAttribute;
 
-  constructor(source: BufferGeometry, material: Material, max: number, private readonly scale: number) {
+  constructor(source: BufferGeometry, material: Material, max: number, private readonly scale: number, private readonly wheelRadius = 0) {
     // Its own geometry object, because the instanced attributes differ; the vertex data stays shared.
     const geometry = new BufferGeometry();
     geometry.setIndex(source.index);
@@ -408,9 +409,9 @@ export class Fleet {
     const i = this.mesh.count++;
     const { paint } = look;
     this.mesh.setMatrixAt(i, matrix);
-    this.paint.setXYZW(i, paint.r, paint.g, paint.b, look.wear);
+    this.paint.setXYZW(i, paint.r, paint.g, paint.b, this.wheelRadius > 0 ? look.wear * 0.3 : look.wear);
     this.state.setXYZW(i, look.brake, look.seed, look.signal, this.scale);
-    this.more.setXYZW(i, look.damage, fade, 0, look.lights);
+    this.more.setXYZW(i, this.wheelRadius > 0 ? 0 : look.damage, fade, this.wheelRadius, look.lights);
   }
 
   begin(): void {

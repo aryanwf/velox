@@ -657,6 +657,11 @@ def decimate(objects, triangles):
     """One object with about that many triangles, for far away."""
     source = weld(objects)
     ob = collapse(*source, triangles / len(source[1]))
+    # Collapsing can throw a corner far outside the body.
+    co = np.empty(len(ob.data.vertices) * 3, 'f4')
+    ob.data.vertices.foreach_get('co', co)
+    co = np.clip(co.reshape(-1, 3), source[0].min(0), source[0].max(0))
+    ob.data.vertices.foreach_set('co', co.ravel())
     restore_normals(ob.data, *source)
     return ob
 

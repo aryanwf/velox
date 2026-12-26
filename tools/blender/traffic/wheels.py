@@ -5,9 +5,10 @@ Brake discs and calipers do not turn; they belong to the body (see Vehicle.brake
 """
 import math
 
+import bmesh
 from mathutils import Matrix
 
-from kit import Parts, boolean, finish, thin_panels, to_object
+from kit import Parts, boolean, finish, join, prism, to_object
 
 # name: tyre radius, tyre width, rim radius (all metres)
 DESIGNS = {
@@ -115,6 +116,16 @@ def alloy(name, r, w, rim):
     return [d.object()]
 
 
+def merged(ob):
+    """Closes the seam of a ring, which a boolean needs."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bm.to_mesh(ob.data)
+    bm.free()
+    return ob
+
+
 def steel(r, w, rim, holes, hole, circle, dish, mat, heavy):
     """Pressed steel disc with punched holes. `dish` is how far the disc sits behind the lip."""
     h = w / 2
@@ -124,15 +135,16 @@ def steel(r, w, rim, holes, hole, circle, dish, mat, heavy):
     solid = Parts()
     # A closed ring: front face, then back.
     thick = 0.012
-    front = [(rim * 0.90, centre - 0.030), (rim * 0.82, centre - 0.008), (rim * 0.68, centre), (rim * 0.52, centre - 0.004), (rim * 0.44, centre - 0.026), (0, centre - 0.026)]
-    ring = [(0, front[-1][1] - thick), *[(q, a - thick) for q, a in reversed(front[:-1])], *front, (0, front[-1][1] - thick)]
-    spun(solid, ring, mat, seg)
-    disc = solid.object()
-    cutter = Parts()
+    front = [(rim * 0.90, centre - 0.030), (rim * 0.82, centre - 0.008), (rim * 0.68, centre), (rim * 0.52, centre - 0.004), (rim * 0.44, centre - 0.026), (rim * 0.12, centre - 0.026)]
+    behind = [(q, a - thick) for q, a in reversed(front)]
+    spun(solid, [*behind, *front, behind[0]], mat, seg)
+    disc = merged(solid.object())
+    punches = []
     for i in range(holes):
         a = math.tau * i / holes
-        cutter.lathe([(0, -0.10), (hole, -0.10), (hole, 0.10), (0, 0.10)], (centre, math.cos(a) * circle, math.sin(a) * circle), 'gap', 12, rot=AXLE)
-    boolean(disc, cutter.object(), 'DIFFERENCE')
+        at = (math.cos(a) * circle, math.sin(a) * circle)
+        punches.append(prism('x', [(at[0] + hole * math.cos(math.tau * k / 12), at[1] + hole * math.sin(math.tau * k / 12)) for k in range(12)], centre - 0.1, centre + 0.1))
+    boolean(disc, to_object(*join(punches), 'gap'), 'DIFFERENCE')
     d = Parts()
     barrel(d, rim, w, seg, mat, dish * 0.7)
     face = centre - 0.026
@@ -173,13 +185,17 @@ def far_wheel(d, at, name, w, r, lod, side):
     h = w / 2
     turn = AXLE if side > 0 else Matrix.Rotation(-math.pi / 2, 4, 'Y')
     seg = 18 if lod == 1 else 10
+    if lod == 2:
+        d.lathe([(r * 0.9, -h), (r, -h * 0.7), (r, h * 0.7), (r * 0.9, h), (rim, h * 0.9)], at, 'tyre', seg, rot=turn)
+        d.lathe([(rim, h * 0.9), (0, h * 0.4)], at, 'rim_dark' if name == 'coupe' else 'rim_steel', seg, rot=turn)
+        return
     d.lathe([(rim, -h * 0.9), (r * 0.93, -h), (r, -h * 0.72), (r, h * 0.72), (r * 0.93, h), (rim, h * 0.9)], at, 'tyre', seg, rot=turn)
     steelwork = name in ('van', 'heavy', 'dual')
     mat = 'rim_steel' if steelwork else 'rim_dark' if name == 'coupe' else 'rim'
     deep = h * 0.45 if name == 'dual' else h * 0.12
     d.lathe([(rim, h * 0.9), (rim * 0.93, h * 0.86), (rim * 0.88, h * 0.5 - deep)], at, mat, seg, rot=turn)
     d.lathe([(rim * 0.88, h * 0.5 - deep), (0, h * 0.5 - deep)], at, mat if steelwork else 'gap', seg, rot=turn)
-    if lod == 1 and not steelwork:
+    if not steelwork:
         count = {'coupe': 10, 'sedan': 10, 'suv': 6}[name]
         for n in range(count):
             a = math.tau * n / count
