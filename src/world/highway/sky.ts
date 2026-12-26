@@ -1,0 +1,78 @@
+import { BackSide, Color, Mesh, ShaderMaterial, SphereGeometry, Vector2, type IUniform } from 'three';
+import { LAYER } from '../../core/stages';
+import type { GameContext } from '../../core/types';
+import { NOISE } from './glsl';
+
+export interface HighwaySky {
+  readonly mesh: Mesh;
+  readonly top: Color;
+  readonly horizon: Color;
+  readonly cloud: Color;
+  /** 0 clear .. 1 overcast. */
+  readonly cover: IUniform<number>;
+  readonly stars: IUniform<number>;
+  /** Heading of the road at the player, radians: the sky stays where it is while the road turns. */
+  turn(heading: number): void;
+}
+
+/** Winter sky: a gradient, drifting cloud in two layers, stars between them and the glow of towns under it. */
+export function createSky(ctx: GameContext): HighwaySky {
+  const top = new Color();
+  const horizon = new Color();
+  const cloud = new Color();
+  const cover = { value: 0.5 };
+  const stars = { value: 1 };
+  const heading = new Vector2(0, 1);
+  const material = new ShaderMaterial({
+    side: BackSide,
+    depthWrite: false,
+    uniforms: {
+      uTop: { value: top }, uHorizon: { value: horizon }, uCloud: { value: cloud },
+      uCover: cover, uStars: stars, uHeading: { value: heading }, uTime: ctx.uniforms.uTime,
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vDirection;
+      void main() {
+        vDirection = position;
+        gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uTop;
+      uniform vec3 uHorizon;
+      uniform vec3 uCloud;
+      uniform float uCover;
+      uniform float uStars;
+      uniform vec2 uHeading;
+      uniform float uTime;
+      varying vec3 vDirection;
+      ${NOISE}
+      void main() {
+        vec3 d = normalize(vDirection);
+        d.xz = vec2(d.x * uHeading.y - d.z * uHeading.x, d.x * uHeading.x + d.z * uHeading.y);
+        float up = max(d.y, 0.0);
+        vec3 color = mix(uHorizon, uTop, 1.0 - exp(-up * 4.5));
+        // Flat cloud layers seen from below: they crowd together towards the horizon.
+        vec2 at = d.xz / (up + 0.09);
+        float broad = hwFbm(at * 0.75 + vec2(uTime * 0.004, 3.0));
+        float torn = hwFbm(at * vec2(2.3, 1.7) + broad * 1.6 - uTime * 0.007);
+        float veil = smoothstep(1.02 - uCover, 1.32 - uCover * 0.8, broad * 0.72 + torn * 0.5 + 0.12);
+        veil *= smoothstep(0.0, 0.07, up);
+        vec3 cells = floor(d * 170.0);
+        float roll = hwHash(cells.xy + cells.z * 17.0);
+        vec3 within = fract(d * 170.0) - 0.5;
+        float star = step(0.9965, roll) * smoothstep(0.32, 0.0, length(within)) * fract(roll * 7919.0);
+        color += vec3(0.8, 0.9, 1.0) * star * uStars * smoothstep(0.05, 0.3, up) * 0.5;
+        color = mix(color, uCloud * mix(0.55, 1.25, torn), veil * 0.85);
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `,
+  });
+  const mesh = new Mesh(new SphereGeometry(1, 32, 24), material);
+  mesh.name = 'highway-sky';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1000;
+  mesh.layers.set(LAYER.SHARED);
+  ctx.scene.add(mesh);
+  return { mesh, top, horizon, cloud, cover, stars, turn: (h) => heading.set(Math.sin(h), Math.cos(h)) };
+}

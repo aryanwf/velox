@@ -112,7 +112,7 @@ vec3 hwLamps(vec3 p, vec3 n, vec3 v, float shine, inout vec3 gloss) {
     hwHead(vec3((p.x > ${f(c.median)} ? ${f(c.vergeLamp)} : ${f(c.farLamp)}) - p.x, ${f(LAMP.height)} - p.y, verge), n, v, shine, HW_COOL, light, gloss);
   }
   gloss *= uHwLamps;
-  return light * uHwLamps * 105.0;
+  return light * uHwLamps * 260.0;
 }
 
 /** Head and tail lamps of nearby cars on the road. */

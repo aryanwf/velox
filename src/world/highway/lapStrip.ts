@@ -29,7 +29,7 @@ export class LapStrip {
 
   constructor(
     parent: Object3D,
-    private readonly lap: number,
+    lap: number,
     private readonly view: { readonly ahead: number; readonly behind: number },
     plan: StripPlan,
     material: Material,

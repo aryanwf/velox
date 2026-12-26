@@ -1,0 +1,279 @@
+import {
+  AdditiveBlending, BoxGeometry, BufferAttribute, Color, CylinderGeometry, DoubleSide, PlaneGeometry, type BufferGeometry, type Material,
+} from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Rng } from '../../core/rng';
+import { LAYER } from '../../core/stages';
+import type { Track } from '../../core/track';
+import type { GameContext, SurfaceExtension } from '../../core/types';
+import { around, bindHighway, lightCode, NOISE, withoutPool, type HighwayUniforms } from './glsl';
+import { LapProps, type Prop } from './lapProps';
+import { LapStrip } from './lapStrip';
+import { LAMP, VIEW, type CrossSection } from './section';
+import { signAtlas, SIGN_GRID, SIGN_SIZE, SIGNS } from './signs';
+import { vergeHeight } from './terrain';
+
+const STEEL = 0x5d6468;
+const DARK = 0x23282b;
+const CONCRETE = 0x8b8a84;
+const SNOW = 0xc3ccd8;
+/** Clearance under a bridge, metres. */
+const DECK = 6.4;
+
+/** Anything solid beside the road, coloured per vertex and lit by the same lamps as the road. */
+const propExtension = (c: CrossSection, uniforms: HighwayUniforms): SurfaceExtension => ({
+  key: 'highway-prop',
+  patch(shader) {
+    bindHighway(shader, uniforms);
+    shader.fragmentShader = `${NOISE}\n${lightCode(c)}\n${around(
+      withoutPool(shader.fragmentShader),
+      'emissivemap_fragment',
+      // Render multiplies this by the vertex colour, which is the albedo here.
+      /* glsl */ `
+      vec3 hwGloss = vec3(0.0);
+      vec3 hwN = nsrStraighten(transpose(mat3(viewMatrix)) * normal);
+      totalEmissiveRadiance += 0.3183 * (hwCars(vNsrStraight) * 0.5
+        + hwLamps(vNsrStraight, hwN, normalize(nsrStraighten(cameraPosition - vNsrWorld)), 14.0, hwGloss));`,
+    )}`;
+  },
+});
+
+/** Light sources seen from afar: they never get smaller than about a pixel, only dimmer. */
+const glowExtension = (uniforms: HighwayUniforms): SurfaceExtension => ({
+  key: 'highway-glow',
+  patch(shader) {
+    shader.uniforms['uHwLamps'] = uniforms.uHwLamps;
+    shader.vertexShader = `varying vec2 vGlow;\nvarying float vShare;\n${around(shader.vertexShader, 'begin_vertex', '', /* glsl */ `
+      float glowFar = abs(cameraPosition.z - (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).z);
+      float glowSize = max(1.0, glowFar * 0.0042);
+      transformed.xy *= glowSize;
+      vGlow = position.xy / 0.55;
+      vShare = exp(-glowFar / 1500.0) / pow(glowSize, 0.75);`)}`;
+    shader.fragmentShader = `varying vec2 vGlow;\nvarying float vShare;\nuniform float uHwLamps;\n${around(
+      shader.fragmentShader,
+      'emissivemap_fragment',
+      /* glsl */ `
+      float glowR = dot(vGlow, vGlow);
+      if (glowR > 1.0) discard;
+      diffuseColor = vec4(0.0, 0.0, 0.0, 1.0);
+      totalEmissiveRadiance = vec3(pow(1.0 - glowR, 3.0) * vShare * uHwLamps * 9.0);`,
+    )}`;
+  },
+});
+
+function paint(geometry: BufferGeometry, hex: number): BufferGeometry {
+  const color = new Color(hex);
+  const count = geometry.getAttribute('position').count;
+  const data = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) color.toArray(data, i * 3);
+  geometry.setAttribute('color', new BufferAttribute(data, 3));
+  return geometry;
+}
+const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) =>
+  paint(new BoxGeometry(w, h, d).translate(x, y, z), hex);
+const post = (bottom: number, top: number, height: number, x: number, y: number, z: number, hex: number, sides = 8) =>
+  paint(new CylinderGeometry(top, bottom, height, sides).translate(x, y + height / 2, z), hex);
+const merge = (parts: BufferGeometry[]) => mergeGeometries(parts)!;
+
+/** Arms reach out by `arms` metres, negative to the left. */
+function lampPost(arms: readonly number[]): BufferGeometry {
+  const parts = [post(0.14, 0.075, LAMP.height + 0.75, 0, -0.6, 0, STEEL), box(0.34, 0.9, 0.34, 0, 0.2, 0, STEEL)];
+  for (const arm of arms) {
+    parts.push(box(Math.abs(arm), 0.09, 0.09, arm / 2, LAMP.height + 0.12, 0, STEEL));
+    parts.push(box(0.95, 0.12, 0.36, arm - Math.sign(arm) * 0.2, LAMP.height + 0.1, 0, DARK));
+  }
+  return merge(parts);
+}
+
+/** From the median to the outer verge over one carriageway, with a truss. x = 0 is its middle. */
+function gantry(width: number): BufferGeometry {
+  const parts: BufferGeometry[] = [];
+  const half = width / 2;
+  for (const side of [-1, 1]) {
+    parts.push(box(0.42, 8.6, 0.42, side * half, 3.7, 0, STEEL), box(1.1, 0.5, 1.1, side * half, 0.1, 0, CONCRETE));
+  }
+  for (const y of [6.7, 7.9]) for (const z of [-0.45, 0.45]) parts.push(box(width, 0.14, 0.14, 0, y, z, STEEL));
+  const bays = Math.round(width / 1.6);
+  const bay = width / bays;
+  for (let i = 0; i <= bays; i++) {
+    const x = -half + bay * i;
+    for (const z of [-0.45, 0.45]) parts.push(box(0.07, 1.2, 0.07, x, 7.3, z, STEEL));
+    if (i === bays) break;
+    const brace = new BoxGeometry(0.06, Math.hypot(bay, 1.2), 0.06).rotateZ((i % 2 ? 1 : -1) * Math.atan2(bay, 1.2));
+    parts.push(paint(brace.translate(x + bay / 2, 7.3, 0.45), STEEL));
+  }
+  parts.push(box(width, 0.05, 0.8, 0, 6.6, 0, DARK), box(width, 0.08, 0.95, 0, 8.02, 0, SNOW));
+  return merge(parts);
+}
+
+/** A road over the motorway: beams, deck, parapets, columns in the median and beyond both shoulders, and its embankments. */
+function overpass(c: CrossSection): BufferGeometry {
+  const left = c.farEdge - 30;
+  const right = c.rightMost + 30;
+  const width = right - left;
+  const middle = (left + right) / 2;
+  const parts = [
+    box(width, 0.45, 12, middle, DECK + 1.5, 0, CONCRETE),
+    box(width, 1, 0.3, middle, DECK + 2.1, 6, CONCRETE),
+    box(width, 1, 0.3, middle, DECK + 2.1, -6, CONCRETE),
+    box(width, 0.1, 0.34, middle, DECK + 2.64, 6, SNOW),
+    box(width, 0.05, 11, middle, DECK + 1.74, 0, SNOW),
+  ];
+  for (const z of [-4.5, -1.5, 1.5, 4.5]) parts.push(box(width, 1.3, 0.7, middle, DECK + 0.65, z, CONCRETE));
+  for (const x of [c.median, c.rightMost + 4.5, c.farEdge - 4.5]) {
+    parts.push(box(1.5, 0.9, 11.5, x, DECK - 0.35, 0, CONCRETE));
+    for (const z of [-3.8, 0, 3.8]) parts.push(post(0.55, 0.55, DECK + 1.5, x, -1.5, z, CONCRETE, 14));
+  }
+  for (const [end, side] of [[right, 1], [left, -1]] as const) parts.push(box(34, DECK + 5, 18, end + side * 13, (DECK + 5) / 2 - 3.8, 0, SNOW));
+  return merge(parts);
+}
+
+/** 0..1, how far a noise wall has risen here. */
+function noiseWallAt(lap: number, s: number, side: -1 | 1): number {
+  const turn = (s / lap) * Math.PI * 2;
+  const t = Math.sin(turn * 9 + (side > 0 ? 0 : 2)) + 0.5 * Math.sin(turn * 5 + 1);
+  return Math.min(1, Math.max(0, (t - 1.02) * 12));
+}
+
+/** One colour for a whole strip, which the shared material reads per vertex. */
+function fill(strip: LapStrip, hex: number): LapStrip {
+  strip.mesh.geometry.deleteAttribute('aRoad');
+  paint(strip.mesh.geometry, hex);
+  return strip;
+}
+
+/** Everything that stands along the lap. */
+export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, rng: Rng): (LapProps | LapStrip)[] {
+  const { surfaces, scene } = ctx;
+  const solid = surfaces.standard({ roughness: 0.75, vertexColors: true }, 'none', propExtension(c, uniforms), 'rigid');
+  const lining = surfaces.standard({ roughness: 0.6, vertexColors: true, side: DoubleSide }, 'none', propExtension(c, uniforms), 'road');
+  const glow = surfaces.standard(
+    { color: 0, emissive: 0xffffff, roughness: 1, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false },
+    'none', glowExtension(uniforms), 'rigid',
+  );
+  const out: (LapProps | LapStrip)[] = [];
+  const props = (name: string, reach: number, geometry: BufferGeometry, material: Material, list: readonly Prop[], layer: number = LAYER.DETAIL_NO_REFLECT) =>
+    out.push(new LapProps(scene, c.lap, reach, geometry, material, layer, list, name));
+
+  const lights: Prop[] = [];
+  const warm = new Color(1, 0.8, 0.52);
+  const cool = new Color(0.82, 0.93, 1);
+  const twins: Prop[] = [];
+  const singles: Prop[] = [];
+  const lamps = Math.round(c.lap / c.lampSpacing);
+  for (let i = 0; i < lamps; i++) {
+    const s = i * c.lampSpacing;
+    twins.push({ s, x: c.median });
+    for (const side of [-1, 1]) lights.push({ s, x: c.median + side * LAMP.medianArm, y: LAMP.height, color: warm });
+    const between = s + c.lampSpacing / 2;
+    singles.push({ s: between, x: c.vergeLamp + LAMP.vergeArm }, { s: between, x: c.farLamp - LAMP.vergeArm, yaw: Math.PI });
+    lights.push({ s: between, x: c.vergeLamp, y: LAMP.height, color: cool }, { s: between, x: c.farLamp, y: LAMP.height, color: cool });
+  }
+  props('twin-lamps', VIEW.ahead, lampPost([-LAMP.medianArm, LAMP.medianArm]), solid, twins, LAYER.DETAIL);
+  props('verge-lamps', VIEW.ahead, lampPost([-LAMP.vergeArm]), solid, singles, LAYER.DETAIL);
+
+  const markers: Prop[] = [];
+  const railPosts: Prop[] = [];
+  const reflector = new Color(0.5, 0.52, 0.55);
+  for (let s = 0; s < c.lap; s += 4) {
+    railPosts.push({ s, x: track.edge(s, 1) + 0.72 }, { s, x: c.farEdge - 0.72 });
+    if (s % 48 !== 0) continue;
+    markers.push({ s, x: track.edge(s, 1) + 1.15 });
+    lights.push({ s: s - 0.1, x: track.edge(s, 1) + 1.15, y: 0.98, scale: 0.2, color: reflector });
+  }
+  props('rail-posts', 380, box(0.1, 1, 0.14, 0, 0.25, 0, STEEL), solid, railPosts);
+  props('markers', 700, merge([box(0.12, 1.1, 0.1, 0, 0.5, 0, 0xc9ccca), box(0.125, 0.2, 0.105, 0, 0.92, 0, 0x101214)]), solid, markers);
+
+  // W-beam rails: a zigzag from the bottom up, as distance towards the road and height.
+  const beam = [[0, 0.42], [0.07, 0.47], [0.07, 0.53], [0, 0.58], [0.07, 0.63], [0.07, 0.69], [0, 0.74]] as const;
+  const wallOutline = [[0, -0.6], [0.12, 3.6], [0.4, 4.2]] as const;
+  for (const side of [1, -1] as const) {
+    const edge = (s: number) => (side > 0 ? track.edge(s, 1) : c.farEdge);
+    out.push(fill(new LapStrip(scene, c.lap, VIEW, {
+      step: 8,
+      columns: beam.length,
+      hard: true,
+      point(s, column, p) {
+        const [inwards, y] = beam[column]!;
+        p.x = edge(s) + side * (0.6 - inwards);
+        p.y = y;
+      },
+    }, lining, LAYER.DETAIL_NO_REFLECT), 0x7d858a));
+    // Where there is no wall it runs below the ground.
+    out.push(fill(new LapStrip(scene, c.lap, VIEW, {
+      step: 8,
+      columns: wallOutline.length,
+      hard: true,
+      point(s, column, p) {
+        const [outwards, y] = wallOutline[column]!;
+        p.x = edge(s) + side * (3.1 + outwards);
+        p.y = y - 9 * (1 - noiseWallAt(c.lap, s, side));
+      },
+    }, lining, LAYER.DETAIL_NO_REFLECT), side > 0 ? 0x4d5a52 : 0x5c5a55));
+  }
+
+  // Signs: well ahead of each ramp lane and where it opens, and about every 1.4 km in between.
+  const span = c.rightMost + 1.3 - c.median;
+  const gantryX = c.median + span / 2;
+  const places: { s: number; exit: boolean }[] = [];
+  for (let s = 700; s < c.lap - 200; s += 1400) places.push({ s, exit: false });
+  for (let s = 8, open = false; s < c.lap; s += 8) {
+    const wide = track.lanes(s).length > 4;
+    if (wide && !open) places.push({ s: s - 620, exit: true }, { s: s + 60, exit: true });
+    open = wide;
+  }
+  const kept = places.filter((p) => p.exit || !places.some((q) => q.exit && Math.abs(q.s - p.s) < 500)).sort((a, b) => a.s - b.s);
+  const signs: Prop[][] = SIGNS.map(() => []);
+  const gantries: Prop[] = [];
+  const backs: Prop[] = [];
+  const farMiddle = (c.median + c.farEdge - 1.3) / 2;
+  let through = 0;
+  let exits = 0;
+  for (const { s, exit } of kept) {
+    gantries.push({ s, x: gantryX });
+    signs[through++ % 4]!.push({ s: s - 0.62, x: -3.6, y: 7.5 });
+    if (exit) signs[4 + ((exits++ >> 1) % 4)]!.push({ s: s - 0.62, x: 6.2, y: 7.5 });
+    // The other carriageway has its own; we see their backs.
+    gantries.push({ s: s + 310, x: farMiddle, scale: [(c.median - c.farEdge + 1.3) / span, 1, 1] });
+    for (const x of [farMiddle - 4.4, farMiddle + 4.6]) backs.push({ s: s + 310.62, x, y: 7.5 });
+  }
+  props('gantries', VIEW.ahead, gantry(span), solid, gantries, LAYER.DETAIL);
+  props('sign-backs', 1200, box(SIGN_SIZE.width, SIGN_SIZE.height, 0.12, 0, 0, 0, DARK), solid, backs, LAYER.DETAIL);
+  const atlas = signAtlas();
+  const lit = surfaces.standard({ map: atlas, emissiveMap: atlas, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.5 }, 'none', undefined, 'rigid');
+  signs.forEach((list, i) => {
+    const plate = new PlaneGeometry(SIGN_SIZE.width, SIGN_SIZE.height);
+    const uv = plate.getAttribute('uv');
+    const row = Math.floor(i / SIGN_GRID.columns);
+    for (let k = 0; k < uv.count; k++) {
+      uv.setXY(k, ((i % SIGN_GRID.columns) + uv.getX(k)) / SIGN_GRID.columns, 1 - (row + 1 - uv.getY(k)) / SIGN_GRID.rows);
+    }
+    props('signs', VIEW.ahead, plate, lit, list, LAYER.DETAIL);
+  });
+
+  const bridges: Prop[] = [];
+  for (let s = 1650; s < c.lap - 300; s += rng.range(2300, 3300)) {
+    // Clear of the gantries, so that signs stay readable.
+    let at = Math.round(s / 8) * 8;
+    while (gantries.some((g) => Math.abs(g.s - at) < 130)) at += 40;
+    bridges.push({ s: at, x: 0 });
+    for (let x = c.farEdge - 24; x < c.rightMost + 28; x += 26) lights.push({ s: at, x, y: DECK + 8, color: warm, scale: 0.8 });
+  }
+  props('bridges', VIEW.ahead, overpass(c), solid, bridges, LAYER.DETAIL);
+
+  // Farms and villages: windows and yard lamps scattered over the slopes.
+  const window = new Color(1, 0.68, 0.34);
+  for (let i = 0; i < c.lap / 420; i++) {
+    const middle = rng.range(0, c.lap);
+    const side = rng.chance(0.5) ? 1 : -1;
+    for (let n = rng.int(9) + 3; n > 0; n--) {
+      const s = middle + rng.range(-60, 60);
+      const off = rng.range(95, 175);
+      const edge = side > 0 ? track.edge(s, 1) : c.farEdge;
+      const y = vergeHeight(c.lap, s, side, off) + rng.range(1.5, 5);
+      lights.push({ s, x: edge + side * off, y, color: rng.chance(0.75) ? window : cool, scale: rng.range(0.35, 0.7) });
+    }
+  }
+  props('lights', VIEW.ahead, new PlaneGeometry(1.1, 1.1), glow, lights, LAYER.DETAIL);
+  return out;
+}
