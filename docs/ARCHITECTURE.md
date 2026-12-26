@@ -188,6 +188,8 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 
 Horizon at 42.5 % from the top, in portrait and landscape. The camera is owned by Gameplay and is a pure function of simulation state, so a stepped frame looks like a live one. Any smoothing belongs in `game.step`.
 
+Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`, not `player.speed`, so that it all changes together: `feel.speed` 0..1, `feel.boost` 0..1, `feel.accel` -1..1.
+
 ## Events
 
 `ctx.bus` carries `stage:changed`, `game:started`, `game:reset`, `game:crash`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.
@@ -208,7 +210,7 @@ Per frame at stage 6, **counting the mirror pass**:
 
 - CPU per frame: City 1.5 ms, Vehicles 1 ms, Gameplay 1 ms (all steps), Render 3 ms.
 - These are planning limits, not measurements. Check yours with `npm run shot -- --bench 1` and put the result in the PR.
-- Textures: at most 2048², power of two, with mipmaps, generated from the seed at start-up. Start-up under 5 s in total.
+- Textures: at most 2048², power of two, with mipmaps, generated from the seed at start-up or CC0 files bundled locally, with source and licence recorded beside them. Start-up under 5 s in total.
 
 ## Test hook
 
