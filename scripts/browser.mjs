@@ -1,0 +1,38 @@
+import { chromium } from 'playwright';
+import { createServer } from 'vite';
+
+/** Starts a private dev server and installed Chrome, runs `use`, then always cleans up. */
+export async function withGame({ width, height, headed = false }, use) {
+  const server = await createServer({ logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false } });
+  await server.listen();
+  const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
+  let browser;
+  try {
+    // Installed Chrome in its new headless mode uses the GPU; Playwright's own headless shell does not.
+    browser = await chromium.launch({
+      channel: 'chrome',
+      headless: !headed,
+      args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--force_high_performance_gpu'],
+    });
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
+    await use(context, base);
+  } finally {
+    const limit = new Promise((resolve) => setTimeout(resolve, 15_000));
+    await Promise.race([Promise.allSettled([browser?.close(), server.close()]), limit]);
+  }
+}
+
+/** Opens the game and waits until it is ready. `errors` keeps filling while the page is open. */
+export async function openGame(context, base, params) {
+  const page = await context.newPage();
+  const errors = [];
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('pageerror', (e) => errors.push(String(e)));
+  try {
+    await page.goto(`${base}?${new URLSearchParams(params)}`, { timeout: 90_000 });
+    await page.waitForFunction(() => window.__game?.state.ready === true, null, { timeout: 90_000 });
+  } catch (error) {
+    errors.push(String(error));
+  }
+  return { page, errors };
+}

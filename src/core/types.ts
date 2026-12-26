@@ -1,0 +1,229 @@
+import type {
+  Color,
+  IUniform,
+  Material,
+  Matrix4,
+  MeshStandardMaterial,
+  MeshStandardMaterialParameters,
+  Object3D,
+  PerspectiveCamera,
+  Scene,
+  Texture,
+  Vector2,
+  WebGLProgramParametersWithUniforms,
+} from 'three';
+import type { QualitySettings } from './config';
+import type { EventBus } from './events';
+import type { LightRegistry } from './lights';
+import type { UrlParams } from './params';
+import type { Rng } from './rng';
+import type { RoadSpace } from './space';
+import type { Stage, StageMaterials } from './stages';
+import type { WetnessField } from './wetness';
+
+/* ---------- Simulation state: written by game, read by everyone ---------- */
+
+export interface VehicleState {
+  /** Distance along the road, metres (centre of the vehicle). */
+  s: number;
+  /** Lateral position, metres, + is right. */
+  x: number;
+  /** Heading relative to the road, radians, + is nose left (right-handed about +Y). */
+  yaw: number;
+  prevS: number;
+  prevX: number;
+  prevYaw: number;
+  /** m/s along the road. */
+  speed: number;
+  /** -1..1, + is right. */
+  steer: number;
+  /** 0..1 */
+  throttle: number;
+  /** 0..1 */
+  brake: number;
+}
+
+export interface PlayerState extends VehicleState {
+  /** 0..1 */
+  boost: number;
+  /** Radians, + leans right. */
+  roll: number;
+  /** Hover bob, metres around the rest height. */
+  bob: number;
+  /** 0..1, decays after a crash. */
+  damageFlash: number;
+}
+
+export interface TrafficCarState extends VehicleState {
+  readonly id: number;
+  /** Index into TRAFFIC_SPECS. May change when a car is recycled. */
+  type: number;
+  /** 0..1, picks paint and wear. Changes when a car is recycled. */
+  variant: number;
+  lane: number;
+}
+
+export type GameMode = 'menu' | 'playing' | 'paused' | 'crashed';
+
+export interface SimState {
+  time: number;
+  mode: GameMode;
+  readonly player: PlayerState;
+  readonly traffic: readonly TrafficCarState[];
+  score: number;
+  combo: number;
+  nearMisses: number;
+  crashes: number;
+}
+
+export interface FrameInfo {
+  /** Simulation seconds. Drive every animation from this, never from the wall clock. */
+  readonly time: number;
+  /** Simulated seconds since the last frame; 0 when frozen, large after a stepTo. */
+  readonly dt: number;
+  /** 0..1 blend between the previous and current simulation step. */
+  readonly alpha: number;
+  readonly sim: SimState;
+}
+
+/** Vehicle space: origin on the road under the centre, +X right, +Y up, -Z forward. */
+export type Vec3 = readonly [x: number, y: number, z: number];
+
+export interface VehicleSpec {
+  readonly name: string;
+  readonly length: number;
+  readonly width: number;
+  /** Top of the vehicle above the road, hover gap included. */
+  readonly height: number;
+  /** Clear air under the body. Nothing has wheels. */
+  readonly hoverHeight: number;
+  /** Centres of the round hover pods: glow, reflection rings, spray. */
+  readonly pods: readonly Vec3[];
+  /** Centres of the tail jets, facing +Z. */
+  readonly thrusters: readonly Vec3[];
+}
+
+/* ---------- Shared services ---------- */
+
+/** Uniforms shared by reference. Written by render, readable from any shader. */
+export interface SharedUniforms {
+  readonly uTime: IUniform<number>;
+  /** Road bend in 1/m, and the render z it pivots on. See RoadSpace.bendX. */
+  readonly uBend: IUniform<number>;
+  readonly uBendZ: IUniform<number>;
+  /** 0 dusk .. 1 night. */
+  readonly uNight: IUniform<number>;
+  /** 0 dry air .. 1 full rain. 0 below stage 5. */
+  readonly uRain: IUniform<number>;
+  /** 0 clean mirror (stages 3-4) .. 1 reflections broken into vertical glints (5-6). */
+  readonly uRipple: IUniform<number>;
+  /** Roughness of asphalt outside puddles. */
+  readonly uRoadRoughness: IUniform<number>;
+  /** 0 dry .. 1 soaked. 0 below stage 3. */
+  readonly uWetness: IUniform<number>;
+  /** Tileable, sampled with world xz / PUDDLE_TILE. */
+  readonly uPuddleMap: IUniform<Texture | null>;
+  readonly uReflectionMap: IUniform<Texture | null>;
+  readonly uReflectionMatrix: IUniform<Matrix4>;
+  /** 0 below stage 3. */
+  readonly uReflectionStrength: IUniform<number>;
+  /** Dims emissive surfaces before stage 4. */
+  readonly uEmissiveScale: IUniform<number>;
+  /** Drawing buffer size in pixels. */
+  readonly uResolution: IUniform<Vector2>;
+}
+
+export type WetKind =
+  /** Road: puddles, darkening and planar reflection. */
+  | 'road'
+  /** Anything else outdoors: slightly darker and glossier when wet. */
+  | 'surface'
+  | 'none';
+
+/**
+ * A team's own shader code inside a standard surface, for example an atlas lookup per instance.
+ * patch edits the stock three.js shader before ours is added. It must leave these includes in place:
+ * project_vertex, roughnessmap_fragment, emissivemap_fragment and opaque_fragment.
+ */
+export interface SurfaceExtension {
+  /** Unique per variant of the code; materials with the same key share a program. */
+  readonly key: string;
+  patch(shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms' | 'vertexShader' | 'fragmentShader'>): void;
+}
+
+/** Implemented by render, so world and vehicles never import from it. */
+export interface SurfaceFactory {
+  /** Stages 1-6. Handles wetness, reflections and emissive scaling. */
+  standard(params: MeshStandardMaterialParameters, wet?: WetKind, extension?: SurfaceExtension): MeshStandardMaterial;
+  /** Stage 0: plain diffuse colour, no textures. */
+  flat(color: number | Color, options?: { map?: Texture; vertexColors?: boolean }): Material;
+  /** Adds the road bend to any other built-in three.js material. Required for everything placed along the street. */
+  bend<T extends Material>(material: T): T;
+}
+
+export interface GameContext {
+  readonly scene: Scene;
+  readonly camera: PerspectiveCamera;
+  readonly params: UrlParams;
+  readonly quality: QualitySettings;
+  readonly rng: Rng;
+  readonly bus: EventBus;
+  readonly space: RoadSpace;
+  readonly lights: LightRegistry;
+  readonly stageMaterials: StageMaterials;
+  readonly wetness: WetnessField;
+  readonly uniforms: SharedUniforms;
+  readonly surfaces: SurfaceFactory;
+  readonly stage: StageController;
+}
+
+export interface StageController {
+  readonly current: Stage;
+  readonly wiping: boolean;
+  /** Switches stage; `wipe` false cuts immediately. */
+  request(stage: Stage, wipe?: boolean): void;
+}
+
+/* ---------- Team modules ---------- */
+
+/** CITY team: src/world/index.ts exports createWorld(). */
+export interface WorldModule {
+  update(frame: FrameInfo): void;
+  readonly stats: { readonly chunks: number };
+}
+
+/** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero, ground traffic and the flyers in the sky. */
+export interface VehiclesModule {
+  readonly hero: Object3D;
+  update(frame: FrameInfo): void;
+}
+
+/** GAMEPLAY team: src/game/index.ts exports createGame(). */
+export interface GameModule {
+  readonly sim: SimState;
+  /** One fixed step. Must not touch the DOM, three.js objects or the wall clock. */
+  step(dt: number): void;
+  /** Camera, HUD and audio; once per rendered frame, after vehicles. */
+  update(frame: FrameInfo): void;
+  reset(seed: number): void;
+}
+
+/** GRAPHICS team: src/render/index.ts exports createRender(). */
+export interface RenderModule {
+  readonly surfaces: SurfaceFactory;
+  readonly uniforms: SharedUniforms;
+  readonly stage: StageController;
+  readonly gpu: string;
+  attach(ctx: GameContext): void;
+  resize(width: number, height: number): void;
+  render(frame: FrameInfo): void;
+  readonly stats: { drawCalls: number; triangles: number; textures: number; programs: number };
+}
+
+export function lerpState(v: VehicleState, alpha: number): { s: number; x: number; yaw: number } {
+  return {
+    s: v.prevS + (v.s - v.prevS) * alpha,
+    x: v.prevX + (v.x - v.prevX) * alpha,
+    yaw: v.prevYaw + (v.yaw - v.prevYaw) * alpha,
+  };
+}
