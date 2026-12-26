@@ -139,7 +139,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
         laps.set(session.lap.of);
       }
 
-      hidden.clock.set(!session?.clock && !session?.distance);
+      hidden.clock.set(!session?.clock);
       hidden.time.set(!session?.clock);
       hidden.distance.set(!session?.distance);
       if (session?.clock) {
@@ -147,6 +147,9 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
         urgent.set(session.clock.countdown && session.clock.seconds < 10);
       }
       if (session?.distance) {
+        // Beside the clock when there is one, otherwise with the score, so that there is one place to look.
+        const home = session.clock ? clockBlock : scoreBlock;
+        if (distanceRow.parentElement !== home) home.insertBefore(distanceRow, session.clock ? null : comboRow);
         distance.set(Math.floor(session.distance.now / 100));
         goal.set(session.distance.of ?? 0);
       }
