@@ -96,6 +96,7 @@ export class Simulation implements SimState {
     Object.assign(this.player, playerRest(), { speed: CRUISE, x: ROAD.lanes[1]! });
     this.player.prevX = this.player.x;
     this.dynamics.reset();
+    this.dynamics.renewTyres();
     this.feel.accel = 0;
     this.updateFeel(0);
     this.jolt = this.recoverTimer = this.stunned = 0;

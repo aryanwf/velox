@@ -174,7 +174,7 @@ export class Car implements Body {
         const along = vf * cd + vr * sd;
         const across = vr * cd - vf * sd;
         const t = this.tyres[i]!;
-        const friction = grounds[i]!.friction * TUNING.grip * (front ? tyre.front : tyre.rear * TUNING.rearGrip);
+        const friction = grounds[i]!.friction * t.condition * TUNING.grip * (front ? tyre.front : tyre.rear * TUNING.rearGrip);
         t.update(h, tyre, along, across, omega[i]! * radius[front ? 0 : 1], this.load[i]!, rest[front ? 0 : 1], friction, grounds[i]!);
         const rolling = (tyre.rolling + grounds[i]!.drag) * this.load[i]! * clamp(along, -1, 1);
         const tf = t.forward - rolling;
@@ -237,6 +237,9 @@ export class Car implements Body {
       wheel.load = this.load[i]! / rest[i < 2 ? 0 : 1];
       const tread = Math.abs(omega[i]!) * radius[i < 2 ? 0 : 1];
       wheel.slip = wheel.load <= 0 || Math.abs(u) + tread < 1.5 ? 0 : clamp((this.tyres[i]!.rho - 0.9) / 2.2, 0, 1);
+      const t = this.tyres[i]!;
+      const across = w - this.yawRate * places[i]![0];
+      t.age(dt, Math.hypot(tread - Math.abs(u), across - Math.tan(wheel.steer) * u), Math.abs(u), this.load[i]!, grounds[i]!.friction < 0.95);
       // Discs glow after a hard stop from high speed and cool within seconds.
       const work = (order.brakes[i]! * Math.abs(omega[i]!)) / 260_000;
       wheel.brakeHeat = clamp(wheel.brakeHeat + (work - wheel.brakeHeat * 0.35) * dt, 0, 1);
@@ -248,6 +251,11 @@ export class Car implements Body {
     p.exhaustFlame = pops ? 1 : Math.max(0, (p.exhaustFlame ?? 0) - dt * 6);
     this.lastThrottle = p.throttle;
     this.report();
+  }
+
+  /** New, warm tyres for the start of a run. */
+  renewTyres(): void {
+    for (const tyre of this.tyres) tyre.renew();
   }
 
   /** Reversing is a gear like any other, up to a jogging pace. */

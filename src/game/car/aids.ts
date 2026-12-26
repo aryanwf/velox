@@ -70,6 +70,7 @@ export class Aids {
   /** Whether ABS or traction and stability control are working right now, for the dashboard. */
   absActive = false;
   tractionActive = false;
+  stabilityActive = false;
   private steer = 0;
   private throttle = 0;
   private brake = 0;
@@ -84,7 +85,7 @@ export class Aids {
     this.steer = this.throttle = this.brake = this.angle = this.slideTime = 0;
     this.cut = 1;
     this.release.fill(1);
-    this.absActive = this.tractionActive = false;
+    this.absActive = this.tractionActive = this.stabilityActive = false;
   }
 
   drive(dt: number, input: Controls, assists: AssistLevels, car: CarView): Order {
@@ -196,7 +197,7 @@ export class Aids {
     const { spec, tyres, u, w, yawRate } = car;
     const { order, release } = this;
     const { torque, bias, handbrake } = spec.brakes;
-    this.absActive = false;
+    this.absActive = this.stabilityActive = false;
     for (let i = 0; i < 4; i++) {
       const front = i < 2;
       let press = (this.brake * torque * TUNING.brakes * (front ? bias : 1 - bias)) / 2;
@@ -223,7 +224,7 @@ export class Aids {
       // The tail steps out to the side it slides to; braking the front wheel on that side turns the nose back.
       const outer = rear > 0 ? 1 : 0;
       order.brakes[outer]! += Math.min(2600, over * 16000);
-      this.tractionActive = true;
+      this.stabilityActive = true;
     }
   }
 }

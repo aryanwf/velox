@@ -75,6 +75,20 @@ describe('Car on dry asphalt', () => {
     expect(rear).toBeGreaterThan(0.5);
   });
 
+  it('warms its tyres in corners, cools them on the straight, and fades when they overheat', () => {
+    const { car, drive } = testPad(28);
+    const [, right] = car.tyres;
+    const cold = car.tyres[0]!.temperature;
+    drive(12, { steer: 1, throttle: 0.6 });
+    const hot = car.tyres[0]!.temperature;
+    expect(hot).toBeGreaterThan(cold + 3);
+    expect(right!.wear).toBeGreaterThan(0);
+    drive(20, { throttle: 0.3 });
+    expect(car.tyres[0]!.temperature).toBeLessThan(hot);
+    car.tyres[0]!.temperature = 160;
+    expect(car.tyres[0]!.condition).toBeLessThan(0.93);
+  });
+
   it('stands still, and recovers from a handbrake slide', () => {
     const still = testPad(0);
     still.drive(5, {});
