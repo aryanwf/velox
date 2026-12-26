@@ -41,7 +41,7 @@ export function createHud(root: HTMLElement, mode: HudMode): (sim: SimState) => 
     set(
       prompt,
       sim.mode === 'menu'
-        ? 'Enter to drive. Arrows or WASD drive, Space slides, Shift boosts, R resets the car, P pauses.'
+        ? 'Enter to drive. Arrows or WASD drive, Space slides, Shift boosts, R resets the car, P pauses, M mutes.'
         : sim.mode === 'paused'
           ? 'Paused. P to continue.'
           : '',
