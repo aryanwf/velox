@@ -86,6 +86,9 @@ uniform sampler2D uTread;
 /** Slope across and along the road, and how deep: x, y, depth 0..1. */
 vec3 snowSlope;
 float snowIce;
+/** Share of the mirror image: only on the lake, because the mirror lies at its height. */
+float snowMirror = 0.0;
+float snowBlur = 0.0;
 
 /** One wheel track centred at c: adds its slope, and returns 0..1 depth. */
 float snowRut(vec2 p, float c, float half_, float depth, inout vec2 slope) {
@@ -171,7 +174,11 @@ const FRAGMENT_LAKE = /* glsl */ `
 if (snowOnIce > 0.0) {
   // Clear dark ice under blown drifts, with white cracks.
   float drift = texture2D(uSnowNoise, vec2(snowP.x / 38.0, snowP.y / 21.0)).b * 0.62 + snowMid.r * 0.24 + loose.z * 0.14;
-  drift = smoothstep(0.47, 0.60, drift + 0.10 * smoothstep(-14.0, 4.0, snowEdge - snowA.y));
+  // Wind keeps the driven line and the middle clear and piles the snow up at the shore.
+  drift -= 0.05 * snowRoad;
+  drift += 0.16 * smoothstep(-22.0, 2.0, snowEdge - snowA.y);
+  float dust = smoothstep(0.44, 0.62, drift) * 0.22;
+  drift = smoothstep(0.555, 0.635, drift);
   vec2 warp = snowP + (snowBig.rg - 0.5) * 9.0;
   float crack = abs(texture2D(uSnowNoise, warp / 47.0).a - 0.5) * 47.0;
   crack = min(crack, abs(texture2D(uSnowNoise, warp.yx / 31.0 + 0.4).b - 0.5) * 36.0);
@@ -179,11 +186,18 @@ if (snowOnIce > 0.0) {
   vec3 ice = mix(vec3(0.045, 0.085, 0.115), vec3(0.11, 0.17, 0.205), snowBig.r) + line * vec3(0.55, 0.62, 0.68);
   ice += 0.05 * smoothstep(0.55, 0.9, snowMid.a);
   float scratched = smoothstep(0.52, 0.9, packed.z) * 0.10 + worn * 0.12;
-  ice += scratched;
+  ice += scratched + dust * vec3(0.5, 0.53, 0.58);
+  // A second, blurred layer of cracks deeper in the ice, shifted by the angle you look from.
+  vec3 into = nsrStraighten(normalize(vNsrWorld - cameraPosition));
+  vec2 deep = warp + vec2(into.x, -into.z) / max(-into.y, 0.12) * 0.22;
+  float below = min(abs(texture2D(uSnowNoise, deep / 47.0 + 0.13).a - 0.5) * 47.0, 4.0);
+  ice += exp(-below * 5.0) * vec3(0.05, 0.09, 0.11) * snowNear;
   snowColor = mix(snowColor, mix(ice, vec3(0.80, 0.83, 0.88) * mix(0.85, 1.0, high), drift), snowOnIce);
-  snowRough = mix(snowRough, mix(0.07 + scratched, 0.85, drift), snowOnIce);
+  snowRough = mix(snowRough, mix(0.07 + scratched + dust * 0.8, 0.85, drift), snowOnIce);
   slope = mix(slope, mix(slope * 0.03 + (loose2.xy - 0.5) * 0.02, slopeLoose * 0.55, drift), snowOnIce);
-  snowIce = max(snowIce, snowOnIce * (1.0 - drift));
+  snowMirror = snowOnIce * (1.0 - drift) * (1.0 - dust);
+  snowBlur = scratched + dust;
+  snowIce = max(snowIce, snowMirror);
 }
 `;
 
@@ -199,16 +213,19 @@ const FRAGMENT_NORMAL = /* glsl */ `
 
 /** Shows the mirror image in smooth ice. */
 const FRAGMENT_MIRROR = /* glsl */ `
-if (uReflectionStrength > 0.0 && snowIce > 0.01) {
+if (uReflectionStrength > 0.0 && snowMirror > 0.01) {
   vec3 view = normalize(cameraPosition - vNsrWorld);
   vec4 at = uReflectionMatrix * vec4(vNsrWorld, 1.0);
   vec2 uv = at.xy / at.w + snowSlope.xy * vec2(0.35, 0.7) * 0.25;
   float far_ = clamp(snowFar / 60.0, 0.0, 1.0);
-  vec3 seen = textureLod(uReflectionMap, uv, mix(1.2, 2.2, far_)).rgb;
+  // Ice is never quite flat: what it shows is drawn out towards the viewer.
+  float lod = mix(1.0, 2.0, far_) + 5.0 * snowBlur;
+  vec2 drawn = vec2(0.0, 0.004 + 0.012 * snowBlur);
+  vec3 seen = 0.4 * textureLod(uReflectionMap, uv, lod).rgb + 0.3 * (textureLod(uReflectionMap, uv + drawn, lod).rgb + textureLod(uReflectionMap, uv - drawn, lod).rgb);
   float facing = clamp(dot(view, nsrAlongRoad(normalize(vec3(-snowSlope.x, 1.0, snowSlope.y)))), 0.0, 1.0);
   float fresnel = 0.05 + 0.95 * pow(1.0 - facing, 3.2);
-  outgoingLight -= reflectedLight.indirectSpecular * snowIce * uReflectionStrength;
-  outgoingLight = mix(outgoingLight, seen, fresnel * snowIce * uReflectionStrength);
+  outgoingLight -= reflectedLight.indirectSpecular * snowMirror * uReflectionStrength;
+  outgoingLight = mix(outgoingLight, seen, fresnel * snowMirror * uReflectionStrength);
 }
 `;
 

@@ -120,7 +120,9 @@ void main() {
   float sunTurn = atan(uSun.x, -uSun.z) / 6.2831853;
   vec3 c = skyColor(d, sunTurn) * vec3(1.02, 0.97, 1.0);
   // The picture is very bright around its sun; the clouds there should still show.
-  c = c / (1.0 + 0.45 * max(c.r - 0.7, 0.0)) * vec3(0.96, 0.98, 1.06);
+  float bright = max(c.r, max(c.g, c.b));
+  float held = bright < 0.45 ? bright : 0.45 + 0.75 * (1.0 - exp((0.45 - bright) / 1.1));
+  c *= held / max(bright, 0.001) * vec3(0.94, 0.98, 1.08);
   c = mix(airColor(d), c, smoothstep(-0.01, 0.12, d.y));
   float near_ = max(dot(d, uSun), 0.0);
   c += uSunLight * (0.9 * pow(near_, 2600.0) + 0.04 * pow(near_, 160.0) + 0.006 * pow(near_, 14.0));
@@ -240,8 +242,8 @@ void main() {
   up = normalize(up + side * (n2.r - 0.5) * 0.7 + vec3(0.0, (n3.g - 0.5) * 0.9, 0.0) + side * (n3.r - 0.5) * 1.3);
   up.y = max(up.y, 0.12);
   float steep = 1.0 - up.y;
-  float snow = smoothstep(0.52, 0.30, steep + (n1.g - 0.5) * 0.35 + (n3.b - 0.5) * 0.22);
-  vec3 rock = mix(vec3(0.17, 0.145, 0.13), vec3(0.30, 0.25, 0.215), n3.a);
+  float snow = smoothstep(0.62, 0.36, steep + (n1.g - 0.5) * 0.35 + (n3.b - 0.5) * 0.22);
+  vec3 rock = mix(vec3(0.10, 0.092, 0.092), vec3(0.20, 0.178, 0.168), n3.a);
   vec3 color = mix(rock, vec3(0.84, 0.86, 0.90), snow);
   float lit = max(dot(up, uSun), 0.0);
   // Low light skims the summits: the feet are already in the shade of the valley.

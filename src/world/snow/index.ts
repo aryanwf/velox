@@ -28,6 +28,7 @@ export function createWorld(ctx: GameContext): WorldModule {
     light: skyLight(skyTexture),
     shadows: { reach: [70, 260], mapSize: 2048, softness: 0.12 },
     fog: { color: new Color(0.3, 0.37, 0.52), density: 0.0014, sunColor: new Color(0.82, 0.66, 0.54) },
+    lightIntensity: 1.2,
     exposure: 0.55,
     grade: 'goldenHour',
   });
