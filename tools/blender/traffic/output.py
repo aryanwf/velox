@@ -7,6 +7,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
+from cycles_gpu import require_gpu
 from kit import PALETTE
 
 NAMES = list(PALETTE)
@@ -23,6 +24,8 @@ def write_glb(path, meshes):
     meshes: {name: arrays from kit.finish}. Per vertex, 24 bytes:
       POSITION  int16 x3, scaled by the node
       NORMAL    int16 x3, normalised
+      _LAMPS    int16, light from the tail lamps: sqrt, 1 = 4
+      _PODS      int16, light from the pods: same
       _COL      uint8 x4: sRGB colour, paint mask
       _MAT      uint8 x4: roughness, metalness, ambient occlusion, kind (integer x 20)
     """
@@ -49,6 +52,8 @@ def write_glb(path, meshes):
         buf = np.zeros(count, dtype=[('p', '<i2', 3), ('_a', '<i2'), ('n', '<i2', 3), ('_b', '<i2'), ('c', 'u1', 4), ('m', 'u1', 4)])
         buf['p'] = np.round(p / scale * 32767)
         buf['n'] = np.round(n * 32767)
+        buf['_a'] = np.round(np.sqrt(np.clip(m['lamps'] / 4, 0, 1)) * 32767)
+        buf['_b'] = np.round(np.sqrt(np.clip(m['pods'] / 4, 0, 1)) * 32767)
         buf['c'][:, :3] = np.round(rgb[m['mat']] * 255)
         buf['c'][:, 3] = np.round(rest[m['mat'], 0] * 255)
         buf['m'][:, 0] = np.round(rest[m['mat'], 1] * 255)
@@ -65,10 +70,12 @@ def write_glb(path, meshes):
             {'bufferView': v, 'byteOffset': 8, 'componentType': 5122, 'normalized': True, 'count': count, 'type': 'VEC3'},
             {'bufferView': v, 'byteOffset': 16, 'componentType': 5121, 'normalized': True, 'count': count, 'type': 'VEC4'},
             {'bufferView': v, 'byteOffset': 20, 'componentType': 5121, 'normalized': True, 'count': count, 'type': 'VEC4'},
+            {'bufferView': v, 'byteOffset': 6, 'componentType': 5122, 'normalized': True, 'count': count, 'type': 'SCALAR'},
+            {'bufferView': v, 'byteOffset': 14, 'componentType': 5122, 'normalized': True, 'count': count, 'type': 'SCALAR'},
             {'bufferView': i, 'componentType': 5123 if short else 5125, 'count': len(m['index']), 'type': 'SCALAR'},
         ])
         gltf_meshes.append({'name': name, 'primitives': [{
-            'attributes': {'POSITION': base, 'NORMAL': base + 1, '_COL': base + 2, '_MAT': base + 3}, 'indices': base + 4}]})
+            'attributes': {'POSITION': base, 'NORMAL': base + 1, '_COL': base + 2, '_MAT': base + 3, '_LAMPS': base + 4, '_PODS': base + 5}, 'indices': base + 6}]})
         nodes.append({'name': name, 'mesh': len(gltf_meshes) - 1, 'scale': [scale] * 3})
     doc = {
         'asset': {'version': '2.0', 'generator': 'tools/blender/traffic'},
@@ -145,9 +152,7 @@ VIEWS = {
 
 
 def setup_scene(width=720, height=420):
-    scene = bpy.context.scene
-    scene.render.engine = 'CYCLES'
-    scene.cycles.samples = 16
+    scene = require_gpu(48)
     scene.cycles.use_denoising = True
     scene.cycles.max_bounces = 5
     scene.render.resolution_x, scene.render.resolution_y = width, height

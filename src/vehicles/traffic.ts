@@ -26,30 +26,25 @@ const fraction = (v: number) => v - Math.floor(v);
  * The mirror never sees the near model. Close cars get the middle one there, on a layer of its own.
  */
 export function createTraffic(ctx: GameContext, materials: TrafficMaterials, max: number): (frame: FrameInfo) => void {
-  const { stageMaterials, scene, space } = ctx;
+  const { scene, space } = ctx;
 
   const types = TRAFFIC_SPECS.map(({ name }) => {
     const { parts, scale } = TRAFFIC_MODELS[name]!;
-    const fleet = (part: string, layer: number, pbr: Material) => {
-      const f = new Fleet(parts.get(`${name}_${part}`)!, pbr, max, scale);
+    const fleet = (part: string, layer: number, material: Material) => {
+      const f = new Fleet(parts.get(`${name}_${part}`)!, material, max, scale);
       f.mesh.name = `traffic-${name}-${part}`;
       f.mesh.layers.set(layer);
-      stageMaterials.bind(f.mesh, { clay: materials.clay, pbr });
       scene.add(f.mesh);
       return f;
     };
-    const flat = new Fleet(parts.get(`${name}_2`)!, materials.flat, max, scale, true);
-    flat.mesh.name = `traffic-${name}-flat`;
-    flat.mesh.layers.set(LAYER.FLAT);
-    scene.add(flat.mesh);
     const near = [
       fleet('0', LAYER.DETAIL_NO_REFLECT, materials.body),
       fleet('0_glass', LAYER.DETAIL_NO_REFLECT, materials.glass),
       fleet('1', LAYER.REFLECTION_ONLY, materials.body),
     ];
-    const mid = [fleet('1', LAYER.DETAIL, materials.body)];
-    const far = [fleet('2', LAYER.DETAIL, materials.body)];
-    return { scale: new Vector3().setScalar(scale), paint: PAINT[name] ?? CARS, flat, near, mid, far, all: [flat, ...near, ...mid, ...far] };
+    const mid = [fleet('1', LAYER.SHARED, materials.body)];
+    const far = [fleet('2', LAYER.SHARED, materials.body)];
+    return { scale: new Vector3().setScalar(scale), paint: PAINT[name] ?? CARS, near, mid, far, all: [...near, ...mid, ...far] };
   });
 
   const matrix = new Matrix4();
@@ -76,7 +71,6 @@ export function createTraffic(ctx: GameContext, materials: TrafficMaterials, max
       color.set(type.paint[Math.floor(car.variant * type.paint.length)] ?? type.paint[0]!);
       const wear = 0.35 + 0.65 * fraction(car.variant * 17.3);
       const distance = Math.abs(s - player);
-      type.flat.add(matrix, color, wear, car.brake, seed);
       for (const fleet of distance < NEAR ? type.near : distance < MID ? type.mid : type.far) fleet.add(matrix, color, wear, car.brake, seed);
     }
     for (const type of types) for (const fleet of type.all) fleet.end();

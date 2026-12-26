@@ -87,6 +87,6 @@ def build():
     for i, make in enumerate((shuttle, hauler, patrol)):
         s, d = make()
         s.flush()
-        out[f'flyer_{i}'] = finish([drop_faces(p) for p in s.parts] + [d.object()], 24, 0.8)
+        out[f'flyer_{i}'] = finish([drop_faces(p) for p in s.parts] + [d.object()], 0.8, ground=False)
         print(f'== flyer_{i} {make.__name__}: {len(out[f"flyer_{i}"]["index"]) // 3} tris', flush=True)
     return out

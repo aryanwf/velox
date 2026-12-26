@@ -16,6 +16,8 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
+from cycles_gpu import bake_vertices
+
 # kind: what the shader does with the surface. Keep in step with src/vehicles/trafficMaterial.ts.
 NONE, TAIL, BRAKE, POD, CABIN_LIGHT, AMBER, WHITE, GLASS, SEE_THROUGH, LIT = range(10)
 
@@ -693,55 +695,39 @@ def barycentric(p, a, b, c):
     return 1 - v - w, v, w
 
 
-def thin_panels(objects, keep=0.4):
-    """Drops part of the triangles in open paintwork; everything that touches a seam or an edge stays exact."""
-    verts, faces, mat, normals = weld(objects)
-    paint = mat == MAT['paint']
-    fixed = np.zeros(len(verts), bool)
-    fixed[faces[~paint].ravel()] = True
+def thin_panels(objects, keep=0.35):
+    """Drops part of the triangles inside smooth areas; seams, material borders and sharp edges stay exact."""
+    source = weld(objects)
+    verts, faces, mat, _ = source
+    normal = np.cross(verts[faces[:, 1]] - verts[faces[:, 0]], verts[faces[:, 2]] - verts[faces[:, 0]])
+    normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
     ends = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
-    edges, uses = np.unique(ends, axis=0, return_counts=True)
-    fixed[edges[uses != 2].ravel()] = True
-    open_faces = int((paint & ~fixed[faces].any(axis=1)).sum())
-    ob = collapse(verts, faces, mat, normals, 1 - (1 - keep) * open_faces / len(faces), ~fixed)
+    edges, where, uses = np.unique(ends, axis=0, return_inverse=True, return_counts=True)
+    order = np.argsort(where.reshape(-1), kind='stable')
+    start = np.concatenate([[0], np.cumsum(uses)[:-1]])
+    a = order[start] % len(faces)
+    b = order[start + np.minimum(uses, 2) - 1] % len(faces)
+    hold = (uses != 2) | (mat[a] != mat[b]) | ((normal[a] * normal[b]).sum(1) < 0.94)
+    fixed = np.zeros(len(verts), bool)
+    fixed[edges[hold].ravel()] = True
+    open_faces = int((~fixed[faces].any(axis=1)).sum())
+    ob = collapse(*source, 1 - (1 - keep) * open_faces / len(faces), ~fixed)
     print(f'   panels: {len(faces)} -> {len(ob.data.polygons)} tris', flush=True)
     return ob
 
 
-def finish(objects, ao_rays=48, reach=1.1):
-    """Indexed arrays in the game's axes, with ambient occlusion baked per vertex."""
+def finish(objects, reach=1.1, ground=True, bake=True):
+    """Indexed arrays with occlusion, and the light that the lamps and pods throw on the body, per vertex."""
     pos, nor, mat = flatten(objects)
     data = np.concatenate([np.round(pos, 4), np.round(nor, 2), mat[:, None]], axis=1).astype('f4')
-    unique, first, index = np.unique(data, axis=0, return_index=True, return_inverse=True)
+    _, first, index = np.unique(data, axis=0, return_index=True, return_inverse=True)
     index = index.reshape(-1)
     pos, nor, mat = pos[first], nor[first], mat[first]
-    ao = occlusion(pos, nor, index, ao_rays, np.where(mat == MAT['panel'], 0.2, reach)) if ao_rays else np.ones(len(pos))
-    return {'pos': pos, 'nor': nor, 'mat': mat, 'ao': ao, 'index': index}
-
-
-def occlusion(pos, nor, index, rays, reach):
-    tris = index.reshape(-1, 3).tolist()
-    verts = [Vector(p) for p in pos.tolist()]
-    base = len(verts)
-    verts += [Vector(p) for p in ((-9, -14, 0), (9, -14, 0), (9, 14, 0), (-9, 14, 0))]
-    tris += [[base, base + 1, base + 2], [base, base + 2, base + 3]]
-    tree = BVHTree.FromPolygons(verts, tris, all_triangles=True)
-    golden = math.pi * (3 - math.sqrt(5))
-    local = []
-    for i in range(rays):
-        r = math.sqrt((i + 0.5) / rays)
-        local.append((r * math.cos(i * golden), r * math.sin(i * golden), math.sqrt(1 - r * r)))
-    out = np.empty(len(pos))
-    reaches = reach.tolist()
-    for i in range(len(pos)):
-        reach = reaches[i]
-        n = Vector(nor[i].tolist()).normalized()
-        t = n.orthogonal().normalized()
-        b = n.cross(t)
-        origin = verts[i] + n * 0.004
-        lit = 0.0
-        for x, y, z in local:
-            hit = tree.ray_cast(origin, t * x + b * y + n * z, reach)
-            lit += 1.0 if hit[0] is None else min(1.0, hit[3] / reach) ** 1.5 * 0.8
-        out[i] = lit / rays
-    return out
+    ones, zeros = np.ones(len(pos)), np.zeros(len(pos))
+    if not bake:
+        return {'pos': pos, 'nor': nor, 'mat': mat, 'ao': ones, 'lamps': zeros, 'pods': zeros, 'index': index}
+    kind = np.array([c[4] for c in PALETTE.values()])[mat[index[::3]]]
+    wide, close, lamps, pods = bake_vertices(pos, nor, index, np.isin(kind, (TAIL, BRAKE)), kind == POD, reach, ground)
+    # Large flat box panels have too few vertices for wide occlusion.
+    ao = np.where(np.isin(mat, (MAT['panel'], MAT['ink'], MAT['decal'])), close, wide)
+    return {'pos': pos, 'nor': nor, 'mat': mat, 'ao': ao, 'lamps': lamps, 'pods': pods, 'index': index}

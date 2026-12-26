@@ -18,7 +18,6 @@ export function createFlyers(ctx: GameContext, materials: TrafficMaterials): (fr
     const fleet = new Fleet(parts.get(name)!, materials.body, COUNT, scale);
     fleet.mesh.name = name;
     fleet.mesh.layers.set(LAYER.DETAIL_NO_REFLECT);
-    ctx.stageMaterials.bind(fleet.mesh, { clay: materials.clay, pbr: materials.body });
     ctx.scene.add(fleet.mesh);
     return fleet;
   });

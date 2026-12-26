@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, SRGBColorSpace, type Material, type Matrix4 } from 'three';
+import { BufferGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type Color, type Material, type Matrix4 } from 'three';
 import type { GameContext, SurfaceExtension } from '../core/types';
 
 /*
@@ -6,11 +6,14 @@ import type { GameContext, SurfaceExtension } from '../core/types';
  * What a surface is comes from two vertex attributes written by tools/blender/traffic/output.py:
  *   _col  sRGB colour, and how much of the instance's paint replaces it
  *   _mat  roughness, metalness, ambient occlusion, kind x 20
+ * _lamps and _pods hold the light that the vehicle's own lamps and pods throw on it, baked in Blender.
  */
 
 const VERTEX_HEAD = /* glsl */ `
 attribute vec4 _col;
 attribute vec4 _mat;
+attribute float _lamps;
+attribute float _pods;
 attribute vec4 iPaint;
 attribute vec4 iState;
 varying vec4 vCarCol;
@@ -19,6 +22,7 @@ varying vec4 vCarPaint;
 varying vec4 vCarState;
 varying vec3 vCarPos;
 varying vec3 vCarNormal;
+varying vec2 vCarSpill;
 `;
 
 const VERTEX_BODY = /* glsl */ `
@@ -28,16 +32,17 @@ vCarPaint = iPaint;
 vCarState = iState;
 vCarPos = position * iState.w;
 vCarNormal = normal;
+vCarSpill = vec2(_lamps, _pods);
 `;
 
 const FRAGMENT_HEAD = /* glsl */ `
-uniform float uNight;
 varying vec4 vCarCol;
 varying vec4 vCarMat;
 varying vec4 vCarPaint; // linear paint colour, wear 0..1
 varying vec4 vCarState; // brake, seed, white lamps, model scale
 varying vec3 vCarPos;
 varying vec3 vCarNormal;
+varying vec2 vCarSpill;
 
 float carBox(float x, float half_, float soft) {
   return smoothstep(half_ + soft, half_ - soft, abs(x));
@@ -48,7 +53,6 @@ float carBox(float x, float half_, float soft) {
  * Stands in for an environment map. Being fixed to the world, it slides over the body as the car drives.
  */
 vec3 carStreet(vec3 ro, vec3 rd, float blur) {
-  vec3 dusk = mix(vec3(0.20, 0.21, 0.22), vec3(0.46, 0.56, 0.66), smoothstep(-0.05, 0.55, rd.y));
   vec3 glow = vec3(1.0, 0.74, 0.47);
   float level = exp(-abs(rd.y) * mix(9.0, 4.0, blur));
   float ahead = pow(max(0.0, -rd.z), mix(10.0, 3.0, blur));
@@ -74,7 +78,6 @@ vec3 carStreet(vec3 ro, vec3 rd, float blur) {
     vec3 light = tint > 0.86 ? vec3(0.35, 0.75, 1.0) : tint > 0.74 ? vec3(1.0, 0.30, 0.16) : vec3(1.0, 0.76, 0.47);
     vec3 facade = vec3(0.022, 0.024, 0.024) + light * pane * mix(1.5, 2.6, street);
     night = mix(night, mix(facade, glow * 0.34 * level, haze), wall);
-    dusk = mix(dusk, vec3(0.15, 0.15, 0.15) * (0.7 + 0.5 * f.y), wall * 0.85);
   }
   night += glow * level * (ahead * 1.5 + astern * 0.45);
 
@@ -87,16 +90,13 @@ vec3 carStreet(vec3 ro, vec3 rd, float blur) {
   } else if (rd.y < 0.0) {
     float down = smoothstep(0.0, -0.25, rd.y);
     night = mix(night, vec3(0.018, 0.018, 0.019) + glow * 0.10 * (ahead + astern), down);
-    dusk = mix(dusk, vec3(0.085, 0.09, 0.095), down);
   }
-  return mix(dusk, night, uNight);
+  return night;
 }
 
 /** Light arriving from all around a surface, for the diffuse part. */
 vec3 carAmbient(vec3 n) {
-  vec3 dusk = mix(vec3(0.05), vec3(0.16, 0.18, 0.20), n.y * 0.5 + 0.5);
-  vec3 night = vec3(0.012, 0.016, 0.019) * (1.0 + n.y) + vec3(1.0, 0.76, 0.5) * (0.035 * max(0.0, n.y) + 0.030 * abs(n.x) + 0.05 * max(0.0, -n.z) + 0.022 * max(0.0, n.z));
-  return mix(dusk, night, uNight);
+  return vec3(0.012, 0.016, 0.019) * (1.0 + n.y) + vec3(1.0, 0.76, 0.5) * (0.035 * max(0.0, n.y) + 0.030 * abs(n.x) + 0.05 * max(0.0, -n.z) + 0.022 * max(0.0, n.z));
 }
 `;
 
@@ -120,9 +120,9 @@ float carFine = nsrNoise(carUv * 17.0 + carSeed);
 float carFilm = smoothstep(1.25, 0.25, vCarPos.y + (carBlotch - 0.5) * 0.7) * 0.75;
 carFilm += smoothstep(0.35, 0.95, vCarNormal.z) * smoothstep(2.6, 0.4, vCarPos.y) * 0.28;
 // Rain has washed runs into it, and carried dirt down from the seams.
-float carRun = nsrNoise(vec2(carUv.x * 23.0, carUv.y * 0.9) + carSeed) * nsrNoise(vec2(carUv.x * 7.0, carUv.y * 0.5) + carSeed);
-carFilm *= 0.55 + 0.75 * carRun + 0.25 * carFine;
-carFilm += (1.0 - carFacing.y) * smoothstep(0.42, 0.62, carRun) * 0.30 * carWear;
+float carRun = nsrNoise(vec2(carUv.x * 41.0, carUv.y * 1.3) + carSeed) * (0.5 + 0.5 * nsrNoise(vec2(carUv.x * 9.0, carUv.y * 0.7) + carSeed));
+carFilm *= 0.60 + 0.55 * carRun + 0.30 * carFine;
+carFilm += (1.0 - carFacing.y) * smoothstep(0.45, 0.80, carRun) * 0.16 * carWear;
 carFilm += smoothstep(0.75, 0.35, carAo) * 0.35;
 float carDirt = carKind == 0 ? clamp(carFilm * (0.35 + 0.95 * carWear), 0.0, 0.85) : 0.0;
 carAlbedo = mix(carAlbedo, vec3(0.040, 0.036, 0.031) * (0.7 + 0.6 * carFine), carDirt);
@@ -151,6 +151,9 @@ else if (carKind == 8) {
   float seats = nsrNoise(vec2(vCarPos.z * 2.6, 3.0) + carSeed) * 0.45 + 1.62;
   carGlow = vec3(1.0, 0.74, 0.46) * mix(0.10, 0.62, smoothstep(seats - 0.05, seats + 0.10, vCarPos.y)) * (0.7 + 0.5 * smoothstep(2.0, 2.7, vCarPos.y));
 } else if (carKind == 9) carGlow = carAlbedo * vec3(1.0, 0.76, 0.48) * (0.35 + 1.1 * carAo);
+// The glow of the lamps on the paint around them, and of the pods on the wells and the floor.
+vec2 carSpill = vCarSpill * vCarSpill * 4.0;
+carGlow += (carAlbedo + 0.02) * (carLamp * carSpill.x * (0.55 + 0.9 * carBrake) + vec3(0.16, 0.66, 1.0) * carSpill.y * 0.6);
 totalEmissiveRadiance = carGlow;
 `;
 
@@ -159,6 +162,11 @@ const REFLECTION = /* glsl */ `
   vec3 n = inverseTransformDirection(normal, viewMatrix);
   vec3 toEye = normalize(cameraPosition - vNsrWorld);
   float facing = clamp(dot(n, toEye), 0.0, 1.0);
+  // Water beads break up the reflection close by, most where the rain lands.
+  float beadSize = length(fwidth(carUv)) * 95.0;
+  vec2 bead = vec2(nsrNoise(carUv * 95.0), nsrNoise(carUv * 95.0 + 31.0)) - 0.5;
+  bead *= smoothstep(0.55, 0.75, nsrNoise(carUv * 38.0 + carSeed)) * (0.25 + 0.75 * max(0.0, n.y)) * smoothstep(1.2, 0.3, beadSize) * uWetness;
+  n = normalize(n + vec3(bead.x, 0.0, bead.y) * 0.55);
   vec3 bounce = reflect(-toEye, n);
   float grazing = pow(1.0 - facing, 5.0);
   float open = smoothstep(0.15, 0.85, carAo);
@@ -188,9 +196,8 @@ const REFLECTION = /* glsl */ `
 }
 `;
 
-function patch(uniforms: GameContext['uniforms'], defines: string): SurfaceExtension['patch'] {
+function patch(defines: string): SurfaceExtension['patch'] {
   return (shader) => {
-    shader.uniforms['uNight'] = uniforms.uNight;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_BODY}`);
@@ -205,41 +212,20 @@ function patch(uniforms: GameContext['uniforms'], defines: string): SurfaceExten
   };
 }
 
-const CLAY: SurfaceExtension = {
-  key: 'traffic-clay',
-  patch(shader) {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_BODY}`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vCarCol;\nvarying vec4 vCarMat;\nvarying vec4 vCarPaint;')
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        diffuseColor.rgb = vCarCol.a > 0.0 ? mix(vCarPaint.rgb, vec3(0.30), 0.45) : mix(pow(vCarCol.rgb, vec3(2.2)), vec3(0.10), 0.3);
-        diffuseColor.rgb *= 0.35 + 0.65 * vCarMat.b;`,
-      );
-  },
-};
-
 export interface TrafficMaterials {
   readonly body: Material;
   readonly glass: Material;
-  readonly clay: Material;
-  readonly flat: Material;
 }
 
-export function createTrafficMaterials({ surfaces, uniforms }: GameContext): TrafficMaterials {
+export function createTrafficMaterials({ surfaces }: GameContext): TrafficMaterials {
   const params = { color: 0xffffff, roughness: 1, metalness: 1, emissive: 0xffffff };
   const glass = surfaces.standard({ ...params, transparent: true, depthWrite: false }, 'surface', {
     key: 'traffic-glass',
-    patch: patch(uniforms, '#define CAR_GLASS'),
+    patch: patch('#define CAR_GLASS'),
   });
   return {
-    body: surfaces.standard(params, 'surface', { key: 'traffic', patch: patch(uniforms, '') }),
+    body: surfaces.standard(params, 'surface', { key: 'traffic', patch: patch('') }),
     glass,
-    clay: surfaces.standard({ roughness: 0.75 }, 'none', CLAY),
-    flat: surfaces.flat(0xffffff, { vertexColors: true }),
   };
 }
 
@@ -249,7 +235,7 @@ export class Fleet {
   private readonly paint: InstancedBufferAttribute;
   private readonly state: InstancedBufferAttribute;
 
-  constructor(source: BufferGeometry, material: Material, max: number, private readonly scale: number, flat = false) {
+  constructor(source: BufferGeometry, material: Material, max: number, private readonly scale: number) {
     // Its own geometry object, because the instanced attributes differ; the vertex data stays shared.
     const geometry = new BufferGeometry();
     geometry.setIndex(source.index);
@@ -258,12 +244,10 @@ export class Fleet {
     this.state = new InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(DynamicDrawUsage);
     geometry.setAttribute('iPaint', this.paint);
     geometry.setAttribute('iState', this.state);
-    if (flat) geometry.setAttribute('color', flatColors(source));
     this.mesh = new InstancedMesh(geometry, material, max);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
-    if (flat) this.mesh.setColorAt(0, new Color());
   }
 
   add(matrix: Matrix4, paint: Color, wear: number, brake: number, seed: number, white = 0): void {
@@ -271,7 +255,6 @@ export class Fleet {
     this.mesh.setMatrixAt(i, matrix);
     this.paint.setXYZW(i, paint.r, paint.g, paint.b, wear);
     this.state.setXYZW(i, brake, seed, white, this.scale);
-    if (this.mesh.instanceColor) this.mesh.setColorAt(i, paint);
   }
 
   begin(): void {
@@ -281,19 +264,5 @@ export class Fleet {
   end(): void {
     if (this.mesh.count === 0) return;
     this.mesh.instanceMatrix.needsUpdate = this.paint.needsUpdate = this.state.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
-}
-
-/** Stage 0 has one Lambert material, tinted by the instance: painted parts are white, the rest keeps its own colour. */
-function flatColors(source: BufferGeometry): BufferAttribute {
-  const own = source.getAttribute('_col');
-  const colors = new Float32Array(own.count * 3);
-  const color = new Color();
-  for (let i = 0; i < own.count; i++) {
-    if (own.getW(i) > 0) color.setRGB(1, 1, 1);
-    else color.setRGB(own.getX(i), own.getY(i), own.getZ(i), SRGBColorSpace);
-    color.toArray(colors, i * 3);
-  }
-  return new BufferAttribute(colors, 3);
 }

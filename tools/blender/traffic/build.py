@@ -81,9 +81,9 @@ def main():
                 if lod == 2:
                     rest, lamps = kit.split_lights(objects)
                     objects = [kit.decimate([rest], LOD2_TRIANGLES), kit.decimate([lamps], LOD2_LAMPS)]
-                meshes[f'{name}_{lod}'] = kit.finish(objects, (56 if export else 20) if lod < 2 else 24)
+                meshes[f'{name}_{lod}'] = kit.finish(objects)
                 if vehicle.glass:
-                    meshes[f'{name}_{lod}_glass'] = kit.finish(vehicle.glass, 0)
+                    meshes[f'{name}_{lod}_glass'] = kit.finish(vehicle.glass, bake=False)
                 m = meshes[f'{name}_{lod}']
                 if '--count' in args:
                     ids, n = np.unique(m['mat'][m['index'][::3]], return_counts=True)
