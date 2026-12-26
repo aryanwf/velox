@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { CHUNK_LENGTH, ROAD } from '../src/core/config';
+import { drawnOffset, Track, type SurfaceSample } from '../src/core/track';
+import { loadTrack, TRACKS } from '../src/core/tracks';
+
+describe.each(Object.keys(TRACKS))('track %s', (id) => {
+  const track = loadTrack(id);
+
+  it('is a whole number of chunks and has no jumps', () => {
+    expect(track.length % CHUNK_LENGTH).toBeCloseTo(0, 6);
+    const last = track.sample(-1);
+    for (let s = 0; s <= track.length + 50; s += 1) {
+      const p = track.sample(s);
+      expect(Math.hypot(p.x - last.x, p.z - last.z)).toBeCloseTo(1, 2);
+      expect(Math.abs(p.heading - last.heading)).toBeLessThan(0.08);
+      Object.assign(last, p);
+    }
+  });
+
+  it('meets itself after a lap', () => {
+    if (!track.closed) return;
+    const a = track.sample(5);
+    const b = track.sample(track.length + 5);
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(0.001);
+    expect(Math.abs(b.heading - a.heading)).toBeCloseTo(2 * Math.PI, 5);
+    expect(track.chunk(track.length / CHUNK_LENGTH + 3)).toBe(3);
+  });
+
+  it('keeps the road clear of the centre of its bends and of its other parts', () => {
+    for (let s = 0; s < track.length; s += 4) {
+      expect(Math.abs(track.curvature(s)) * ROAD.halfWidth).toBeLessThan(0.5);
+      for (const side of [-1, 1] as const) expect(track.room(s, side), `room at ${s} on side ${side}`).toBeGreaterThan(ROAD.buildingLine + 2);
+    }
+  });
+});
+
+describe('Track', () => {
+  const track = loadTrack('proving');
+
+  it('finds its corners', () => {
+    // Each end of the easing is too gentle to count, which costs up to a degree.
+    const angles = track.corners.map((c) => (c.angle * 180) / Math.PI);
+    [90, 90, -45, 45, 90, 90].forEach((wanted, i) => expect(Math.abs(angles[i]! - wanted)).toBeLessThan(1.5));
+    expect(angles.length).toBe(6);
+    expect(track.corners[0]!.radius).toBeCloseTo(18, 0);
+  });
+
+  it('covers more centre line on the inside of a bend', () => {
+    const { apex } = track.corners[0]!;
+    expect(track.progress(apex, 4)).toBeCloseTo(1 / (1 - 4 / 18), 2);
+    expect(track.progress(apex, -4)).toBeCloseTo(1 / (1 + 4 / 18), 2);
+  });
+
+  it('runs on straight past the ends of a point-to-point route', () => {
+    const route = new Track({ id: 'r', name: 'r', closed: false, segments: [{ length: 100 }, { length: 60, radius: 40 }, { length: 100 }] });
+    const end = route.sample(route.length);
+    const past = route.sample(route.length + 100);
+    expect(Math.hypot(past.x - end.x, past.z - end.z)).toBeCloseTo(100, 6);
+    expect(route.lap(1e6)).toBe(0);
+  });
+
+  it('describes the ground under a wheel', () => {
+    const out: SurfaceSample = { height: 0, normal: [0, 1, 0], grip: 1, curvature: 0, kind: 'asphalt' };
+    expect(track.surface(10, 0, out)).toMatchObject({ height: 0, grip: 1, kind: 'asphalt' });
+    expect(track.surface(10, 8, out)).toMatchObject({ height: ROAD.kerbHeight, kind: 'pavement' });
+    track.surface(10, ROAD.halfWidth + 0.1, out);
+    expect(out.normal[0]).toBeLessThan(0);
+  });
+
+  it('squeezes only what lies deep inside a bend', () => {
+    expect(drawnOffset(6, 1 / 18)).toBe(6);
+    expect(drawnOffset(-60, 1 / 18)).toBe(-60);
+    expect(drawnOffset(200, 1 / 18)).toBeLessThan(18);
+    expect(drawnOffset(20, 1 / 18)).toBeGreaterThan(drawnOffset(15, 1 / 18));
+  });
+});
