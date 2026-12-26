@@ -131,8 +131,8 @@ vec2 treadUv = vec2(0.0);
 vec2 rutSlope = vec2(0.0);
 for (int i = 0; i < 4; i++) {
   float c = (i < 2 ? line1 : line2) + (i % 2 == 0 ? -0.78 : 0.78);
-  float g = snowRut(snowP, c, i < 2 ? 0.24 : 0.17, i < 2 ? 0.045 : 0.02, rutSlope);
-  float use = i < 2 ? 1.0 : 0.55;
+  float g = snowRut(snowP, c, i < 2 ? 0.27 : 0.2, i < 2 ? 0.06 : 0.03, rutSlope);
+  float use = i < 2 ? 1.0 : 0.65;
   if (g * use > treadHere) {
     treadHere = g * use;
     treadUv = vec2((snowP.x - c) / 0.46 + 0.5, (snowP.y + float(i) * 0.17) / 0.64);
@@ -147,8 +147,8 @@ slope = mix(slope, slope * 0.35 + (tread.xy - 0.5) * 1.6 * snowNear, clamp(tread
 
 // Loose snow bright, driven snow greyer, tracks pressed down to dirty ice.
 vec3 snowColor = mix(vec3(0.86, 0.885, 0.92), vec3(0.74, 0.77, 0.82), snowRoad * (0.55 + 0.45 * packed.z));
-vec3 dirt = mix(vec3(0.30, 0.285, 0.27), vec3(0.42, 0.45, 0.49), snowMid.r);
-snowColor = mix(snowColor, dirt, worn * mix(0.82, 0.6, tread.z) * (1.0 - snowLake));
+vec3 dirt = mix(vec3(0.17, 0.155, 0.14), vec3(0.31, 0.33, 0.37), snowMid.r);
+snowColor = mix(snowColor, dirt, worn * mix(0.95, 0.62, tread.z) * (1.0 - snowLake));
 snowColor *= mix(0.8, 1.04, high);
 float snowRough = mix(0.92, 0.68, snowRoad);
 snowRough = mix(snowRough, 0.5, worn);

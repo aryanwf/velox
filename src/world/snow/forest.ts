@@ -114,6 +114,10 @@ const TREE_NAMES = Object.keys(TREES) as TreeName[];
 /** Share of each kind in the thick of the forest. */
 const MIX: Readonly<Record<string, number>> = { spruce_tall: 0.27, spruce_mid: 0.29, spruce_slim: 0.22, fir_wide: 0.12, young: 0.08, snag: 0.02 };
 /** Metres at which a tree drops to the next level. The last one is the impostor. */
+/** Off until the pictures of whole trees are made; the simplest model stands in up to FAR metres. */
+const IMPOSTORS_READY = false;
+const FAR = 340;
+
 const LEVELS = { low: [0, 26, 90], medium: [18, 45, 120], high: [30, 72, 160], ultra: [45, 110, 230] } as const;
 /** Trees further than this throw no shadow that anyone could see. */
 const SHADOW_REACH = 230;
@@ -180,6 +184,7 @@ transformed.y += color.a * sin(uTime * (2.2 + 1.7 * color.b) + color.b * 40.0) *
 
 /** Needles let the low sun through; the snow on them glows. */
 const FOLIAGE_DIRECT = /* glsl */ `
+float treeOpen = 0.8;
 void RE_Direct_Tree(const in IncidentLight light, const in vec3 at, const in vec3 n, const in vec3 v, const in vec3 cn,
     const in PhysicalMaterial m, inout ReflectedLight sum) {
   RE_Direct_Physical(light, at, n, v, cn, m, sum);
@@ -210,7 +215,7 @@ function treeMaterials(ctx: GameContext, sun: SunUniforms, { textures }: SnowMod
       Object.assign(shader.uniforms, sun, { uPackedMap: { value: textures.branchesPacked } });
       shader.vertexShader = wind(shader.vertexShader);
       shader.fragmentShader = SNOW_LIGHT_GLSL.head + shader.fragmentShader
-        .replace('void main() {', 'uniform sampler2D uPackedMap;\nvarying vec2 vCrown;\nfloat treeOpen = 1.0;\nvoid main() {')
+        .replace('void main() {', 'uniform sampler2D uPackedMap;\nvarying vec2 vCrown;\nvoid main() {')
         .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
           vec3 treePacked = texture2D(uPackedMap, vMapUv).rgb;
           // Smaller mipmaps lose their needles; this keeps the crown as full as it was.
@@ -273,7 +278,7 @@ function impostorMaterial(ctx: GameContext, sun: SunUniforms, { textures }: Snow
             vMapUv = vec2(cell.x + (side + position.x + 0.5) * cell.z, cell.y + (0.5 - position.y) * cell.w);
             vSpin = vec2(sin(kind.y), cos(kind.y));`);
         shader.fragmentShader = SNOW_LIGHT_GLSL.head + shader.fragmentShader
-          .replace('void main() {', 'uniform sampler2D uNormals;\nvarying vec2 vSpin;\nfloat treeOpen = 0.8;\nvoid main() {')
+          .replace('void main() {', 'uniform sampler2D uNormals;\nvarying vec2 vSpin;\nvoid main() {')
           .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a = clamp(diffuseColor.a * 1.25, 0.0, 1.0);')
           .replace('#include <normal_fragment_begin>', /* glsl */ `
             float faceDirection = 1.0;
@@ -302,7 +307,7 @@ export function createForest(ctx: GameContext, field: SnowField, sun: SunUniform
     const { lods } = TREES[name];
     return models.nodes.get(lods[Math.min(lod, lods.length - 1)]!.node)!;
   };
-  const room = [60, 260, 700];
+  const room = [60, 260, IMPOSTORS_READY ? 700 : 1600];
   const near = TREE_NAMES.map((name) => [0, 1, 2].map((lod) => new Batch(ctx, geometry(name, lod), material, room[lod]!, LAYER.DETAIL)));
   const shade = TREE_NAMES.map((name) => [1, 2].map((lod) => new Batch(ctx, geometry(name, lod), material, lod === 1 ? 120 : 900, LAYER.SHADOW_ONLY, depth)));
   const boards = new Batch(ctx, new PlaneGeometry(1, 1), impostorMaterial(ctx, sun, models), 9000, LAYER.DETAIL);
@@ -328,8 +333,8 @@ export function createForest(ctx: GameContext, field: SnowField, sun: SunUniform
       const z = ctx.space.toZ(tree.s);
       const far = Math.hypot(ahead, tree.x);
       if (ahead > -14) {
-        if (far < levels[2]) near[kind]![far < levels[0] ? 0 : far < levels[1] ? 1 : 2]!.add(tree, z);
-        else {
+        if (far < (IMPOSTORS_READY ? levels[2] : FAR)) near[kind]![far < levels[0] ? 0 : far < levels[1] ? 1 : 2]!.add(tree, z);
+        else if (IMPOSTORS_READY) {
           const i = boards.add(tree, z, false);
           if (i >= 0) kinds.setXY(i, kind, tree.yaw);
         }

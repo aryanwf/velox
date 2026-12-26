@@ -119,9 +119,11 @@ void main() {
   vec3 d = normalize(vDirection);
   float sunTurn = atan(uSun.x, -uSun.z) / 6.2831853;
   vec3 c = skyColor(d, sunTurn) * vec3(1.02, 0.97, 1.0);
-  c = mix(airColor(d), c, smoothstep(-0.01, 0.16, d.y));
+  // The picture is very bright around its sun; the clouds there should still show.
+  c = c / (1.0 + 0.45 * max(c.r - 0.7, 0.0)) * vec3(0.96, 0.98, 1.06);
+  c = mix(airColor(d), c, smoothstep(-0.01, 0.12, d.y));
   float near_ = max(dot(d, uSun), 0.0);
-  c += uSunLight * (0.55 * pow(near_, 1800.0) + 0.05 * pow(near_, 120.0) + 0.012 * pow(near_, 14.0));
+  c += uSunLight * (0.9 * pow(near_, 2600.0) + 0.04 * pow(near_, 160.0) + 0.006 * pow(near_, 14.0));
   gl_FragColor = vec4(c, 1.0);
 }
 `;
@@ -129,7 +131,7 @@ void main() {
 /* ---------- Mountains ---------- */
 
 const AROUND = 1440;
-const RINGS = 40;
+const RINGS = 72;
 
 /** Ridged noise around a circle and outwards, so that it closes. */
 function ridges(rng: Rng): (turn: number, out: number) => number {
@@ -231,11 +233,12 @@ void main() {
   vec2 face = vec2(turn * 5.0, vMap.y * 1.1 + length(vMap.xz) * 0.35);
   vec4 n1 = texture2D(uSnowNoise, face * 0.23);
   vec4 n2 = texture2D(uSnowNoise, vec2(face.x * 1.7, face.y * 0.35));
-  vec4 n3 = texture2D(uSnowNoise, face * 1.3) * 0.6 + texture2D(uSnowNoise, face * 4.1 + 0.3) * 0.4;
+  vec4 n3 = texture2D(uSnowNoise, face * 1.3) * 0.45 + texture2D(uSnowNoise, face * 4.1 + 0.3) * 0.32 + texture2D(uSnowNoise, face * 11.0 + 0.7) * 0.23;
   vec3 up = normalize(vUp);
   vec3 side = normalize(vec3(-vPlace.z, 0.0, vPlace.x));
   // Gullies run down the face.
-  up = normalize(up + side * (n2.r - 0.5) * 0.9 + vec3(0.0, (n3.g - 0.5) * 0.35, 0.0) + side * (n3.r - 0.5) * 0.35);
+  up = normalize(up + side * (n2.r - 0.5) * 0.7 + vec3(0.0, (n3.g - 0.5) * 0.9, 0.0) + side * (n3.r - 0.5) * 1.3);
+  up.y = max(up.y, 0.12);
   float steep = 1.0 - up.y;
   float snow = smoothstep(0.52, 0.30, steep + (n1.g - 0.5) * 0.35 + (n3.b - 0.5) * 0.22);
   vec3 rock = mix(vec3(0.17, 0.145, 0.13), vec3(0.30, 0.25, 0.215), n3.a);

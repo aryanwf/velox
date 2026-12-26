@@ -56,7 +56,7 @@ vec3 grade(vec3 c) {
 /** Low sun on snow: cream highlights, blue shade that keeps its detail, a soft shoulder. */
 vec3 goldenHour(vec3 c) {
   float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c *= mix(vec3(0.80, 0.93, 1.20), vec3(1.05, 0.995, 0.90), smoothstep(0.12, 0.70, luma));
+  c *= mix(vec3(0.80, 0.93, 1.20), vec3(1.03, 0.995, 0.95), smoothstep(0.12, 0.70, luma));
   c = mix(vec3(luma), c, 1.10);
   c = mix(c, c * c * (3.0 - 2.0 * c), 0.45);
   vec2 p = vUv - 0.5;

@@ -24,13 +24,13 @@ export function createWorld(ctx: GameContext): WorldModule {
     sky: sky.dome,
     light: skyLight(skyTexture),
     shadows: { reach: [70, 260], mapSize: 2048, softness: 0.12 },
-    fog: { color: new Color(0.3, 0.37, 0.52), density: 0.0014, sunColor: new Color(0.95, 0.7, 0.5) },
+    fog: { color: new Color(0.3, 0.37, 0.52), density: 0.0014, sunColor: new Color(0.82, 0.66, 0.54) },
     exposure: 0.55,
     grade: 'goldenHour',
   });
   const { direction } = environment.sun;
   environment.sun.color.setRGB(1, 0.66, 0.38);
-  environment.sun.intensity = 6.5;
+  environment.sun.intensity = 7.5;
   sun.uSunDirection.value = sky.uniforms.uSun.value = direction;
   sky.uniforms.uSunLight.value.copy(environment.sun.color).multiplyScalar(environment.sun.intensity);
   sky.uniforms.uAir.value = environment.fog.color;
