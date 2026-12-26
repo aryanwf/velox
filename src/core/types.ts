@@ -84,6 +84,12 @@ export interface PodState {
 }
 
 export interface PlayerState extends VehicleState {
+  /** In the order of VehicleSpec.wheels. */
+  readonly wheels: readonly WheelState[];
+  rpm: number;
+  redline: number;
+  /** -1 reverse, 0 neutral or changing, 1 and up. */
+  gear: number;
   /** 0..1, how hard the boost is firing. */
   boost: number;
   /** 0..1, boost left. */
@@ -99,8 +105,6 @@ export interface PlayerState extends VehicleState {
   /** 0..1, decays after a crash. */
   damageFlash: number;
   /* Optional until Gameplay writes them; Vehicles then stops deriving its own. */
-  /** In the order of VehicleSpec.wheels. While absent, wheels follow `podSteer`, `pods` and the distance driven. */
-  readonly wheels?: readonly WheelState[];
   /** In reverse gear: white lights at the back. */
   reversing?: boolean;
   /** 0..1, flame at the exhausts: overrun pops, gear changes, boost. */
@@ -217,8 +221,10 @@ export interface GarageShowroom {
   /** Shows the car on the turntable instead of the street. */
   enter(): void;
   exit(): void;
-  /** Camera around the car: radians, and metres from its centre. */
+  /** Camera around the car: radians, and metres from its centre. Yaw 0 looks at the tail, PI at the nose. */
   orbit(yaw: number, pitch: number, distance: number): void;
+  /** Places the camera while active. main.ts calls it after the game has placed its own. */
+  aim(camera: PerspectiveCamera): void;
 }
 
 /* ---------- Shared services ---------- */
@@ -252,6 +258,8 @@ export interface SharedUniforms {
   readonly uShelter: IUniform<Vector2>;
   /** Dims emissive surfaces before stage 4. */
   readonly uEmissiveScale: IUniform<number>;
+  /** 1 while the showroom is on screen: no rain, spray, lens drops or motion blur. Written by vehicles. */
+  readonly uIndoors: IUniform<number>;
   /** Drawing buffer size in pixels. */
   readonly uResolution: IUniform<Vector2>;
 }
@@ -363,8 +371,7 @@ export interface VehiclesModule {
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
   /** Hands over the live list of parked vehicles. Call once. */
   setParked(vehicles: readonly ParkedVehicle[]): void;
-  /** Null until the showroom ships. */
-  readonly garage: GarageShowroom | null;
+  readonly garage: GarageShowroom;
   update(frame: FrameInfo): void;
 }
 

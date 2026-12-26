@@ -1,0 +1,162 @@
+import type { FrameInfo } from '../core/types';
+import type { GameUi } from '../core/ui';
+import { savePreferences, type Preferences } from '../core/preferences';
+import { Flag, h } from './dom';
+import { drivingHints, keyLabel, padLabel } from './labels';
+import { Navigator } from './navigation';
+import { modesScreen, pauseScreen, resultsScreen, titleScreen, type MenuHost, type Screen } from './screens';
+import './menu.css';
+
+const HINT_SECONDS = 9;
+
+export interface Menus {
+  readonly open: boolean;
+  update(frame: FrameInfo): void;
+}
+
+/**
+ * The state of the game decides which menu is at the bottom: title, pause or results. Settings and the like
+ * are opened on top of it, and Back returns.
+ */
+export function createMenus(root: HTMLElement, { view, actions }: GameUi, preferences: Preferences, calm: () => boolean): Menus {
+  const menu = h('div', { class: 'menu', hidden: '' });
+  const hints = h('div', { class: 'hints', 'aria-hidden': 'true' });
+  const drivingHint = h('div', { class: 'driving-hint', 'data-off': '' });
+  const screens = new Map<string, Screen>();
+  const stack: string[] = [];
+  /** Where the highlight was, so that Back returns to the same line. */
+  const remembered = new Map<string, HTMLElement>();
+  let base: string | null = null;
+  let current: string | null = null;
+  let mode = '';
+  let hintUntil = 0;
+
+  const host: MenuHost = {
+    view,
+    actions,
+    preferences,
+    has: (name) => screens.has(name),
+    show(name) {
+      stack.push(name);
+      present();
+    },
+    back() {
+      if (stack.length > 0) {
+        stack.pop();
+        present();
+      } else if (base === 'pause') actions.resume();
+      else if (base === 'results') actions.quit();
+    },
+  };
+
+  const pauseOrResume = (): boolean => {
+    if (mode === 'playing') actions.pause();
+    else if (base === 'pause' && stack.length === 0) actions.resume();
+    else return false;
+    return true;
+  };
+
+  const navigator = new Navigator(
+    {
+      scope: () => (current === null ? null : screens.get(current)!.el),
+      back: host.back,
+      tab: (step) => current !== null && screens.get(current)!.tab?.(step),
+      pause: (code) => preferences.keys.pause.includes(code) && pauseOrResume(),
+      pausePad: (button) => button === preferences.pad.pause && pauseOrResume(),
+      capture: () => false,
+    },
+    () => {
+      writeHints();
+      if (hintUntil > 0) writeDrivingHint();
+    },
+  );
+
+  screens.set('modes', modesScreen(host));
+  screens.set('pause', pauseScreen(host));
+  screens.set('results', resultsScreen(host));
+  screens.set('title', titleScreen(host));
+  for (const { el } of screens.values()) {
+    el.hidden = true;
+    menu.append(el);
+  }
+  menu.append(hints);
+  root.append(menu, drivingHint);
+
+  function writeHints(): void {
+    const pad = navigator.onPad;
+    const hint = (key: string, text: string) => h('span', {}, h('kbd', {}, key), text);
+    const deeper = stack.length > 0 || base !== 'title';
+    hints.replaceChildren(
+      hint(pad ? padLabel(0) : keyLabel('Enter'), 'Select'),
+      ...(deeper ? [hint(pad ? padLabel(1) : keyLabel('Escape'), stack.length > 0 ? 'Back' : base === 'pause' ? 'Resume' : 'Title')] : []),
+    );
+  }
+
+  function writeDrivingHint(): void {
+    drivingHint.replaceChildren(
+      ...drivingHints(preferences.keys, preferences.pad, navigator.onPad).map(([keys, text]) => h('span', {}, ...keys.map((k) => h('kbd', {}, k)), text)),
+    );
+  }
+
+  function present(): void {
+    const next = stack.at(-1) ?? base;
+    if (current !== null) {
+      const from = screens.get(current)!;
+      const active = document.activeElement as HTMLElement | null;
+      if (active && from.el.contains(active)) remembered.set(current, active);
+      from.el.hidden = true;
+      if (next !== current) from.close?.();
+    }
+    const deeper = current === null || (next !== null && stack.includes(next));
+    current = next;
+    menu.hidden = next === null;
+    root.toggleAttribute('data-driving', next === null);
+    if (next === null) {
+      (document.activeElement as HTMLElement | null)?.blur();
+      return;
+    }
+    const screen = screens.get(next)!;
+    screen.open();
+    screen.el.hidden = false;
+    writeHints();
+    const known = remembered.get(next);
+    if (!deeper && known?.isConnected) known.focus();
+    else if (screen.focus) screen.focus();
+    else navigator.controls()[0]?.focus();
+    if (!calm()) {
+      screen.el.animate([{ opacity: 0, transform: 'translateX(-1.2vh)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+    }
+  }
+
+  const noHint = new Flag(drivingHint, 'data-off');
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && mode === 'playing') actions.pause();
+  });
+  window.addEventListener('gamepaddisconnected', () => {
+    if (navigator.onPad && mode === 'playing') actions.pause();
+  });
+
+  return {
+    get open() {
+      return current !== null;
+    },
+    update({ sim, time }) {
+      navigator.poll(performance.now());
+      mode = sim.mode;
+      const wanted = view.results ? 'results' : mode === 'paused' ? 'pause' : mode === 'menu' ? 'title' : null;
+      if (wanted !== base) {
+        if (mode === 'playing' && !preferences.hintSeen) {
+          preferences.hintSeen = true;
+          savePreferences(preferences);
+          hintUntil = time + HINT_SECONDS;
+          writeDrivingHint();
+        }
+        base = wanted;
+        stack.length = 0;
+        present();
+      }
+      noHint.set(mode !== 'playing' || time >= hintUntil);
+    },
+  };
+}

@@ -34,6 +34,25 @@ describe.each(Object.keys(TRACKS))('track %s', (id) => {
   });
 });
 
+describe.each(['lantern-mile', 'copperyard', 'ringway'])('circuit %s', (id) => {
+  const track = loadTrack(id);
+
+  it('starts on a straight with room for eight cars', () => {
+    const slots = Array.from({ length: 8 }, (_, i) => track.gridSlot(i));
+    for (const { s, x } of slots) {
+      expect(Math.abs(track.curvature(s)), `slot at ${s}`).toBeLessThan(1 / 400);
+      expect(Math.abs(x)).toBeLessThan(track.halfWidth(s) - 1.2);
+    }
+    slots.forEach((a, i) => slots.slice(i + 1).forEach((b) => expect(Math.abs(a.s - b.s) > 5 || Math.abs(a.x - b.x) > 2.2).toBe(true)));
+  });
+
+  it('has checkpoints in order, the last one on the finish line', () => {
+    const { checkpoints } = track;
+    expect([...checkpoints].sort((a, b) => a - b)).toEqual(checkpoints);
+    expect(checkpoints[checkpoints.length - 1]).toBeCloseTo(track.length, 6);
+  });
+});
+
 describe('Track', () => {
   const track = loadTrack('proving');
 
@@ -69,7 +88,7 @@ describe('Track', () => {
   });
 
   it('climbs, dips and banks on the snow stage, but not on the lake', () => {
-    const snow = loadTrack('tarnwood');
+    const snow = loadTrack('whitepine');
     const heights = Array.from({ length: snow.length / 4 }, (_, i) => snow.sample(i * 4).height);
     expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(8);
     let ice = 0;

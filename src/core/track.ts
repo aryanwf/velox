@@ -242,21 +242,21 @@ function fit(def: TrackDefinition): Layout {
     return [end.x, end.z, total - target];
   };
   // Rough steps until it nearly closes, then the ones the route is built with.
-  for (let round = 0; round < 16; round++) {
-    const fine = round < 8 ? 1 : FINE;
+  let columns: number[][] = [];
+  for (let round = 0; round < 24; round++) {
+    const fine = round < 14 ? 1 : FINE;
     const at = miss(fine);
     if (Math.hypot(...at) < (fine === FINE ? 2e-4 : 1e-6)) {
       if (fine === FINE) break;
-      round = 7;
+      round = 13;
       continue;
     }
     // Least change: J^T (J J^T)^-1 miss, with J measured.
-    const base = fine === 1 ? at : miss(1);
-    const columns = straights.map((i) => {
+    if (round % 5 === 0 && fine === 1) columns = straights.map((i) => {
       lengths[i]! += 0.5;
       const moved = miss(1);
       lengths[i]! -= 0.5;
-      return moved.map((v, r) => (v - base[r]!) / 0.5);
+      return moved.map((v, r) => (v - at[r]!) / 0.5);
     });
     const m = [0, 1, 2].map((r) => [...[0, 1, 2].map((c) => columns.reduce((a, j) => a + j[r]! * j[c]!, 0)), at[r]!]);
     const y = solve(m);
