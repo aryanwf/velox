@@ -1,7 +1,7 @@
 import { Color, Euler, Matrix4, Quaternion, Vector3, type Material } from 'three';
 import { SIM_DT } from '../core/config';
 import { LAYER } from '../core/stages';
-import { lerpState, type FrameInfo, type GameContext, type ParkedVehicle, type TrafficCarState, type VehicleSpec } from '../core/types';
+import { lerpState, type FrameInfo, type GameContext, type ParkedVehicle, type TrafficCarState, type VehicleSpec, type WheelSpec } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { TRAFFIC_MODELS } from './assets/traffic';
 import { createTrafficMaterials, Fleet, type Look } from './trafficMaterial';
@@ -17,8 +17,8 @@ export const MAX_PARKED = 72;
 const PARKED_SAG = 0.7;
 /** Half the distance over which two levels of detail fade into each other. */
 const BLEND = 2;
-/** A bus this far back has left the view of the chase camera. */
-const BEHIND = 14;
+/** Even the longest vehicle has left the view of the chase camera when its middle is this far back. */
+const BEHIND = 16;
 
 const CARS = [0x0b0c0e, 0x16191d, 0x3a3f44, 0x6d7276, 0x8f9394, 0xb9bab4, 0x12233a, 0x1d3a52, 0x5a1512, 0x2a3329, 0x4a3b2c];
 /** Paint by type; anything else picks from CARS. */
@@ -26,6 +26,9 @@ const PAINT: Readonly<Record<string, readonly number[]>> = {
   sedan: [...CARS, 0xb9770f, 0xb9770f, 0xb9770f],
   van: [0xb4b5ae, 0x8f9394, 0x3a3f44, 0x16191d, 0x1d3a52, 0x5a1512, 0xa9a698],
   truck: [0x23405a, 0x5a1512, 0xa9a698, 0x2a3329, 0x16191d, 0x9a6212],
+  lorry: [0x7a1c18, 0x23405a, 0xa9a698, 0x16191d, 0x2a3329, 0x9a6212],
+  coach: [0xb4b5ae, 0x1d3a52, 0x16191d, 0x5a1512, 0x3a3f44],
+  pickup: [0x16191d, 0x5a1512, 0x3a3f44, 0x8f9394, 0x4a3b2c, 0x1d3a52, 0x2a3329],
   bus: [0x17424a, 0x9c9a8c, 0x5a1512, 0x1d3a52, 0x8a6414],
 };
 const FLASHES_PER_SECOND = 1.5;
@@ -48,9 +51,12 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
   const materials = createTrafficMaterials(ctx);
   const wheels = createWheels(ctx, materials.body, max);
 
-  const types = TRAFFIC_SPECS.map((spec) => {
+  const createType = (spec: Pick<VehicleSpec, 'name' | 'hoverHeight' | 'wheelbase' | 'wheels'>) => {
     const { name } = spec;
-    const { parts, scale } = TRAFFIC_MODELS[name]!;
+    const model = TRAFFIC_MODELS[name];
+    // Specs may be ahead of their models; such a type has weight 0 and never drives.
+    if (!model) return null;
+    const { parts, scale } = model;
     const fleet = (part: string, layer: number, material: Material) => {
       const f = new Fleet(parts.get(`${name}_${part}`)!, material, max, scale);
       f.mesh.name = `traffic-${name}-${part}`;
@@ -59,12 +65,17 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       return f;
     };
     const near = fleet('0', LAYER.DETAIL_NO_REFLECT, materials.body);
-    const glass = fleet('0_glass', LAYER.DETAIL_NO_REFLECT, materials.glass);
+    // A trailer has no windows.
+    const glass = parts.has(`${name}_0_glass`) ? fleet('0_glass', LAYER.DETAIL_NO_REFLECT, materials.glass) : null;
     const mirrored = fleet('1', LAYER.REFLECTION_ONLY, materials.body);
     const middle = fleet('1', LAYER.SHARED, materials.body);
     const far = fleet('2', LAYER.SHARED, materials.body);
-    return { spec, scale: new Vector3().setScalar(scale), paint: PAINT[name] ?? CARS, near, glass, mirrored, middle, far, all: [near, glass, mirrored, middle, far] };
-  });
+    return { spec, scale: new Vector3().setScalar(scale), paint: PAINT[name] ?? CARS, near, glass, mirrored, middle, far, all: [near, mirrored, middle, far, ...(glass ? [glass] : [])] };
+  };
+  type Type = NonNullable<ReturnType<typeof createType>>;
+  const types = TRAFFIC_SPECS.map(createType);
+  const trailers = new Map(Object.entries(TRAILERS).map(([name, t]) => [name, { ...t, type: createType({ name: t.model, hoverHeight: 0, wheelbase: 0, wheels: t.wheels }) }]));
+  const drawn = [...types, ...[...trailers.values()].map((t) => t.type)].filter((t) => t !== null);
 
   const matrix = new Matrix4();
   const rotation = new Quaternion();
@@ -73,7 +84,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
   const look: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1 };
 
   /** Paint, dirt and plate, which a vehicle keeps for life. */
-  function dress(type: (typeof types)[number], variant: number, damage: number): void {
+  function dress(type: Type, variant: number, damage: number): void {
     look.paint.set(type.paint[Math.floor(variant * type.paint.length)] ?? type.paint[0]!);
     look.wear = Math.min(1, 0.35 + 0.65 * fraction(variant * 17.3) + 0.5 * damage);
     look.damage = damage;
@@ -81,12 +92,12 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
   }
 
   /** The body at `matrix`, in the level of detail for its distance, or in two of them while they fade. */
-  function show(type: (typeof types)[number], distance: number, limit: number): void {
+  function show(type: Type, distance: number, limit: number): void {
     const near = inside(distance, limit);
     const middle = inside(distance, MID);
     if (near > 0) {
       type.near.add(matrix, look, near);
-      type.glass.add(matrix, look, near);
+      type.glass?.add(matrix, look, near);
       type.mirrored.add(matrix, look);
     }
     if (near < 1 && middle > 0) type.middle.add(matrix, look, near > 0 ? -near : middle);
@@ -94,7 +105,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
   }
 
   return (frame, parked) => {
-    for (const type of types) for (const fleet of type.all) fleet.begin();
+    for (const type of drawn) for (const fleet of type.all) fleet.begin();
     wheels.begin();
     // Not the camera: it moves after the vehicles, and has not moved at all in the first frame.
     const player = lerpState(frame.sim.player, frame.alpha).s;
@@ -117,6 +128,18 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       const distance = distanceFrom(player, s);
       show(type, distance, NEAR);
       if (distance < NEAR + BLEND) wheels.add(type.spec, position.setY(0), yaw, s, steerOf(car, type.spec), look, inside(distance, NEAR));
+
+      const trailer = trailers.get(type.spec.name);
+      if (!trailer?.type) continue;
+      // Hung on the kingpin, which the tractor carries round with it.
+      const swing = yaw + (car.hinge ?? hingeOf(car, trailer.reach));
+      position.set(x + Math.sin(yaw) * trailer.pivot, bob * 0.5, space.toZ(s) + Math.cos(yaw) * trailer.pivot);
+      matrix.compose(position, rotation.setFromEuler(euler.set(0, swing, -car.roll * 0.7, 'YXZ')), trailer.type.scale);
+      // Measured to its nearest point: it is so long that the tail can be close when the kingpin is not.
+      const kingpin = s - trailer.pivot;
+      const gap = distanceFrom(player, Math.min(kingpin, Math.max(kingpin - trailer.length, player)));
+      show(trailer.type, gap, NEAR);
+      if (gap < NEAR + BLEND) wheels.add(trailer.type.spec, position.setY(0), swing, s, 0, look, inside(gap, NEAR));
     }
     let standing = 0;
     for (const { s, x, y, yaw, type: index, variant } of parked) {
@@ -132,19 +155,37 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       // Left as they were parked: each wheel at some angle, some with the steering turned.
       if (distance < NEAR_PARKED + BLEND) wheels.add(type.spec, position, yaw, variant * 9, (fraction(variant * 7.7) - 0.5) * 0.5, look, inside(distance, NEAR_PARKED));
     }
-    for (const type of types) for (const fleet of type.all) fleet.end();
+    for (const type of drawn) for (const fleet of type.all) fleet.end();
     wheels.end();
   };
 }
 
-/** Which wheel each type wears, front and rear. Designs are in tools/blender/traffic/wheels.py. */
-const WHEELS: Readonly<Record<string, readonly [front: string, rear: string]>> = {
+/** The angle a trailer settles at in a steady turn, its axles following `reach` metres behind the kingpin. */
+function hingeOf(car: TrafficCarState, reach: number): number {
+  const yawRate = (car.yaw - car.prevYaw) / SIM_DT;
+  return Math.max(-0.6, Math.min(0.6, -Math.atan((yawRate * reach) / Math.max(4, car.speed))));
+}
+
+const trailerWheels = (radius: number, width: number, track: number, axles: readonly number[]): WheelSpec[] =>
+  axles.flatMap((z) => [-1, 1].map((side) => ({ position: [(side * track) / 2, radius, z] as const, radius, width, steered: false, driven: false })));
+
+/** By tractor. Distances in metres: the kingpin from the middle of the vehicle, + is behind; axles and tail from the kingpin. */
+const TRAILERS = {
+  lorry: { model: 'trailer', pivot: -3.15, reach: 7.9, length: 11.15, wheels: trailerWheels(0.5, 0.385, 2.06, [6.6, 7.9, 9.2]) },
+};
+
+/** Which wheel each type wears, on the steered axle and on the others. Designs are in tools/blender/traffic/wheels.py. */
+const WHEELS: Readonly<Record<string, readonly [steered: string, others: string]>> = {
   coupe: ['coupe', 'coupe'],
   van: ['van', 'van'],
   truck: ['heavy', 'dual'],
   sedan: ['sedan', 'sedan'],
   suv: ['suv', 'suv'],
   bus: ['heavy', 'dual'],
+  lorry: ['heavy', 'dual'],
+  trailer: ['heavy', 'heavy'],
+  coach: ['heavy', 'dual'],
+  pickup: ['suv', 'suv'],
 };
 /** Radius and width of each design as modelled; a car with other tyres stretches them. */
 const DESIGNS: Readonly<Record<string, readonly [radius: number, width: number]>> = {
@@ -158,7 +199,7 @@ const DESIGNS: Readonly<Record<string, readonly [radius: number, width: number]>
 const MAX_STEER = 0.55;
 
 /** The wheel angle that turns this wheelbase as fast as the car does; a spinning car would ask for silly ones. */
-function steerOf(car: TrafficCarState, spec: VehicleSpec): number {
+function steerOf(car: TrafficCarState, spec: Pick<VehicleSpec, 'wheelbase'>): number {
   const yawRate = (car.yaw - car.prevYaw) / SIM_DT;
   return Math.max(-MAX_STEER, Math.min(MAX_STEER, Math.atan((spec.wheelbase * yawRate) / Math.max(4, car.speed))));
 }
@@ -168,7 +209,7 @@ function createWheels({ scene }: GameContext, material: Material, max: number) {
   const { parts, scale } = TRAFFIC_MODELS['wheels']!;
   const fleets = new Map(
     Object.entries(DESIGNS).map(([name, [radius]]) => {
-      const fleet = new Fleet(parts.get(`wheel_${name}`)!, material, max * 4, scale, radius);
+      const fleet = new Fleet(parts.get(`wheel_${name}`)!, material, max * 6, scale, radius);
       fleet.mesh.name = `traffic-wheel-${name}`;
       fleet.mesh.layers.set(LAYER.DETAIL_NO_REFLECT);
       scene.add(fleet.mesh);
@@ -188,11 +229,11 @@ function createWheels({ scene }: GameContext, material: Material, max: number) {
       for (const fleet of fleets.values()) fleet.end();
     },
     /** `at` is the point on the road under the middle of the car. */
-    add(spec: VehicleSpec, at: Vector3, yaw: number, s: number, steer: number, look: Look, fade: number): void {
+    add(spec: Pick<VehicleSpec, 'name' | 'wheels'>, at: Vector3, yaw: number, s: number, steer: number, look: Look, fade: number): void {
       car.makeRotationY(yaw).setPosition(at);
       for (const wheel of spec.wheels) {
         const [x, y, z] = wheel.position;
-        const name = WHEELS[spec.name]![z < 0 ? 0 : 1];
+        const name = WHEELS[spec.name]![wheel.steered ? 0 : 1];
         const [radius, width] = DESIGNS[name]!;
         // Outer faces look along +x in the model; the left ones are turned round, which also reverses their spin.
         const left = x < 0;

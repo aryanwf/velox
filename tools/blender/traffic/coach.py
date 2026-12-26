@@ -85,10 +85,10 @@ def build(spec, lod):
     for i in range(8):
         y = -5.2 + i * 1.42
         s.slab(sides(rect(y - 0.05, 1.54, y + 0.05, 1.565), 0.8), -0.004, 0.01, 'amber')
-    # Three slanting bands behind the rear axle.
+    # Three slanting bands across the luggage doors.
     for k in range(3):
-        y = -4.55 + k * 0.42
-        s.slab(sides([(y, 0.34), (y + 0.22, 0.34), (y + 1.02, 1.70), (y + 0.80, 1.70)], 0.8), -0.003, 0.01, 'decal')
+        y = -2.10 + k * 0.42
+        s.slab(sides([(y, 0.34), (y + 0.22, 0.34), (y + 0.96, 1.60), (y + 0.74, 1.60)], 0.8), -0.003, 0.01, 'decal')
     if near:
         for sign in (1, -1):
             co, _ = s.hit('x', 1.75, 3.27, sign)

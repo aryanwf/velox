@@ -120,6 +120,11 @@ export interface TrafficCarState extends VehicleState {
   indicator: -1 | 0 | 1;
   /** 0 intact .. 1. */
   damage: number;
+  /**
+   * Angle of a trailer against its tractor, radians, right-handed about +Y like `yaw`: + swings the tail to the right.
+   * While it is missing, Vehicles derives it from the turn rate.
+   */
+  hinge?: number;
   /** Out of control for good: lights fail, hazards flash, pods sag. */
   wrecked: boolean;
 }
