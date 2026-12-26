@@ -1,6 +1,6 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RepeatWrapping, RGBAFormat, type IUniform, type Texture } from 'three';
 import type { Rng } from '../../core/rng';
-import type { Track } from '../../core/track';
+import type { Relief, Track } from '../../core/track';
 
 const NOISE = 256;
 /** Metres between samples of the profile along the road, and how far it reaches past both ends. */
@@ -151,21 +151,39 @@ export class SnowField {
     return { half: t(0, 0), shore: t(0, 1), bank: [t(0, 2), t(0, 3)], room: [t(1, 0), t(1, 1)], slope: [t(1, 2), t(1, 3)], lake: t(2, 0) };
   }
 
-  /** Metres above the road at the same s. snowHeight() in the shader repeats this. */
+  /** Metres of snow, as drawn, above the road at the same s. snowHeight() in the shader repeats this. */
   height(s: number, x: number): number {
-    const p = this.profile(s);
     const side = x < 0 ? 0 : 1;
-    const d = Math.abs(x) - p.half - p.shore;
+    const d = Math.abs(x) - this.tableAt(s, 0, 0) - this.tableAt(s, 0, 1);
     if (d < -1) return 0;
     const lumps = this.noiseAt(x / 22, s / 22, 1) - 0.5;
     const edge = smooth(-0.15, 1.5, d + lumps * 0.8);
-    const bank = edge * p.bank[side] * (1 + 1.1 * lumps);
+    const bank = edge * this.tableAt(s, 0, 2 + side) * (1 + 1.1 * lumps);
     const floor = 0.35 * edge + 0.9 * lumps * smooth(1, 6, d);
     let h = mix(bank, floor, smooth(1.6, 8, d));
     h += smooth(6, 50, d) * (this.noiseAt(x / 120, s / 120, 0) - 0.5) * 9;
-    h += p.slope[side] * Math.min(90, Math.max(0, d - 7));
-    return h;
+    return h + this.tableAt(s, 1, 2 + side) * Math.min(90, Math.max(0, d - 7));
   }
+
+  /**
+   * What a tyre stands on. It sinks into loose snow, so the bank it feels is lower than the one it sees, and rises over
+   * a car's width instead of a wheel's. Further out, where no car gets, it meets the drawn height.
+   */
+  readonly relief: Relief = {
+    height: (s, x) => {
+      const d = Math.abs(x) - this.tableAt(s, 0, 0) - this.tableAt(s, 0, 1);
+      if (d <= 0) return 0;
+      const firm = mix(0.45 * smooth(0, 3.2, d), 1, smooth(9, 20, d));
+      return Math.max(0, this.height(s, x)) * firm;
+    },
+    kind: (s, x) => {
+      const out = Math.abs(x) - this.tableAt(s, 0, 0);
+      const shore = this.tableAt(s, 0, 1);
+      if (this.tableAt(s, 2, 0) > 0.5 && out < shore) return this.drift(s, x, out - shore) > 0.5 ? 'packedSnow' : 'ice';
+      if (out > 0) return 'deepSnow';
+      return this.ice(s, x) > 0.5 ? 'ice' : null;
+    },
+  };
 
   /** 0 open .. 1 dense: how likely a spot is to have a tree. */
   forest(s: number, x: number): number {
@@ -174,10 +192,18 @@ export class SnowField {
     return clamp(smooth(0.18, 0.42, wide * 0.7 + local * 0.45));
   }
 
-  /** 0..1, how icy the packed road is: what shines is slippery. */
+  /** 0..1, how icy the packed road is: what shines is slippery. The shader of the ground repeats this. */
   ice(s: number, x: number): number {
-    const n = this.noiseAt(x / 34, s / 90, 3);
-    return Math.max(smooth(0.6, 0.72, n), this.tableAt(s, 2, 0));
+    const wide = smooth(0.6, 0.72, this.noiseAt(x / 34, s / 90, 3));
+    if (wide === 0) return 0;
+    return wide * smooth(0.35, 0.62, this.noiseAt(x / 5.3, s / 5.3, 1) + 0.25 * this.noiseAt(x / 22, s / 22, 2));
+  }
+
+  /** 0 bare ice .. 1 snow blown over the lake; `past` is metres beyond the shore. As in the shader, bar its finest grain. */
+  private drift(s: number, x: number, past: number): number {
+    let v = this.noiseAt(x / 38, s / 21, 2) * 0.62 + this.noiseAt(x / 5.3, s / 5.3, 0) * 0.24 + 0.07;
+    if (Math.abs(x) < this.tableAt(s, 0, 0)) v -= 0.05;
+    return smooth(0.555, 0.635, v + 0.16 * smooth(-22, 2, past));
   }
 }
 

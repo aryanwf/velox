@@ -22,6 +22,8 @@ const SUN_HEIGHT = 0.17;
 
 export function createWorld(ctx: GameContext): WorldModule {
   const field = new SnowField(ctx.track, ctx.rng.fork('snow-field'));
+  // From here on the physics feels the banks and the ice as well.
+  ctx.track.relief = field.relief;
   const sun = createSunUniforms();
   const sky = createSky(ctx, skyTexture, field.uniforms.uSnowNoise);
   const environment = createEnvironment({
@@ -44,7 +46,7 @@ export function createWorld(ctx: GameContext): WorldModule {
   const tyres = new TyreTracks();
   const movers = [
     createGround(ctx, field, sun, groundTextures, tyres),
-    createConifers(ctx, conifers, planTrees(ctx, field), { glow: sun.uGlowColor, shadows: 230 }),
+    createConifers(ctx, conifers, planTrees(ctx, field), { glow: sun.uGlowColor, shadows: { reach: 230, sun: sun.uSunDirection } }),
     createRoadside(ctx, field, sun, roadside),
   ];
   const lake = findLake(ctx);

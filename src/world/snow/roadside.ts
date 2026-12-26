@@ -117,8 +117,8 @@ const EXTENSION = (sun: SunUniforms): SurfaceExtension => ({
 
 const REFILL = 8;
 /** Metres at which the simpler level takes over, and at which small things are left out. */
-const SIMPLER = 34;
-const SHADOWS = 130;
+const SIMPLER = 24;
+const SHADOWS = 60;
 
 export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUniforms, nodes: ReadonlyMap<string, BufferGeometry>): (playerS: number) => void {
   const props = planProps(ctx, field);

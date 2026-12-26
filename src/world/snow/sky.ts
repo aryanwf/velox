@@ -132,8 +132,8 @@ void main() {
 
 /* ---------- Mountains ---------- */
 
-const AROUND = 1440;
-const RINGS = 72;
+const AROUND = 960;
+const RINGS = 36;
 
 /** Ridged noise around a circle and outwards, so that it closes. */
 function ridges(rng: Rng): (turn: number, out: number) => number {

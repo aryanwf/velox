@@ -28,18 +28,18 @@ export async function loadGround(): Promise<GroundTextures> {
 
 /** Metres past the shore at which there is a column of vertices. */
 const COLUMNS: number[] = [];
-for (let d = 0; d < 200; d += d < 3 ? 0.25 : d < 8 ? 0.5 : d < 20 ? 1 : d < 60 ? 4 : 14) COLUMNS.push(d);
+for (let d = 0; d < 200; d += d < 3 ? 0.25 : d < 6 ? 0.5 : d < 14 ? 1 : d < 38 ? 3 : d < 98 ? 10 : 40) COLUMNS.push(d);
 COLUMNS.push(220);
 const ICE_COLUMNS = 6;
 const ROAD_COLUMNS = 8;
 /** Rows move with the player in steps of this many metres, so that they always fall on the same spots. */
-const SNAP = 4;
+const SNAP = 8;
 
 /**
  * One sheet of snow around the player: rows get wider apart with distance. x holds which column it is, and the shader
  * works out where that lies. -1..1 is the road, then the ice of a lake up to 2, then metres past the shore from 2 on.
  */
-function sheet(ahead: number, finest = 0.5): BufferGeometry {
+function sheet(ahead: number, rows: readonly (readonly [upTo: number, step: number])[]): BufferGeometry {
   const across: number[] = [];
   for (let i = COLUMNS.length - 1; i >= 0; i--) across.push(-2 - COLUMNS[i]!);
   for (let i = ICE_COLUMNS - 1; i > 0; i--) across.push(-1 - i / ICE_COLUMNS);
@@ -47,7 +47,7 @@ function sheet(ahead: number, finest = 0.5): BufferGeometry {
   for (let i = 1; i < ICE_COLUMNS; i++) across.push(1 + i / ICE_COLUMNS);
   for (const d of COLUMNS) across.push(2 + d);
   const along: number[] = [];
-  for (let d = -24; d < ahead; d += d < 64 ? finest : d < 140 ? Math.max(1, finest) : d < 300 ? 2 : 4) along.push(d);
+  for (let d = -24; d < ahead; d += rows.find(([upTo]) => d < upTo)![1]) along.push(d);
   const w = across.length;
   const position = new Float32Array(w * along.length * 3);
   along.forEach((d, j) => across.forEach((x, i) => position.set([x, 0, -d], (j * w + i) * 3)));
@@ -170,7 +170,7 @@ snowRough = mix(snowRough, 0.5, worn);
 
 // Polished ice, blue and smooth. The same field gives the grip.
 snowIce = smoothstep(0.6, 0.72, texture2D(uSnowNoise, vec2(snowP.x / 34.0, snowP.y / 90.0)).a) * snowRoad * (1.0 - snowLake);
-snowIce *= smoothstep(0.35, 0.62, snowMid.g + 0.25 * snowBig.b + 0.3 * worn);
+snowIce *= smoothstep(0.35, 0.62, snowMid.g + 0.25 * snowBig.b);
 snowIce = max(snowIce, 0.0);
 snowColor = mix(snowColor, vec3(0.20, 0.29, 0.38), snowIce * 0.8);
 snowRough = mix(snowRough, 0.12, snowIce);
@@ -279,13 +279,13 @@ export function createGround(ctx: GameContext, field: SnowField, sun: SunUniform
     },
   };
   const material = ctx.surfaces.standard({ roughness: 1 }, 'none', look, 'road');
-  const mesh = new Mesh(sheet(ctx.quality.drawDistance + 60), material);
+  const mesh = new Mesh(sheet(ctx.quality.drawDistance + 60, [[40, 0.5], [112, 1], [240, 2], [400, 4], [Infinity, 8]]), material);
   mesh.name = 'snow-ground';
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
   mesh.layers.set(LAYER.GROUND);
   // Only the banks near the road throw a shadow worth drawing, and a coarser sheet does for that.
-  const shade = new Mesh(sheet(130, 1), material);
+  const shade = new Mesh(sheet(88, [[40, 1], [Infinity, 2]]), material);
   shade.name = 'snow-ground-shadow';
   shade.frustumCulled = false;
   shade.castShadow = true;
