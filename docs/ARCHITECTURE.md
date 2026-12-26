@@ -100,6 +100,8 @@ Render       render.render(frame)   once, or twice during a wipe
 
 ## Stages
 
+Players only ever see stage 6. The others are for development (`npm run dev`, `npm run shot`): a production build ignores `stage` and `wipe`, and no key switches stages.
+
 | Stage | Adds | Environment |
 |---|---|---|
 | 0 | flat blocks | blue dusk |
@@ -219,14 +221,14 @@ URL parameters:
 | | |
 |---|---|
 | `seed=1` | world and traffic |
-| `stage=0..6` | starting stage |
+| `stage=0..6` | starting stage; development builds only, 6 otherwise |
 | `t=12` | step to this second and freeze |
 | `autodrive=1` | the game drives |
 | `speed=150` | holds this speed in km/h, to compare stills |
 | `tune=1` | sliders for the driving and camera values |
 | `hud=1`, `speed` or `0` | everything, km/h only (as in the reel), nothing |
 | `quality=low`, `medium`, `high` or `ultra` | preset |
-| `wipe=0.5&wipeFrom=0` | hold the wipe line there, `stage` on the left |
+| `wipe=0.5&wipeFrom=0` | hold the wipe line there, `stage` on the left; development builds only |
 
 Player settings that apply at once live in `ctx.settings` (`src/core/settings.ts`), and can be set in the URL too:
 

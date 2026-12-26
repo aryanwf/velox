@@ -135,6 +135,7 @@ window.__game = {
     lastReal = performance.now();
   },
   setStage(stage, wipe = false) {
+    if (!import.meta.env.DEV) return;
     render.stage.request(toStage(stage), wipe);
     if (frozen) drawFrame();
   },
