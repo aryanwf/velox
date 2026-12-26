@@ -21,10 +21,11 @@ export function createRain(ctx: GameContext): void {
   const material = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { uTime: ctx.uniforms.uTime },
+    uniforms: { uTime: ctx.uniforms.uTime, uShelter: ctx.uniforms.uShelter },
     vertexShader: /* glsl */ `
       attribute float tail;
       uniform float uTime;
+      uniform vec2 uShelter;
       varying float vAlpha;
       const vec3 BOX = vec3(${BOX.map((v) => v.toFixed(1)).join(', ')});
       void main() {
@@ -33,6 +34,8 @@ export function createRain(ctx: GameContext): void {
         p = mod(p - cameraPosition, BOX) - BOX * 0.5 + cameraPosition;
         p += vec3(0.04, 1.0, 0.0) * tail;
         vAlpha = smoothstep(32.0, 8.0, distance(p, cameraPosition));
+        // No rain under a roof.
+        if (p.z > uShelter.x && p.z < uShelter.y) vAlpha = 0.0;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }
     `,

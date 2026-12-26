@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHUNK_LENGTH, ROAD } from '../../src/core/config';
 import { Rng } from '../../src/core/rng';
+import { CYCLE_CHUNKS, districtAt, findStretch } from '../../src/world/districts';
 import { ChunkPlan, planChunk } from '../../src/world/layout';
 
 const plan = (index: number, density = 1) => planChunk(new ChunkPlan(), index, new Rng(1).fork('chunk', index), density);
@@ -27,7 +28,7 @@ describe('planChunk', () => {
   });
 
   it('keeps buildings off the pavement and the street wall closed', () => {
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 26; i++) {
       const covered = [0, 0];
       for (const r of rows(plan(i).facades)) {
         const [sx, sz, x] = [r[0]!, r[10]!, r[12]!];
@@ -36,6 +37,21 @@ describe('planChunk', () => {
       }
       for (const c of covered) expect(c).toBeGreaterThan(CHUNK_LENGTH - 9);
     }
+  });
+
+  it('keeps every district clear of the road and inside its own stretch', () => {
+    const kinds = new Set<string>();
+    for (let i = 0; i < CYCLE_CHUNKS; i++) {
+      kinds.add(districtAt(i).kind);
+      for (const r of rows(plan(i).facades)) {
+        const beside = Math.abs(r[12]!) - r[0]! / 2 >= ROAD.buildingLine - 1e-4;
+        expect(beside || r[13]! - r[5]! / 2 > ROAD.clearance).toBe(true);
+      }
+    }
+    expect([...kinds].sort()).toEqual(['downtown', 'elevated', 'industrial', 'tunnel']);
+    expect(findStretch('tunnel', 0, 25)).toBeNull();
+    expect(findStretch('tunnel', 20, 28)).toEqual([26, 30]);
+    expect(districtAt(CYCLE_CHUNKS + 3)).toEqual(districtAt(3));
   });
 
   it('is fast enough to run while driving', () => {
