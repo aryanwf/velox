@@ -174,15 +174,21 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 
 **Nothing has wheels.** `VehicleSpec` in `src/core/vehicleSpecs.ts` gives length, width, height, `hoverHeight`, `pods` and `thrusters` in vehicle space. Gameplay uses it for hit boxes, and Vehicles builds models that fit. Changing a spec affects both teams.
 
-- `PlayerState` carries `steer`, `throttle`, `brake`, `boost`, `roll`, `bob` and `damageFlash` for animation.
+- `PlayerState` carries `steer`, `throttle`, `brake`, `boost`, `thrust`, `slip`, `podSteer`, `handbrake`, `pods` (compression and load per pod) and `damageFlash` for animation.
+- Every vehicle, traffic included, carries `roll`, `pitch` and `bob`. Apply them as `rotation.set(pitch, yaw, -roll, 'YXZ')`.
 - `TrafficCarState.type` indexes `TRAFFIC_SPECS`. `type` and `variant` change when a car is recycled, so read them every frame.
 - Traffic is instanced per type: draw calls must not grow with the number of cars.
 - The hero has three models: simple (`FLAT`), in between (`STAGE1`) and final (`FULL`).
+- `VehicleConfig` (`src/core/vehicleConfig.ts`) is how a car looks: paint, lights, wear, livery, number and parts. It is plain JSON. Save it as is, load it through `parseVehicleConfig`, show it with `vehicles.applyConfig(config)`. `PART_CATALOG` lists the options with labels for the garage UI.
+- `vehicles.attachPoint(name, out)` gives thrusters, pods, tail lamps and spark points on the moving body. Add `ctx.space.bendX(z)` for effects that do not bend themselves.
+- Gameplay may set `podTilt` and `damage` on `PlayerState`. Heave is `bob`. While `podTilt` is missing, Vehicles derives it.
 - Flyers are scenery owned by Vehicles. The simulation does not know about them.
 
 ## Camera and framing
 
 Horizon at 42.5 % from the top, in portrait and landscape. The camera is owned by Gameplay and is a pure function of simulation state, so a stepped frame looks like a live one. Any smoothing belongs in `game.step`.
+
+Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`, not `player.speed`, so that it all changes together: `feel.speed` 0..1, `feel.boost` 0..1, `feel.accel` -1..1.
 
 ## Events
 
