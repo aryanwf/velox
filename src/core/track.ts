@@ -5,6 +5,29 @@ import { CHUNK_LENGTH, ROAD } from './config';
  * In plan, heading 0 runs towards -Z and grows clockwise, so + curvature turns right.
  */
 
+/** Each map has its own world, sky, lighting and ground. */
+export type MapId = 'city' | 'snow' | 'highway';
+
+export type SurfaceKind = 'asphalt' | 'wetAsphalt' | 'puddle' | 'pavement' | 'packedSnow' | 'ice' | 'deepSnow';
+
+export interface SurfaceType {
+  /** Metres a wheel sinks in at rest. */
+  readonly soft: number;
+  /** Whether a slide throws up spray or snow, and leaves a track. */
+  readonly loose: boolean;
+}
+
+/** What a surface is like to look at. Grip and drag per surface are in Gameplay's tyre model. */
+export const SURFACES: Readonly<Record<SurfaceKind, SurfaceType>> = {
+  asphalt: { soft: 0, loose: false },
+  wetAsphalt: { soft: 0, loose: true },
+  puddle: { soft: 0, loose: true },
+  pavement: { soft: 0, loose: false },
+  packedSnow: { soft: 0.01, loose: true },
+  ice: { soft: 0, loose: false },
+  deepSnow: { soft: 0.12, loose: true },
+};
+
 export type District = 'downtown' | 'tunnel' | 'elevated' | 'industrial';
 
 export interface TrackSegment {
@@ -17,13 +40,37 @@ export interface TrackSegment {
   readonly district?: District;
   /** Kerb distance from the centre line. City and the road shader still draw ROAD.halfWidth everywhere. */
   readonly halfWidth?: number;
+  /** Lanes in the direction of travel. Fewer than the track's own close on the right. */
+  readonly lanes?: number;
+  /** Metres gained from start to end, for climbs, crests and dips. The easing rounds them off. */
+  readonly climb?: number;
+  /** Radians the road leans into a bend, + lowers its right side. */
+  readonly bank?: number;
+  /** The road itself. Left out: that of the track. */
+  readonly surface?: SurfaceKind;
 }
 
 export interface TrackDefinition {
   readonly id: string;
   readonly name: string;
+  readonly map: MapId;
   readonly closed: boolean;
   readonly segments: readonly TrackSegment[];
+  readonly halfWidth?: number;
+  /** Most lanes in the direction of travel anywhere on the route. With this, the edges follow from the lanes. */
+  readonly lanes?: number;
+  readonly laneWidth?: number;
+  /** Paved strip outside the lanes, metres. */
+  readonly shoulderWidth?: number;
+  /** The strip on the left, beside the median. Left out: the same. */
+  readonly innerShoulder?: number;
+  /** A second carriageway on the left, towards the player, behind a strip nobody drives on. */
+  readonly oncoming?: { readonly lanes: number; readonly median: number };
+  /** Road, and the ground beside it. */
+  readonly surface?: SurfaceKind;
+  readonly shoulder?: SurfaceKind;
+  /** Metres past the kerb that a car can drive on before something solid stops it. */
+  readonly runoff?: number;
   /** Metres from the start line. Left out: four, evenly spaced. */
   readonly checkpoints?: readonly number[];
 }
@@ -45,17 +92,24 @@ export interface TrackPoint {
   z: number;
   heading: number;
   curvature: number;
+  /** Of the centre line, metres. */
+  height: number;
+  /** Metres gained per metre. */
+  grade: number;
+  /** Radians, + lowers the right side. */
+  bank: number;
 }
 
-export type SurfaceKind = 'asphalt' | 'pavement';
+export const trackPoint = (): TrackPoint => ({ x: 0, z: 0, heading: 0, curvature: 0, height: 0, grade: 0, bank: 0 });
 
 export interface SurfaceSample {
-  /** Metres above the road plane. */
+  /** Metres, on the same scale as TrackPoint.height: slope, banking and kerb included. */
   height: number;
   /** Unit vector: right, up, forward along the road. */
   readonly normal: [right: number, up: number, forward: number];
-  /** Share of dry asphalt grip, 0..1, water included. */
-  grip: number;
+  /** 0..1 how wet the road is in general, and how deep the standing water is right here. */
+  wet: number;
+  water: number;
   /** Curvature of the centre line, 1/m. */
   curvature: number;
   kind: SurfaceKind;
@@ -64,7 +118,6 @@ export interface SurfaceSample {
 /** Metres between stored samples. Shaders read the same samples. */
 export const TRACK_STEP = 2;
 const FINE = 8;
-const GRIP: Readonly<Record<SurfaceKind, number>> = { asphalt: 1, pavement: 0.82 };
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 
 /** Beyond this share of the radius, the inside of a bend is squeezed. */
@@ -95,6 +148,9 @@ export function between(a: TrackPoint, b: TrackPoint, t: number, out: TrackPoint
   // Smooth, and exact at both ends whatever rounding the samples carry.
   const heading = a.heading + (b.heading - a.heading) * t + 0.5 * (b.curvature - a.curvature) * (t2 - t) * TRACK_STEP;
   out.curvature = a.curvature + (b.curvature - a.curvature) * t;
+  out.height = h00 * a.height + h10 * a.grade + h01 * b.height + h11 * b.grade;
+  out.grade = a.grade + (b.grade - a.grade) * t;
+  out.bank = a.bank + (b.bank - a.bank) * t;
   out.x = x;
   out.z = z;
   out.heading = heading;
@@ -106,9 +162,15 @@ interface Layout {
   readonly total: number;
 }
 
-function curvatureAt(segments: readonly TrackSegment[], layout: Layout, closed: boolean): (s: number) => number {
+/** One value per segment, blended over the easing at each joint. */
+function profile(
+  segments: readonly TrackSegment[],
+  layout: Layout,
+  closed: boolean,
+  value: (segment: TrackSegment, length: number) => number,
+): (s: number) => number {
   const { lengths, total } = layout;
-  const k = segments.map((g) => (g.radius ? 1 / g.radius : 0));
+  const k = segments.map((g, i) => value(g, lengths[i]!));
   const starts: number[] = [];
   let s = 0;
   for (const l of lengths) {
@@ -121,10 +183,12 @@ function curvatureAt(segments: readonly TrackSegment[], layout: Layout, closed: 
     const before = lengths[(i + n - 1) % n]!;
     return Math.min(g.ease ?? 16, before, lengths[i]!);
   });
+  let i = 0;
   return (at) => {
     const here = closed ? mod(at, total) : at;
-    let i = starts.length - 1;
+    // Callers walk along the route, so the segment is nearly always the last one or the next.
     while (i > 0 && starts[i]! > here) i--;
+    while (i < n - 1 && starts[i + 1]! <= here) i++;
     const joint = (index: number, d: number): number | null => {
       if (!closed && (index === 0 || index === n)) return null;
       const w = ease[index % n]!;
@@ -137,16 +201,18 @@ function curvatureAt(segments: readonly TrackSegment[], layout: Layout, closed: 
   };
 }
 
-function walk(k: (s: number) => number, total: number, visit?: (i: number, p: TrackPoint) => void): TrackPoint {
-  const p: TrackPoint = { x: 0, z: 0, heading: 0, curvature: k(0) };
+const bendOf = (g: TrackSegment) => (g.radius ? 1 / g.radius : 0);
+
+function walk(k: (s: number) => number, total: number, visit?: (i: number, p: TrackPoint) => void, fine = FINE): TrackPoint {
+  const p = trackPoint();
   const steps = Math.round(total / TRACK_STEP);
-  const h = total / steps / FINE;
+  const h = total / steps / fine;
   for (let i = 0; i <= steps; i++) {
-    p.curvature = k(i * FINE * h);
+    p.curvature = k(i * fine * h);
     visit?.(i, p);
     if (i === steps) break;
-    for (let j = 0; j < FINE; j++) {
-      const bend = k((i * FINE + j + 0.5) * h);
+    for (let j = 0; j < fine; j++) {
+      const bend = k((i * fine + j + 0.5) * h);
       const middle = p.heading + (bend * h) / 2;
       p.x += Math.sin(middle) * h;
       p.z -= Math.cos(middle) * h;
@@ -170,18 +236,25 @@ function fit(def: TrackDefinition): Layout {
   }
   const turn = def.segments.reduce((a, g) => a + (g.radius ? g.length / g.radius : 0), 0);
   if (Math.abs(Math.abs(turn) - 2 * Math.PI) > 1e-6) throw new Error(`${def.id}: turns ${((turn * 180) / Math.PI).toFixed(2)} degrees, needs 360`);
-  const miss = () => {
+  const miss = (fine: number) => {
     const total = sum();
-    const end = walk(curvatureAt(def.segments, { lengths, total }, true), total);
+    const end = walk(profile(def.segments, { lengths, total }, true, bendOf), total, undefined, fine);
     return [end.x, end.z, total - target];
   };
-  for (let round = 0; round < 12; round++) {
-    const at = miss();
-    if (Math.hypot(...at) < 1e-7) break;
+  // Rough steps until it nearly closes, then the ones the route is built with.
+  let columns: number[][] = [];
+  for (let round = 0; round < 24; round++) {
+    const fine = round < 14 ? 1 : FINE;
+    const at = miss(fine);
+    if (Math.hypot(...at) < (fine === FINE ? 2e-4 : 1e-6)) {
+      if (fine === FINE) break;
+      round = 13;
+      continue;
+    }
     // Least change: J^T (J J^T)^-1 miss, with J measured.
-    const columns = straights.map((i) => {
+    if (round % 5 === 0 && fine === 1) columns = straights.map((i) => {
       lengths[i]! += 0.5;
-      const moved = miss();
+      const moved = miss(1);
       lengths[i]! -= 0.5;
       return moved.map((v, r) => (v - at[r]!) / 0.5);
     });
@@ -189,7 +262,7 @@ function fit(def: TrackDefinition): Layout {
     const y = solve(m);
     straights.forEach((i, n) => (lengths[i]! -= columns[n]!.reduce((a, v, r) => a + v * y[r]!, 0)));
   }
-  if (Math.hypot(...miss()) > 1e-4 || straights.some((i) => lengths[i]! < 4)) throw new Error(`${def.id}: does not close, off by ${miss().map((v) => v.toFixed(1)).join(', ')} with straights of ${straights.map((i) => lengths[i]!.toFixed(0)).join(', ')} m`);
+  if (Math.hypot(...miss(FINE)) > 1e-3 || straights.some((i) => lengths[i]! < 4)) throw new Error(`${def.id}: does not close, off by ${miss(FINE).map((v) => v.toFixed(1)).join(', ')} with straights of ${straights.map((i) => lengths[i]!.toFixed(0)).join(', ')} m`);
   return { lengths, total: target };
 }
 
@@ -211,11 +284,19 @@ function solve(m: number[][]): number[] {
 export class Track {
   readonly id: string;
   readonly name: string;
+  readonly map: MapId;
   readonly closed: boolean;
   /** Metres: one lap, or start to finish. Always a whole number of chunks. */
   readonly length: number;
   readonly corners: readonly Corner[];
   readonly checkpoints: readonly number[];
+  /** Metres past the kerb to the barrier, or to the trees. */
+  readonly runoff: number;
+  private readonly plan: { lanes: number; laneWidth: number; shoulderWidth: number; innerShoulder: number } | null;
+  private readonly oncoming: { lanes: number; median: number } | null;
+  /** Lanes open at each stored sample; whole numbers except where one closes. */
+  private readonly open: Float32Array;
+  private readonly defaults: { halfWidth: number; surface: SurfaceKind; shoulder: SurfaceKind };
   private readonly points: readonly TrackPoint[];
   private readonly starts: readonly number[];
   private readonly segments: readonly TrackSegment[];
@@ -226,14 +307,29 @@ export class Track {
   constructor(def: TrackDefinition) {
     this.id = def.id;
     this.name = def.name;
+    this.map = def.map;
     this.closed = def.closed;
+    this.runoff = def.runoff ?? 0.45;
+    this.defaults = { halfWidth: def.halfWidth ?? ROAD.halfWidth, surface: def.surface ?? 'asphalt', shoulder: def.shoulder ?? 'pavement' };
     this.segments = def.segments;
     const layout = fit(def);
     this.length = layout.total;
     let s = 0;
     this.starts = layout.lengths.map((l) => (s += l) - l);
+    this.plan = def.lanes ? { lanes: def.lanes, laneWidth: def.laneWidth ?? 3.6, shoulderWidth: def.shoulderWidth ?? 2.5, innerShoulder: def.innerShoulder ?? def.shoulderWidth ?? 2.5 } : null;
+    this.oncoming = def.oncoming ?? null;
+    const lanes = profile(def.segments, layout, def.closed, (g) => g.lanes ?? def.lanes ?? 0);
+    this.open = Float32Array.from({ length: Math.round(layout.total / TRACK_STEP) + 1 }, (_, i) => lanes(i * TRACK_STEP));
     const points: TrackPoint[] = [];
-    this.turn = walk(curvatureAt(def.segments, layout, def.closed), layout.total, (_, p) => points.push({ ...p })).heading;
+    const grade = profile(def.segments, layout, def.closed, (g, length) => (g.climb ?? 0) / length);
+    const bank = profile(def.segments, layout, def.closed, (g) => g.bank ?? 0);
+    let height = 0;
+    this.turn = walk(profile(def.segments, layout, def.closed, bendOf), layout.total, (i, p) => {
+      const at = i * TRACK_STEP;
+      if (i > 0) for (let j = 0; j < FINE; j++) height += (grade(at - TRACK_STEP + ((j + 0.5) * TRACK_STEP) / FINE) * TRACK_STEP) / FINE;
+      points.push({ ...p, height, grade: grade(at), bank: bank(at) });
+    }).heading;
+    if (def.closed && Math.abs(height) > 0.01) throw new Error(`${def.id}: a lap climbs ${height.toFixed(2)} m, needs 0`);
     this.points = points;
     this.corners = this.findCorners();
     this.checkpoints = def.checkpoints ?? [1, 2, 3, 4].map((i) => (this.length * i) / 4);
@@ -269,10 +365,13 @@ export class Track {
     out.z = end.z - Math.cos(end.heading) * past;
     out.heading = end.heading;
     out.curvature = past === 0 ? end.curvature : 0;
+    out.height = end.height;
+    out.grade = past === 0 ? end.grade : 0;
+    out.bank = end.bank;
     return out;
   }
 
-  sample(s: number, out: TrackPoint = { x: 0, z: 0, heading: 0, curvature: 0 }): TrackPoint {
+  sample(s: number, out: TrackPoint = trackPoint()): TrackPoint {
     const at = s / TRACK_STEP;
     const i = Math.floor(at);
     return between(this.stored(i, A), this.stored(i + 1, B), at - i, out);
@@ -301,8 +400,43 @@ export class Track {
     return this.segment(s).district ?? 'downtown';
   }
 
+  /** Distance from the centre line to the further edge of the road. */
   halfWidth(s: number): number {
-    return this.segment(s).halfWidth ?? ROAD.halfWidth;
+    if (this.plan) return (this.plan.lanes / 2) * this.plan.laneWidth + this.plan.shoulderWidth;
+    return this.segment(s).halfWidth ?? this.defaults.halfWidth;
+  }
+
+  /** Offset of the edge of the paved road on one side. Negative on the left. */
+  edge(s: number, side: -1 | 1): number {
+    if (!this.plan) return side * this.halfWidth(s);
+    const { lanes, laneWidth, shoulderWidth, innerShoulder } = this.plan;
+    const left = (-lanes / 2) * laneWidth;
+    if (side < 0) return left - innerShoulder;
+    const i = Math.round(this.wrap(s) / TRACK_STEP);
+    return left + this.open[Math.min(this.open.length - 1, Math.max(0, i))]! * laneWidth + shoulderWidth;
+  }
+
+  /** Centres of the lanes that are open here, left to right. */
+  lanes(s: number): readonly number[] {
+    if (!this.plan) return ROAD.lanes;
+    const { lanes, laneWidth } = this.plan;
+    const open = Math.floor(this.open[Math.min(this.open.length - 1, Math.max(0, Math.round(this.wrap(s) / TRACK_STEP)))]! + 1e-3);
+    return Array.from({ length: open }, (_, i) => (i + 0.5 - lanes / 2) * laneWidth);
+  }
+
+  /** Centres of the lanes of the other carriageway, nearest first; its traffic drives towards smaller s. */
+  oncomingLanes(): readonly number[] {
+    if (!this.oncoming || !this.plan) return [];
+    const { laneWidth, innerShoulder } = this.plan;
+    const inner = this.edge(0, -1) - this.oncoming.median - innerShoulder;
+    return Array.from({ length: this.oncoming.lanes }, (_, i) => inner - (i + 0.5) * laneWidth);
+  }
+
+  /** Whether the offset lies on the other carriageway. */
+  private opposite(x: number): boolean {
+    if (!this.oncoming || !this.plan) return false;
+    const inner = this.edge(0, -1) - this.oncoming.median;
+    return x <= inner && x >= inner - this.oncoming.lanes * this.plan.laneWidth - this.plan.shoulderWidth - this.plan.innerShoulder;
   }
 
   /**
@@ -315,22 +449,41 @@ export class Track {
     return list[Math.min(list.length - 1, Math.max(0, i))]!;
   }
 
-  /** What a wheel stands on. `water` is 0..1 standing water, `loss` the share of grip it takes at this speed. */
-  surface(s: number, x: number, out: SurfaceSample, water = 0, loss = 0.5): SurfaceSample {
-    const over = Math.abs(x) - this.halfWidth(s);
-    const step = Math.min(1, Math.max(0, over / KERB_RAMP));
-    out.kind = over > 0 ? 'pavement' : 'asphalt';
-    out.height = ROAD.kerbHeight * step * step * (3 - 2 * step);
-    const slope = (-Math.sign(x) * ROAD.kerbHeight * 6 * step * (1 - step)) / KERB_RAMP;
-    const l = Math.hypot(slope, 1);
-    out.normal[0] = slope / l;
+  /** Height of the ground beside and on the road. Banking ends BANK_EDGE past the kerb; from there the ground is level. */
+  height(s: number, x: number): number {
+    const p = this.sample(s, P);
+    const half = this.halfWidth(s);
+    return p.height - Math.tan(p.bank) * Math.min(half + BANK_EDGE, Math.max(-half - BANK_EDGE, x)) + this.kerb(s, x);
+  }
+
+  /** What a wheel stands on. `water` is 0..1 standing water, `wet` 0..1 how wet the road is in general. */
+  surface(s: number, x: number, out: SurfaceSample, water = 0, wet = 0): SurfaceSample {
+    const segment = this.segment(s);
+    const half = this.halfWidth(s);
+    const paved = (x >= this.edge(s, -1) && x <= this.edge(s, 1)) || this.opposite(x);
+    out.kind = !paved ? this.defaults.shoulder : (segment.surface ?? this.defaults.surface);
+    out.wet = wet;
+    out.water = water;
+    if (out.kind === 'asphalt') out.kind = water > 0.5 ? 'puddle' : wet > 0.3 ? 'wetAsphalt' : 'asphalt';
+    const kerb = this.kerb(s, x);
+    const slope = (this.kerb(s, x + 0.01) - kerb) / 0.01;
+    const p = this.sample(s, P);
+    const banked = Math.abs(x) < half + BANK_EDGE ? Math.tan(p.bank) : 0;
+    out.height = p.height - Math.tan(p.bank) * Math.min(half + BANK_EDGE, Math.max(-half - BANK_EDGE, x)) + kerb;
+    const l = Math.hypot(slope - banked, 1, p.grade);
+    out.normal[0] = (banked - slope) / l;
     out.normal[1] = 1 / l;
-    out.normal[2] = 0;
-    out.grip = GRIP[out.kind] * (1 - loss * water);
-    out.curvature = this.curvature(s);
+    out.normal[2] = -p.grade / l;
+    out.curvature = p.curvature;
     return out;
   }
 
+  /** Only the city has kerbs. */
+  private kerb(s: number, x: number): number {
+    if (this.map !== 'city') return 0;
+    const step = Math.min(1, Math.max(0, (Math.abs(x) - this.halfWidth(s)) / KERB_RAMP));
+    return ROAD.kerbHeight * step * step * (3 - 2 * step);
+  }
   /** Two staggered columns behind the start line, slot 0 in front. `s` is negative: the race starts by crossing 0. */
   gridSlot(slot: number): { s: number; x: number } {
     return { s: -8 - slot * 8, x: slot % 2 === 0 ? -ROAD.laneWidth / 2 : ROAD.laneWidth / 2 };
@@ -373,6 +526,12 @@ export class Track {
         const apart = Math.abs(i - j);
         if (Math.min(apart, this.closed ? count - apart : apart) * ROOM_STEP < 48) continue;
         const q = this.points[j * stride]!;
+        // So far away that the next ones cannot matter either.
+        const skip = Math.floor((Math.hypot(q.x - p.x, q.z - p.z) - 480) / ROOM_STEP);
+        if (skip > 0) {
+          j += skip - 1;
+          continue;
+        }
         const across = ((q.x - p.x) * cos + (q.z - p.z) * sin) * side;
         const along = (q.x - p.x) * sin - (q.z - p.z) * cos;
         // Both streets get half of what lies between them.
@@ -385,5 +544,8 @@ export class Track {
 
 const ROOM_STEP = 8;
 const KERB_RAMP = 0.25;
-const A: TrackPoint = { x: 0, z: 0, heading: 0, curvature: 0 };
-const B: TrackPoint = { x: 0, z: 0, heading: 0, curvature: 0 };
+/** surfaces.ts repeats this in GLSL. */
+export const BANK_EDGE = 2;
+const A = trackPoint();
+const B = trackPoint();
+const P = trackPoint();

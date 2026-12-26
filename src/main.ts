@@ -11,13 +11,14 @@ import { Rng } from './core/rng';
 import { parseSettings, usePreferences } from './core/settings';
 import { RoadSpace } from './core/space';
 import { StageMaterials, toStage } from './core/stages';
-import { lerpState, type FrameInfo, type GameContext } from './core/types';
+import { loadTrack } from './core/tracks';
+import type { MapId } from './core/track';
+import { lerpState, type FrameInfo, type GameContext, type WorldModule } from './core/types';
 import { WetnessField } from './core/wetness';
 import { createGame } from './game';
 import { createRender, QUALITY_PRESETS } from './render';
 import { createUi } from './ui';
 import { createVehicles } from './vehicles';
-import { createWorld } from './world';
 
 const errors = captureErrors();
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -32,6 +33,8 @@ const wetness = new WetnessField(rng.fork('wetness'));
 const render = createRender(canvas, params, wetness);
 const quality = QUALITY_PRESETS[params.quality];
 
+const track = loadTrack(params.track);
+
 const ctx: GameContext = {
   scene: new Scene(),
   camera: new PerspectiveCamera(60, 1, 0.3, quality.drawDistance + 200),
@@ -41,7 +44,8 @@ const ctx: GameContext = {
   preferences,
   rng,
   bus: new EventBus(),
-  space: new RoadSpace(),
+  space: new RoadSpace(track),
+  track,
   lights: new LightRegistry(),
   stageMaterials: new StageMaterials(),
   wetness,
@@ -51,8 +55,14 @@ const ctx: GameContext = {
 };
 
 render.attach(ctx);
-await loading.step('Building the city', 0.58);
+// Each map is loaded only when a track needs it. Add yours here; until then its tracks run through the city.
+const MAPS: Partial<Record<MapId, () => Promise<{ createWorld(ctx: GameContext): WorldModule }>>> = {
+  city: () => import('./world'),
+};
+await loading.step(track.map === 'city' ? 'Building the city' : 'Building the road', 0.58);
+const { createWorld } = await (MAPS[track.map] ?? MAPS.city!)();
 const world = createWorld(ctx);
+if (world.drawDistance !== undefined) ctx.camera.far = world.drawDistance + 200;
 await loading.step('Fuelling the car', 0.68);
 const vehicles = createVehicles(ctx);
 vehicles.setParked(world.parked);

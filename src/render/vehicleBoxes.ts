@@ -7,7 +7,7 @@ import type { RoadSpace } from '../core/space';
 /** Hero first, then traffic. The simulation has 13 cars. */
 export const MAX_VEHICLES = 16;
 
-/** Where every vehicle is, for effects that need it per pixel or per particle. Straight-street positions plus the bend. */
+/** Where every vehicle is, for effects that need it per pixel or per particle. As drawn, on the curve. */
 export class VehicleBoxes {
   count = 0;
   /** x, z, sine and cosine of the yaw. */
@@ -22,8 +22,9 @@ export class VehicleBoxes {
     const add = (v: VehicleState, spec: VehicleSpec) => {
       if (this.count >= MAX_VEHICLES) return;
       const { s, x, yaw } = lerpState(v, frame.alpha);
-      const z = space.toZ(s);
-      this.place[this.count]!.set(x + space.bendX(z), z, Math.sin(yaw), Math.cos(yaw));
+      const at = { x, y: 0, z: space.toZ(s) };
+      const turned = yaw - space.place(at);
+      this.place[this.count]!.set(at.x, at.z, Math.sin(turned), Math.cos(turned));
       this.size[this.count]!.set(spec.width / 2, spec.height, spec.length / 2, v.speed);
       const [front, , rear] = spec.pods;
       this.wheels[this.count]!.set(Math.abs(front![0]), front![2], rear![2], spec.hoverHeight);

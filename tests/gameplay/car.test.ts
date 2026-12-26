@@ -6,7 +6,8 @@ import { Car, type Surface } from '../../src/game/car/car';
 import { H7, withDrive, type CarSpec } from '../../src/game/car/spec';
 import { neutral, type Controls } from '../../src/game/controls';
 import { Simulation } from '../../src/game/simulation';
-import { pad } from '../../src/game/surface';
+import { loadTrack } from '../../src/core/tracks';
+import { pad, TrackSurface } from '../../src/game/surface';
 
 const NONE: AssistLevels = { abs: false, traction: false, stability: false, steering: 'simulation', automatic: true };
 
@@ -75,6 +76,20 @@ describe('Car on dry asphalt', () => {
     expect(rear).toBeGreaterThan(0.5);
   });
 
+  it('warms its tyres in corners, cools them on the straight, and fades when they overheat', () => {
+    const { car, drive } = testPad(28);
+    const [, right] = car.tyres;
+    const cold = car.tyres[0]!.temperature;
+    drive(12, { steer: 1, throttle: 0.6 });
+    const hot = car.tyres[0]!.temperature;
+    expect(hot).toBeGreaterThan(cold + 3);
+    expect(right!.wear).toBeGreaterThan(0);
+    drive(20, { throttle: 0.3 });
+    expect(car.tyres[0]!.temperature).toBeLessThan(hot);
+    car.tyres[0]!.temperature = 160;
+    expect(car.tyres[0]!.condition).toBeLessThan(0.93);
+  });
+
   it('stands still, and recovers from a handbrake slide', () => {
     const still = testPad(0);
     still.drive(5, {});
@@ -88,6 +103,25 @@ describe('Car on dry asphalt', () => {
     expect(most).toBeGreaterThan(0.3);
     expect(Math.abs(player.slip)).toBeLessThan(0.05);
     expect(player.speed).toBeGreaterThan(15);
+  });
+});
+
+describe('Autopilot on real corners', () => {
+  it('takes every bend of the proving ground without touching a barrier, and keeps to the lanes of the track', () => {
+    const track = loadTrack('proving');
+    const sim = new Simulation(1, new EventBus(), new TrackSurface(track, () => 0));
+    sim.mode = 'playing';
+    let touched = 0;
+    let lateral = 0;
+    for (let i = 0; i < 40 / SIM_DT; i++) {
+      sim.step(SIM_DT, neutral(), true);
+      if (Math.abs(sim.player.x) > track.edge(sim.player.s, 1) - 0.5) touched++;
+      lateral = Math.max(lateral, Math.abs(sim.dynamics.lateral));
+    }
+    expect(sim.crashes).toBe(0);
+    expect(touched).toBe(0);
+    expect(sim.player.s).toBeGreaterThan(850);
+    expect(lateral).toBeGreaterThan(5);
   });
 });
 

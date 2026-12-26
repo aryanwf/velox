@@ -43,6 +43,7 @@ export class Input {
       const action = this.action(e.code);
       if (action) e.preventDefault();
       if (e.repeat) return;
+      this.usingPad = false;
       this.down.add(e.code);
       this.refresh();
     });

@@ -164,8 +164,9 @@ totalEmissiveRadiance = carGlow * (carFlash && carKind != 0 ? 1.0 : carAlive);
 
 const REFLECTION = /* glsl */ `
 {
-  vec3 n = inverseTransformDirection(normal, viewMatrix);
-  vec3 toEye = normalize(cameraPosition - vNsrWorld);
+  // The street that the paint mirrors is described along the road.
+  vec3 n = nsrStraighten(inverseTransformDirection(normal, viewMatrix));
+  vec3 toEye = nsrStraighten(normalize(cameraPosition - vNsrWorld));
   float facing = clamp(dot(n, toEye), 0.0, 1.0);
   // Rain drops standing on the skin: small round lenses, more of them where the rain lands. Gone once smaller than a pixel.
   vec2 dropAt = carUv * 42.0;
@@ -234,9 +235,9 @@ export function createTrafficMaterials({ surfaces }: GameContext): TrafficMateri
   const glass = surfaces.standard({ ...params, transparent: true, depthWrite: false }, 'surface', {
     key: 'traffic-glass',
     patch: patch('#define CAR_GLASS'),
-  });
+  }, 'vehicle');
   return {
-    body: surfaces.standard(params, 'surface', { key: 'traffic', patch: patch('') }),
+    body: surfaces.standard(params, 'surface', { key: 'traffic', patch: patch('') }, 'vehicle'),
     glass,
   };
 }
