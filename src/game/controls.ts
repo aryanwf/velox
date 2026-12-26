@@ -1,4 +1,4 @@
-import { KEY_ACTIONS, PAD_ACTIONS, type KeyAction, type PadAction, type Preferences } from '../core/preferences';
+import { KEY_ACTIONS, type KeyAction, type PadAction, type Preferences } from '../core/preferences';
 
 export interface Controls {
   /** -1..1, + is right. */
@@ -23,15 +23,11 @@ const PAD_RIGHT = 15;
  */
 export class Input {
   readonly controls = neutral();
-  /** The gamepad was touched last. */
-  usingPad = false;
   private readonly down = new Set<string>();
-  private padPause = false;
 
   constructor(
     target: Window,
     private readonly preferences: Preferences,
-    private readonly onPress: (press: 'pause' | 'start') => void,
   ) {
     target.addEventListener('keydown', (e) => {
       // Typing in a field or working a menu control is not driving.
@@ -39,11 +35,8 @@ export class Input {
       const action = this.action(e.code);
       if (action) e.preventDefault();
       if (e.repeat) return;
-      this.usingPad = false;
       this.down.add(e.code);
       this.refresh();
-      if (action === 'pause') onPress('pause');
-      else if (e.code === 'Enter') onPress('start');
     });
     target.addEventListener('keyup', (e) => {
       this.down.delete(e.code);
@@ -80,7 +73,6 @@ export class Input {
     const held = (action: PadAction) => pad.buttons[buttons[action]]?.value ?? 0;
     const stick = pad.axes[0] ?? 0;
     const travel = Math.max(0, Math.abs(stick) - stickDeadzone) / (1 - stickDeadzone);
-    if (travel > 0 || PAD_ACTIONS.some((action) => held(action) > 0.5)) this.usingPad = true;
     // Gentle around the centre, full at the edge.
     if (travel > 0) c.steer = Math.sign(stick) * Math.min(1, travel) ** 1.6;
     const across = (pad.buttons[PAD_RIGHT]?.value ?? 0) - (pad.buttons[PAD_LEFT]?.value ?? 0);
@@ -90,8 +82,5 @@ export class Input {
     c.boost ||= held('boost') > 0.5;
     c.handbrake ||= held('handbrake') > 0.5;
     c.recover ||= held('recover') > 0.5;
-    const pause = held('pause') > 0.5;
-    if (pause && !this.padPause) this.onPress('pause');
-    this.padPause = pause;
   }
 }

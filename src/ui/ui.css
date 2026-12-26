@@ -75,6 +75,8 @@
   -webkit-font-smoothing: antialiased;
 }
 
+#ui[data-driving] { cursor: none; pointer-events: auto; }
+
 #ui [hidden] { display: none !important; }
 
 .icon { width: 1.1em; height: 1.1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; }
@@ -104,4 +106,3 @@
   clip-path: inset(0 calc(100% - var(--lit) * var(--pitch) + var(--pitch) - var(--tick)) 0 0);
 }
 
-.prompt { position: absolute; inset: 22% var(--edge) auto; text-align: center; font-size: var(--t-item); }
