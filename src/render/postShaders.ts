@@ -1,44 +1,8 @@
-export const MAX_VOLUME_LIGHTS = 32;
-
 export const FULLSCREEN_VERTEX = /* glsl */ `
 varying vec2 vUv;
 void main() {
   vUv = uv;
   gl_Position = vec4(position.xy, 0.0, 1.0);
-}
-`;
-
-/** Closed-form in-scattering of point lights along each view ray, so there is no ray marching noise. */
-export const VOLUME_FRAGMENT = /* glsl */ `
-varying vec2 vUv;
-uniform sampler2D tScene;
-uniform sampler2D tDepth;
-uniform mat4 uInvViewProj;
-uniform vec3 uCamera;
-uniform int uCount;
-uniform vec3 uLightPos[${MAX_VOLUME_LIGHTS}];
-uniform vec3 uLightColor[${MAX_VOLUME_LIGHTS}];
-uniform float uDensity;
-
-void main() {
-  vec3 color = texture2D(tScene, vUv).rgb;
-  if (uDensity > 0.0) {
-    float depth = texture2D(tDepth, vUv).r;
-    vec4 world = uInvViewProj * vec4(vec3(vUv, depth) * 2.0 - 1.0, 1.0);
-    vec3 ray = world.xyz / world.w - uCamera;
-    float dist = length(ray);
-    vec3 dir = ray / dist;
-    dist = min(dist, 400.0);
-    for (int i = 0; i < ${MAX_VOLUME_LIGHTS}; i++) {
-      if (i >= uCount) break;
-      vec3 q = uCamera - uLightPos[i];
-      float b = dot(dir, q);
-      float s = inversesqrt(max(dot(q, q) - b * b, 0.0) + 0.6);
-      float glow = s * (atan((dist + b) * s) - atan(b * s));
-      color += uLightColor[i] * glow * uDensity * exp(-0.006 * length(q));
-    }
-  }
-  gl_FragColor = vec4(color, 1.0);
 }
 `;
 

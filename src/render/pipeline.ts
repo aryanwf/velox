@@ -1,5 +1,4 @@
 import {
-  Color,
   DepthTexture,
   HalfFloatType,
   LinearMipmapLinearFilter,
@@ -13,13 +12,13 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import type { LightEmitter } from '../core/lights';
 import { layerMask, stageFeatures, type Stage } from '../core/stages';
 import type { GameContext } from '../core/types';
 import { Bloom, BLOOM_TIGHT, BLOOM_WIDE } from './bloom';
-import { selectFaded, type PooledLight } from './lightPool';
 import type { RoadUniforms } from './surfaces';
-import { FULLSCREEN_VERTEX, MAX_VOLUME_LIGHTS, OUTPUT_FRAGMENT, VOLUME_FRAGMENT } from './postShaders';
+import { STAGE_LOOKS } from './looks';
+import { FULLSCREEN_VERTEX, OUTPUT_FRAGMENT } from './postShaders';
+import { Volumetrics } from './volumetrics';
 
 /** Horizontal slice of the screen in pixels. */
 export interface Slice {
@@ -46,22 +45,7 @@ export class Pipeline {
   private readonly mirrorCamera = new PerspectiveCamera();
   private readonly bloom = new Bloom();
   private readonly quad = new FullScreenQuad();
-  private readonly volume = new ShaderMaterial({
-    vertexShader: FULLSCREEN_VERTEX,
-    fragmentShader: VOLUME_FRAGMENT,
-    depthTest: false,
-    depthWrite: false,
-    uniforms: {
-      tScene: { value: null },
-      tDepth: { value: null },
-      uInvViewProj: { value: new Matrix4() },
-      uCamera: { value: new Vector3() },
-      uCount: { value: 0 },
-      uLightPos: { value: Array.from({ length: MAX_VOLUME_LIGHTS }, () => new Vector3()) },
-      uLightColor: { value: Array.from({ length: MAX_VOLUME_LIGHTS }, () => new Color()) },
-      uDensity: { value: 0 },
-    },
-  });
+  private readonly volumetrics: Volumetrics;
   private readonly output = new ShaderMaterial({
     vertexShader: FULLSCREEN_VERTEX,
     fragmentShader: OUTPUT_FRAGMENT,
@@ -79,8 +63,7 @@ export class Pipeline {
       uWipeX: { value: -1 },
     },
   });
-  private readonly candidates: LightEmitter[] = [];
-  private readonly selected: PooledLight[] = [];
+  private readonly uvToWorld = new Matrix4();
   private readonly forward = new Vector3();
   private readonly target = new Vector3();
 
@@ -94,6 +77,7 @@ export class Pipeline {
       samples: ctx.quality.msaa,
       depthTexture: new DepthTexture(1, 1, UnsignedIntType),
     });
+    this.volumetrics = new Volumetrics(renderer, ctx);
     ctx.uniforms.uReflectionMap.value = this.mirrorTarget.texture;
     road.uReflectionDepth.value = this.mirrorTarget.depthTexture;
   }
@@ -104,6 +88,7 @@ export class Pipeline {
     this.postTarget.setSize(width, height);
     const scale = this.ctx.quality.reflectionScale;
     this.mirrorTarget.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+    this.volumetrics.setSize(width, height, this.mirrorTarget.width, this.mirrorTarget.height);
     this.bloom.setSize(width, height);
   }
 
@@ -118,6 +103,7 @@ export class Pipeline {
     const { scene, camera } = ctx;
     const features = stageFeatures(stage);
 
+    if (features.volumetrics) this.volumetrics.prepare(STAGE_LOOKS[stage]);
     if (features.reflections) this.renderMirror(stage);
 
     this.sceneTarget.scissorTest = true;
@@ -126,22 +112,21 @@ export class Pipeline {
     renderer.setRenderTarget(this.sceneTarget);
     renderer.render(scene, camera);
 
-    const v = this.volume.uniforms as Record<string, { value: any }>;
-    v['tScene']!.value = this.sceneTarget.texture;
-    v['tDepth']!.value = this.sceneTarget.depthTexture;
-    v['uDensity']!.value = features.volumetrics ? 0.00012 : 0;
-    if (features.volumetrics) this.updateVolumeLights(v);
-    this.drawQuad(this.volume, this.postTarget);
-
+    let lit = this.sceneTarget;
+    if (features.volumetrics) {
+      this.uvToWorld.multiplyMatrices(BIAS, camera.projectionMatrix).multiply(camera.matrixWorldInverse).invert();
+      this.volumetrics.apply(this.sceneTarget, this.uvToWorld, this.postTarget);
+      lit = this.postTarget;
+    }
     const o = this.output.uniforms as Record<string, { value: any }>;
     o['uBloom']!.value = features.bloom ? 1 : 0;
     if (features.bloom) {
       // Clear air at stage 4 keeps the glow tight; haze spreads it.
       const weights = features.volumetrics ? BLOOM_WIDE : BLOOM_TIGHT;
       const left = slice.x / size.x;
-      o['tBloom']!.value = this.bloom.render(renderer, this.postTarget.texture, left, left + slice.width / size.x, weights);
+      o['tBloom']!.value = this.bloom.render(renderer, lit.texture, left, left + slice.width / size.x, weights);
     }
-    o['tColor']!.value = this.postTarget.texture;
+    o['tColor']!.value = lit.texture;
     o['uToneMap']!.value = features.bloom ? 1 : 0;
     o['uExposure']!.value = exposure;
     o['uGrade']!.value = features.grade ? 1 : 0;
@@ -154,12 +139,6 @@ export class Pipeline {
     this.quad.material = this.output;
     this.quad.render(renderer);
     renderer.setScissorTest(false);
-  }
-
-  private drawQuad(material: ShaderMaterial, target: WebGLRenderTarget): void {
-    this.renderer.setRenderTarget(target);
-    this.quad.material = material;
-    this.quad.render(this.renderer);
   }
 
   private renderMirror(stage: Stage): void {
@@ -189,20 +168,13 @@ export class Pipeline {
       .multiply(mirror.matrixWorldInverse);
     this.road.uReflectionInverse.value.copy(uniforms.uReflectionMatrix.value).invert();
     this.renderer.setRenderTarget(this.mirrorTarget);
+    const volumetrics = stageFeatures(stage).volumetrics;
+    // The blend that follows builds the mipmaps.
+    this.mirrorTarget.texture.generateMipmaps = !volumetrics;
     this.renderer.render(scene, mirror);
-  }
-
-  private updateVolumeLights(v: Record<string, { value: any }>): void {
-    const { camera, lights, quality, space } = this.ctx;
-    const max = Math.min(MAX_VOLUME_LIGHTS, quality.maxVolumetricLights);
-    selectFaded(lights, camera.position, max, this.candidates, this.selected, true);
-    v['uCount']!.value = this.selected.length;
-    this.selected.forEach(({ emitter: e, weight }, i) => {
-      const position = (v['uLightPos']!.value[i] as Vector3).copy(e.position);
-      position.x += space.bendX(position.z);
-      (v['uLightColor']!.value[i] as Color).copy(e.color).multiplyScalar(e.intensity * e.volumetric * weight);
-    });
-    (v['uCamera']!.value as Vector3).copy(camera.position);
-    (v['uInvViewProj']!.value as Matrix4).multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    if (volumetrics) {
+      this.mirrorTarget.texture.generateMipmaps = true;
+      this.volumetrics.addToMirror(this.mirrorTarget, this.road.uReflectionInverse.value, mirror.position);
+    }
   }
 }
