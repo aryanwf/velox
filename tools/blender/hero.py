@@ -16,6 +16,7 @@ from mathutils import Vector  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import carlib as c  # noqa: E402
+import parts  # noqa: E402
 from carlib import G, box, cage, lathe, mirrored, panel, prism, strip, tube  # noqa: E402
 
 TAU = math.tau
@@ -111,6 +112,9 @@ def build_body():
     for name, bm in panels.items():
         if inside_out:
             bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        if name == "hood":
+            for option in ("vented", "scoop"):
+                panel("hood_" + option, bm.copy(), "primary", part="hood_" + option, gap=.0055, edge=.004)
         if name in ("hood", "cowl", "nosecap"):
             solid[name] = panel(name, bm, "primary", part="hood_stock" if name == "hood" else "body", gap=.0055, edge=.004)
             continue
@@ -446,14 +450,12 @@ def build_thrusters(part):
         tube(f"feed{side}", [(x - side * .06, y + .13, z - .16), (x - side * .13, y + .15, z - .12), (x - side * .16, y + .06, z - .10), (x - side * .15, y - .06, z - .18)], .010, "copper", part, sides=8)
 
 
-def build_diffuser(part):
+def build_tail_core():
+    """Behind every diffuser: bulkhead, brackets, plate, gearbox."""
+    part = "body"
     # Rear bulkhead between and around the nozzles.
     box("bulkhead", (1.02, .20, .10), (0, .475, 2.10), "trim", part, edge=.01)
     box("bulkhead2", (1.00, .10, .16), (0, .345, 2.06), "trim", part, edge=.012)
-    # Tray with fins.
-    prism("tray", [(-.53, .285), (.53, .285), (.53, .300), (-.53, .300)], .55, (0, 0, 1.76), "trim", part, rot=(0, 0, 0), edge=.003)
-    for x in (-.50, -.43, -.15, .0, .15, .43, .50):
-        prism(f"fin{x}", [(-.004, 0), (.004, 0), (.003, -.105 if abs(x) > .2 else -.07), (-.003, -.105 if abs(x) > .2 else -.07)], .30, (x, .29, 2.02), "trim", part, edge=.0015)
     for side in (-1, 1):
         # Rusty brackets.
         tube(f"bracket{side}", [(side * .525, .56, 2.24), (side * .53, .50, 2.27), (side * .525, .40, 2.27), (side * .50, .315, 2.24)], .014, "rust", part, sides=8)
@@ -470,6 +472,13 @@ def build_diffuser(part):
     tube("hook", [(.10, .29, 2.26), (.10, .245, 2.32), (.19, .245, 2.32), (.19, .29, 2.26)], .009, "rust", part, sides=8, smooth_curve=False)
     for x in (-.105, .105):
         tube(f"pipe{x}", [(x, .54, 2.15), (x * 1.05, .47, 2.21), (x * .9, .38, 2.20), (x * .6, .33, 2.17)], .009, "metal", part, sides=8)
+
+
+def build_diffuser(part):
+    # Tray with fins.
+    prism("tray", [(-.53, .285), (.53, .285), (.53, .300), (-.53, .300)], .55, (0, 0, 1.76), "trim", part, rot=(0, 0, 0), edge=.003)
+    for x in (-.50, -.43, -.15, .0, .15, .43, .50):
+        prism(f"fin{x}", [(-.004, 0), (.004, 0), (.003, -.105 if abs(x) > .2 else -.07), (-.003, -.105 if abs(x) > .2 else -.07)], .30, (x, .29, 2.02), "trim", part, edge=.0015)
 
 
 def build_pod(name, x, y, z, rear, part):
@@ -536,26 +545,29 @@ def build_wing(part):
 
 FX = [0, .20, .40, .56, .68, .765, .80]
 FZ = [-2.262, -2.255, -2.215, -2.155, -2.085, -2.00, -1.93]
+LAMP_LOW = [.438, .438, .430, .426, .426, .424, .42]
 F_TOP = [.500, .500, .496, .500, .507, .492, .47]
 
 
-def build_front(part):
+def fz(x):
+    x = abs(x)
+    for a in range(len(FX) - 1):
+        if x <= FX[a + 1]:
+            t = (x - FX[a]) / (FX[a + 1] - FX[a])
+            return FZ[a] + (FZ[a + 1] - FZ[a]) * t
+    return FZ[-1]
+
+
+def build_nose():
     def row(ys, dz, sx=1.0):
         return [(x * sx, y, z + dz) for x, y, z in zip(FX, ys, FZ)]
-    lamp_low = [.438, .438, .430, .426, .426, .424, .42]
+    lamp_low = LAMP_LOW
     # Black light band under the hood edge.
     band = [row([y - .002 for y in F_TOP], .02), row([y - .008 for y in F_TOP], .060), row([(a + b) / 2 for a, b in zip(F_TOP, lamp_low)], .075), row([y + .004 for y in lamp_low], .060), row(lamp_low, .004)]
     panels, _ = cage(band, lambda i, j: "nose", crease_rows={1: .8, 3: .8}, level=2)
     c.flip_to(panels["nose"], (0, 0, -1))
     panel("nose", panels["nose"], "accent", gap=0, thick=.01, edge=.002)
 
-    def fz(x):
-        x = abs(x)
-        for a in range(len(FX) - 1):
-            if x <= FX[a + 1]:
-                t = (x - FX[a]) / (FX[a + 1] - FX[a])
-                return FZ[a] + (FZ[a + 1] - FZ[a]) * t
-        return FZ[-1]
     for side in (-1, 1):
         xs = [.27 + k * .036 for k in range(14)]
         strip(f"drl{side}", [(side * x, .486 + .006 * (x - .3), fz(x) + .016) for x in xs], (0, 1, 0), .008, "head", depth=.012)
@@ -569,7 +581,14 @@ def build_front(part):
             box(f"fence{side}{k}", (.004, .056, .040), (side * (x + .042), .457, fz(x + .042) + .046), "trim", rot=(0, turn, 0), edge=.0012, segments=1)
     lathe("nosebadge", [(.020, 0), (.020, -.008), (.014, -.010), (.014, 0)], (0, .465, -2.200), "steel", axis="z", segments=24, start=.7, sweep=5.2)
 
-    # Bumper: painted corners, black intake mouth, splitter.
+
+def build_front(option):
+    """Painted corners and an intake mouth. What hangs below and in front depends on the option."""
+    part = "frontBumper_" + option
+
+    def row(ys, dz, sx=1.0):
+        return [(x * sx, y, z + dz) for x, y, z in zip(FX, ys, FZ)]
+    lamp_low = LAMP_LOW
     low1 = [y - .012 for y in lamp_low]
     rows = [row(lamp_low, .004), row(low1, -.022), row([.396, .396, .396, .392, .390, .388, .386], -.058, 1.03), row([.304, .304, .304, .306, .312, .322, .332], -.044, 1.04), row([.280, .280, .280, .282, .288, .298, .308], .0, 1.03)]
 
@@ -595,15 +614,21 @@ def build_front(part):
         for k in range(3):
             box(f"sgrille{side}{k}", (.21, .006, .03), (side * .645, .328 + k * .021, -2.035), "metal", part, rot=(.25, -side * .60, 0), edge=.0015, segments=1)
         lathe(f"fog{side}", [(.017, .01), (.017, -.006), (.010, -.010), (0, -.011)], (side * .575, .352, -2.125), "head", part, axis="z", segments=16, rot=(0, -side * .4, 0))
-    spl = [(x * 1.09, .262, z - .125) for x, z in zip(FX, FZ)] + [(.885, .262, -1.80)]
+    if option == "ram":
+        parts.ram_bar(part, fz)
+        return
+    reach, wide = (.125, 1.09) if option == "stock" else (.215, 1.13)
+    spl = [(x * wide, .262, z - reach) for x, z in zip(FX, FZ)] + [(.885, .262, -1.80)]
     rows = [[(x, .266, z) for x, _, z in spl], [(x * .97, .270, z + .10) for x, _, z in spl], [(x * .88, .272, max(z + .34, -1.9)) for x, _, z in spl]]
     panels, _ = cage(rows, lambda i, j: "splitter", level=2)
     c.flip_to(panels["splitter"], (0, 1, 0))
     panel("splitter", panels["splitter"], "accent", part, gap=0, thick=.020, edge=.005)
     for side in (-1, 1):
+        if option == "splitter":
+            parts.track_splitter(side, part, fz)
         prism(f"canard{side}", [(0, 0), (side * .075, .008), (side * .070, .016), (0, .010)], .17, (side * .80, .345, -2.02), "trim", part, rot=(-.22, 0, 0), edge=.002)
         for x in (.22, .46):
-            tube(f"splitstay{side}{x}", [(side * x, .268, fz(x) - .085), (side * x * .97, .398, fz(x) - .040)], .0065, "steel", part, sides=8, smooth_curve=False)
+            tube(f"splitstay{side}{x}", [(side * x, .268, fz(x) - reach + .04), (side * x * .97, .398, fz(x) - .040)], .0065, "steel", part, sides=8, smooth_curve=False)
         # Fence at the end of the splitter.
         box(f"endplate{side}", (.012, .105, .30), (side * .876, .305, -1.93), "accent", part, rot=(.0, -side * .10, 0), edge=.004, taper=(1, .72))
 
@@ -628,6 +653,7 @@ def build_details(solid):
         tube(f"mirrorarm{side}", [(side * .52, .88, -.70), (side * .64, .955, -.72), (side * .74, .975, -.70)], .010, "trim", sides=8)
         box(f"mirror{side}", (.105, .055, .13), (side * .775, .978, -.70), "trim", rot=(0, side * -.12, 0), edge=.020, segments=3, taper=(.85, .7))
         box(f"mirrorglass{side}", (.075, .034, .006), (side * .775, .976, -.633), "accent", rot=(0, side * -.12, 0), edge=.002)
+        parts.skirts(side)
         # Sill skirt.
         rows = []
         for z, x, y in ((-1.20, .90, .36), (-.95, .895, .325), (-.55, .875, .315), (-.1, .872, .315), (.35, .912, .315), (.72, .950, .325), (.95, .955, .37)):
@@ -645,7 +671,8 @@ def build_details(solid):
         louvres(hood, side, .385, -1.40, 7, .13, "h", "hood_stock", -.35)
         for z in (-1.98, -1.04):
             p, n = c.surface_hit(hood, side * .38, z)
-            lathe(f"hoodpin{side}{z}", [(.016, -.004), (.016, .004), (.008, .006), (.006, .014), (0, .015)], (side * .38, p.z, z), "steel", "hood_stock", segments=14)
+            for option in ("stock", "vented", "scoop"):
+                lathe(f"hoodpin{option}{side}{z}", [(.016, -.004), (.016, .004), (.008, .006), (.006, .014), (0, .015)], (side * .38, p.z, z), "steel", "hood_" + option, segments=14)
 
     p, _ = c.surface_hit(hood, 0, -1.22)
     rows = []
@@ -655,6 +682,8 @@ def build_details(solid):
     panels, _ = cage(rows, lambda i, j: "scoop", crease_cols={1: .8}, crease_rows={1: .5, 3: .8}, level=2)
     c.flip_to(panels["scoop"], (0, 1, 0))
     panel("hoodscoop", panels["scoop"], "accent", "hood_stock", gap=0, thick=.01, edge=.002)
+
+    parts.hood_pieces(hood, louvres)
 
     # Underbody: floor, ribs, tunnel.
     box("floor", (1.30, .10, 2.9), (0, .375, .0), "trim", edge=.02)
@@ -736,12 +765,23 @@ def build():
     build_deck(solid)
     build_tail()
     build_wing("spoiler_stock")
+    parts.wing_gt("spoiler_gt", tail_z)
+    parts.seal("spoiler_none", tail_z)
+    build_tail_core()
     build_thrusters("thrusters_stock")
+    parts.thrusters_vector("thrusters_vector", THRUSTER)
+    parts.thrusters_quad("thrusters_quad", THRUSTER)
     build_diffuser("diffuser_stock")
-    build_front("frontBumper_stock")
+    parts.diffuser_race("diffuser_race")
+    parts.diffuser_guard("diffuser_guard")
+    build_nose()
+    for option in ("stock", "splitter", "ram"):
+        build_front(option)
     x, y, z = POD
     for name, px, pz, rear in (("RL", -x, z, True), ("RR", x, z, True), ("FL", -FRONT_POD_X, -z + .02, False), ("FR", FRONT_POD_X, -z + .02, False)):
         build_pod("pod" + name, px, y, pz, rear, "pods_stock_" + name)
+        parts.pod_ring("ring" + name, px, y, pz, "pods_ring_" + name)
+        parts.pod_shrouded("shroud" + name, px, y, pz, "pods_shrouded_" + name)
     build_details(solid)
     c.link_all()
     tris = {}
@@ -757,16 +797,18 @@ def paint_decals():
         layout = json.load(f)
     size = layout["size"]
     painted = [ob for ob in bpy.data.objects if ob.type == "MESH" and ob.get("part", "glass") != "glass" and ob.data.materials and ob.data.materials[0].name in ("primary", "secondary", "accent", "trim", "plate")]
-    bm = bmesh.new()
-    for ob in painted:
-        if ob["part"] in ("body", "hood_stock", "diffuser_stock", "spoiler_stock"):
-            bm.from_mesh(ob.data)
-    tree = BVHTree.FromBMesh(bm)
-    bm.free()
     groups = {}
     for d in layout["placements"]:
-        groups.setdefault(d.get("part", "body"), []).append(d)
+        part = d.get("part", "body")
+        for name in ("hood_stock", "hood_vented", "hood_scoop") if part == "hood_stock" else (part,):
+            groups.setdefault(name, []).append(d)
     for part, items in groups.items():
+        bm = bmesh.new()
+        for ob in painted:
+            if ob["part"] in ("body", part):
+                bm.from_mesh(ob.data)
+        tree = BVHTree.FromBMesh(bm)
+        bm.free()
         bm = bmesh.new()
         uv = bm.loops.layers.uv.new("UVMap")
         for d in items:
@@ -820,6 +862,8 @@ if __name__ == "__main__":
         out = os.environ.get("NSR_RENDERS", os.path.join(os.environ["TEMP"], "opencode", "hero"))
         os.makedirs(out, exist_ok=True)
         c.studio()
+        chosen = args[args.index("--parts") + 1] if "--parts" in args else ""
+        c.show_only(dict(pair.split("=") for pair in chosen.split(",") if pair))
         c.shoot(out, args[args.index("--views") + 1].split(","))
     if "--export" in args:
         export()

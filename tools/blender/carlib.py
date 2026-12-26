@@ -3,6 +3,7 @@
 Everything is written in game space: x right, y up, z BACK (nose at -z), metres.
 G() converts to Blender (z up, nose at +y); the glTF exporter converts back.
 """
+import sys
 import math
 import os
 
@@ -42,7 +43,19 @@ def G(x, y, z):
     return Vector((x, -z, y))
 
 
+def full_speed():
+    """Windows runs hidden processes on battery in efficiency mode, which made builds about 15 times slower."""
+    if sys.platform != 'win32':
+        return
+    import ctypes
+    state = (ctypes.c_ulong * 3)(1, 1, 0)
+    kernel = ctypes.WinDLL('kernel32')
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel.SetProcessInformation(ctypes.c_void_p(kernel.GetCurrentProcess()), 4, ctypes.byref(state), 12)
+
+
 def reset():
+    full_speed()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for zone in ZONES:
         color, metallic, rough, glow = LOOK[zone]
@@ -490,8 +503,6 @@ def vertex_masks(obs):
     scene.cycles.use_denoising = False
     scene.world = scene.world or bpy.data.worlds.new("bake")
     scene.render.bake.target = "VERTEX_COLORS"
-    for ob in scene.collection.objects:
-        ob.hide_render = ob not in obs  # glass and decals must not shade the paint under them
     for ob in obs:
         ob.data.color_attributes.active_color = ob.data.color_attributes.new("bake", "FLOAT_COLOR", "POINT")
 
@@ -506,7 +517,12 @@ def vertex_masks(obs):
     for ob in obs:
         mesh = ob.data
         count = len(mesh.vertices)
-        print("baking", ob.name, count, "verts", flush=True)
+        # Shaded by itself, the body and the stock parts of the other slots; never by glass, decals or its alternatives.
+        slot = ob["part"].split("_")[0]
+        for other in scene.collection.objects:
+            part = other.get("part", "")
+            fitted = part == "body" or ("_stock" in part and part.split("_")[0] != slot)
+            other.hide_render = other is not ob and not (other in obs and fitted)
         far, near = occlusion(ob, .40), occlusion(ob, .035)
         # Convexity of the sharpest edge at each vertex.
         bm = bmesh.new()
@@ -549,6 +565,13 @@ def export_glb(obs, path):
 
 
 # ---------- preview ----------
+
+def show_only(options):
+    """Previews one combination, such as {'spoiler': 'gt'}; every other slot is stock."""
+    for ob in bpy.context.scene.collection.objects:
+        slot, _, rest = ob.get("part", "body").partition("_")
+        ob.hide_render = bool(rest) and rest.split("_")[0] != options.get(slot, "stock")
+
 
 def studio(samples=32, size=(900, 675), dark=False):
     scene = require_gpu(samples)
