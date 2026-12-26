@@ -29,6 +29,9 @@ async function load(url: string, srgb: boolean): Promise<Texture> {
   return texture;
 }
 
+/** Cars across the median whose headlights reach the road. */
+const ONCOMING_BEAMS = 5;
+
 /** The winter motorway: a closed route with two carriageways. Everything beside the road is built once for the whole lap. */
 export function createWorld(ctx: GameContext): WorldModule & { readonly environment: MapEnvironment } {
   const { track, space, camera } = ctx;
@@ -54,24 +57,24 @@ export function createWorld(ctx: GameContext): WorldModule & { readonly environm
     stats: { chunks: ground.length },
     parked: [],
     environment,
-    update({ sim, alpha }) {
+    update({ sim, alpha, time }) {
       const player = lerpState(sim.player, alpha);
       sky.turn(track.sample(player.s, here).heading);
       const from = player.s - VIEW.behind;
       const lap = Math.floor(from / c.lap) * c.lap;
-      for (const part of [...ground, ...roadside]) part.show(space.toZ(lap), from - lap);
+      for (const part of [...ground, ...roadside.parts]) part.show(space.toZ(lap), from - lap);
 
       uniforms.uHwOrigin.value = track.wrap(space.originS);
       const cars = uniforms.uHwCars.value;
       cars[0]!.set(player.x, space.toZ(player.s), sim.player.brake, 1);
       let count = 1;
       for (const car of sim.traffic) {
-        if (count === MAX_CARS) break;
+        if (count === MAX_CARS - ONCOMING_BEAMS) break;
         const at = lerpState(car, alpha);
         if (at.s < player.s - 30 || at.s > player.s + 260) continue;
         cars[count++]!.set(at.x, space.toZ(at.s), Math.max(0, car.brake), Math.abs(at.yaw) > Math.PI / 2 ? -1 : 1);
       }
-      uniforms.uHwCarCount.value = count;
+      uniforms.uHwCarCount.value = roadside.oncoming.update(time, player.s, (s) => space.toZ(s), cars, count);
     },
   };
 }

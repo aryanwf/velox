@@ -9,6 +9,7 @@ import type { GameContext, SurfaceExtension } from '../../core/types';
 import { around, bindHighway, lightCode, NOISE, withoutPool, type HighwayUniforms } from './glsl';
 import { LapProps, type Prop } from './lapProps';
 import { LapStrip } from './lapStrip';
+import { Oncoming } from './oncoming';
 import { LAMP, VIEW, type CrossSection } from './section';
 import { signAtlas, SIGN_GRID, SIGN_SIZE, SIGNS } from './signs';
 import { vergeHeight } from './terrain';
@@ -128,6 +129,25 @@ function overpass(c: CrossSection): BufferGeometry {
   return merge(parts);
 }
 
+/** Seen across the median at night, so an outline is enough. The front faces the player. */
+function oncomingCar(): BufferGeometry {
+  const cabin = new BoxGeometry(1.5, 0.52, 2.3).translate(0, 1.14, -0.25);
+  const at = cabin.getAttribute('position');
+  for (let i = 0; i < at.count; i++) if (at.getY(i) > 1.2) at.setXYZ(i, at.getX(i) * 0.82, at.getY(i), -0.25 + (at.getZ(i) + 0.25) * 0.6);
+  cabin.computeVertexNormals();
+  const parts = [box(1.82, 0.56, 4.5, 0, 0.62, 0, 0xffffff), paint(cabin, 0x1a2026), box(1.5, 0.16, 0.05, 0, 0.45, 2.26, 0x14171a)];
+  for (const x of [-0.8, 0.8]) for (const z of [-1.4, 1.4]) parts.push(box(0.22, 0.62, 0.62, x, 0.31, z, 0x090a0b));
+  return merge(parts);
+}
+function oncomingTruck(): BufferGeometry {
+  const parts = [
+    box(2.4, 2.4, 2.2, 0, 1.9, 4.4, 0xffffff), box(2.1, 0.8, 0.05, 0, 2.35, 5.52, 0x10151a), box(2.5, 2.9, 8.6, 0, 2.55, -1.2, 0xb4b7b8),
+    box(2.5, 0.08, 8.6, 0, 4.02, -1.2, SNOW),
+  ];
+  for (const x of [-1.05, 1.05]) for (const z of [4.3, -2.6, -3.9]) parts.push(box(0.3, 1, 1, x, 0.5, z, 0x090a0b));
+  return merge(parts);
+}
+
 /** 0..1, how far a noise wall has risen here. */
 function noiseWallAt(lap: number, s: number, side: -1 | 1): number {
   const turn = (s / lap) * Math.PI * 2;
@@ -143,7 +163,7 @@ function fill(strip: LapStrip, hex: number): LapStrip {
 }
 
 /** Everything that stands along the lap. */
-export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, rng: Rng): (LapProps | LapStrip)[] {
+export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, rng: Rng): { readonly parts: (LapProps | LapStrip)[]; readonly oncoming: Oncoming } {
   const { surfaces, scene } = ctx;
   const solid = surfaces.standard({ roughness: 0.75, vertexColors: true }, 'none', propExtension(c, uniforms), 'rigid');
   const lining = surfaces.standard({ roughness: 0.6, vertexColors: true, side: DoubleSide }, 'none', propExtension(c, uniforms), 'road');
@@ -275,5 +295,6 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     }
   }
   props('lights', VIEW.ahead, new PlaneGeometry(1.1, 1.1), glow, lights, LAYER.DETAIL);
-  return out;
+  const shapes = { car: oncomingCar(), truck: oncomingTruck(), lamp: new PlaneGeometry(1.1, 1.1) };
+  return { parts: out, oncoming: new Oncoming(scene, c, rng.fork('oncoming'), shapes, solid, glow) };
 }

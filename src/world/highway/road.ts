@@ -35,18 +35,21 @@ float stretch = floor(stretchAt / 211.0);
 vec4 age = vec4(hwHash(vec2(lane + side, stretch)), hwHash(vec2(stretch, lane + side + 9.0)), hwHash(vec2(lane + side + 5.0, stretch + 7.0)), 0.0);
 
 vec2 grainUv = vec2(lx, hwP.z) / 4.0;
+// Only the stones of the picture: its own stains would repeat every 4 m.
 vec3 grain = texture2D(uAsphaltAlbedo, grainUv).rgb;
+vec3 stains = textureLod(uAsphaltAlbedo, grainUv, 5.0).rgb;
+grain *= textureLod(uAsphaltAlbedo, grainUv, 12.0).rgb / max(stains, vec3(0.004));
 vec4 detail = texture2D(uAsphaltDetail, grainUv);
 float broad = dot(texture2D(uAsphaltAlbedo, vec2(lx, hwP.z).yx / 16.0).rgb, vec3(0.3333));
 float cloud = hwFbm(vec2(lx * 0.22, s * 0.021) + side);
 float fine = dot(grain, vec3(0.3333));
-vec3 color = mix(vec3(fine), grain, 0.5) * mix(3.3, 5.2, age.x) * mix(0.78, 1.22, cloud) * (0.8 + 2.6 * broad);
+vec3 color = mix(vec3(fine), grain, 0.5) * mix(3.3, 5.2, age.x) * mix(0.88, 1.12, cloud) * (0.95 + 1.1 * broad);
 color *= mix(vec3(1.04, 1.0, 0.94), vec3(0.95, 1.0, 1.07), age.y);
 float rough = mix(0.62, 0.86, detail.b);
 float bump = 1.0 - 0.5 * age.z;
 
 // Tyres polish and darken two tracks per lane; oil drips between them. The slow lanes carry the trucks.
-float heavy = lane < 0.0 || lane > 4.5 ? 0.0 : mix(0.55, 1.0, clamp(lane / 3.0, 0.0, 1.0));
+float heavy = lane < 0.0 || lane > 4.5 ? 0.0 : mix(0.45, 0.8, clamp(lane / 3.0, 0.0, 1.0));
 float wander = 0.16 * (hwNoise(vec2(s * 0.013, lane + side)) - 0.5);
 float track = (abs(inLane + wander) - 0.92) / 0.33;
 track = exp(-track * track) * heavy;

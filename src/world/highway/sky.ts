@@ -72,7 +72,7 @@ export function createSky(ctx: GameContext): HighwaySky {
           float far = float(1 - i);
           float ridge = mix(0.012, 0.03, far) + mix(0.035, 0.075, far) * hwFbm(around * mix(9.0, 5.0, far) + far * 31.0)
             + 0.008 * hwNoise(around * 90.0) * (1.0 - far);
-          vec3 hill = mix(uHorizon * 0.5, uHorizon * 0.85, far) * (0.8 + 0.4 * hwNoise(vec2(around.x * 60.0 + around.y * 40.0, slope * 90.0)));
+          vec3 hill = mix(uHorizon * 0.5, uHorizon * 0.85, far);
           color = mix(color, hill, smoothstep(0.0012, -0.0012, slope - ridge));
         }
         gl_FragColor = vec4(color, 1.0);
