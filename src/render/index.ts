@@ -14,6 +14,7 @@ import {
 } from 'three';
 import type { LightEmitter } from '../core/lights';
 import type { UrlParams } from '../core/params';
+import { Rng } from '../core/rng';
 import { MAX_STAGE, type Stage } from '../core/stages';
 import type { GameContext, RenderModule, SharedUniforms } from '../core/types';
 import type { WetnessField } from '../core/wetness';
@@ -24,7 +25,8 @@ import { QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
 import { createSky } from './sky';
 import { StageManager } from './stageManager';
-import { createSurfaces } from './surfaces';
+import { createSurfaces, type RoadUniforms } from './surfaces';
+import { createWaveTexture } from './waves';
 
 export { QUALITY_PRESETS };
 
@@ -59,6 +61,12 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uReflectionStrength: { value: 0 },
     uEmissiveScale: { value: 1 },
     uResolution: { value: new Vector2(1, 1) },
+  };
+
+  const road: RoadUniforms = {
+    uWaves: { value: createWaveTexture(new Rng(params.seed).fork('waves')) },
+    uReflectionDepth: { value: null },
+    uReflectionInverse: { value: new Matrix4() },
   };
 
   let ctx: GameContext | null = null;
@@ -122,7 +130,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   }
 
   return {
-    surfaces: createSurfaces(uniforms),
+    surfaces: createSurfaces(uniforms, road),
     uniforms,
     stage,
     gpu,
@@ -132,7 +140,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       ctx = context;
       ctx.scene.fog = fog;
       ctx.scene.add(hemi, sun, ...pool);
-      pipeline = new Pipeline(renderer, ctx);
+      pipeline = new Pipeline(renderer, ctx, road);
       createRain(ctx);
       setSky = createSky(ctx);
     },

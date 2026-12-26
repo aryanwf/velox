@@ -1,0 +1,165 @@
+import { ROAD } from '../core/config';
+
+/** Bollards and lamp posts stand just behind the kerb. */
+export const BARRIER = ROAD.halfWidth + 0.45;
+
+/** A box moving in the plane. + yaw and + yawRate turn the nose left; speed is along the road, vx to the right. */
+export interface Body {
+  s: number;
+  x: number;
+  yaw: number;
+  speed: number;
+  vx: number;
+  yawRate: number;
+  readonly mass: number;
+  readonly inertia: number;
+  readonly halfLength: number;
+  readonly halfWidth: number;
+  /** Lets the suspension feel an impulse, given in the body's own directions, N s. */
+  knock?(forward: number, right: number): void;
+}
+
+export interface Contact {
+  s: number;
+  x: number;
+  /** Closing speed along the normal, m/s. 0 when the bodies only rub. */
+  impact: number;
+  /** Sliding speed along the surface, m/s. */
+  slide: number;
+}
+
+/** Inverse mass felt by a push along (nS, nX) at a point relative to the centre. */
+function inverseMass(b: Body, nS: number, nX: number, atS: number, atX: number): number {
+  const lever = atX * nS - atS * nX;
+  return 1 / b.mass + (lever * lever) / b.inertia;
+}
+
+export function push(b: Body, pS: number, pX: number, atS: number, atX: number): void {
+  b.speed += pS / b.mass;
+  b.vx += pX / b.mass;
+  b.yawRate += (atX * pS - atS * pX) / b.inertia;
+  const sin = Math.sin(b.yaw);
+  const cos = Math.cos(b.yaw);
+  b.knock?.(pS * cos - pX * sin, pS * sin + pX * cos);
+}
+
+/** Harder hits crumple more and bounce less. */
+const bounce = (closing: number) => (closing < 1 ? 0 : Math.max(0.08, 0.3 - closing * 0.012));
+
+/** Corners against the barriers on both sides, with friction. The road is one-way, so nothing hits a wall end-on. */
+export function hitBarriers(b: Body): Contact | null {
+  const side = Math.sign(b.x);
+  const sin = Math.sin(b.yaw);
+  const cos = Math.cos(b.yaw);
+  if (Math.abs(b.x) + b.halfLength * Math.abs(sin) + b.halfWidth * Math.abs(cos) <= BARRIER) return null;
+  const hit: Contact = { s: b.s, x: side * BARRIER, impact: 0, slide: 0 };
+  let depth = 0;
+  for (const f of [b.halfLength, -b.halfLength]) {
+    for (const r of [b.halfWidth, -b.halfWidth]) {
+      const atX = r * cos - f * sin;
+      const atS = r * sin + f * cos;
+      const over = side * (b.x + atX) - BARRIER;
+      if (over <= 0) continue;
+      const sliding = b.speed + b.yawRate * atX;
+      if (over > depth) {
+        depth = over;
+        hit.s = b.s + atS;
+        hit.slide = Math.abs(sliding);
+      }
+      const closing = side * (b.vx - b.yawRate * atS);
+      if (closing <= 0) continue;
+      hit.impact = Math.max(hit.impact, closing);
+      const normal = ((1 + bounce(closing)) * closing) / inverseMass(b, 0, side, atS, atX);
+      const rub = Math.min(0.28 * normal, Math.abs(sliding) / inverseMass(b, 1, 0, atS, atX));
+      push(b, -Math.sign(sliding) * rub, -side * normal, atS, atX);
+    }
+  }
+  b.x -= side * depth;
+  return hit;
+}
+
+/** Overlap of two boxes along one axis; negative when apart. */
+function overlap(a: Body, b: Body, nS: number, nX: number): number {
+  const reach = (o: Body) => {
+    const sin = Math.sin(o.yaw);
+    const cos = Math.cos(o.yaw);
+    return o.halfLength * Math.abs(cos * nS - sin * nX) + o.halfWidth * Math.abs(sin * nS + cos * nX);
+  };
+  return reach(a) + reach(b) - Math.abs((a.s - b.s) * nS + (a.x - b.x) * nX);
+}
+
+/** Mean of the corners of each box that lie inside the other, weighted by nothing: good enough for one contact point. */
+function contactPoint(a: Body, b: Body): [s: number, x: number] {
+  let s = 0;
+  let x = 0;
+  let n = 0;
+  for (const [from, into] of [[a, b], [b, a]] as const) {
+    const sin = Math.sin(from.yaw);
+    const cos = Math.cos(from.yaw);
+    const iSin = Math.sin(into.yaw);
+    const iCos = Math.cos(into.yaw);
+    for (const f of [from.halfLength, -from.halfLength]) {
+      for (const r of [from.halfWidth, -from.halfWidth]) {
+        const cs = from.s + r * sin + f * cos;
+        const cx = from.x + r * cos - f * sin;
+        const ds = cs - into.s;
+        const dx = cx - into.x;
+        if (Math.abs(ds * iCos - dx * iSin) > into.halfLength + 0.05) continue;
+        if (Math.abs(ds * iSin + dx * iCos) > into.halfWidth + 0.05) continue;
+        s += cs;
+        x += cx;
+        n++;
+      }
+    }
+  }
+  return n > 0 ? [s / n, x / n] : [(a.s + b.s) / 2, (a.x + b.x) / 2];
+}
+
+/** Two boxes: separates them and exchanges momentum with bounce and friction at the contact point. */
+export function collide(a: Body, b: Body): Contact | null {
+  const far = a.halfLength + b.halfLength + 1.5;
+  if (Math.abs(a.s - b.s) > far || Math.abs(a.x - b.x) > far) return null;
+  let depth = Infinity;
+  let nS = 0;
+  let nX = 0;
+  for (const o of [a, b]) {
+    const sin = Math.sin(o.yaw);
+    const cos = Math.cos(o.yaw);
+    for (const [axisS, axisX] of [[cos, -sin], [sin, cos]] as const) {
+      const d = overlap(a, b, axisS, axisX);
+      if (d <= 0) return null;
+      if (d < depth) {
+        depth = d;
+        // From b towards a.
+        const sign = Math.sign((a.s - b.s) * axisS + (a.x - b.x) * axisX) || 1;
+        nS = axisS * sign;
+        nX = axisX * sign;
+      }
+    }
+  }
+  const [s, x] = contactPoint(a, b);
+  const aS = s - a.s;
+  const aX = x - a.x;
+  const bS = s - b.s;
+  const bX = x - b.x;
+  const vS = a.speed + a.yawRate * aX - b.speed - b.yawRate * bX;
+  const vX = a.vx - a.yawRate * aS - b.vx + b.yawRate * bS;
+  const closing = -(vS * nS + vX * nX);
+  const sliding = vX * nS - vS * nX;
+  if (closing > 0) {
+    const normal = ((1 + bounce(closing)) * closing) / (inverseMass(a, nS, nX, aS, aX) + inverseMass(b, nS, nX, bS, bX));
+    const rub = Math.min(0.3 * normal, Math.abs(sliding) / (inverseMass(a, -nX, nS, aS, aX) + inverseMass(b, -nX, nS, bS, bX))) * -Math.sign(sliding);
+    const pS = nS * normal - nX * rub;
+    const pX = nX * normal + nS * rub;
+    push(a, pS, pX, aS, aX);
+    push(b, -pS, -pX, bS, bX);
+  }
+  // The impulse has stopped the closing, so what is left can separate over a few steps without a visible jump.
+  const apart = Math.min(depth, 0.2);
+  const share = b.mass / (a.mass + b.mass);
+  a.s += nS * apart * share;
+  a.x += nX * apart * share;
+  b.s -= nS * apart * (1 - share);
+  b.x -= nX * apart * (1 - share);
+  return { s, x, impact: Math.max(0, closing), slide: Math.abs(sliding) };
+}

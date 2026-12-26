@@ -6,6 +6,11 @@ export interface GameEvents {
   'game:reset': { seed: number };
   /** `impact` is the closing speed in m/s. */
   'game:crash': { impact: number; x: number; s: number };
+  /**
+   * Every step in which the player or a crashing car touches something. `impact` is the closing speed and
+   * `slide` the scraping speed, m/s. `player` tells whether the hero is involved.
+   */
+  'game:contact': { impact: number; slide: number; x: number; s: number; player: boolean };
   'game:nearMiss': { trafficId: number; gap: number; combo: number };
   /** Add `dz` to any cached render-space z. */
   'origin:shift': { dz: number };
