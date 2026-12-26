@@ -14,7 +14,7 @@ const LANDSCAPE = { fov: 46, gap: 4.1, stretch: 1, widen: 17 };
 const HORIZON = 0.425;
 
 /** A pure function of simulation state, so a stepped frame matches a live one. The smoothing is in Simulation.moveCamera. */
-export function updateChaseCamera(ctx: GameContext, frame: FrameInfo, motion: CameraMotion): void {
+export function updateChaseCamera(ctx: GameContext, frame: FrameInfo, motion: CameraMotion, comfort: { shake: number; fov: number }): void {
   const { camera, space } = ctx;
   const { player } = frame.sim;
   const { s } = lerpState(player, frame.alpha);
@@ -23,12 +23,12 @@ export function updateChaseCamera(ctx: GameContext, frame: FrameInfo, motion: Ca
   const portrait = camera.aspect < 1;
   const view = portrait ? PORTRAIT : LANDSCAPE;
   const speed = feel.speed;
-  const wide = (view.widen * speed + 6 * speed * speed + 5 * feel.boost) * TUNING.cameraFov;
+  const wide = (view.widen * speed + 6 * speed * speed + 5 * feel.boost) * TUNING.cameraFov * comfort.fov;
   const gap = view.gap + view.stretch * speed + mix(motion.prevPull, motion.pull);
   camera.fov = view.fov + wide;
   camera.position.set(
     mix(motion.prevX, motion.x),
-    HEIGHT - DROP * speed + mix(motion.prevShake, motion.shake),
+    HEIGHT - DROP * speed + mix(motion.prevShake, motion.shake) * comfort.shake,
     space.toZ(s) + HERO_SPEC.length / 2 + gap,
   );
   const pitch = Math.atan((1 - 2 * HORIZON) * Math.tan((camera.fov * Math.PI) / 360));
