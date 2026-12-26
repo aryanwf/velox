@@ -40,13 +40,11 @@ class Tyre {
   readonly el = h('i', { class: 'tyre' });
   private readonly cold = new Flag(this.el, 'data-cold');
   private readonly hot = new Flag(this.el, 'data-hot');
-  private readonly slipping = new Flag(this.el, 'data-slip');
   private left = -1;
 
-  set({ temperature, ideal, wear, slip }: TyreView): void {
+  set({ temperature, ideal, wear }: TyreView): void {
     this.cold.set(temperature < ideal[0]);
     this.hot.set(temperature > ideal[1]);
-    this.slipping.set(slip > 0.6);
     const left = Math.round((1 - wear) * 20);
     if (left === this.left) return;
     this.left = left;
@@ -79,12 +77,12 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   const placeOf = new Reading((n) => `/${n}`);
   const lap = new Reading();
   const laps = new Reading((n) => `/${n}`);
-  const ahead = new Reading((tenths) => delta(-tenths / 10, 1));
-  const behind = new Reading((tenths) => delta(tenths / 10, 1));
+  const ahead = new Reading((tenths) => (tenths / 10).toFixed(1));
+  const behind = new Reading((tenths) => (tenths / 10).toFixed(1));
   const placeRow = h('div', {}, h('span', { class: 'big' }, place.node), h('span', { class: 'of' }, placeOf.node));
   const lapRow = h('div', { class: 'lap' }, 'Lap ', lap.node, laps.node);
-  const aheadRow = h('div', { class: 'gap' }, 'Ahead ', h('b', {}, ahead.node));
-  const behindRow = h('div', { class: 'gap' }, 'Behind ', h('b', {}, behind.node));
+  const aheadRow = h('div', { class: 'gap' }, h('span', {}, 'Ahead'), h('b', {}, ahead.node));
+  const behindRow = h('div', { class: 'gap' }, h('span', {}, 'Behind'), h('b', {}, behind.node));
   const placeBlock = h('div', { class: 'hud-place' }, placeRow, lapRow, aheadRow, behindRow);
 
   /* Top: time */
@@ -116,7 +114,10 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   const map = new TrackMap();
   const mapBox = h('div', { class: 'map' }, map.el);
   const tyres = [new Tyre(), new Tyre(), new Tyre(), new Tyre()];
-  const tyreRow = h('div', { class: 'tyres' }, ...tyres.map((t) => t.el));
+  const tyreState = new Reading((sliding) => (sliding ? 'Sliding' : 'Tyres'));
+  const tyreLabel = h('span', { class: 'tyre-state' }, tyreState.node);
+  const sliding = new Flag(tyreLabel, 'data-sliding');
+  const tyreRow = h('div', { class: 'meter' }, tyreLabel, h('div', { class: 'tyres' }, ...tyres.map((t) => t.el)));
   const damageTicks = new Ticks(17);
   const damageRow = h('div', { class: 'meter damage' }, 'Damage', damageTicks.el);
   const stateBlock = h('div', { class: 'hud-state' }, heatRow, mapBox, h('div', { class: 'body' }, damageRow, tyreRow));
@@ -298,7 +299,13 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     if (heat !== null) heatTicks.set(heat / 5);
     damageTicks.set(hurt);
     bad.set(hurt > 0.6);
-    for (let i = 0; i < wheels.length && i < tyres.length; i++) tyres[i]!.set(wheels[i]!);
+    let slides = false;
+    for (let i = 0; i < wheels.length && i < tyres.length; i++) {
+      tyres[i]!.set(wheels[i]!);
+      if (wheels[i]!.slip > 0.6) slides = true;
+    }
+    tyreState.set(slides ? 1 : 0);
+    sliding.set(slides);
     if (track) {
       map.show(track.track);
       map.mark(track.markers);

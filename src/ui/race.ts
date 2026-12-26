@@ -38,7 +38,7 @@ export function mapsScreen(host: MenuHost, plan: Plan): Screen {
     const { units } = host.preferences;
     detail.replaceChildren(
       ...routesOf(map, host.view).map((track) => {
-        const outline = new TrackMap();
+        const outline = new TrackMap(true);
         outline.show(track);
         return h('figure', {}, outline.el, h('figcaption', {}, h('b', {}, track.name), longDistance(track.metres, units)));
       }),
@@ -67,7 +67,7 @@ export function mapsScreen(host: MenuHost, plan: Plan): Screen {
 /** Routes as tabs, what can be done on each below, and the highlighted line in detail beside it. */
 export function eventsScreen(host: MenuHost, plan: Plan): Screen {
   const { view } = host;
-  const outline = new TrackMap();
+  const outline = new TrackMap(true);
   const detail = h('aside', { class: 'detail', 'aria-live': 'polite' });
   const body = h('div', { class: 'split-view' });
   let tabs = new Tabs();
@@ -147,9 +147,12 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
     note.textContent = tooFast
       ? `This event is for cars up to ${ratingText(limit)}. Yours is ${ratingText(rating)}.`
       : bonus !== null && bonus > 0
-        ? `These settings pay ${Math.round(bonus * 100)} % extra.`
+        ? plan.offer?.event?.reward != null
+          ? `First prize ${thousands(plan.offer.event.reward * (1 + bonus))} cr (+${Math.round(bonus * 100)} %)`
+          : `These settings pay ${Math.round(bonus * 100)} % extra`
         : '';
     note.toggleAttribute('data-bad', tooFast);
+    note.toggleAttribute('data-pay', !tooFast);
     go.toggleAttribute('disabled', tooFast);
   };
 
@@ -173,11 +176,13 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
       const raced = (offer?.event?.opponents ?? 0) > 0;
       const difficulties = raced ? (view.difficulties ?? []) : [];
       title.textContent = offer?.event?.name ?? offer?.mode?.name ?? '';
-      where.textContent = [map?.name, offer?.track.name].filter(Boolean).join(', ');
       go.firstElementChild!.textContent = raced ? 'To the grid' : 'Start';
       plan.difficultyId = difficulties.find((d) => d.id === plan.difficultyId)?.id ?? difficulties[0]?.id ?? null;
       const car = garage.cars.find((c) => c.model === garage.config.model);
       const cars = garage.cars.filter((c) => c.price === null);
+      // A car that cannot be changed here is part of the heading, not of the choices.
+      const only = cars.length <= 1 && car ? (garage.rating == null ? car.name : `${car.name}, ${ratingText(garage.rating)}`) : '';
+      where.textContent = [`${map?.name ?? ''}, ${offer?.track.name ?? ''}`, only].filter(Boolean).join('. ');
       const controls = [
         ...conditions(),
         ...(cars.length > 1 && actions.selectCar
@@ -194,10 +199,7 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
           : []),
         ...assistControls(host, shipped, sum),
       ];
-      page.replaceChildren(
-        ...(cars.length <= 1 && car ? [facts([['Car', garage.rating == null ? car.name : `${car.name}, ${ratingText(garage.rating)}`]])] : []),
-        ...controls.map((c) => c.el),
-      );
+      page.replaceChildren(...controls.map((c) => c.el));
       sum();
     },
     // Most races are started without changing anything.

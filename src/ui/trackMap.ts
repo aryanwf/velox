@@ -60,7 +60,9 @@ export class TrackMap {
   private places: string[] = [];
   private readonly markers: { el: SVGElement; kind: string; at: number }[] = [];
 
-  constructor() {
+  /** `tight` crops the picture to the outline, so that it lines up with the text around it. */
+  constructor(private readonly tight = false) {
+    if (tight) this.el.setAttribute('preserveAspectRatio', 'xMinYMid meet');
     this.el.append(this.road, this.start, this.dots);
   }
 
@@ -70,6 +72,12 @@ export class TrackMap {
     const { path, at } = layOut(track.shape, PLACES);
     this.places = at.map(([x, y]) => `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
     this.road.setAttribute('d', path);
+    if (this.tight) {
+      const xs = at.map((p) => p[0]);
+      const ys = at.map((p) => p[1]);
+      const [left, top] = [Math.min(...xs) - 1.3, Math.min(...ys) - 4];
+      this.el.setAttribute('viewBox', `${left} ${top} ${Math.max(...xs) + 4 - left} ${Math.max(...ys) + 4 - top}`);
+    }
     const a = at[0]!;
     const b = at[2]!;
     const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;

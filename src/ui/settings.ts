@@ -123,7 +123,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED): Screen 
             bindButton(p.pad, action as PadAction, press.button);
             return true;
           })
-        : h('span', { class: 'key fixed' }, 'Left stick');
+        : h('span', { class: 'key fixed' }, action === 'left' ? 'Left stick ←' : 'Left stick →');
       return h('div', { class: 'binding' }, h('span', { class: 'name' }, name), key(0), key(1), button);
     });
     bindings.replaceChildren(

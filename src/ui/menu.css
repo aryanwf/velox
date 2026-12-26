@@ -112,7 +112,7 @@ kbd {
 .tabs { display: flex; flex-wrap: wrap; gap: var(--s1) calc(30 * var(--u)); margin-top: var(--s3); }
 .tab { position: relative; padding: calc(6 * var(--u)) 0; border: 0; background: none; color: rgb(255 255 255 / 0.66); font: inherit; font-size: calc(22 * var(--u)); font-weight: 600; cursor: pointer; }
 .tab[aria-selected='true'] { color: #fff; }
-.tab[aria-selected='true']::after { content: ''; position: absolute; inset: auto 0 0; height: max(2px, calc(3 * var(--u))); background: var(--ember); }
+.tab[aria-selected='true']::after { content: ''; position: absolute; inset: auto 0 0; height: max(2px, calc(4 * var(--u))); background: #fff; }
 .tab:focus { outline: none; background: var(--yellow); color: var(--ink); box-shadow: 0 0 0 calc(7 * var(--u)) var(--yellow); }
 
 /* The focused stripe starts at the edge of the screen here as well, so the list scrolls inside a box that reaches it. */
@@ -147,10 +147,10 @@ kbd {
 .arrow { display: grid; padding: calc(6 * var(--u)); }
 
 .bindings { width: calc(880 * var(--u)); max-width: 100%; margin-bottom: var(--s3); }
-.binding { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.1fr; align-items: center; gap: calc(8 * var(--u)); padding: calc(4 * var(--u)) 0; font-size: calc(19 * var(--u)); font-weight: 600; }
+.binding { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.1fr; align-items: center; gap: calc(8 * var(--u)); padding: calc(2 * var(--u)) 0; font-size: calc(18 * var(--u)); font-weight: 600; }
 .binding.head { font-size: calc(17 * var(--u)); font-weight: 500; color: rgb(255 255 255 / 0.74); }
 .binding.head span { padding-left: 0.7em; }
-.key { min-height: calc(38 * var(--u)); padding: 0 0.7em; border: 0; background: rgb(255 255 255 / 0.12); color: #fff; font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.key { min-height: calc(33 * var(--u)); padding: 0 0.7em; border: 0; background: rgb(255 255 255 / 0.12); color: #fff; font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
 .key.fixed { display: grid; align-items: center; background: none; font-weight: 500; color: rgb(255 255 255 / 0.74); cursor: default; }
 .key:focus { outline: none; background: var(--yellow); color: var(--ink); }
 .key[data-waiting] { background: #fff; color: var(--ink); }
@@ -165,8 +165,9 @@ kbd {
 .item[aria-disabled='true']:focus { color: var(--ink); }
 .item[aria-disabled='true']:focus::before { background: rgb(255 255 255 / 0.82); }
 .item[disabled] { opacity: 0.5; cursor: default; }
-.detail { align-self: start; max-width: calc(520 * var(--u)); }
-.detail .track-map { display: block; width: calc(330 * var(--u)); height: calc(250 * var(--u)); margin-left: calc(-14 * var(--u)); }
+.detail { align-self: start; width: calc(520 * var(--u)); max-width: 100%; }
+.detail .facts { width: 100%; }
+.detail .track-map { display: block; width: calc(400 * var(--u)); max-width: 100%; height: calc(220 * var(--u)); }
 .detail h3 { margin: var(--s3) 0 0; font-size: calc(30 * var(--u)); line-height: 1.2; }
 
 .routes { display: grid; grid-template-columns: repeat(2, calc(210 * var(--u))); gap: var(--s3) var(--s4); }
@@ -180,6 +181,7 @@ kbd {
 .facts dt { color: rgb(255 255 255 / 0.84); }
 .facts dd { margin: 0; font-weight: 600; }
 .wide > .page { flex: 1; min-height: 0; margin-left: calc(-1 * var(--edge)); padding-left: var(--edge); overflow: hidden auto; scrollbar-width: none; }
+.note[data-pay] { font-size: calc(25 * var(--u)); font-weight: 600; color: #fff; }
 .note[data-bad] { color: var(--ember); font-weight: 600; }
 
 .grid-field { list-style: none; margin: var(--s4) 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, calc(330 * var(--u))); gap: calc(8 * var(--u)) var(--s3); }
@@ -204,6 +206,12 @@ kbd {
 .results[data-race] .headline { margin: var(--s3) 0; }
 .results[data-race] .headline span, .results[data-race] .headline b { font-size: calc(32 * var(--u)); }
 .results[data-race] .headline span { margin-left: 0; letter-spacing: 0; }
+/* Both tables share their edges. */
+.results[data-race] { width: calc(640 * var(--u)); max-width: 100%; }
+.results[data-race] dl, .results[data-race] .standings { width: 100%; }
+.standings th:last-child, .standings td:last-child { padding-right: 0; }
+.results .total { font-weight: 700; }
+.results .total dt { color: #fff; }
 .results[data-race] dl div { padding: calc(6 * var(--u)) 0; }
 
 /* Garage: the panel on the left, the car on the right. */

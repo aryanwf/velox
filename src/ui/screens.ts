@@ -123,6 +123,10 @@ export function resultsScreen(host: MenuHost): Screen {
   const fill = (r: ResultsView) => {
     const { units } = host.preferences;
     const rows = [...r.figures, ...r.rewards].map((f) => h('div', {}, h('dt', {}, f.label), h('dd', {}, figure(f, units))));
+    if (r.rewards.length > 1) {
+      const value = r.rewards.reduce((sum, f) => sum + f.value, 0);
+      rows.push(h('div', { class: 'total' }, h('dt', {}, 'Total'), h('dd', {}, figure({ label: '', value, unit: 'credits' }, units))));
+    }
     summary.replaceChildren(
       heading(r.place ? `${ordinal(r.place.now)} of ${r.place.of}` : r.title),
       h('p', { class: 'headline' }, h('small', {}, r.headline.label), h('span', {}, r.headline.unit === 'seconds' ? lapTime(r.headline.value) : figure(r.headline, units)), ...(r.headline.record ? [h('b', {}, 'New best')] : [])),
