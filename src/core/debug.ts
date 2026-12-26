@@ -35,6 +35,7 @@ export interface DebugApi {
   /** Steps to simulation time `t`, restarting when `t` is in the past, renders once and freezes. */
   stepTo(t: number): DebugState;
   resume(): void;
+  /** Development builds only. */
   setStage(stage: number, wipe?: boolean): void;
   bench(frames?: number): BenchResult;
 }

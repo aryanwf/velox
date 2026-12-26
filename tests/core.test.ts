@@ -68,6 +68,10 @@ describe('parseParams', () => {
       stage: 6, t: 12, hud: 'off', wipe: 1, wipeFrom: 5, quality: 'high',
     });
   });
+
+  it('shows only the final look in production', () => {
+    expect(parseParams('?stage=2&wipe=0.5', false)).toMatchObject({ stage: 6, wipe: null });
+  });
 });
 
 describe('WetnessField', () => {

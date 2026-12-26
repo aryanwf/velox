@@ -5,7 +5,6 @@ import { HERO_SPEC } from '../../src/core/vehicleSpecs';
 import { neutral, type Controls } from '../../src/game/controls';
 import { BARRIER, collide } from '../../src/game/contact';
 import { Simulation } from '../../src/game/simulation';
-import { TrafficCar } from '../../src/game/trafficCar';
 import { TUNING, TUNING_DEFAULTS } from '../../src/game/tuning';
 
 /** An empty road, or one car on it, with a trace of what the player did. */
@@ -15,10 +14,9 @@ function track(speed: number, car?: { type: number; s: number; x: number; speed:
   sim.mode = 'playing';
   sim.traffic.length = 0;
   if (car) {
-    const other = new TrafficCar(0);
+    const other = sim.street.add(0);
     Object.assign(other, { type: car.type, lane: ROAD.lanes.indexOf(car.x) });
     other.place(car.s, car.x, car.speed);
-    sim.traffic.push(other);
   }
   sim.player.speed = speed;
   const events = { crashes: 0, nearMisses: 0 };
@@ -136,6 +134,26 @@ describe('Collisions', () => {
     const soft = track(30, { type: 0, s: 12, x: 0, speed: 26 });
     soft.drive(5, { throttle: 0.4 });
     expect(soft.sim.traffic[0]!.wrecked).toBe(false);
+  });
+});
+
+describe('Traffic', () => {
+  it('keeps its distance, changes lanes and stays around a stopped player', () => {
+    const sim = new Simulation(1, new EventBus());
+    sim.mode = 'playing';
+    sim.player.speed = 0;
+    const lanes = new Map(sim.traffic.map((c) => [c.id, c.lane]));
+    let changes = 0;
+    for (let i = 0; i < 40 / SIM_DT; i++) {
+      sim.step(SIM_DT, neutral(), false);
+      for (const c of sim.traffic) {
+        if (c.lane !== lanes.get(c.id)) changes++;
+        lanes.set(c.id, c.lane);
+      }
+    }
+    expect(changes).toBeGreaterThan(3);
+    expect(sim.traffic.every((c) => Math.abs(c.s - sim.player.s) < 520)).toBe(true);
+    expect(sim.traffic.filter((c) => c.wrecked).length).toBeLessThan(3);
   });
 });
 
