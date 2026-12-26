@@ -186,8 +186,13 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - The real-light pool is small (4 at `low`, 8 at `high`) and the hero already takes 3. Traffic must not register one light per car: use emissive surfaces and reflections instead.
 - Emitters are cheap, but register groups: one per lamp or large sign, none per window.
 
-## Reflections and wetness
+## Reflections and lights on vehicles
 
+- `nsrStreet(dir, rough)` is available in the fragment shader of every `ctx.surfaces.standard` material. It returns the real street in that direction (a cube map around the player, projected onto the walls) and 1 in alpha, or 0 where there is none, as in the garage. Use it for paint and glass; `rough` 0 is a mirror.
+- Headlight pools and the red glow behind each car are drawn by render for the player and the five nearest vehicles, from `VehicleState.brake` and `uNight`. Do not add emitters for them.
+- Contact shade under bodies and tyres comes from `VehicleSpec` too: size, ground clearance and wheel positions.
+
+## Reflections and wetness
 - The mirror is a second render of the scene from below y = 0, at `quality.reflectionScale` of the screen size. **Everything reflected is drawn twice.** Put small or low props on `DETAIL_NO_REFLECT`.
 - The mirror has no clipping plane: a reflected mesh that reaches below y = 0 can cover the reflection. Keep it above.
 - There is one puddle map (`ctx.wetness`), a 32 m tile. Shaders sample `uPuddleMap` at straight world `xz / 32`; the simulation calls `ctx.wetness.puddleAt(x, s)`. Both read the same data, so spray and grip match what is on screen.
