@@ -54,7 +54,7 @@ The street is **simulated and built straight**. Shaders then bend it sideways ah
 - Positions used on the CPU (a label, a particle) add `ctx.space.bendX(z)`. Registered lights are bent for you.
 - Bounding spheres do not know about the bend. If something disappears at the edge of the screen, enlarge its sphere.
 - `material.clone()` drops the bend and the wetness, because three.js does not copy shader hooks. Ask `ctx.surfaces` for a second material instead.
-- Shadow maps do not follow the bend. There are none now; Graphics would have to add the bend to the depth material first.
+- Sun shadows follow the bend: casters are drawn with the vertex code of their own `ctx.surfaces.standard` material. Only opaque ones on `SHARED`, `DETAIL` and `FULL` cast. A map switches them on with `MapEnvironment.shadows`.
 - The bend is visual only: there is no sideways force in the physics.
 
 ## Road
@@ -162,7 +162,7 @@ The city's look lives in `src/render/looks.ts`. Any other map describes its own 
 
 - `render.setEnvironment(env)` once, before the first frame. After that the map changes the object in place in `update()`.
 - `shadows` is read once, at the first frame. The rest may change every frame.
-- Render works today with: sun, sky light, fog, exposure, night, wetness and rain. Shadows, grades, shafts, snowfall and `mirrorY` other than 0 are accepted and follow in later PRs.
+- Snowfall and a `mirrorY` other than 0 are accepted, but not drawn yet. Everything else works.
 
 ## Materials
 ```ts
