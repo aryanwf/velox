@@ -10,6 +10,10 @@ import { ChunkPlan, LAMP, MAX_SIGN_LIGHTS, planChunk, SIGN_COLORS } from './layo
 import { PART_ATTRIBUTES, partExtension } from './parts';
 import { Pool } from './pools';
 import { glyphAtlas, SIGN_ATTRIBUTES, signExtension } from './signs';
+import { loadSurfaceTextures } from './surfaceTextures';
+
+// Loaded before anything is built, so the first frame is already complete.
+const textures = await loadSurfaceTextures();
 
 /** Metres of street kept behind the player, for the chase camera and mirrors. */
 const BEHIND = CHUNK_LENGTH;
@@ -67,9 +71,9 @@ export function createWorld(ctx: GameContext): WorldModule {
   const box = () => new BoxGeometry(1, 1, 1);
 
   const facadeMaterials = {
-    flat: surfaces.standard({ roughness: 1 }, 'none', facadeExtension('flat')),
-    clay: surfaces.standard({ roughness: 1 }, 'none', facadeExtension('clay')),
-    pbr: surfaces.standard({ roughness: 1 }, 'surface', facadeExtension('pbr')),
+    flat: surfaces.standard({ roughness: 1 }, 'none', facadeExtension('flat', textures)),
+    clay: surfaces.standard({ roughness: 1 }, 'none', facadeExtension('clay', textures)),
+    pbr: surfaces.standard({ roughness: 1 }, 'surface', facadeExtension('pbr', textures)),
   };
   const facades = new Pool(scene, box(), facadeMaterials.pbr, LAYER.SHARED, 24, count, FACADE_ATTRIBUTES);
   ctx.stageMaterials.bind(facades.mesh, facadeMaterials);
@@ -83,8 +87,8 @@ export function createWorld(ctx: GameContext): WorldModule {
   ctx.stageMaterials.bind(signs.mesh, signMaterials);
 
   const partMaterials = {
-    clay: surfaces.standard({ roughness: 1, vertexColors: true }, 'none', partExtension('clay')),
-    pbr: surfaces.standard({ roughness: 0.7, vertexColors: true }, 'surface', partExtension('pbr')),
+    clay: surfaces.standard({ roughness: 1, vertexColors: true }, 'none', partExtension('clay', textures)),
+    pbr: surfaces.standard({ roughness: 0.95, vertexColors: true }, 'surface', partExtension('pbr', textures)),
   };
   const kit = createKit();
   const parts = new Map<KitName, Pool>();
@@ -96,14 +100,14 @@ export function createWorld(ctx: GameContext): WorldModule {
     parts.set(name, pool);
   }
 
-  const emitter = (color: Color, intensity: number, range: number, volumetric: number) =>
-    ctx.lights.add({ position: new Vector3(), color, intensity, range, volumetric, priority: 1, enabled: true });
+  const emitter = (kind: LightEmitter['kind'], color: Color, intensity: number, range: number, volumetric: number) =>
+    ctx.lights.add({ kind, position: new Vector3(), color, intensity, range, volumetric, priority: 1, enabled: true });
   const slots: Slot[] = Array.from({ length: count }, () => ({
     plan: new ChunkPlan(),
-    lamps: Array.from({ length: (2 * CHUNK_LENGTH) / LAMP.spacing }, () => emitter(new Color(1, 0.74, 0.44), LAMP.intensity, 40, 1)),
-    signs: Array.from({ length: MAX_SIGN_LIGHTS }, () => emitter(new Color(), 0, 24, 0.5)),
+    lamps: Array.from({ length: (2 * CHUNK_LENGTH) / LAMP.spacing }, () => emitter('lamp', new Color(1, 0.74, 0.44), LAMP.intensity, 40, 1)),
+    signs: Array.from({ length: MAX_SIGN_LIGHTS }, () => emitter('sign', new Color(), 0, 24, 0.5)),
   }));
-  const placeGround = createGround(ctx, count);
+  const placeGround = createGround(ctx, count, textures);
 
   let drawnFirst = Number.NaN;
   let drawnOrigin = Number.NaN;

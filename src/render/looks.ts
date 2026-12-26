@@ -1,7 +1,8 @@
 import type { Stage } from '../core/stages';
+import type { Haze } from './volumetrics';
 
 /** Everything about the environment that depends on the stage. Post effects are switched in pipeline.ts. */
-export interface StageLook {
+export interface StageLook extends Haze {
   readonly skyTop: number;
   readonly skyHorizon: number;
   readonly fogColor: number;
@@ -18,12 +19,15 @@ export interface StageLook {
   readonly rain: number;
   readonly roadRoughness: number;
   readonly exposure: number;
+  /** Display colour that black turns into. */
+  readonly lift: readonly [number, number, number];
 }
 
 const FLAT: StageLook = {
   skyTop: 0x1d3a5c, skyHorizon: 0x3f8296, fogColor: 0x3f8296, fogDensity: 0.0004,
   hemi: 2.4, sun: 1.2, lamps: 0, emissive: 0.2, night: 0,
   wetness: 0, reflection: 0, ripple: 0, rain: 0, roadRoughness: 1, exposure: 1,
+  haze: 0, mist: 0, scatter: 0, lift: [0, 0, 0],
 };
 
 const DUSK: StageLook = {
@@ -37,7 +41,8 @@ const NIGHT: StageLook = {
 };
 
 const HAZE: StageLook = {
-  ...NIGHT, skyTop: 0x1a242a, skyHorizon: 0x3a332b, fogColor: 0x2e2820, fogDensity: 0.0075, ripple: 1, rain: 1,
+  ...NIGHT, skyTop: 0x16222a, skyHorizon: 0x2a3034, fogColor: 0x20211f, fogDensity: 0.0015, ripple: 1, rain: 1,
+  haze: 0.0075, mist: 0.01, scatter: 0.0022,
 };
 
 export const STAGE_LOOKS: Readonly<Record<Stage, StageLook>> = {
@@ -45,7 +50,7 @@ export const STAGE_LOOKS: Readonly<Record<Stage, StageLook>> = {
   1: DUSK,
   2: DUSK,
   3: { ...DUSK, wetness: 1, reflection: 1, roadRoughness: 0.8 },
-  4: NIGHT,
-  5: { ...HAZE, exposure: 0.85 },
-  6: { ...HAZE, exposure: 0.6 },
+  4: { ...NIGHT, hemi: 0.45, exposure: 0.75 },
+  5: { ...HAZE, exposure: 0.42, lift: [0.18, 0.145, 0.13] },
+  6: { ...HAZE, exposure: 0.62 },
 };

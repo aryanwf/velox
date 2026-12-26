@@ -1,5 +1,6 @@
 import type { SurfaceExtension } from '../core/types';
 import { LAMP } from './layout';
+import { WALL_METALNESS, WALL_TILE_METRES, type SurfaceTextures } from './surfaceTextures';
 
 type Patchable = Parameters<SurfaceExtension['patch']>[0];
 
@@ -23,6 +24,27 @@ export function hazeByHeight(shader: Patchable): void {
 }
 
 const f = (n: number) => n.toFixed(3);
+const floats = (values: readonly number[]) => `float[](${values.map(f).join(', ')})`;
+
+/** Wall and prop materials: eight layers, tinted by the caller. The albedo has a mean of 0.5, hence the 2. */
+export const MATERIAL_LAYERS = /* glsl */ `
+uniform highp sampler2DArray uWallAlbedo;
+uniform highp sampler2DArray uWallDetail;
+const float CITY_TILE[8] = ${floats(WALL_TILE_METRES)};
+const float CITY_METAL[8] = ${floats(WALL_METALNESS)};
+/** rgb: colour factor, a: roughness. bump: slope along u and v. */
+vec4 cityMaterial(float layer, vec2 metres, out vec2 bump) {
+  vec3 uv = vec3(metres / CITY_TILE[int(layer)], layer);
+  vec4 detail = texture(uWallDetail, uv);
+  bump = detail.rg * 2.0 - 1.0;
+  return vec4(texture(uWallAlbedo, uv).rgb * 2.0, detail.b);
+}
+`;
+
+export function bindMaterialLayers(shader: Patchable, textures: SurfaceTextures): void {
+  shader.uniforms['uWallAlbedo'] = { value: textures.wallAlbedo };
+  shader.uniforms['uWallDetail'] = { value: textures.wallDetail };
+}
 
 export const CITY_NOISE = /* glsl */ `
 float cityHash(vec2 p) {

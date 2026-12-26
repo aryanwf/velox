@@ -1,6 +1,7 @@
 import type { SurfaceExtension } from '../core/types';
-import { around, CITY_NOISE, hazeByHeight, LAMP_LIGHT } from './glsl';
+import { around, bindMaterialLayers, CITY_NOISE, hazeByHeight, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
 import { SIGN_COLORS } from './layout';
+import type { SurfaceTextures } from './surfaceTextures';
 
 /** Which look of the same facade: coloured blocks, untextured, or final. */
 export type FacadeLook = 'flat' | 'clay' | 'pbr';
@@ -193,17 +194,23 @@ void facade(vec3 toEye) {
 
   // ---- wall ----
   vec3 wallColor = skin;
+  vec3 wallNormal = n;
   #ifndef FACADE_FLAT
     float grime = 1.0;
     #ifdef FACADE_PBR
       vec2 w = p + seed * 1.7;
       float streaks = cityNoise(vec2(w.x * 2.6, w.y * 0.09)) * 0.6 + cityNoise(vec2(w.x * 7.0, w.y * 0.23)) * 0.4;
       float blotch = cityNoise(w * 0.35);
-      grime = mix(1.0, 0.45 + 0.9 * streaks, 0.75) * mix(0.75, 1.15, blotch);
+      grime = mix(1.0, 0.45 + 0.9 * streaks, 0.6) * mix(0.75, 1.15, blotch);
+      vec2 bump;
+      vec4 wallTexture = cityMaterial(vSkin.a, p + floor(vec2(seed * 0.37, seed * 0.11)), bump);
+      wallColor *= wallTexture.rgb;
+      wallNormal = normalize(n + (T * bump.x + vec3(0.0, bump.y, 0.0)) * 1.2);
       // Dirt runs down from the sills.
       float under = opening && !isGround ? smoothstep(1.4, 0.0, -halfSize.y - q.y) * step(q.y, -halfSize.y) * edge(halfSize.x - abs(q.x), 0.2) : 0.0;
       grime *= 1.0 - 0.4 * under * cityNoise(vec2(w.x * 9.0, w.y * 0.4));
-      facRough = mix(0.78, 0.95, blotch);
+      facRough = wallTexture.a * mix(0.85, 1.05, blotch);
+      facMetal = CITY_METAL[int(vSkin.a)];
     #endif
     float ao = mix(0.55, 1.0, smoothstep(0.0, 1.4, p.y)) * mix(0.55, 1.0, smoothstep(0.0, 0.9, abs(p.y - groundH + (isGround ? 0.0 : -0.1))));
     ao *= mix(0.6, 1.0, smoothstep(0.3, 1.8, H - p.y));
@@ -215,6 +222,7 @@ void facade(vec3 toEye) {
     }
   #endif
   facAlbedo = wallColor;
+  facNormal = wallNormal;
 
   if (cover > 0.0) {
     vec3 col;
@@ -297,7 +305,8 @@ void facade(vec3 toEye) {
     facAlbedo = mix(facAlbedo, col, cover);
     facEmissive = emit * cover;
     facRough = mix(facRough, rough, cover);
-    facNormal = normalize(mix(n, nor, cover));
+    facNormal = normalize(mix(wallNormal, nor, cover));
+    facMetal *= 1.0 - cover;
   }
 
   #ifdef FACADE_PBR
@@ -314,12 +323,15 @@ void facade(vec3 toEye) {
 }
 `;
 
-export function facadeExtension(look: FacadeLook): SurfaceExtension {
+export function facadeExtension(look: FacadeLook, textures: SurfaceTextures): SurfaceExtension {
   return {
     key: `city-facade-${look}`,
     patch(shader) {
       shader.vertexShader = VERTEX + around(shader.vertexShader, 'begin_vertex', '', VERTEX_MAIN);
-      if (look === 'pbr') hazeByHeight(shader);
+      if (look === 'pbr') {
+        hazeByHeight(shader);
+        bindMaterialLayers(shader, textures);
+      }
       let fragment = shader.fragmentShader;
       fragment = around(
         fragment,
@@ -331,7 +343,7 @@ export function facadeExtension(look: FacadeLook): SurfaceExtension {
       fragment = around(fragment, 'metalnessmap_fragment', '', 'roughnessFactor *= facRough; metalnessFactor = facMetal;');
       fragment = around(fragment, 'normal_fragment_maps', '', 'normal = normalize((viewMatrix * vec4(facNormal, 0.0)).xyz);');
       fragment = around(fragment, 'emissivemap_fragment', 'totalEmissiveRadiance = facEmissive;');
-      shader.fragmentShader = `#define FACADE_${look.toUpperCase()}\n${CITY_NOISE}\n${FRAGMENT.replace('uniform float uNight;', () => `uniform float uNight;\n${LAMP_LIGHT}`)}\n${fragment}`;
+      shader.fragmentShader = `#define FACADE_${look.toUpperCase()}\n${CITY_NOISE}\n${look === 'pbr' ? MATERIAL_LAYERS : ''}\n${FRAGMENT.replace('uniform float uNight;', () => `uniform float uNight;\n${LAMP_LIGHT}`)}\n${fragment}`;
     },
   };
 }
