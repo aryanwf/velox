@@ -42,7 +42,6 @@ export class Traffic {
 
   constructor(private readonly bus: EventBus) {}
 
-  /** `others` are the racers' cars; the first is the player. */
   reset(rng: Rng, count: number, s: number): void {
     this.rng = rng;
     this.cars.length = 0;
@@ -62,11 +61,13 @@ export class Traffic {
     for (const car of this.cars) car.remember();
   }
 
+  /** `racers` are the cars driven by the player, first, and by opponents. */
   step(dt: number, racers: readonly Body[]): void {
     const player = racers[0]!;
     for (const car of this.cars) {
       const ahead = car.s - player.s;
-      if (ahead < -LOST_BEHIND || ahead > LOST_AHEAD) this.recycle(car, player);
+      const cleared = car.wrecked && car.stopped > 8 && ahead < -20;
+      if (cleared || ahead < -LOST_BEHIND || ahead > LOST_AHEAD) this.recycle(car, player);
       car.remember();
       const driver = this.drivers.get(car)!;
       driver.startled = Math.max(0, driver.startled - dt);
@@ -108,6 +109,7 @@ export class Traffic {
   startle(car: TrafficCar, fromX: number): void {
     if (car.wrecked) return;
     const driver = this.drivers.get(car)!;
+    if (driver.startled === 0 && this.rng.chance(0.6)) this.bus.emit('game:honk', { trafficId: car.id, x: car.x, s: car.s });
     driver.startled = 0.7;
     const away = Math.sign(car.x - fromX) || 1;
     car.offset = clamp(car.x - LANES[car.lane]! + away * 0.6, -0.9, 0.9);
@@ -133,17 +135,22 @@ export class Traffic {
     return { gap, speed };
   }
 
-  /** Intelligent Driver Model: a smooth acceleration that settles at the cruising speed or at a safe distance. */
+  /** Intelligent Driver Model, with the free road and the car ahead taken separately: a smooth acceleration that settles at the cruising speed or at a safe distance. */
   private pedals(car: TrafficCar, driver: Driver, racers: readonly Body[]): number {
     let cruise = driver.cruise;
-    // Someone has to fall back when three cars drive side by side.
-    if (this.closesRoad(car, car.lane)) cruise -= 5;
+    const behind = this.nearest(car, car.x, -1, racers);
+    // When cars side by side fill the road, the slow one falls back and the fast one pulls away, so it always opens up.
+    // With someone on the bumper and nowhere to go, most people drive a little faster.
+    const rank = this.rankInWall(car, driver.cruise);
+    if (rank !== 0) cruise += rank * 6;
+    else if (this.paired(car)) cruise -= 2.5;
+    else if (behind.gap < 14 && behind.speed < 200 && behind.speed > car.speed - 3) cruise += 4;
     const free = 1 - (Math.max(0, car.speed) / cruise) ** 4;
     let accel = 2.2 * free;
     const follow = (gap: number, speed: number) => {
       const closing = car.speed - speed;
       const wanted = 3 + Math.max(0, car.speed * driver.headway + (car.speed * closing) / (2 * Math.sqrt(2.2 * 4)));
-      accel = Math.min(accel, 2.2 * (free - (wanted / Math.max(0.5, gap)) ** 2));
+      accel = Math.min(accel, 2.2 * (1 - (wanted / Math.max(0.5, gap)) ** 2));
     };
     const lead = this.nearest(car, car.x, 1, racers);
     if (lead.gap < 150) follow(lead.gap, lead.speed);
@@ -206,6 +213,27 @@ export class Traffic {
     return !this.closesRoad(car, lane);
   }
 
+  /** Driving beside another car, slightly behind it: the one who drops back, so that a gap opens. */
+  private paired(car: TrafficCar): boolean {
+    return this.cars.some((o) => o !== car && (o.s > car.s || (o.s === car.s && o.id > car.id)) && o.s - car.s < 9 && Math.abs(o.x - car.x) < 5.5 && Math.abs(o.x - car.x) > 2);
+  }
+
+  /** -1 for the slowest and 1 for the fastest driver of a group that fills all lanes; 0 for everyone else. */
+  private rankInWall(car: TrafficCar, cruise: number): -1 | 0 | 1 {
+    let taken = 1 << car.lane;
+    let slower = 0;
+    let faster = 0;
+    for (const o of this.cars) {
+      if (o === car || Math.abs(o.s - car.s) > ABREAST) continue;
+      taken |= 1 << o.lane;
+      const other = o.wrecked ? 0 : this.drivers.get(o)!.cruise;
+      if (other < cruise) slower++;
+      else faster++;
+    }
+    if (taken !== (1 << LANES.length) - 1) return 0;
+    return faster === 0 ? 1 : slower === 0 ? -1 : 0;
+  }
+
   /** Whether this car in that lane, being the last of the group, would leave no lane open. */
   private closesRoad(car: TrafficCar, lane: number): boolean {
     let taken = 1 << lane;
@@ -241,7 +269,7 @@ export class Traffic {
     while (direction > 0 && blocked()) s += SPAWN_GAP / 2;
     if (direction < 0 && blocked()) s = around - LOST_BEHIND;
     const driver = this.drivers.get(car)!;
-    driver.cruise = heavy ? 21 + car.variant * 3 : 23.5 + car.variant * 7.5;
+    driver.cruise = heavy ? 21 + car.variant * 3 : 22.5 + car.variant * 10;
     driver.headway = heavy ? 1.5 : rng.range(0.7, 1.4);
     driver.restless = heavy ? 0.1 : rng.next();
     driver.think = rng.range(0, 1);

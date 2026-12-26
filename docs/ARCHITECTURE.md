@@ -192,7 +192,7 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 
 ## Events
 
-`ctx.bus` carries `stage:changed`, `game:started`, `game:reset`, `game:crash`, `game:contact`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.
+`ctx.bus` carries `stage:changed`, `game:started`, `game:reset`, `game:crash`, `game:contact`, `game:honk`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.
 
 ## Budgets
 
