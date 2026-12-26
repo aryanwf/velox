@@ -457,6 +457,58 @@ def merge_parts():
     return merged
 
 
+def vertex_masks(obs, rays=20):
+    """Wear masks per vertex, no bake needed because the bevels are real geometry.
+    Third UV set: occlusion, edge. Second set, v: dirt that collects in seams and corners.
+    The glTF exporter flips v, so the shader reads 1 - v."""
+    import random
+    import time
+    import numpy as np
+    began = time.time()
+    whole = bmesh.new()
+    for ob in obs:
+        whole.from_mesh(ob.data)
+    tree = BVHTree.FromBMesh(whole)
+    whole.free()
+    rng = random.Random(7)
+    fan = []
+    for k in range(rays):  # cosine-weighted, evenly spread
+        r, a = math.sqrt((k + .5) / rays), k * 2.399963 + rng.random() * .3
+        fan.append(Vector((r * math.cos(a), r * math.sin(a), math.sqrt(1 - r * r))))
+    for ob in obs:
+        mesh = ob.data
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        bm.normal_update()
+        count = len(bm.verts)
+        values = np.zeros((count, 3))
+        for v in bm.verts:
+            n = v.normal
+            if n.length < .5:
+                values[v.index] = (1, 0, 0)
+                continue
+            frame = n.to_track_quat("Z", "Y")
+            origin = v.co + n * .0015
+            far = near = 0.0
+            for d in fan:
+                hit = tree.ray_cast(origin, frame @ d, .4)
+                if hit[0] is not None:
+                    far += 1 - hit[3] / .4
+                    near += hit[3] < .035
+            bend = [e.calc_face_angle_signed(0.0) for e in v.link_edges if len(e.link_faces) == 2]
+            values[v.index] = (1 - far / rays, min(1, max(0, max(bend, default=0)) / .6), near / rays)
+        bm.free()
+        loops = np.zeros(len(mesh.loops), dtype=np.int64)
+        mesh.loops.foreach_get("vertex_index", loops)
+        zone = np.zeros(len(mesh.loops) * 2)
+        mesh.uv_layers["Zone"].data.foreach_get("uv", zone)
+        zone[1::2] = values[loops, 2]
+        mesh.uv_layers["Zone"].data.foreach_set("uv", zone)
+        layer = mesh.uv_layers.new(name="Masks", do_init=False)
+        layer.data.foreach_set("uv", values[loops][:, :2].ravel())
+        print("masks", ob.name, count, "verts", round(time.time() - began), "s", flush=True)
+
+
 def select(obs):
     bpy.ops.object.select_all(action="DESELECT")
     for ob in obs:

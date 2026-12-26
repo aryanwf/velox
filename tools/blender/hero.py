@@ -803,9 +803,7 @@ def export():
     print("decals done", flush=True)
     meshes = c.merge_parts()
     solid = [ob for ob in meshes if ob["part"] != "glass" and not ob["part"].startswith("decal")]
-    c.unwrap(solid)
-    print("unwrapped", flush=True)
-    c.bake(solid, out, "hero", int(os.environ.get("NSR_BAKE", "2048")))
+    c.vertex_masks(solid)
     for name, at in {**{f"thruster_{t}": (s * THRUSTER[0], THRUSTER[1], THRUSTER[2]) for t, s in (("L", -1), ("R", 1))}, **{f"pod_{t}": (x * POD[0], POD[1], z) for t, x, z in (("FL", -FRONT_POD_X / POD[0], -1.75), ("FR", FRONT_POD_X / POD[0], -1.75), ("RL", -1, 1.77), ("RR", 1, 1.77))}}.items():
         empty = bpy.data.objects.new(name, None)
         empty.location = G(*at)

@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Group, Mesh, TextureLoader, Vector3, type Material, type Object3D, type Texture } from 'three';
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Group, Mesh, Vector3, type Material, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -8,22 +8,11 @@ import type { AttachPoint, GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type PartSlot, type VehicleConfig } from '../core/vehicleConfig';
 import { HERO_ATTACH, HERO_SPEC } from '../core/vehicleSpecs';
 import modelUrl from './assets/hero.glb?url';
-import masksUrl from './assets/hero-masks.webp?url';
-import normalUrl from './assets/hero-normal.webp?url';
 import { createDecalAtlas } from './heroDecals';
 import { createHeroMaterials } from './heroMaterial';
 
 // Loaded before createVehicles runs, so a frozen screenshot never misses the car.
-const textures = new TextureLoader();
-const [model, masks, normals] = await Promise.all([
-  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl),
-  textures.loadAsync(masksUrl),
-  textures.loadAsync(normalUrl),
-]);
-for (const map of [masks, normals] as Texture[]) {
-  map.flipY = false;
-  map.anisotropy = 4;
-}
+const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl);
 
 const box = (w: number, h: number, l: number, x: number, y: number, z: number) => new BoxGeometry(w, h, l).translate(x, y, z);
 const merge = (parts: BufferGeometry[]) => mergeGeometries(parts) as BufferGeometry;
@@ -98,9 +87,9 @@ export function createHero(ctx: GameContext): Hero {
   addSimpleCars(ctx, group);
 
   const atlas = createDecalAtlas();
-  const materials = createHeroMaterials(ctx, masks, normals, atlas.texture);
+  const materials = createHeroMaterials(ctx, atlas.texture);
   const parts = new Map<string, Object3D>();
-  const pods: { pivot: Group; side: number }[] = [];
+  const pods: { pivot: Group; index: number; rest: number }[] = [];
   for (const node of [...model.scene.children]) {
     if (!(node instanceof Mesh)) continue;
     const { name } = node;
@@ -116,7 +105,7 @@ export function createHero(ctx: GameContext): Hero {
       node.position.sub(pivot.position);
       pivot.add(node);
       group.add(pivot);
-      pods.push({ pivot, side: pod[1]!.endsWith('L') ? -1 : 1 });
+      pods.push({ pivot, index: POD_KEYS.indexOf(pod[1] as (typeof POD_KEYS)[number]), rest: pivot.position.y });
     } else {
       group.add(node);
     }
@@ -158,14 +147,17 @@ export function createHero(ctx: GameContext): Hero {
       return out.fromArray(HERO_ATTACH[name]).applyEuler(group.rotation).add(group.position);
     },
     update(player, x, z, yaw) {
-      const pitch = player.pitch ?? 0.012 * player.throttle - 0.03 * player.brake;
       const tilt = player.podTilt ?? 0.22 * player.steer;
       group.position.set(x, player.bob, z);
-      group.rotation.set(pitch, yaw, -player.roll, 'YXZ');
-      for (const { pivot } of pods) pivot.rotation.set(-0.06 * player.throttle - 0.1 * player.boost + 0.12 * player.brake, 0, -tilt);
+      group.rotation.set(player.pitch, yaw, -player.roll, 'YXZ');
+      for (const { pivot, index, rest } of pods) {
+        pivot.rotation.set(-0.06 * player.thrust - 0.08 * player.boost + 0.12 * player.brake, index < 2 ? -player.podSteer : 0, -tilt, 'YXZ');
+        // The housings leave about 4 cm of travel either way.
+        pivot.position.y = rest + Math.min(0.04, Math.max(-0.04, player.pods[index]?.compression ?? 0));
+      }
       const { uZoneLight, uDamage } = materials.uniforms;
       uZoneLight.value[0] = 4 + 7 * player.brake;
-      uZoneLight.value[2] = 5 + 5 * player.boost;
+      uZoneLight.value[2] = 4 + 1.5 * player.thrust + 5 * player.boost;
       uDamage.value = player.damage ?? 0;
       tail.intensity = 1 + 4 * player.brake;
       thruster.intensity = 1.2 + 4 * player.boost;

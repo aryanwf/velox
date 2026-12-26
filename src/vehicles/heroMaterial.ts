@@ -40,13 +40,14 @@ export interface HeroUniforms {
   readonly uWear: IUniform<number>;
   readonly uDamage: IUniform<number>;
   readonly uLivery: IUniform<number>;
-  readonly uMasks: IUniform<Texture | null>;
   readonly uDecals: IUniform<Texture | null>;
 }
 
 const VERTEX_HEAD = /* glsl */ `
 attribute vec2 uv1;
+attribute vec2 uv2;
 varying float vZone;
+varying vec3 vMasks;
 varying vec2 vPart;
 varying vec3 vCar;
 varying vec3 vCarNormal;
@@ -55,6 +56,8 @@ varying vec3 vStreetNormal;
 
 const VERTEX_BODY = /* glsl */ `#include <begin_vertex>
 vZone = uv1.x * 32.0;
+// Occlusion, worn edges, dirt in seams: computed per vertex by vertex_masks() in carlib.py.
+vMasks = vec3(uv2.x, 1.0 - uv2.y, 1.0 - uv1.y);
 vPart = uv;
 vCar = position;
 vCarNormal = normal;
@@ -106,6 +109,7 @@ vec3 streetReflection(vec3 from, vec3 dir, float rough, float night) {
 
 const FRAGMENT_HEAD = /* glsl */ `
 varying float vZone;
+varying vec3 vMasks;
 varying vec2 vPart;
 varying vec3 vCar;
 varying vec3 vCarNormal;
@@ -118,7 +122,6 @@ uniform float uDamage;
 uniform float uLivery;
 uniform float uNight;
 uniform float uRain;
-uniform sampler2D uMasks;
 uniform sampler2D uDecals;
 
 float carNoise(vec3 p) {
@@ -149,7 +152,7 @@ bool painted = zone < 4;
 vec4 carSurface = uZoneSurface[zone];
 vec3 carBase = uZoneColor[zone];
 vec3 carGlow = vec3(0.0);
-vec3 masks = ${decal ? 'vec3(1.0, 0.0, 0.0)' : 'texture2D(uMasks, vPart).rgb'};
+vec3 masks = ${decal ? 'vec3(1.0, 0.0, 0.0)' : 'clamp(vMasks, 0.0, 1.0)'};
 float carWear = min(1.0, uWear + 0.5 * uDamage);
 float big = carFbm(vCar * 2.6);
 float fine = carFbm(vCar * 19.0);
@@ -210,6 +213,21 @@ carSurface.z *= 1.0 - dirt;
 diffuseColor.rgb = carBase;
 `;
 
+/** Sheet metal is never flat: shallow oil-canning, plus dings that grow with damage. */
+const FRAGMENT_DENTS = /* glsl */ `#include <normal_fragment_maps>
+{
+  float height = carNoise(vCar * 4.2) * 0.0016 + carNoise(vCar * 17.0) * 0.00045 * carWear
+    + smoothstep(0.55, 0.8, carNoise(vCar * 6.5 + 50.0)) * 0.018 * uDamage;
+  vec3 px = dFdx(-vViewPosition);
+  vec3 py = dFdy(-vViewPosition);
+  vec3 r1 = cross(py, normal);
+  vec3 r2 = cross(normal, px);
+  float det = dot(px, r1);
+  vec3 slope = sign(det) * (dFdx(height) * r1 + dFdy(height) * r2);
+  if (zone < 4) normal = normalize(abs(det) * normal - slope);
+}
+`;
+
 const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
 {
   float ao = masks.r;
@@ -255,6 +273,7 @@ function extension(uniforms: HeroUniforms, decal: boolean): SurfaceExtension {
         FRAGMENT_HEAD +
         shader.fragmentShader
           .replace('#include <color_fragment>', FRAGMENT_PAINT(decal))
+          .replace('#include <normal_fragment_maps>', FRAGMENT_DENTS)
           .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nroughnessFactor *= carSurface.x;\nmetalnessFactor = carSurface.y;')
           .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = carGlow;\n#include <emissivemap_fragment>')
           .replace('#include <aomap_fragment>', FRAGMENT_ENV);
@@ -294,7 +313,7 @@ export interface HeroMaterials {
   apply(config: VehicleConfig): void;
 }
 
-export function createHeroMaterials(ctx: GameContext, masks: Texture, normalMap: Texture, decals: Texture): HeroMaterials {
+export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMaterials {
   const uniforms: HeroUniforms = {
     uZoneColor: { value: ZONES.map((zone) => new Color(FIXED[zone]?.[0] ?? 0x808080)) },
     uZoneSurface: { value: ZONES.map((zone) => new Vector4(...(FIXED[zone]?.slice(1) as [number, number, number, number] | undefined ?? [0.5, 0, 0, 0]))) },
@@ -302,10 +321,9 @@ export function createHeroMaterials(ctx: GameContext, masks: Texture, normalMap:
     uWear: { value: 0 },
     uDamage: { value: 0 },
     uLivery: { value: 0 },
-    uMasks: { value: masks },
     uDecals: { value: decals },
   };
-  const body = ctx.surfaces.standard({ roughness: 1, metalness: 0, normalMap }, 'surface', extension(uniforms, false));
+  const body = ctx.surfaces.standard({ roughness: 1, metalness: 0 }, 'surface', extension(uniforms, false));
   const ink = ctx.surfaces.standard(
     { roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 },
     'surface',

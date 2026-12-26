@@ -21,13 +21,16 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 const vehicle = (): VehicleState => ({
   s: 0, x: 0, yaw: 0, prevS: 0, prevX: 0, prevYaw: 0, speed: 0, steer: 0, throttle: 0, brake: 0,
+  roll: 0, pitch: 0, bob: 0,
 });
+
+const playerRest = () => ({ ...vehicle(), boost: 0, boostCharge: 1, thrust: 0, slip: 0, podSteer: 0, handbrake: false, damageFlash: 0 });
 
 /** The whole game state, with no DOM or three.js, so it runs in tests and steps deterministically. */
 export class Simulation implements SimState {
   time = 0;
   mode: GameMode = 'menu';
-  readonly player: PlayerState = { ...vehicle(), boost: 0, roll: 0, bob: 0, damageFlash: 0 };
+  readonly player: PlayerState = { ...playerRest(), pods: HERO_SPEC.pods.map(() => ({ compression: 0, load: 1 })) };
   readonly traffic: TrafficCarState[] = [];
   score = 0;
   combo = 0;
@@ -50,7 +53,7 @@ export class Simulation implements SimState {
     this.rng = new Rng(seed).fork('traffic');
     this.time = this.score = this.combo = this.nearMisses = this.crashes = this.comboTimer = 0;
     this.targetLane = 1;
-    Object.assign(this.player, vehicle(), { boost: 0, roll: 0, bob: 0, damageFlash: 0, speed: CRUISE, x: ROAD.lanes[1]! });
+    Object.assign(this.player, playerRest(), { speed: CRUISE, x: ROAD.lanes[1]! });
     this.player.prevX = this.player.x;
     this.traffic.length = 0;
     for (let id = 0; id < TRAFFIC_COUNT; id++) {
