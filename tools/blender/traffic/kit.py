@@ -647,8 +647,50 @@ def collapse(verts, faces, mat, normals, ratio, weights=None):
 
 def decimate(objects, triangles):
     """One object with about that many triangles, for far away."""
-    verts, faces, mat, normals = weld(objects)
-    return collapse(verts, faces, mat, normals, triangles / len(faces))
+    source = weld(objects)
+    ob = collapse(*source, triangles / len(source[1]))
+    restore_normals(ob.data, *source)
+    return ob
+
+
+def restore_normals(me, verts, faces, mat, normals):
+    """Collapsing loses the smooth normals; read them back from the nearest place on the full model, per material."""
+    index = np.empty(len(me.polygons), 'i4')
+    me.polygons.foreach_get('material_index', index)
+    flat = np.linalg.norm(normals, axis=2) < 0.3
+    normals = normals.copy()
+    geometric = np.cross(verts[faces[:, 1]] - verts[faces[:, 0]], verts[faces[:, 2]] - verts[faces[:, 0]])
+    geometric /= np.maximum(np.linalg.norm(geometric, axis=1, keepdims=True), 1e-9)
+    normals[flat] = np.repeat(geometric[:, None], 3, axis=1)[flat]
+    out = np.zeros((len(me.loops), 3), 'f4')
+    points = [Vector(v) for v in verts.tolist()]
+    for m in np.unique(index):
+        pick = np.flatnonzero(mat == m)
+        if len(pick) == 0:
+            continue
+        tree = BVHTree.FromPolygons(points, faces[pick].tolist(), all_triangles=True)
+        for p in np.flatnonzero(index == m):
+            poly = me.polygons[int(p)]
+            for loop in poly.loop_indices:
+                # Slightly inside the triangle, so that a corner on a crease takes the normal of its own side.
+                at = me.vertices[me.loops[loop].vertex_index].co.lerp(poly.center, 0.12)
+                co, _, i, _ = tree.find_nearest(at)
+                a, b, c = (points[k] for k in faces[pick[i]])
+                w = np.array(barycentric(co, a, b, c))
+                n = w @ normals[pick[i]]
+                if n @ np.array(poly.normal) > 0.2 * np.linalg.norm(n):
+                    out[loop] = n
+    me.attributes['n0'].data.foreach_set('vector', out.ravel())
+
+
+def barycentric(p, a, b, c):
+    v0, v1, v2 = b - a, c - a, p - a
+    d00, d01, d11, d20, d21 = v0.dot(v0), v0.dot(v1), v1.dot(v1), v2.dot(v0), v2.dot(v1)
+    k = d00 * d11 - d01 * d01
+    if abs(k) < 1e-14:
+        return 1.0, 0.0, 0.0
+    v, w = (d11 * d20 - d01 * d21) / k, (d00 * d21 - d01 * d20) / k
+    return 1 - v - w, v, w
 
 
 def thin_panels(objects, keep=0.4):

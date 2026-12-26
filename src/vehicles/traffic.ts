@@ -5,9 +5,9 @@ import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { TRAFFIC_MODELS } from './assets/traffic';
 import { Fleet, type TrafficMaterials } from './trafficMaterial';
 
-/** Metres from the camera. */
-const NEAR = 24;
-const MID = 70;
+/** Metres from the player's car. */
+const NEAR = 20;
+const MID = 65;
 
 const CARS = [0x0b0c0e, 0x16191d, 0x3a3f44, 0x6d7276, 0x8f9394, 0xb9bab4, 0x12233a, 0x1d3a52, 0x5a1512, 0x2a3329, 0x4a3b2c];
 /** Paint by type; anything else picks from CARS. */
@@ -26,7 +26,7 @@ const fraction = (v: number) => v - Math.floor(v);
  * The mirror never sees the near model. Close cars get the middle one there, on a layer of its own.
  */
 export function createTraffic(ctx: GameContext, materials: TrafficMaterials, max: number): (frame: FrameInfo) => void {
-  const { stageMaterials, scene, camera, space } = ctx;
+  const { stageMaterials, scene, space } = ctx;
 
   const types = TRAFFIC_SPECS.map(({ name }) => {
     const { parts, scale } = TRAFFIC_MODELS[name]!;
@@ -61,19 +61,21 @@ export function createTraffic(ctx: GameContext, materials: TrafficMaterials, max
 
   return (frame) => {
     for (const type of types) for (const fleet of type.all) fleet.begin();
+    // Not the camera: it moves after the vehicles, and has not moved at all in the first frame.
+    const player = lerpState(frame.sim.player, frame.alpha).s;
     for (const car of frame.sim.traffic) {
       const type = types[car.type];
       if (!type) continue;
       const { s, x, yaw } = lerpState(car, frame.alpha);
       const seed = fraction(car.variant * 61.7);
-      const bob = 0.03 * Math.sin(frame.time * 1.7 + car.id);
-      const sway = 0.006 * Math.sin(frame.time * 1.1 + car.id * 2.3);
+      const bob = car.bob + 0.03 * Math.sin(frame.time * 1.7 + car.id);
+      const roll = car.roll + 0.006 * Math.sin(frame.time * 1.1 + car.id * 2.3);
       const z = space.toZ(s);
-      turn.compose(position.set(x, bob, z), rotation.setFromEuler(euler.set(-0.012 * car.brake, yaw, sway, 'YXZ')), ONE);
+      turn.compose(position.set(x, bob, z), rotation.setFromEuler(euler.set(car.pitch - 0.012 * car.brake, yaw, -roll, 'YXZ')), ONE);
       matrix.copy(turn).scale(type.scale);
       color.set(type.paint[Math.floor(car.variant * type.paint.length)] ?? type.paint[0]!);
       const wear = 0.35 + 0.65 * fraction(car.variant * 17.3);
-      const distance = Math.hypot(x - camera.position.x, z - camera.position.z);
+      const distance = Math.abs(s - player);
       type.flat.add(matrix, color, wear, car.brake, seed);
       for (const fleet of distance < NEAR ? type.near : distance < MID ? type.mid : type.far) fleet.add(matrix, color, wear, car.brake, seed);
     }
