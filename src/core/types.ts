@@ -306,8 +306,23 @@ export interface StageController {
 
 /* ---------- Team modules ---------- */
 
+/** A vehicle standing at the roadside: placed by world, drawn by vehicles. It is scenery and has no hit box. */
+export interface ParkedVehicle {
+  readonly s: number;
+  readonly x: number;
+  /** Height of the ground it stands on, less its hover gap. */
+  readonly y: number;
+  readonly yaw: number;
+  /** Index into TRAFFIC_SPECS. */
+  readonly type: number;
+  /** 0..1, picks paint and wear. */
+  readonly variant: number;
+}
+
 /** CITY team: src/world/index.ts exports createWorld(). */
 export interface WorldModule {
+  /** Always the same array; its contents change as the street is refilled. */
+  readonly parked: readonly ParkedVehicle[];
   update(frame: FrameInfo): void;
   readonly stats: { readonly chunks: number };
 }
@@ -321,6 +336,8 @@ export interface VehiclesModule {
   applyConfig(config: VehicleConfig): void;
   /** Render-space position of a point on the hero as of the last update, without the road bend. Returns `out`. */
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
+  /** Hands over the live list of parked vehicles. Call once. */
+  setParked(vehicles: readonly ParkedVehicle[]): void;
   /** Null until the showroom ships. */
   readonly garage: GarageShowroom | null;
   update(frame: FrameInfo): void;
