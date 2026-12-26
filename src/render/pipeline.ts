@@ -58,6 +58,7 @@ export class Pipeline {
       uToneMap: { value: 1 },
       uExposure: { value: 1 },
       uGrade: { value: 1 },
+      uLift: { value: new Vector3() },
       uTime: { value: 0 },
       uSize: { value: this.size },
       uWipeX: { value: -1 },
@@ -130,6 +131,7 @@ export class Pipeline {
     o['uToneMap']!.value = features.bloom ? 1 : 0;
     o['uExposure']!.value = exposure;
     o['uGrade']!.value = features.grade ? 1 : 0;
+    (o['uLift']!.value as Vector3).fromArray(STAGE_LOOKS[stage].lift);
     o['uTime']!.value = time;
     o['uWipeX']!.value = wipeX;
     renderer.setRenderTarget(null);
