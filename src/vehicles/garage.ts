@@ -120,7 +120,9 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
   let yaw = 2.5;
   let pitch = 0.2;
   let distance = 6.6;
-  const hidden: Object3D[] = [];
+  /** What was on screen before, with its layers: rain and splashes switch their own `visible` back on every frame. */
+  const hidden = new Map<Object3D, number>();
+  let outdoors = { motionBlur: 0, lensDrops: false };
 
   return {
     get active() {
@@ -131,14 +133,22 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
       active = true;
       room.visible = true;
       studio.value = 1;
+      const { settings } = ctx;
+      outdoors = { motionBlur: settings.motionBlur, lensDrops: settings.lensDrops };
+      settings.motionBlur = 0;
+      settings.lensDrops = false;
     },
     exit() {
       if (!active) return;
       active = false;
       room.visible = false;
       studio.value = 0;
-      for (const object of hidden) object.visible = true;
-      hidden.length = 0;
+      Object.assign(ctx.settings, outdoors);
+      for (const [object, mask] of hidden) {
+        object.visible = true;
+        object.layers.mask = mask;
+      }
+      hidden.clear();
     },
     orbit(nextYaw, nextPitch, nextDistance) {
       yaw = nextYaw;
@@ -149,9 +159,10 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
       if (!active) return;
       // The street is hidden, not unloaded. Chunks may come and go, so this looks again every frame.
       for (const object of scene.children) {
-        if (!object.visible || object === room || object === hero || 'isLight' in object) continue;
+        if (object === room || object === hero || 'isLight' in object || hidden.has(object) || !object.visible) continue;
+        hidden.set(object, object.layers.mask);
         object.visible = false;
-        hidden.push(object);
+        object.layers.mask = 0;
       }
       const z = ctx.space.pivotZ;
       room.position.set(ROOM_X, 0, z);
