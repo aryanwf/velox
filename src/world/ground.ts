@@ -3,10 +3,12 @@ import { CHUNK_LENGTH, ROAD } from '../core/config';
 import { LAYER } from '../core/stages';
 import type { GameContext, SurfaceExtension } from '../core/types';
 import { around, CITY_NOISE, LAMP_LIGHT } from './glsl';
+import { DASH } from './layout';
+import { roadExtension } from './road';
+import type { SurfaceTextures } from './surfaceTextures';
 
 /** Short enough for the road bend to look smooth, and a divisor of the chunk length. */
 const SEGMENT = 8;
-const DASHES_PER_CHUNK = 7;
 /** The ground carries on under the buildings and into the side streets. */
 const OUTER = 60;
 
@@ -35,21 +37,26 @@ class Strips {
   }
 }
 
-const pavementExtension: SurfaceExtension = {
+const pavementExtension = (textures: SurfaceTextures): SurfaceExtension => ({
   key: 'city-pavement',
   patch(shader) {
+    shader.uniforms['uPavementAlbedo'] = { value: textures.pavementAlbedo };
+    shader.uniforms['uPavementDetail'] = { value: textures.pavementDetail };
     let fragment = around(
       shader.fragmentShader,
       'map_fragment',
       /* glsl */ `
       vec2 slab = vec2(abs(vNsrStraight.x) - ${ROAD.halfWidth.toFixed(1)}, vNsrStraight.z);
-      vec2 grid = slab / vec2(0.875, 1.0);
-      vec2 gridWidth = fwidth(grid);
-      vec2 joint = smoothstep(gridWidth + 0.02, vec2(0.02), 0.5 - abs(fract(grid) - 0.5));
-      float near = 1.0 - smoothstep(0.1, 0.5, max(gridWidth.x, gridWidth.y));
-      diffuseColor.rgb *= 0.75 + 0.4 * cityHash(floor(grid) + 0.5) * near;
-      diffuseColor.rgb *= 1.0 - 0.5 * max(joint.x, joint.y) * near;
-      diffuseColor.rgb *= 0.7 + 0.5 * cityNoise(vNsrStraight.xz * vec2(0.6, 0.5));
+      vec4 slabDetail = texture2D(uPavementDetail, vNsrStraight.zx / 2.0);
+      diffuseColor.rgb = texture2D(uPavementAlbedo, vNsrStraight.zx / 2.0).rgb;
+      // Granite kerb stones, 1 m long.
+      float kerbStone = 1.0 - smoothstep(0.28, 0.3, slab.x);
+      float kerbJoint = smoothstep(0.03, 0.01, abs(fract(slab.y) - 0.5)) * (1.0 - smoothstep(0.1, 0.4, fwidth(slab.y)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.185, 0.175) * (0.75 + 0.5 * cityHash(vec2(floor(slab.y + 0.5), 2.0))) * (1.0 - 0.6 * kerbJoint), kerbStone);
+      // Grime: large stains, gum near the kerb, a dark line where the walls start.
+      diffuseColor.rgb *= 0.55 + 0.75 * cityNoise(vNsrStraight.xz * vec2(0.6, 0.5));
+      diffuseColor.rgb *= 0.8 + 0.3 * cityNoise(vNsrStraight.xz * vec2(3.0, 2.0));
+      diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(2.9, 3.7, slab.x);
       `,
     );
     fragment = around(
@@ -61,20 +68,33 @@ const pavementExtension: SurfaceExtension = {
       totalEmissiveRadiance += diffuseColor.rgb * uNight * vec3(0.9, 0.55, 0.26)
         * smoothstep(1.2, 3.6, slab.x) * smoothstep(0.35, 0.75, cityNoise(vec2(slab.y * 0.25, 3.0)));`,
     );
-    shader.fragmentShader = `uniform float uNight;\n${CITY_NOISE}\n${LAMP_LIGHT}\n${fragment}`;
+    fragment = around(fragment, 'metalnessmap_fragment', '', 'roughnessFactor *= slabDetail.b;');
+    fragment = around(
+      fragment,
+      'normal_fragment_maps',
+      '',
+      `if (vNsrStraight.y > ${(ROAD.kerbHeight - 0.01).toFixed(2)}) {
+        vec2 slabSlope = (slabDetail.rg * 2.0 - 1.0) * (1.0 - kerbStone);
+        normal = normalize((viewMatrix * vec4(slabSlope.y, 1.0, slabSlope.x, 0.0)).xyz);
+      }`,
+    );
+    shader.fragmentShader = `uniform float uNight;\nuniform sampler2D uPavementAlbedo;\nuniform sampler2D uPavementDetail;\n${CITY_NOISE}\n${LAMP_LIGHT}\n${fragment}`;
   },
-};
+});
 
 /** Road, markings and pavement in one piece that moves on a chunk at a time with the player. */
-export function createGround(ctx: GameContext, chunks: number): (z: number) => void {
+export function createGround(ctx: GameContext, chunks: number, textures: SurfaceTextures): (z: number) => void {
   const { surfaces, stageMaterials } = ctx;
   const length = chunks * CHUNK_LENGTH;
   const group = new Group();
   ctx.scene.add(group);
 
-  const add = (strips: Strips, set: { flat: Material; clay?: Material; pbr: Material }) => {
+  const add = (strips: Strips, set: { flat: Material; clay?: Material; pbr: Material }, early = false) => {
     const mesh = new Mesh(strips.build(), set.pbr);
-    mesh.layers.set(LAYER.GROUND);
+    if (early) {
+      mesh.layers.set(LAYER.FLAT);
+      mesh.layers.enable(LAYER.STAGE1);
+    } else mesh.layers.set(LAYER.GROUND);
     mesh.frustumCulled = false;
     group.add(mesh);
     stageMaterials.bind(mesh, set);
@@ -85,7 +105,7 @@ export function createGround(ctx: GameContext, chunks: number): (z: number) => v
   add(road, {
     flat: surfaces.flat(0x454f5e),
     clay: surfaces.standard({ color: 0x454c56, roughness: 0.95 }, 'none'),
-    pbr: surfaces.standard({ color: 0x33363a, roughness: 0.9 }, 'road'),
+    pbr: surfaces.standard({ roughness: 1 }, 'road', roadExtension(textures)),
   });
 
   const walk = new Strips();
@@ -97,28 +117,28 @@ export function createGround(ctx: GameContext, chunks: number): (z: number) => v
   add(walk, {
     flat: surfaces.flat(0x6b7288),
     clay: surfaces.standard({ color: 0x6a7078, roughness: 0.95 }, 'none'),
-    pbr: surfaces.standard({ color: 0x4b4c4d, roughness: 0.85 }, 'surface', pavementExtension),
+    pbr: surfaces.standard({ roughness: 1 }, 'surface', pavementExtension(textures)),
   });
 
+  // Stages 0 and 1 only. From stage 2 the road shader paints its own worn lines.
   const white = new Strips();
   const y = 0.008;
-  const pitch = CHUNK_LENGTH / DASHES_PER_CHUNK;
   for (const x of [-ROAD.laneWidth / 2, ROAD.laneWidth / 2]) {
-    for (let z = pitch * 0.3; z < length; z += pitch) white.quad(x - 0.07, y, x + 0.07, y, -z, -z - 3);
+    for (let z = DASH.start; z < length; z += DASH.pitch) white.quad(x - 0.07, y, x + 0.07, y, -z, -z - DASH.length);
   }
   const edge = 1.5 * ROAD.laneWidth;
   for (const x of [-edge, edge]) white.run(x - 0.06, y, x + 0.06, y, length);
   add(white, {
     flat: surfaces.flat(0xf2f2ec),
-    pbr: surfaces.standard({ color: 0x9c9c95, roughness: 0.7 }, 'road'),
-  });
+    pbr: surfaces.standard({ color: 0x9c9c95, roughness: 0.9 }, 'none'),
+  }, true);
 
   const yellow = new Strips();
   for (const x of [-edge - 0.24, edge + 0.24]) yellow.run(x - 0.04, y, x + 0.04, y, length);
   add(yellow, {
     flat: surfaces.flat(0xd9a63a),
-    pbr: surfaces.standard({ color: 0x9a7424, roughness: 0.7 }, 'road'),
-  });
+    pbr: surfaces.standard({ color: 0x9a7424, roughness: 0.9 }, 'none'),
+  }, true);
 
   return (z) => {
     group.position.z = z;

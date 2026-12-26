@@ -16,6 +16,9 @@ export const LAMP = {
   intensity: 300,
 } as const;
 
+/** White lane dashes, measured from the start of a chunk. */
+export const DASH = { pitch: CHUNK_LENGTH / 7, start: 0.3 * (CHUNK_LENGTH / 7), length: 3 } as const;
+
 export const FACADE = { masonry: 0, fins: 1, grid: 2, ribbon: 3, tower: 4, industrial: 5 } as const;
 export type FacadeKind = (typeof FACADE)[keyof typeof FACADE];
 export const SIGN = { lightbox: 0, outline: 1, picture: 2 } as const;
@@ -39,13 +42,13 @@ const SKINS: readonly (readonly [Rgb, number])[] = [
   [[0.17, 0.165, 0.155], 0],
   [[0.11, 0.135, 0.155], 4],
   [[0.215, 0.165, 0.105], 3],
-  [[0.2, 0.095, 0.065], 1],
+  [[0.2, 0.12, 0.1], 1],
   [[0.135, 0.14, 0.105], 7],
   [[0.16, 0.14, 0.125], 1],
   [[0.13, 0.15, 0.16], 2],
 ];
 const METAL: Rgb = [0.055, 0.06, 0.062];
-const RUST: Rgb = [0.33, 0.125, 0.035];
+const RUST: Rgb = [0.3, 0.17, 0.1];
 
 export interface PlannedLight {
   x: number;
