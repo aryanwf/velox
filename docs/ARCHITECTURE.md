@@ -20,8 +20,8 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/world/` | City | `createWorld(ctx): WorldModule` |
 | `src/vehicles/` | Vehicles | `createVehicles(ctx): VehiclesModule` |
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
-| `src/game/` | Gameplay | `createGame(ctx, hudRoot): GameModule` |
-| `src/ui/` | UI | everything drawn over the game: HUD, menus, garage, settings |
+| `src/game/` | Gameplay | `createGame(ctx): GameModule` |
+| `src/ui/` | UI | `createUi(ctx, root, game.ui, preferences): UiModule`: HUD, menus, garage, settings |
 | `src/core/`, `src/main.ts`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
 
 - Teams import from `src/core/` and their own folder only, never from each other. `main.ts` connects the modules.
@@ -72,6 +72,12 @@ From `ROAD` in `src/core/config.ts`:
 
 The road surface is at y = 0 and must stay flat: it is the mirror plane.
 
+### Districts
+
+`src/world/districts.ts` decides from the chunk index alone what stands beside the road: downtown (as in the reel), tunnel, elevated road, tunnel, industry, and then downtown again, about 4.7 km in all. The road keeps its width, height and lanes everywhere. Tunnel walls stand at |x| = 7.7, closer than the building line. On the elevated road the city beside it lies 13 m lower.
+
+`ctx.uniforms.uShelter` holds the render-z range of the tunnel in view. Rain skips it; use it for anything else that should stop under a roof.
+
 ## Frame order
 
 ```
@@ -79,7 +85,8 @@ FixedClock   game.step(1/120 s), zero or more times
 RoadSpace    recentre, then follow
 World        world.update(frame)
 Vehicles     vehicles.update(frame)
-Game         game.update(frame)     camera, HUD, audio
+Game         game.update(frame)     camera, audio
+UI           ui.update(frame)       writes to the page only what changed
 Render       render.render(frame)   once, or twice during a wipe
 ```
 
@@ -201,7 +208,8 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - **A null or empty part of the view is not drawn.** A mode with laps sets `session.lap`; when the economy ships, `garage.credits` becomes a number. No UI change is needed.
 - `SHIPPED` in the same file lists systems that UI cannot detect, such as motion blur or liveries. Flip yours in the PR that ships it and its controls appear.
 - UI never shows invented data. `?mock=1` fills every part for design work, in development builds only.
-- The player's choices are in `src/core/preferences.ts`. Races, cars and credits are saved by Gameplay.
+- Type, colours, spacing, motion and the tick bank are defined once in `src/ui/ui.css`. Sizes are multiples of `--u`, one pixel at 1600x900.
+- The player's choices are in `ctx.preferences` (`src/core/preferences.ts`), one live object. Change it in place and call `savePreferences`; key bindings, volumes, camera effects and stick dead zone follow at once. For blur, drops and resolution also call `usePreferences(ctx.settings, ...)`. The game ignores keys typed into inputs and buttons. Races, cars and credits are saved by Gameplay.
 
 ## Events
 
@@ -235,6 +243,7 @@ URL parameters:
 | `stage=0..6` | starting stage; development builds only, 6 otherwise |
 | `t=12` | step to this second and freeze |
 | `autodrive=1` | the game drives |
+| `mock=1` | invented values in every display; development builds only |
 | `speed=150` | holds this speed in km/h, to compare stills |
 | `tune=1` | sliders for the driving and camera values |
 | `hud=1`, `speed` or `0` | everything, km/h only (as in the reel), nothing |
