@@ -1,4 +1,4 @@
-import { lerpState, type GameContext, type VehiclesModule } from '../core/types';
+import { lerpState, type GameContext, type ParkedVehicle, type VehiclesModule } from '../core/types';
 import { createHero } from './hero';
 import { createTraffic } from './traffic';
 
@@ -9,6 +9,8 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
   ctx.scene.add(hero.group);
   const updateTraffic = createTraffic(ctx, MAX_TRAFFIC);
 
+  let parked: readonly ParkedVehicle[] = [];
+
   return {
     hero: hero.group,
     get config() {
@@ -16,12 +18,15 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
     },
     applyConfig: hero.applyConfig,
     attachPoint: hero.attachPoint,
+    setParked(vehicles) {
+      parked = vehicles;
+    },
     garage: null,
     update(frame) {
       const { player } = frame.sim;
       const { s, x, yaw } = lerpState(player, frame.alpha);
       hero.update(player, x, ctx.space.toZ(s), yaw);
-      updateTraffic(frame);
+      updateTraffic(frame, parked);
     },
   };
 }

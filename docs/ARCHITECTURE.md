@@ -78,6 +78,19 @@ The road surface is at y = 0 and must stay flat: it is the mirror plane.
 
 `ctx.uniforms.uShelter` holds the render-z range of the tunnel in view. Rain skips it; use it for anything else that should stop under a roof.
 
+## Tracks
+
+`src/core/track.ts` defines a route by its curvature, and `src/core/tracks.ts` lists the routes. The simulation, the shaders and the camera all read the same curve.
+
+- A position is `s` along the centre line and `x` to the right of it, as before. **Curvature is in 1/m, and + turns right.** `s` keeps growing over laps; `track.wrap(s)`, `track.lap(s)` and `track.chunk(index)` give the place within the lap.
+- A definition is a list of segments: length, radius, ease (metres to turn into the bend), district and kerb distance. For a circuit the straights are adjusted until the ends meet and the lap is a whole number of chunks, so lengths need only be roughly right. A layout that cannot close throws.
+- **Driving on a bend.** `ds/dt = speed * track.progress(s, x)`, because the inside of a bend is shorter. While the road turns by `w = curvature * ds/dt`, a car that goes straight sees its `yaw` grow by `w` per second, its `vx` change by `-w * speed` and its `speed` by `+w * vx`.
+- `track.surface(s, x, out, water)` gives height, normal, grip and curvature for one wheel. The ground is flat apart from the kerb.
+- `track.corners`, `track.checkpoints` and `track.gridSlot(n)` serve race logic, markers and AI.
+- `track.room(s, side)` is how far from the centre line content may reach before it meets the centre of a bend or another part of the route. Keep buildings within it.
+
+Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb needs a radius of more than 13 m. Parts of a route need at least 24 m between centre lines. Both are checked in `tests/track.test.ts` for every listed track.
+
 ## Frame order
 
 ```
@@ -184,7 +197,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 
 **Everything drives on wheels.** `VehicleSpec` in `src/core/vehicleSpecs.ts` gives length, width, height, ground clearance, wheels, wheelbase, track, mass and centre of gravity. Gameplay uses it for physics and hit boxes, and Vehicles builds models that fit. `PLAYER_SPECS` has one entry per playable car; `HERO_SPEC` is the #07. `pods`, `thrusters` and `hoverHeight` are left from the hovercars and go once nobody reads them.
 
-- Gameplay publishes one `WheelState` per wheel on `PlayerState.wheels`: steer, spin, travel, camber, slip and brake heat. It also sets `reversing` and `exhaustFlame`. All are optional until the new physics lands.
+- Gameplay publishes one `WheelState` per wheel on `PlayerState.wheels`: steer, spin, travel, camber, slip, load and brake heat. It also sets `reversing` and `exhaustFlame`. All are optional until the new physics lands.
 
 - `PlayerState` carries `steer`, `throttle`, `brake`, `boost`, `thrust`, `slip`, `podSteer`, `handbrake`, `pods` (compression and load per pod) and `damageFlash` for animation.
 - Every vehicle, traffic included, carries `roll`, `pitch` and `bob`. Apply them as `rotation.set(pitch, yaw, -roll, 'YXZ')`.
@@ -194,7 +207,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - `VehicleConfig` (`src/core/vehicleConfig.ts`) is how a car looks: paint, lights, wear, livery, number and parts. It is plain JSON. Save it as is, load it through `parseVehicleConfig`, show it with `vehicles.applyConfig(config)`. `PART_CATALOG` lists the options with labels for the garage UI.
 - `vehicles.attachPoint(name, out)` gives exhausts, wheels, lamps, spark points and the driver's eyes (`cockpit`) on the moving body. Add `ctx.space.bendX(z)` for effects that do not bend themselves.
 - Gameplay sets `damage` on every vehicle, and `indicator` and `wrecked` on traffic; it may set `podTilt` on `PlayerState`. Heave is `bob`. While `podTilt` is missing, Vehicles derives it.
-- Flyers are scenery owned by Vehicles. The simulation does not know about them.
+- Traffic wheels are instanced per wheel design, spun by the distance driven and steered by the turn rate. Beyond 20 m they are part of the body model and stand still.
 
 ## Camera and framing
 

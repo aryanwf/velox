@@ -67,6 +67,8 @@ export interface WheelState {
   camber: number;
   /** 0 grips .. 1 slides: smoke, marks and sound. */
   slip: number;
+  /** Weight on the wheel relative to rest: 0 in the air. No smoke, spray or marks without it. */
+  load: number;
   /** 0 cold .. 1 glowing disc. */
   brakeHeat: number;
 }
@@ -167,7 +169,7 @@ export interface VehicleSpec {
   readonly height: number;
   /** Ground clearance under the body. */
   readonly hoverHeight: number;
-  /** @deprecated Use `wheels`. Same positions, kept until the physics has moved over. */
+  /** @deprecated Use `wheels`. Kept until the physics has moved over; the #07 still has the hovercar's positions here. */
   readonly pods: readonly Vec3[];
   /** @deprecated Use the exhaust attach points. */
   readonly thrusters: readonly Vec3[];
@@ -306,8 +308,23 @@ export interface StageController {
 
 /* ---------- Team modules ---------- */
 
+/** A vehicle standing at the roadside: placed by world, drawn by vehicles. It is scenery and has no hit box. */
+export interface ParkedVehicle {
+  readonly s: number;
+  readonly x: number;
+  /** Height of the ground it stands on, less its hover gap. */
+  readonly y: number;
+  readonly yaw: number;
+  /** Index into TRAFFIC_SPECS. */
+  readonly type: number;
+  /** 0..1, picks paint and wear. */
+  readonly variant: number;
+}
+
 /** CITY team: src/world/index.ts exports createWorld(). */
 export interface WorldModule {
+  /** Always the same array; its contents change as the street is refilled. */
+  readonly parked: readonly ParkedVehicle[];
   update(frame: FrameInfo): void;
   readonly stats: { readonly chunks: number };
 }
@@ -321,6 +338,8 @@ export interface VehiclesModule {
   applyConfig(config: VehicleConfig): void;
   /** Render-space position of a point on the hero as of the last update, without the road bend. Returns `out`. */
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
+  /** Hands over the live list of parked vehicles. Call once. */
+  setParked(vehicles: readonly ParkedVehicle[]): void;
   /** Null until the showroom ships. */
   readonly garage: GarageShowroom | null;
   update(frame: FrameInfo): void;
