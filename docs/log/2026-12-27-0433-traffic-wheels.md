@@ -34,6 +34,8 @@ Wheels, triangles each: coupe 4,436, sedan 4,436, suv 5,492, van 6,418, heavy 6,
 
 Measured before the last merge of main. "Without" leaves traffic, parked vehicles and their wheels out of the scene.
 
+After merging #77 (road car) the whole game at t=119.25 takes 9.87 ms mean and 13.20 ms p95, with 173 draws and 1,096k triangles. That run has no "without traffic" partner.
+
 ## Checks
 - Typecheck and build pass; 147 tests pass, all after the last merge.
 - Indicators on both sides were seen on screen with cars that the game itself was driving.

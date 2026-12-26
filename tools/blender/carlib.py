@@ -3,6 +3,7 @@
 Everything is written in game space: x right, y up, z BACK (nose at -z), metres.
 G() converts to Blender (z up, nose at +y); the glTF exporter converts back.
 """
+import sys
 import math
 import os
 
@@ -15,7 +16,11 @@ from mathutils.bvhtree import BVHTree
 ZONES = [
     "primary", "secondary", "accent", "trim", "metal", "steel", "rubber", "rust",
     "tail", "amber", "glow", "head", "screen", "interior", "plate", "copper", "glass",
+    "caliper", "disc", "reverse", "rim", "leather", "belt", "accent2", "mirror",
 ]
+
+# Empties to export: name -> (game position, tilt about x).
+EMPTIES = {}
 
 LOOK = {  # preview only: base colour, metallic, roughness, emission
     "primary": ((0.72, 0.33, 0.012), 0.0, 0.38, 0),
@@ -35,6 +40,14 @@ LOOK = {  # preview only: base colour, metallic, roughness, emission
     "plate": ((0.5, 0.55, 0.48), 0.0, 0.5, 0),
     "copper": ((0.30, 0.03, 0.02), 0.0, 0.5, 0),
     "glass": ((0.01, 0.03, 0.035), 0.0, 0.05, 0),
+    "caliper": ((0.55, 0.02, 0.01), 0.0, 0.35, 0),
+    "disc": ((0.32, 0.31, 0.30), 1.0, 0.32, 0),
+    "reverse": ((0.5, 0.5, 0.5), 0.0, 0.3, 0),
+    "rim": ((0.10, 0.10, 0.11), 0.9, 0.32, 0),
+    "leather": ((0.022, 0.020, 0.019), 0.0, 0.6, 0),
+    "belt": ((0.45, 0.02, 0.015), 0.0, 0.7, 0),
+    "accent2": ((0.72, 0.33, 0.012), 0.0, 0.5, 0),
+    "mirror": ((0.5, 0.52, 0.55), 1.0, 0.04, 0),
 }
 
 
@@ -42,7 +55,19 @@ def G(x, y, z):
     return Vector((x, -z, y))
 
 
+def full_speed():
+    """Windows runs hidden processes on battery in efficiency mode, which made builds about 15 times slower."""
+    if sys.platform != 'win32':
+        return
+    import ctypes
+    state = (ctypes.c_ulong * 3)(1, 1, 0)
+    kernel = ctypes.WinDLL('kernel32')
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel.SetProcessInformation(ctypes.c_void_p(kernel.GetCurrentProcess()), 4, ctypes.byref(state), 12)
+
+
 def reset():
+    full_speed()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for zone in ZONES:
         color, metallic, rough, glow = LOOK[zone]
@@ -490,8 +515,6 @@ def vertex_masks(obs):
     scene.cycles.use_denoising = False
     scene.world = scene.world or bpy.data.worlds.new("bake")
     scene.render.bake.target = "VERTEX_COLORS"
-    for ob in scene.collection.objects:
-        ob.hide_render = ob not in obs  # glass and decals must not shade the paint under them
     for ob in obs:
         ob.data.color_attributes.active_color = ob.data.color_attributes.new("bake", "FLOAT_COLOR", "POINT")
 
@@ -506,7 +529,14 @@ def vertex_masks(obs):
     for ob in obs:
         mesh = ob.data
         count = len(mesh.vertices)
-        print("baking", ob.name, count, "verts", flush=True)
+        # Shaded by itself, the body and the stock parts of the other slots; never by glass, decals or its alternatives.
+        slot = ob["part"].split("_")[0]
+        for other in scene.collection.objects:
+            part = other.get("part", "")
+            fitted = part == "body" or ("_stock" in part and part.split("_")[0] != slot)
+            alone = slot in WHEEL_PARTS or slot == "steering"
+            loose = part.split("_")[0] in WHEEL_PARTS or part == "steering"
+            other.hide_render = other is not ob and not (other in obs and fitted and not alone and not loose)
         far, near = occlusion(ob, .40), occlusion(ob, .035)
         # Convexity of the sharpest edge at each vertex.
         bm = bmesh.new()
@@ -537,6 +567,70 @@ def select(obs):
     bpy.context.view_layer.objects.active = obs[0]
 
 
+def report():
+    tris = {}
+    for ob in bpy.data.objects:
+        if ob.type == "MESH" and "part" in ob:
+            tris[ob["part"]] = tris.get(ob["part"], 0) + sum(len(p.vertices) - 2 for p in ob.data.polygons)
+    print("TRIS", sum(tris.values()), tris, flush=True)
+
+
+def export_car(name, folder):
+    """Merges by part, bakes the wear masks on the GPU and writes <name>.glb."""
+    meshes = merge_parts()
+    vertex_masks([ob for ob in meshes if ob["part"] != "glass" and not ob["part"].startswith("decal")])
+    for key, (at, tilt) in EMPTIES.items():
+        empty = bpy.data.objects.new(key + "_at", None)
+        empty.location = G(*at)
+        empty.rotation_euler = (tilt, 0, 0)
+        bpy.context.scene.collection.objects.link(empty)
+    export_glb(meshes, os.path.join(folder, name + ".glb"))
+
+
+def main(build, export, name, wheels):
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    build()
+    if "--views" in args:
+        out = os.path.join(os.environ["TEMP"], "opencode", name)
+        os.makedirs(out, exist_ok=True)
+        studio(24)
+        chosen = args[args.index("--parts") + 1] if "--parts" in args else ""
+        shown = show_only(dict(pair.split("=") for pair in chosen.split(",") if pair))
+        copies = fit_wheels(wheels)
+        shoot(out, args[args.index("--views") + 1].split(","))
+        for ob in copies:
+            bpy.data.objects.remove(ob)
+    if "--export" in args:
+        export()
+
+
+WHEEL_PARTS = ("rims", "tyres", "disc", "caliper")
+
+
+def fit_wheels(wheels):
+    """For previews: copies the wheels, which are modelled at the origin, to the four corners. Same for the steering wheel."""
+    copies = []
+    for ob in list(bpy.context.scene.collection.objects):
+        slot = ob.get("part", "").split("_")[0]
+        places = []
+        if slot in WHEEL_PARTS:
+            if not ob.hide_render:
+                a = wheels[ob["part"].split("_")[-1]]
+                places = [Matrix.Translation(G(a["x"], a["r"], a["z"])), Matrix.Translation(G(-a["x"], a["r"], a["z"])) @ Matrix.Scale(-1, 4, (1, 0, 0))]
+        elif slot == "steering":
+            at, tilt = EMPTIES["steering"]
+            places = [Matrix.Translation(G(*at)) @ Matrix.Rotation(tilt, 4, "X")]
+        else:
+            continue
+        ob.hide_render = True
+        for m in places:
+            copy = bpy.data.objects.new("preview", ob.data)
+            copy.matrix_world = m
+            bpy.context.scene.collection.objects.link(copy)
+            copies.append(copy)
+    return copies
+
+
 def export_glb(obs, path):
     for ob in list(bpy.context.scene.collection.objects):
         if ob not in obs and ob.type != "EMPTY":
@@ -549,6 +643,13 @@ def export_glb(obs, path):
 
 
 # ---------- preview ----------
+
+def show_only(options):
+    """Previews one combination, such as {'spoiler': 'gt'}; every other slot is stock."""
+    for ob in bpy.context.scene.collection.objects:
+        slot, _, rest = ob.get("part", "body").partition("_")
+        ob.hide_render = bool(rest) and slot not in ("disc", "caliper") and rest.split("_")[0] != options.get(slot, "stock")
+
 
 def studio(samples=32, size=(900, 675), dark=False):
     scene = require_gpu(samples)
@@ -581,7 +682,10 @@ def studio(samples=32, size=(900, 675), dark=False):
 
 
 VIEWS = {  # game-space camera, target, vertical fov in degrees
-    "chase": ((0.0, 2.4, 8.3), (0.0, 0.78, 2.0), 20),
+    "chase": ((0.0, 2.0, 8.3), (0.0, 0.60, 2.0), 20),
+    "low34": ((-2.9, .75, 4.6), (0, .50, .5), 34),
+    "wheel": ((2.6, .55, -2.6), (.8, .42, -1.3), 24),
+    "cockpit": ((-.30, .985, .13), (-.24, .86, -1.0), 72),
     "rear34": ((-3.4, 1.9, 5.2), (0, 0.6, 0.2), 32),
     "front34": ((3.6, 1.6, -5.0), (0, 0.55, -0.2), 32),
     "side": ((7.5, 0.95, 0.0), (0, 0.7, 0), 30),
