@@ -140,8 +140,8 @@ export interface GameUi {
  */
 export const SHIPPED = {
   /** Graphics: GraphicsSettings that change the picture. */
-  motionBlur: false,
-  lensDrops: false,
+  motionBlur: true,
+  lensDrops: true,
   dynamicResolution: false,
   /** Gameplay: sound that follows Preferences.volume. */
   audio: true,
