@@ -20,6 +20,7 @@ import type { UrlParams } from './params';
 import type { Rng } from './rng';
 import type { RoadSpace } from './space';
 import type { Stage, StageMaterials } from './stages';
+import type { GameUi } from './ui';
 import type { VehicleConfig } from './vehicleConfig';
 import type { WetnessField } from './wetness';
 
@@ -269,6 +270,8 @@ export interface VehiclesModule {
 /** GAMEPLAY team: src/game/index.ts exports createGame(). */
 export interface GameModule {
   readonly sim: SimState;
+  /** What UI shows and may ask for. */
+  readonly ui: GameUi;
   /** One fixed step. Must not touch the DOM, three.js objects or the wall clock. */
   step(dt: number): void;
   /** Camera, HUD and audio; once per rendered frame, after vehicles. */

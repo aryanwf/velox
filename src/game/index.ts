@@ -1,6 +1,7 @@
 import type { GameContext, GameModule } from '../core/types';
 import { updateChaseCamera } from './chaseCamera';
 import { Input } from './controls';
+import { createSession } from './session';
 import { createHud } from './hud';
 import { Simulation } from './simulation';
 import { createTunePanel } from './tunePanel';
@@ -13,15 +14,14 @@ export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
   const scripted = params.autodrive || params.t !== null;
   if (scripted) sim.mode = 'playing';
   const updateHud = createHud(hudRoot, params.hud);
+  const session = createSession(ctx, sim);
 
   const input = new Input(window, (code) => {
     if ((code === 'Enter' || code === 'PadStart') && sim.mode === 'menu') {
-      sim.reset(params.seed);
-      sim.mode = 'playing';
-      bus.emit('game:started', {});
+      session.actions.start('free');
     } else if (code === 'KeyP' || code === 'PadStart') {
-      if (sim.mode === 'playing') sim.mode = 'paused';
-      else if (sim.mode === 'paused') sim.mode = 'playing';
+      if (sim.mode === 'playing') session.actions.pause();
+      else session.actions.resume();
     }
   });
 
@@ -40,9 +40,11 @@ export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
 
   return {
     sim,
+    ui: session,
     step(dt) {
       road.wet = stage.current >= 3 ? 1 : 0;
       sim.step(dt, input.controls, params.autodrive);
+      session.step();
     },
     update(frame) {
       input.poll();
