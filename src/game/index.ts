@@ -1,5 +1,6 @@
 import { toStage } from '../core/stages';
 import type { GameContext, GameModule } from '../core/types';
+import { createAudio, type Volumes } from './audio';
 import { updateChaseCamera } from './chaseCamera';
 import { Input } from './controls';
 import { createHud } from './hud';
@@ -17,6 +18,13 @@ export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
   if (held > 0) sim.heldSpeed = held / 3.6;
   const scripted = params.autodrive || params.t !== null;
   if (scripted) sim.mode = 'playing';
+  const volumes: Volumes = { master: 0.8, engine: 0.8, effects: 0.8, ambience: 0.8, music: 0.6 };
+  const weather = { rain: 0, puddle: 0 };
+  const updateAudio = createAudio(ctx, () => volumes, () => {
+    weather.rain = ctx.uniforms.uRain.value;
+    weather.puddle = ctx.uniforms.uWetness.value * ctx.wetness.puddleAt(sim.player.x, sim.player.s);
+    return weather;
+  });
   const updateSparks = createSparks(ctx);
   const updateHud = createHud(hudRoot, params.hud);
 
@@ -56,6 +64,7 @@ export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
       input.poll();
       updateChaseCamera(ctx, frame, sim.camera);
       updateSparks(frame);
+      updateAudio(frame);
       updatePanel();
       updateHud(sim, stage.current);
     },
