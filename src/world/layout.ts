@@ -117,9 +117,9 @@ function style(kind: FacadeKind, rng: Rng): Style {
   const q = rng.next();
   switch (kind) {
     case FACADE.masonry:
-      return { bay: 2.6 + r, floor: 3.3 + q * 0.4, winW: 0.42, winH: 0.6, recess: 0.28, presence: 0.94 };
+      return { bay: 2.9 + r * 0.8, floor: 3.3 + q * 0.4, winW: 0.42, winH: 0.6, recess: 0.28, presence: 0.94 };
     case FACADE.fins:
-      return { bay: 1.7 + r * 0.7, floor: 3.4 + q * 0.4, winW: 0.62, winH: 0.74, recess: 0.22, presence: 0.97 };
+      return { bay: 2.9 + r * 0.9, floor: 3.4 + q * 0.4, winW: 0.72, winH: 0.74, recess: 0.22, presence: 0.97 };
     case FACADE.grid:
       return { bay: 3.3 + r, floor: 3.4 + q * 0.3, winW: 0.8, winH: 0.76, recess: 0.6, presence: 1 };
     case FACADE.ribbon:
@@ -127,7 +127,7 @@ function style(kind: FacadeKind, rng: Rng): Style {
     case FACADE.tower:
       return { bay: 2 + r * 0.9, floor: 3.1 + q * 0.4, winW: 0.5 + r * 0.2, winH: 0.5, recess: 0.16, presence: 0.98 };
     case FACADE.industrial:
-      return { bay: 3 + r * 1.2, floor: 3.7 + q * 0.4, winW: 0.36, winH: 0.56, recess: 0.3, presence: 0.42 };
+      return { bay: 3.2 + r, floor: 3.7 + q * 0.4, winW: 0.36, winH: 0.56, recess: 0.3, presence: 0.42 };
   }
 }
 
