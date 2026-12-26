@@ -196,6 +196,8 @@ export interface SharedUniforms {
   readonly uReflectionMatrix: IUniform<Matrix4>;
   /** 0 below stage 3. */
   readonly uReflectionStrength: IUniform<number>;
+  /** Render z from far to near of the roofed stretch in view, such as a tunnel. Empty while x > y. Written by world. */
+  readonly uShelter: IUniform<Vector2>;
   /** Dims emissive surfaces before stage 4. */
   readonly uEmissiveScale: IUniform<number>;
   /** Drawing buffer size in pixels. */
@@ -286,7 +288,7 @@ export interface GameModule {
   readonly ui: GameUi;
   /** One fixed step. Must not touch the DOM, three.js objects or the wall clock. */
   step(dt: number): void;
-  /** Camera, HUD and audio; once per rendered frame, after vehicles. */
+  /** Camera and audio; once per rendered frame, after vehicles. */
   update(frame: FrameInfo): void;
   reset(seed: number): void;
 }

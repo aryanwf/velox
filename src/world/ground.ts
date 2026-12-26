@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Group, Mesh, type Material } from 'thr
 import { CHUNK_LENGTH, ORIGIN_STEP, ROAD } from '../core/config';
 import { LAYER } from '../core/stages';
 import type { GameContext, SurfaceExtension } from '../core/types';
-import { around, CITY_NOISE, LAMP_LIGHT } from './glsl';
+import { around, bindZones, CITY_NOISE, LAMP_LIGHT } from './glsl';
 import { DASH } from './layout';
 import { roadExtension } from './road';
 import type { SurfaceTextures } from './surfaceTextures';
@@ -40,6 +40,7 @@ class Strips {
 const pavementExtension = (textures: SurfaceTextures): SurfaceExtension => ({
   key: 'city-pavement',
   patch(shader) {
+    bindZones(shader);
     shader.uniforms['uPavementAlbedo'] = { value: textures.pavementAlbedo };
     shader.uniforms['uPavementDetail'] = { value: textures.pavementDetail };
     let fragment = around(
@@ -47,6 +48,9 @@ const pavementExtension = (textures: SurfaceTextures): SurfaceExtension => ({
       'map_fragment',
       /* glsl */ `
       vec2 slab = vec2(abs(vNsrStraight.x) - ${ROAD.halfWidth.toFixed(1)}, mod(vNsrStraight.z, ${ORIGIN_STEP.toFixed(1)}));
+      // The elevated road has nothing beside it but its own edge.
+      bool onDeck = cityInside(uDeck, vNsrStraight.z);
+      if (onDeck && slab.x > 1.1) discard;
       vec4 slabDetail = texture2D(uPavementDetail, vNsrStraight.zx / 2.0);
       diffuseColor.rgb = texture2D(uPavementAlbedo, vNsrStraight.zx / 2.0).rgb;
       // Granite kerb stones, 1 m long.
