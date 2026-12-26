@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHUNK_LENGTH, ROAD } from '../src/core/config';
-import { drawnOffset, Track, type SurfaceSample } from '../src/core/track';
+import { drawnOffset, SURFACES, Track, type SurfaceSample } from '../src/core/track';
 import { loadTrack, TRACKS } from '../src/core/tracks';
 
 describe.each(Object.keys(TRACKS))('track %s', (id) => {
@@ -28,7 +28,7 @@ describe.each(Object.keys(TRACKS))('track %s', (id) => {
 
   it('keeps the road clear of the centre of its bends and of its other parts', () => {
     for (let s = 0; s < track.length; s += 4) {
-      expect(Math.abs(track.curvature(s)) * ROAD.halfWidth).toBeLessThan(0.5);
+      expect(Math.abs(track.curvature(s)) * track.halfWidth(s)).toBeLessThan(0.5);
       for (const side of [-1, 1] as const) expect(track.room(s, side), `room at ${s} on side ${side}`).toBeGreaterThan(ROAD.buildingLine + 2);
     }
   });
@@ -52,7 +52,7 @@ describe('Track', () => {
   });
 
   it('runs on straight past the ends of a point-to-point route', () => {
-    const route = new Track({ id: 'r', name: 'r', closed: false, segments: [{ length: 100 }, { length: 60, radius: 40 }, { length: 100 }] });
+    const route = new Track({ id: 'r', name: 'r', map: 'city', closed: false, segments: [{ length: 100 }, { length: 60, radius: 40 }, { length: 100 }] });
     const end = route.sample(route.length);
     const past = route.sample(route.length + 100);
     expect(Math.hypot(past.x - end.x, past.z - end.z)).toBeCloseTo(100, 6);
@@ -61,10 +61,51 @@ describe('Track', () => {
 
   it('describes the ground under a wheel', () => {
     const out: SurfaceSample = { height: 0, normal: [0, 1, 0], grip: 1, curvature: 0, kind: 'asphalt' };
-    expect(track.surface(10, 0, out)).toMatchObject({ height: 0, grip: 1, kind: 'asphalt' });
+    const dry = SURFACES.asphalt.grip;
+    expect(track.surface(10, 0, out)).toMatchObject({ height: 0, grip: dry, kind: 'asphalt' });
+    expect(track.surface(10, 0, out, 1, 1)).toMatchObject({ grip: SURFACES.puddle.grip, kind: 'puddle' });
     expect(track.surface(10, 8, out)).toMatchObject({ height: ROAD.kerbHeight, kind: 'pavement' });
     track.surface(10, ROAD.halfWidth + 0.1, out);
     expect(out.normal[0]).toBeLessThan(0);
+  });
+
+  it('climbs, dips and banks on the snow stage, but not on the lake', () => {
+    const snow = loadTrack('frostline');
+    const heights = Array.from({ length: snow.length / 4 }, (_, i) => snow.sample(i * 4).height);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(8);
+    let ice = 0;
+    for (let s = 0; s < snow.length; s += 4) {
+      const out = snow.surface(s, 0, { height: 0, normal: [0, 1, 0], grip: 1, curvature: 0, kind: 'asphalt' });
+      expect(Math.hypot(...out.normal)).toBeCloseTo(1, 6);
+      expect(snow.height(s, 3)).toBeCloseTo(snow.surface(s, 3, out).height, 6);
+      const p = snow.sample(s);
+      expect(Math.abs(p.grade)).toBeLessThan(0.13);
+      if (snow.segment(s).surface !== 'ice') continue;
+      ice += 4;
+      expect(Math.abs(p.bank)).toBeLessThan(0.001);
+      expect(Math.abs(p.grade)).toBeLessThan(0.001);
+    }
+    expect(ice).toBeGreaterThan(400);
+    // Banked towards the inside of a right-hand bend.
+    const right = snow.corners.find((c) => c.angle > 0)!;
+    expect(snow.height(right.apex, 3)).toBeLessThan(snow.height(right.apex, -3));
+  });
+
+  it('opens and closes lanes on the highway, with traffic the other way behind the median', () => {
+    const road = loadTrack('northline');
+    expect(road.length).toBeGreaterThan(8000);
+    const counts = new Set(Array.from({ length: road.length / 8 }, (_, i) => road.lanes(i * 8).length));
+    expect([...counts].sort()).toEqual([3, 4]);
+    for (let s = 0; s < road.length; s += 16) {
+      const lanes = road.lanes(s);
+      expect(lanes[0]).toBeCloseTo(-5.4, 6);
+      expect(lanes[lanes.length - 1]! + 1.8).toBeLessThanOrEqual(road.edge(s, 1));
+    }
+    const out: SurfaceSample = { height: 0, normal: [0, 1, 0], grip: 1, curvature: 0, kind: 'asphalt' };
+    const other = road.oncomingLanes();
+    expect(other.length).toBe(4);
+    expect(road.surface(100, other[0]!, out).kind).toBe('asphalt');
+    expect(road.surface(100, road.edge(100, -1) - 2, out).kind).toBe('pavement');
   });
 
   it('squeezes only what lies deep inside a bend', () => {
