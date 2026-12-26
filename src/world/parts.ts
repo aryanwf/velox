@@ -1,6 +1,6 @@
 import { ORIGIN_STEP } from '../core/config';
 import type { SurfaceExtension } from '../core/types';
-import { around, bindMaterialLayers, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
+import { around, bindZones, bindMaterialLayers, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
 import type { SurfaceTextures } from './surfaceTextures';
 
 export const PART_ATTRIBUTES = ['aTint'] as const;
@@ -49,6 +49,7 @@ export function partExtension(look: 'clay' | 'pbr', textures: SurfaceTextures): 
         return;
       }
       bindMaterialLayers(shader, textures);
+      bindZones(shader);
       fragment = around(
         fragment,
         'color_fragment',

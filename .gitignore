@@ -4,3 +4,4 @@ shots/
 reference/
 *.log
 .vite/
+__pycache__/
