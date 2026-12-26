@@ -1,7 +1,7 @@
 import { Color, Euler, Matrix4, Quaternion, Vector3, type Material } from 'three';
 import { SIM_DT } from '../core/config';
 import { LAYER } from '../core/stages';
-import { lerpState, type FrameInfo, type GameContext, type ParkedVehicle, type TrafficCarState, type VehicleSpec } from '../core/types';
+import { lerpState, type FrameInfo, type GameContext, type ParkedVehicle, type TrafficCarState, type VehicleSpec, type WheelSpec, type WheelState } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { TRAFFIC_MODELS } from './assets/traffic';
 import { createTrafficMaterials, Fleet, WheelFleet, withBlurRing, type BlurRing, type Look } from './trafficMaterial';
@@ -26,6 +26,7 @@ const PAINT: Readonly<Record<string, readonly number[]>> = {
   sedan: [...CARS, 0xb9770f, 0xb9770f, 0xb9770f],
   van: [0xb4b5ae, 0x8f9394, 0x3a3f44, 0x16191d, 0x1d3a52, 0x5a1512, 0xa9a698],
   truck: [0x23405a, 0x5a1512, 0xa9a698, 0x2a3329, 0x16191d, 0x9a6212],
+  police: [0x0b0f15],
   bus: [0x17424a, 0x9c9a8c, 0x5a1512, 0x1d3a52, 0x8a6414],
 };
 const FLASHES_PER_SECOND = 1.5;
@@ -66,11 +67,14 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
     return { spec, scale: new Vector3().setScalar(scale), paint: PAINT[name] ?? CARS, near, glass, mirrored, middle, far, all: [near, glass, mirrored, middle, far] };
   });
 
+  const patrol = types.find(({ spec }) => spec.name === 'police');
+
   const matrix = new Matrix4();
+  const one = new Vector3(1, 1, 1);
   const rotation = new Quaternion();
   const euler = new Euler();
   const position = new Vector3();
-  const look: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1 };
+  const look: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1, siren: 0 };
 
   /** Paint, dirt and plate, which a vehicle keeps for life. */
   function dress(type: (typeof types)[number], variant: number, damage: number): void {
@@ -110,6 +114,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
 
       dress(type, car.variant, car.damage);
       look.brake = car.brake;
+      look.siren = car.siren ?? 0;
       const lit = fraction(frame.time * FLASHES_PER_SECOND + noise(car.id)) < 0.5;
       look.signal = !lit ? 0 : car.wrecked ? 3 : car.indicator < 0 ? 1 : car.indicator > 0 ? 2 : 0;
       look.lights = !car.wrecked ? 1 : noise(Math.floor(frame.time * 13) + car.id * 31) > 0.6 ? 0.9 : 0.06;
@@ -117,6 +122,22 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       const distance = distanceFrom(player, s);
       show(type, distance, NEAR);
       if (distance < NEAR + BLEND) wheels.add(type.spec, position.setY(0), yaw, s, car.speed, steerOf(car, type.spec, ctx.track.curvature(s)), look, inside(distance, NEAR));
+    }
+    for (const car of frame.sim.rivals) {
+      if (car.kind !== 'police' || !patrol) continue;
+      const { s, x, yaw } = lerpState(car, frame.alpha);
+      matrix.compose(position.set(x, car.bob, space.toZ(s)), rotation.setFromEuler(euler.set(car.pitch, yaw, -car.roll, 'YXZ')), one);
+      dress(patrol, car.variant, car.damage);
+      look.wear = Math.min(1, car.config.wear + 0.5 * car.damage);
+      look.brake = car.brake;
+      look.signal = 0;
+      look.lights = car.wrecked ? 0 : 1;
+      look.siren = car.wrecked ? 0 : (car.siren ?? 1);
+      // They come from behind, where a camera may be looking: no short cuts there.
+      const distance = Math.abs(s - player);
+      if (distance < NEAR + BLEND) wheels.addDriven(patrol.spec, matrix, car.wheels, car.speed, look, inside(distance, NEAR));
+      matrix.scale(patrol.scale);
+      show(patrol, distance, NEAR);
     }
     let standing = 0;
     for (const { s, x, y, yaw, type: index, variant } of parked) {
@@ -126,7 +147,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       position.set(x, y + PARKED_SAG * type.spec.hoverHeight, space.toZ(s));
       matrix.compose(position, rotation.setFromEuler(euler.set(0, yaw, 0, 'YXZ')), type.scale);
       dress(type, variant, 0);
-      look.brake = look.signal = look.lights = 0;
+      look.brake = look.signal = look.lights = look.siren = 0;
       const distance = distanceFrom(player, s);
       show(type, distance, NEAR_PARKED);
       // Left as they were parked: each wheel at some angle, some with the steering turned.
@@ -145,6 +166,7 @@ const WHEELS: Readonly<Record<string, readonly [front: string, rear: string]>> =
   sedan: ['sedan', 'sedan'],
   suv: ['suv', 'suv'],
   bus: ['heavy', 'dual'],
+  police: ['coupe', 'coupe'],
 };
 /** Radius and width of each design as modelled; a car with other tyres stretches them. */
 const DESIGNS: Readonly<Record<string, readonly [radius: number, width: number]>> = {
@@ -195,7 +217,24 @@ function createWheels({ scene }: GameContext, material: Material, max: number) {
     }),
   );
   const car = new Matrix4();
-  const wheelLook: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1 };
+  const wheelLook: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1, siren: 0 };
+  const hub: [number, number, number] = [0, 0, 0];
+
+  /** `angle` is how far the wheel has rolled forward; `steer` turns it to the left. */
+  function put(name: string, { position: [x, y, z], radius, width }: WheelSpec, at: Matrix4, travel: number, angle: number, steer: number, speed: number, look: Look, fade: number): void {
+    const [modelRadius, modelWidth] = DESIGNS[name]!;
+    const { spokes, cover, rim } = BLUR[name]!;
+    const { paint } = wheelLook;
+    Object.assign(wheelLook, look, { paint });
+    paint.setRGB(blurOf(speed, radius, spokes), cover, rim);
+    // Outer faces look along +x in the model; the left ones are turned round, which also reverses their spin.
+    const left = x < 0;
+    hub[0] = x;
+    hub[1] = y + travel;
+    hub[2] = z;
+    fleets.get(name)!.addWheel(at, wheelLook, fade, hub, steer + (left ? Math.PI : 0), left ? angle : -angle, width / modelWidth, radius / modelRadius);
+  }
+  const designOf = (spec: VehicleSpec, wheel: WheelSpec) => WHEELS[spec.name]![wheel.position[2] < 0 ? 0 : 1];
 
   return {
     begin(): void {
@@ -204,23 +243,19 @@ function createWheels({ scene }: GameContext, material: Material, max: number) {
     end(): void {
       for (const fleet of fleets.values()) fleet.end();
     },
-    /** `at` is the point on the road under the middle of the car. */
+    /** Rolling as fast as the road goes by. `at` is the point on the road under the middle of the car. */
     add(spec: VehicleSpec, at: Vector3, yaw: number, s: number, speed: number, steer: number, look: Look, fade: number): void {
-      const { paint } = wheelLook;
-      Object.assign(wheelLook, look, { paint });
       car.makeRotationY(yaw).setPosition(at);
       for (const wheel of spec.wheels) {
-        const [x, , z] = wheel.position;
-        const name = WHEELS[spec.name]![z < 0 ? 0 : 1];
-        const [radius, width] = DESIGNS[name]!;
-        // Outer faces look along +x in the model; the left ones are turned round, which also reverses their spin.
-        const left = x < 0;
-        const angle = (s % (2 * Math.PI * wheel.radius)) / wheel.radius;
-        const aim = (wheel.steered ? steer : 0) + (left ? Math.PI : 0);
-        const { spokes, cover, rim } = BLUR[name]!;
-        paint.setRGB(blurOf(speed, wheel.radius, spokes), cover, rim);
-        fleets.get(name)!.addWheel(car, wheelLook, fade, wheel.position, aim, left ? angle : -angle, wheel.width / width, wheel.radius / radius);
+        put(designOf(spec, wheel), wheel, car, 0, (s % (2 * Math.PI * wheel.radius)) / wheel.radius, wheel.steered ? steer : 0, speed, look, fade);
       }
+    },
+    /** Wheels with physics of their own. They hang on the body, which stands at `body`. */
+    addDriven(spec: VehicleSpec, body: Matrix4, states: readonly WheelState[], speed: number, look: Look, fade: number): void {
+      spec.wheels.forEach((wheel, i) => {
+        const { travel, spin, steer } = states[i]!;
+        put(designOf(spec, wheel), wheel, body, travel, spin % (2 * Math.PI), -steer, speed, look, fade);
+      });
     },
   };
 }

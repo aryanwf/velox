@@ -95,7 +95,9 @@ export const TRAFFIC_SPECS: readonly VehicleSpec[] = [
   car({ name: 'sedan', length: 4.9, width: 1.95, height: 1.48, clearance: 0.15, mass: 1650, front: axle(-1.5, 1.64, 0.34, 0.235, false), rear: axle(1.4, 1.64, 0.34, 0.235, true), cog: [0.55, 0.52] }),
   car({ name: 'suv', length: 4.8, width: 2, height: 1.75, clearance: 0.2, mass: 1950, front: axle(-1.44, 1.68, 0.375, 0.255, true), rear: axle(1.4, 1.68, 0.375, 0.255, true), cog: [0.68, 0.53] }),
   car({ name: 'bus', length: 11, width: 2.55, height: 3.2, clearance: 0.27, mass: 11000, front: axle(-2.95, 2.14, 0.49, 0.29, false), rear: axle(2.85, 1.88, 0.49, 0.6, true), cog: [1.2, 0.36] }),
+  // Weight 0 for good: police never drives as ordinary traffic. The height includes the light bar.
+  car({ name: 'police', length: 5.1, width: 2, height: 1.55, clearance: 0.15, mass: 1850, front: axle(-1.55, 1.7, 0.35, 0.255, true), rear: axle(1.5, 1.7, 0.35, 0.255, true), cog: [0.55, 0.54] }),
 ];
 
 /** Relative spawn frequency, same order as TRAFFIC_SPECS. */
-export const TRAFFIC_WEIGHTS: readonly number[] = [4, 2, 1, 5, 3, 1];
+export const TRAFFIC_WEIGHTS: readonly number[] = [4, 2, 1, 5, 3, 1, 0];

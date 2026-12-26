@@ -126,6 +126,8 @@ export interface TrafficCarState extends VehicleState {
   indicator: -1 | 0 | 1;
   /** 0 intact .. 1. */
   damage: number;
+  /** Police light bar, 0 off .. 1 full brightness. Any value above 0 strobes; Vehicles does the flashing from frame.time. */
+  siren?: number;
   /** Out of control for good: lights fail, hazards flash, pods sag. */
   wrecked: boolean;
 }
