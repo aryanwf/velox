@@ -729,5 +729,5 @@ def finish(objects, reach=1.1, ground=True, bake=True):
     kind = np.array([c[4] for c in PALETTE.values()])[mat[index[::3]]]
     wide, close, lamps, pods = bake_vertices(pos, nor, index, np.isin(kind, (TAIL, BRAKE)), kind == POD, reach, ground)
     # Large flat box panels have too few vertices for wide occlusion.
-    ao = np.where(np.isin(mat, (MAT['panel'], MAT['ink'], MAT['decal'])), close, wide)
+    ao = np.where(np.isin(mat, (MAT['panel'], MAT['ink'], MAT['decal'])), np.maximum(close, 0.8), wide)
     return {'pos': pos, 'nor': nor, 'mat': mat, 'ao': ao, 'lamps': lamps, 'pods': pods, 'index': index}

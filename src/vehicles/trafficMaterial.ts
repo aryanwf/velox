@@ -162,11 +162,18 @@ const REFLECTION = /* glsl */ `
   vec3 n = inverseTransformDirection(normal, viewMatrix);
   vec3 toEye = normalize(cameraPosition - vNsrWorld);
   float facing = clamp(dot(n, toEye), 0.0, 1.0);
-  // Water beads break up the reflection close by, most where the rain lands.
-  float beadSize = length(fwidth(carUv)) * 95.0;
-  vec2 bead = vec2(nsrNoise(carUv * 95.0), nsrNoise(carUv * 95.0 + 31.0)) - 0.5;
-  bead *= smoothstep(0.55, 0.75, nsrNoise(carUv * 38.0 + carSeed)) * (0.25 + 0.75 * max(0.0, n.y)) * smoothstep(1.2, 0.3, beadSize) * uWetness;
-  n = normalize(n + vec3(bead.x, 0.0, bead.y) * 0.55);
+  // Rain drops standing on the skin: small round lenses, more of them where the rain lands. Gone once smaller than a pixel.
+  vec2 dropAt = carUv * 42.0;
+  vec2 dropCell = floor(dropAt);
+  float dropRoll = nsrHash(dropCell + carSeed);
+  vec2 dropOff = fract(dropAt) - 0.5 - (vec2(nsrHash(dropCell + 7.0), nsrHash(dropCell + 19.0)) - 0.5) * 0.5;
+  float dropSize = 0.10 + 0.14 * fract(dropRoll * 7.3);
+  float drop = step(dropRoll, 0.30 + 0.35 * max(0.0, n.y)) * smoothstep(dropSize, dropSize * 0.75, length(dropOff));
+  drop *= smoothstep(0.30, 0.12, length(fwidth(dropAt))) * uWetness;
+  vec2 dropTilt = dropOff / dropSize * drop * 0.55;
+  vec3 dropU = carFacing.x > carFacing.z && carFacing.y <= 0.7 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+  vec3 dropV = carFacing.y > 0.7 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+  n = normalize(n + dropU * dropTilt.x + dropV * dropTilt.y);
   vec3 bounce = reflect(-toEye, n);
   float grazing = pow(1.0 - facing, 5.0);
   float open = smoothstep(0.15, 0.85, carAo);

@@ -47,7 +47,8 @@ export function createFlyers(ctx: GameContext, materials: TrafficMaterials): (fr
       const sway = Math.sin(time * 0.6 + f.seed * 20);
       matrix.makeRotationZ(sway * 0.03).scale(size.setScalar(f.size * scale));
       matrix.setPosition(f.x + sway * 0.4, f.y + 0.3 * Math.sin(time * 0.9 + f.seed * 9), ctx.space.toZ(s));
-      f.fleet.add(matrix, f.paint, 0.4, 0, f.seed, f.white);
+      // Lamps at brake brightness: they are small, far away and have to read through the haze.
+      f.fleet.add(matrix, f.paint, 0.4, 1, f.seed, f.white);
     }
     for (const fleet of fleets) fleet.end();
   };

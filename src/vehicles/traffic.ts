@@ -8,6 +8,8 @@ import { Fleet, type TrafficMaterials } from './trafficMaterial';
 /** Metres from the player's car. */
 const NEAR = 20;
 const MID = 65;
+/** A bus this far back has left the view of the chase camera. */
+const BEHIND = 14;
 
 const CARS = [0x0b0c0e, 0x16191d, 0x3a3f44, 0x6d7276, 0x8f9394, 0xb9bab4, 0x12233a, 0x1d3a52, 0x5a1512, 0x2a3329, 0x4a3b2c];
 /** Paint by type; anything else picks from CARS. */
@@ -65,6 +67,7 @@ export function createTraffic(ctx: GameContext, materials: TrafficMaterials, max
       const seed = fraction(car.variant * 61.7);
       const bob = car.bob + 0.03 * Math.sin(frame.time * 1.7 + car.id);
       const roll = car.roll + 0.006 * Math.sin(frame.time * 1.1 + car.id * 2.3);
+      if (s < player - BEHIND) continue;
       const z = space.toZ(s);
       turn.compose(position.set(x, bob, z), rotation.setFromEuler(euler.set(car.pitch - 0.012 * car.brake, yaw, -roll, 'YXZ')), ONE);
       matrix.copy(turn).scale(type.scale);

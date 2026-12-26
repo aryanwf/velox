@@ -123,10 +123,13 @@ class Vehicle:
                 self.d.lathe([(0, z0), (r, z0 + 0.03), (r, z1), (0, z1)], at, 'under', 10, mirror=True)
                 self.d.lathe([(r * 0.99, z0 + 0.0), (r * 1.01, z0 + 0.035)], at, 'pod', 10, mirror=True)
                 continue
+            if self.lod == 1:
+                self.d.lathe([(r * 0.62, z1 + 0.05), (r, z1), (r, z1 - 0.05), (r * 0.88, z1 - 0.07), (r * 0.88, z0 + 0.07), (r, z0 + 0.055), (r * 0.95, z0), (0, z0 + 0.02)], at, 'under', 12, mirror=True)
             # Housing: top cap, waisted drum, lower rim that carries the lights.
-            self.d.lathe([(0, z1 + 0.10), (r * 0.45, z1 + 0.10), (r * 0.62, z1), (r, z1 - 0.01), (r, z1 - 0.055),
-                          (r * 0.88, z1 - 0.07), (r * 0.88, z0 + 0.075), (r, z0 + 0.06), (r, z0 + 0.02), (r * 0.95, z0), (r * 0.80, z0),
-                          (r * 0.74, z0 + 0.045), (0, z0 + 0.05)], at, 'metal' if self.near else 'under', seg, mirror=True)
+            else:
+                self.d.lathe([(0, z1 + 0.10), (r * 0.45, z1 + 0.10), (r * 0.62, z1), (r, z1 - 0.01), (r, z1 - 0.055),
+                            (r * 0.88, z1 - 0.07), (r * 0.88, z0 + 0.075), (r, z0 + 0.06), (r, z0 + 0.02), (r * 0.95, z0), (r * 0.80, z0),
+                            (r * 0.74, z0 + 0.045), (0, z0 + 0.05)], at, 'metal' if self.near else 'under', seg, mirror=True)
             # Yoke: two arms from the well down to the hub.
             for sy in (-1, 1):
                 self.d.box((r * 0.5, 0.07, 0.05), (x - r * 0.30, py + sy * r * 0.52, z1 + 0.055), 'plastic', 0.012 if self.near else 0, rot=(sy * -0.5, 0, 0), mirror=True)
