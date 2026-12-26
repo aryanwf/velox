@@ -526,10 +526,10 @@ function kerbLine(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, roadw
     }
   }
   if (kind >= 0.72) {
-    // Cones lead up to it on the shoulder.
+    // Cones lead up to it, behind the kerb: the player would drive through them on the road.
     for (let i = 1; i <= 4; i++) {
       const z = first * RAIL_MODULE - i * 3.6;
-      if (z > 0) plan.part('cone', side * (ROAD.halfWidth - 0.2 + i * 0.03), 0, -z);
+      if (z > 0) plan.part('cone', kerb(0.25), y, -z);
     }
   }
 }
