@@ -21,7 +21,7 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/vehicles/` | Vehicles | `createVehicles(ctx): VehiclesModule` |
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
 | `src/game/` | Gameplay | `createGame(ctx): GameModule` |
-| `src/ui/` | UI | `createUi(ctx, root, game.ui, preferences): UiModule`: HUD, menus, garage, settings |
+| `src/ui/` | UI | `createUi(ctx, root, game.ui, vehicles, preferences): UiModule`: HUD, menus, garage, settings |
 | `src/core/`, `src/main.ts`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
 
 - Teams import from `src/core/` and their own folder only, never from each other. `main.ts` connects the modules.
@@ -72,12 +72,6 @@ From `ROAD` in `src/core/config.ts`:
 
 The road surface is at y = 0 and must stay flat: it is the mirror plane.
 
-### Districts
-
-`src/world/districts.ts` decides from the chunk index alone what stands beside the road: downtown (as in the reel), tunnel, elevated road, tunnel, industry, and then downtown again, about 4.7 km in all. The road keeps its width, height and lanes everywhere. Tunnel walls stand at |x| = 7.7, closer than the building line. On the elevated road the city beside it lies 13 m lower.
-
-`ctx.uniforms.uShelter` holds the render-z range of the tunnel in view. Rain skips it; use it for anything else that should stop under a roof.
-
 ## Tracks
 
 `src/core/track.ts` defines a route by its curvature, and `src/core/tracks.ts` lists the routes. The simulation, the shaders and the camera all read the same curve.
@@ -85,11 +79,35 @@ The road surface is at y = 0 and must stay flat: it is the mirror plane.
 - A position is `s` along the centre line and `x` to the right of it, as before. **Curvature is in 1/m, and + turns right.** `s` keeps growing over laps; `track.wrap(s)`, `track.lap(s)` and `track.chunk(index)` give the place within the lap.
 - A definition is a list of segments: length, radius, ease (metres to turn into the bend), district and kerb distance. For a circuit the straights are adjusted until the ends meet and the lap is a whole number of chunks, so lengths need only be roughly right. A layout that cannot close throws.
 - **Driving on a bend.** `ds/dt = speed * track.progress(s, x)`, because the inside of a bend is shorter. While the road turns by `w = curvature * ds/dt`, a car that goes straight sees its `yaw` grow by `w` per second, its `vx` change by `-w * speed` and its `speed` by `+w * vx`.
-- `track.surface(s, x, out, water)` gives height, normal, grip and curvature for one wheel. The ground is flat apart from the kerb.
+- `track.surface(s, x, out, water)` gives height, normal, kind of surface, water and curvature for one wheel, and `track.height(s, x)` the height alone. `SURFACES` lists the kinds, from dry asphalt to deep snow. Their grip is in Gameplay's tyre model.
+- **Height and banking** are per segment: `climb` in metres, `bank` in radians, + lowering the right side. The city uses neither. In content, `y` is the height above the road at that `s` and `x`, banking included. What stands beside the road rises and falls with it but stays upright.
+- **Lanes.** `track.lanes(s)` gives the open ones, `track.edge(s, side)` the edges of the road, `track.oncomingLanes()` the other carriageway. Do not read `ROAD.lanes` outside City. Ramps are scenery: a route does not branch.
+- **Beside the road.** `track.runoff` is how far a car can leave the road before it meets something solid.
 - `track.corners`, `track.checkpoints` and `track.gridSlot(n)` serve race logic, markers and AI.
 - `track.room(s, side)` is how far from the centre line content may reach before it meets the centre of a bend or another part of the route. Keep buildings within it.
 
 Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb needs a radius of more than 13 m. Parts of a route need at least 24 m between centre lines. Both are checked in `tests/track.test.ts` for every listed track.
+
+### Districts
+
+`src/world/districts.ts` decides from the chunk index alone what stands beside the road: downtown (as in the reel), tunnel, elevated road, tunnel, industry, and then downtown again, about 4.7 km in all. The road keeps its width, height and lanes everywhere. Tunnel walls stand at |x| = 7.7, closer than the building line. On the elevated road the city beside it lies 13 m lower.
+
+`ctx.uniforms.uShelter` holds the render-z range of the tunnel in view. Rain skips it; use it for anything else that should stop under a roof.
+
+## Maps
+
+A track names its map: `city`, `snow` or `highway`. Each map is a folder with its own world, loaded only when needed:
+
+| Map | Folder | Entry |
+|---|---|---|
+| `city` | `src/world/` | `createWorld(ctx): WorldModule` |
+| `snow` | `src/world/snow/` | the same |
+| `highway` | `src/world/highway/` | the same |
+
+- A map folder must not import from another one. Shared helpers move to `src/world/shared/`.
+- `ctx.track.map` decides the sky, light, weather and ground. Graphics keeps a set of looks per map in `src/render/looks.ts`; the map's team proposes the values.
+- Changing to a track on another map reloads the page for now. `WorldModule.dispose` is there for unloading without that: it must free every geometry, texture and material it made, and remove its lights.
+- The mirror is a horizontal plane at the height of the centre line, so it suits the city and a frozen lake, not a road with gradients.
 
 ## Frame order
 
@@ -186,8 +204,13 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - The real-light pool is small (4 at `low`, 8 at `high`) and the hero already takes 3. Traffic must not register one light per car: use emissive surfaces and reflections instead.
 - Emitters are cheap, but register groups: one per lamp or large sign, none per window.
 
-## Reflections and wetness
+## Reflections and lights on vehicles
 
+- `nsrStreet(dir, rough)` is available in the fragment shader of every `ctx.surfaces.standard` material. It returns the real street in that direction (a cube map around the player, projected onto the walls) and 1 in alpha, or 0 where there is none, as in the garage. Use it for paint and glass; `rough` 0 is a mirror.
+- Headlight pools and the red glow behind each car are drawn by render for the player and the five nearest vehicles, from `VehicleState.brake` and `uNight`. Do not add emitters for them.
+- Contact shade under bodies and tyres comes from `VehicleSpec` too: size, ground clearance and wheel positions.
+
+## Reflections and wetness
 - The mirror is a second render of the scene from below y = 0, at `quality.reflectionScale` of the screen size. **Everything reflected is drawn twice.** Put small or low props on `DETAIL_NO_REFLECT`.
 - The mirror has no clipping plane: a reflected mesh that reaches below y = 0 can cover the reflection. Keep it above.
 - There is one puddle map (`ctx.wetness`), a 32 m tile. Shaders sample `uPuddleMap` at straight world `xz / 32`; the simulation calls `ctx.wetness.puddleAt(x, s)`. Both read the same data, so spray and grip match what is on screen.
@@ -235,6 +258,9 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - `src/boot.ts` runs first and shows real progress from `src/core/progress.ts`. Wrap downloads in `loading.track()`; `main.ts` announces the blocking steps after them.
 - Races: `view.events`, `tracks` and `difficulties` fill the screens before a race, `session.grid` the starting grid, `session.dashboard`, `timing` and `map` the instruments, `results.standings` the final order. Assists, gearbox and camera view are in `ctx.preferences`.
 - Ratings run from 0 to 1000 in the classes of `RATING_CLASSES`.
+- **Maps in the menus** come from `src/core/maps.ts`: names, the routes offered, and the weather and times of day a map can really show. A map with `shipped: false` does not appear anywhere. Length, corners and outline are measured on the track.
+- The player picks map, route, what to do there, then conditions, car and aids. A question with one answer is not asked.
+- Going to another route reloads the page. `src/core/journey.ts` carries the choice across: both sides show the same loading screen with the outline of the route, and UI calls `enter(setup)` on arrival, or `start(modeId)` while `enter` does not exist.
 - UI never shows invented data. `?mock=1` fills every part for design work, in development builds only.
 - Type, colours, spacing, motion and the tick bank are defined once in `src/ui/ui.css`. Sizes are multiples of `--u`, one pixel at 1600x900.
 - The player's choices are in `ctx.preferences` (`src/core/preferences.ts`), one live object. Change it in place and call `savePreferences`; key bindings, volumes, camera effects and stick dead zone follow at once. For blur, drops and resolution also call `usePreferences(ctx.settings, ...)`. The game ignores keys typed into inputs and buttons. Races, cars and credits are saved by Gameplay.

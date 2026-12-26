@@ -1,4 +1,5 @@
 import {
+  Color,
   DataTexture,
   DirectionalLight,
   FogExp2,
@@ -10,6 +11,7 @@ import {
   RedFormat,
   RepeatWrapping,
   Vector2,
+  Vector3,
   WebGLRenderer,
 } from 'three';
 import type { LightEmitter } from '../core/lights';
@@ -25,11 +27,13 @@ import { Pipeline } from './pipeline';
 import { QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
 import { createSky } from './sky';
+import { StreetProbe } from './streetProbe';
 import { StageManager } from './stageManager';
 import { createSplashes } from './splashes';
 import { createSpray } from './spray';
-import { createSurfaces, type RoadUniforms } from './surfaces';
+import { createSurfaces, type RoadUniforms, type StreetUniforms } from './surfaces';
 import { VehicleBoxes } from './vehicleBoxes';
+import { VehicleLights } from './vehicleLights';
 import { createWaveTexture } from './waves';
 
 export { QUALITY_PRESETS };
@@ -69,10 +73,20 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uResolution: { value: new Vector2(1, 1) },
   };
 
-  const road: RoadUniforms = {
+  const vehicleLights = new VehicleLights();
+  const road: RoadUniforms & StreetUniforms = {
     uWaves: { value: createWaveTexture(new Rng(params.seed).fork('waves')) },
     uReflectionDepth: { value: null },
     uReflectionInverse: { value: new Matrix4() },
+    uCarPlace: { value: vehicleLights.place },
+    uCarShine: { value: vehicleLights.shine },
+    uStreetA: { value: null },
+    uStreetB: { value: null },
+    uStreetPosA: { value: new Vector3() },
+    uStreetPosB: { value: new Vector3() },
+    uStreetMix: { value: 1 },
+    uStreetOn: { value: 0 },
+    uStreetGlow: { value: new Color(0) },
   };
 
   let ctx: GameContext | null = null;
@@ -92,6 +106,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   let moveRain: (frame: FrameInfo) => void = () => {};
   let moveSplashes: (frame: FrameInfo) => void = () => {};
   let moveSpray: (frame: FrameInfo) => void = () => {};
+  let probe: StreetProbe | null = null;
   let warm = false;
   let setSky: (look: StageLook) => void = () => {};
 
@@ -109,6 +124,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uniforms.uRain.value = look.rain;
     uniforms.uRipple.value = look.ripple;
     uniforms.uRoadRoughness.value = look.roadRoughness;
+    road.uStreetGlow.value.setRGB(0.66, 0.54, 0.41).multiplyScalar(Math.min(1, look.haze * 90));
     pool.forEach((light, i) => {
       const e = selected[i];
       light.intensity = e ? e.emitter.intensity * e.weight * look.lamps : 0;
@@ -137,6 +153,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       ctx.scene.add(hemi, sun, ...pool);
       const particles = new Particles(uniforms.uResolution);
       pipeline = new Pipeline(renderer, ctx, road, boxes, particles);
+      probe = new StreetProbe(renderer, ctx, road);
       moveRain = createRain(ctx, particles);
       moveSplashes = createSplashes(ctx, particles);
       moveSpray = createSpray(ctx, particles, boxes);
@@ -162,6 +179,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       uniforms.uBend.value = ctx.space.bend;
       uniforms.uBendZ.value = ctx.space.pivotZ;
       boxes.update(frame, ctx.space);
+      vehicleLights.update(frame, boxes);
       moveRain(frame);
       moveSplashes(frame);
       moveSpray(frame);
@@ -184,6 +202,10 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
 
       const width = uniforms.uResolution.value.x;
       const split = stage.wiping ? Math.round(stage.line * width) : width;
+      if (stage.current >= 3) {
+        applyStage(stage.current);
+        probe?.update(frame);
+      }
       if (split > 0) {
         applyStage(stage.current);
         pipeline.render(stage.current, { x: 0, width: split }, stage.wiping ? split : -1, frame, STAGE_LOOKS[stage.current].exposure);

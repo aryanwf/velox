@@ -10,6 +10,33 @@ function check(label, ok, detail) {
 
 await mkdir('shots', { recursive: true });
 await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--headed') }, async (context, base) => {
+  // Steering at a held speed, which passes through traffic: otherwise a car alongside decides the result.
+  const steering = await openGame(context, base, { seed: '1', hud: '1', speed: '150' });
+  if (steering.errors.length === 0) {
+    const { page } = steering;
+    const x = () => page.evaluate(() => window.__game.state.position.x);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    const steer = async (label, key, sign, slide) => {
+      const before = await x();
+      if (slide) await page.keyboard.down('Space');
+      await page.keyboard.down(key);
+      await page.waitForTimeout(500);
+      if (slide) await page.screenshot({ path: 'shots/play-slide.png' });
+      await page.keyboard.up(key);
+      if (slide) await page.keyboard.up('Space');
+      // The car first turns, or steps out with its tail, and then moves across the road.
+      await page.waitForTimeout(1500);
+      const after = await x();
+      check(label, (after - before) * sign > 0.5, `x ${before.toFixed(2)} to ${after.toFixed(2)}`);
+    };
+    await steer('left arrow steers left', 'ArrowLeft', -1);
+    await steer('right arrow steers right', 'ArrowRight', 1);
+    await steer('Space and a direction slide across the road', 'ArrowLeft', -1, true);
+  }
+  check('steering runs without console errors', steering.errors.length === 0, steering.errors.join(' | ') || 'none');
+  await steering.page.close();
+
   const { page, errors } = await openGame(context, base, { seed: '1', hud: '1' });
   const state = () => page.evaluate(() => window.__game.state);
   const hold = async (key, ms) => {
@@ -34,26 +61,7 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
     before = await state();
     after = await hold('ArrowUp', 1500);
     check('up arrow accelerates', after.speedKmh > before.speedKmh + 8, `${before.speedKmh.toFixed(0)} to ${after.speedKmh.toFixed(0)} km/h`);
-    // A car first has to turn before it moves across the road, so look a moment after the key press.
-    before = await state();
-    await hold('ArrowLeft', 500);
-    await page.waitForTimeout(700);
-    after = await state();
-    check('left arrow steers left', after.position.x < before.position.x - 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
-    before = after;
-    await hold('ArrowRight', 500);
-    await page.waitForTimeout(700);
-    after = await state();
-    check('right arrow steers right', after.position.x > before.position.x + 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
     await page.screenshot({ path: 'shots/play-live.png' });
-
-    before = await state();
-    await page.keyboard.down('Space');
-    const slideKey = before.position.x > 0 ? 'ArrowLeft' : 'ArrowRight';
-    after = await hold(slideKey, 600);
-    await page.screenshot({ path: 'shots/play-slide.png' });
-    await page.keyboard.up('Space');
-    check('Space and a direction slide across the road', Math.abs(after.position.x - before.position.x) > 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
 
     await page.keyboard.press('KeyP');
     await page.waitForTimeout(200);
@@ -82,6 +90,8 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
 
     const focused = () => page.evaluate(() => document.activeElement?.textContent ?? '');
     await page.keyboard.press('Escape');
+    // The menu opens with the next frame.
+    await page.waitForTimeout(200);
     await page.keyboard.press('ArrowUp');
     await page.waitForTimeout(100);
     const last = await focused();
