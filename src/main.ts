@@ -6,6 +6,7 @@ import { LightRegistry } from './core/lights';
 import { FixedClock } from './core/loop';
 import { parseParams } from './core/params';
 import { loadPreferences } from './core/preferences';
+import { loading } from './core/progress';
 import { Rng } from './core/rng';
 import { parseSettings, usePreferences } from './core/settings';
 import { RoadSpace } from './core/space';
@@ -58,9 +59,11 @@ render.attach(ctx);
 const MAPS: Partial<Record<MapId, () => Promise<{ createWorld(ctx: GameContext): WorldModule }>>> = {
   city: () => import('./world'),
 };
+await loading.step(track.map === 'city' ? 'Building the city' : 'Building the road', 0.58);
 const { createWorld } = await (MAPS[track.map] ?? MAPS.city!)();
 const world = createWorld(ctx);
 if (world.drawDistance !== undefined) ctx.camera.far = world.drawDistance + 200;
+await loading.step('Fuelling the car', 0.68);
 const vehicles = createVehicles(ctx);
 vehicles.setParked(world.parked);
 const game = createGame(ctx);
@@ -84,6 +87,7 @@ function drawFrame(): void {
   world.update(frame);
   vehicles.update(frame);
   game.update(frame);
+  vehicles.garage.aim(ctx.camera);
   ui.update(frame);
   render.render(frame);
   dirty = false;
@@ -179,6 +183,10 @@ window.__game = {
 };
 
 resize();
+await loading.step('Compiling shaders', 0.76);
 if (params.t !== null) stepTo(params.t);
+else drawFrame();
+await loading.step('Ready', 1);
+lastReal = performance.now();
 ready = true;
 requestAnimationFrame(loop);
