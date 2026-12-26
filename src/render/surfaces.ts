@@ -199,7 +199,7 @@ if (uCarNight > 0.0) {
         float spread = to.x / (ahead + 0.4);
         float drop = to.y / (ahead + 0.4);
         // Low beam: a flat cut-off just under the lamp's height, brightest right below it, wider than it is tall.
-        float beam = smoothstep(-0.008, 0.012, drop) * exp(-drop * 7.0) * (exp(-spread * spread * 26.0) + 0.22 * exp(-spread * spread * 4.0));
+        float beam = smoothstep(-0.008, 0.012, drop) * exp(-max(drop, 0.0) * 7.0) * (exp(-spread * spread * 26.0) + 0.22 * exp(-spread * spread * 4.0));
         vec3 l = vec3(to.x * place.w + to.z * place.z, to.y, -to.x * place.z + to.z * place.w);
         float facing = max(dot(normal, normalize(mat3(viewMatrix) * l)), 0.0);
         nsrSum += vec3(1.0, 0.95, 0.86) * shine.z * beam * facing * 2600.0 / (dot(to, to) + 6.0) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
