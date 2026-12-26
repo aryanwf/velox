@@ -286,7 +286,7 @@ export interface GameModule {
   readonly ui: GameUi;
   /** One fixed step. Must not touch the DOM, three.js objects or the wall clock. */
   step(dt: number): void;
-  /** Camera, HUD and audio; once per rendered frame, after vehicles. */
+  /** Camera and audio; once per rendered frame, after vehicles. */
   update(frame: FrameInfo): void;
   reset(seed: number): void;
 }

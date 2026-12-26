@@ -14,12 +14,13 @@ import { lerpState, type FrameInfo, type GameContext } from './core/types';
 import { WetnessField } from './core/wetness';
 import { createGame } from './game';
 import { createRender, QUALITY_PRESETS } from './render';
+import { createUi } from './ui';
 import { createVehicles } from './vehicles';
 import { createWorld } from './world';
 
 const errors = captureErrors();
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
-const hudRoot = document.querySelector<HTMLElement>('#hud')!;
+const uiRoot = document.querySelector<HTMLElement>('#ui')!;
 
 const preferences = loadPreferences();
 const asked = parseParams(location.search);
@@ -51,7 +52,8 @@ const ctx: GameContext = {
 render.attach(ctx);
 const world = createWorld(ctx);
 const vehicles = createVehicles(ctx);
-const game = createGame(ctx, hudRoot);
+const game = createGame(ctx);
+const ui = createUi(ctx, uiRoot, game.ui, preferences);
 const clock = new FixedClock((dt) => game.step(dt));
 
 let frozen = params.t !== null;
@@ -71,6 +73,7 @@ function drawFrame(): void {
   world.update(frame);
   vehicles.update(frame);
   game.update(frame);
+  ui.update(frame);
   render.render(frame);
   dirty = false;
 }
