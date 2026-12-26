@@ -14,6 +14,8 @@ import { TUNING } from './tuning';
 const TRAFFIC_COUNT = 12;
 const CRUISE = 56;
 const NEAR_MISS_GAP = 1.1;
+/** Time to extend a combo. */
+export const COMBO_SECONDS = 4;
 
 const vehicle = (): VehicleState => ({
   s: 0, x: 0, yaw: 0, prevS: 0, prevX: 0, prevYaw: 0, speed: 0, steer: 0, throttle: 0, brake: 0,
@@ -56,7 +58,7 @@ export class Simulation implements SimState {
   private recoverTimer = 0;
   /** Seconds until the driver can act again after a hard hit. */
   private stunned = 0;
-  private comboTimer = 0;
+  comboTimer = 0;
   private readonly pilot = new Pilot({ pace: CRUISE, caution: 0.65 });
   readonly street: Traffic;
 
@@ -196,7 +198,7 @@ export class Simulation implements SimState {
       if (this.heldSpeed === null && this.touch(car)) continue;
       if (gap >= 0 && gap < NEAR_MISS_GAP && car.prevS >= p.prevS && ds < 0) {
         this.combo++;
-        this.comboTimer = 4;
+        this.comboTimer = COMBO_SECONDS;
         this.nearMisses++;
         this.score += 100 * this.combo;
         this.street.startle(car, p.x);

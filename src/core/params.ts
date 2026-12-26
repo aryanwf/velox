@@ -19,7 +19,8 @@ export interface UrlParams {
 
 const QUALITIES: readonly QualityName[] = ['low', 'medium', 'high', 'ultra'];
 
-export function parseParams(search: string): UrlParams {
+/** `stages` allows other looks than the final one. Players only ever get the final one. */
+export function parseParams(search: string, stages: boolean = import.meta.env.DEV): UrlParams {
   const q = new URLSearchParams(search);
   const num = (key: string): number | null => {
     const raw = q.get(key);
@@ -27,9 +28,9 @@ export function parseParams(search: string): UrlParams {
     const value = Number(raw);
     return Number.isFinite(value) ? value : null;
   };
-  const stage = toStage(num('stage') ?? MAX_STAGE);
+  const stage = stages ? toStage(num('stage') ?? MAX_STAGE) : MAX_STAGE;
   const t = num('t');
-  const wipe = num('wipe');
+  const wipe = stages ? num('wipe') : null;
   return {
     seed: Math.trunc(num('seed') ?? 1),
     stage,
