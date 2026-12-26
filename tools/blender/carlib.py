@@ -580,7 +580,7 @@ def export_car(name, folder):
     meshes = merge_parts()
     vertex_masks([ob for ob in meshes if ob["part"] != "glass" and not ob["part"].startswith("decal")])
     for key, (at, tilt) in EMPTIES.items():
-        empty = bpy.data.objects.new(key, None)
+        empty = bpy.data.objects.new(key + "_at", None)
         empty.location = G(*at)
         empty.rotation_euler = (tilt, 0, 0)
         bpy.context.scene.collection.objects.link(empty)
@@ -648,7 +648,7 @@ def show_only(options):
     """Previews one combination, such as {'spoiler': 'gt'}; every other slot is stock."""
     for ob in bpy.context.scene.collection.objects:
         slot, _, rest = ob.get("part", "body").partition("_")
-        ob.hide_render = bool(rest) and rest.split("_")[0] != options.get(slot, "stock")
+        ob.hide_render = bool(rest) and slot not in ("disc", "caliper") and rest.split("_")[0] != options.get(slot, "stock")
 
 
 def studio(samples=32, size=(900, 675), dark=False):

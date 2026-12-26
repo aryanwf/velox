@@ -13,7 +13,7 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
   const updateTraffic = createTraffic(ctx, MAX_TRAFFIC);
 
   const updateFlyers = createFlyers(ctx);
-  const garage = createGarage(ctx, hero.studio);
+  const garage = createGarage(ctx, hero.studio, hero.carInverse);
   // For screenshots: ?garage=yaw,pitch,distance&parts=spoiler:gt,hood:scoop
   const query = new URLSearchParams(location.search);
   const parts = query.get('parts');
@@ -35,10 +35,10 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
     update(frame) {
       const { player } = frame.sim;
       const { s, x, yaw } = lerpState(player, frame.alpha);
-      hero.update(player, x, ctx.space.toZ(s), yaw);
+      hero.update(player, x, ctx.space.toZ(s), yaw, s);
       updateTraffic(frame);
       updateFlyers(frame);
-      garage.pose(hero.group, frame.time);
+      garage.pose(hero.group);
     },
   };
 }

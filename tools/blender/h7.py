@@ -498,9 +498,9 @@ def build_front(part):
     # Bumper: a wide centre mouth, tall corner ducts.
     def ids(i, j):
         return None if (i == 2 and j in (0, 1, 3, 4)) else "shell"
-    fascia("bumper", (low, lambda x: low(x) - .014, lambda x: .415 - .012 * (x / .8), lambda x: .222 + .018 * (x / .8), lambda x: .180, lambda x: .160),
-           (.002, -.030, -.056, -.052, -.030, .03), ids, "primary", part, sx=(1, 1, 1.01, 1.02, 1.02, 1.0),
-           crease_cols={2: .8, 3: .8, 5: .8}, crease_rows={1: .65, 2: .85, 3: .85, 4: .7})
+    fascia("bumper", (low, lambda x: low(x) - .014, lambda x: .425 - .004 * (x / .8), lambda x: .205 + .045 * (x / .8) ** 2, lambda x: .178, lambda x: .160),
+           (.002, -.014, -.026, -.036, -.034, .03), ids, "primary", part, sx=(1, 1, 1.01, 1.02, 1.02, 1.0),
+           crease_cols={2: .85, 3: .85, 5: .85}, crease_rows={1: .5, 2: .9, 3: .9, 4: .75})
     box("mouth", (.84, .24, .03), (0, .315, -1.99), "rubber", part, edge=0)
     for y in (.421, .214):
         box(f"mouthwall{y}", (.84, .010, .20), (0, y, -2.10), "trim", part, edge=0)

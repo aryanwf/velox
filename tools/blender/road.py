@@ -90,8 +90,8 @@ def tyre(part, radius, width, rim, style):
     right = outer + tread
     profile = right + [(r, -x) for r, x in reversed(right)]
     # Every few segments is a sideways groove through the shoulder blocks.
-    pitch = {"stock": 5, "slick": 12, "rally": 4}[style]
-    segments = {"stock": 150, "slick": 144, "rally": 144}[style]
+    pitch = {"stock": 4, "slick": 8, "rally": 4}[style]
+    segments = {"stock": 96, "slick": 96, "rally": 96}[style]
     bm = bmesh.new()
     rings = []
     for r, x in profile:
