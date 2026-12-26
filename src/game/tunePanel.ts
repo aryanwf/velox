@@ -16,7 +16,7 @@ export function createTunePanel(readings: () => string): () => void {
   const keys = Object.keys(TUNING_RANGES) as TuningKey[];
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Record<TuningKey, unknown>>;
-    for (const key of keys) if (Number.isFinite(saved[key])) TUNING[key] = saved[key] as number;
+    for (const key of keys) if (Number.isFinite(saved[key])) TUNING[key] = Math.min(TUNING_RANGES[key][2], Math.max(TUNING_RANGES[key][1], saved[key] as number));
   } catch {
     localStorage.removeItem(STORE);
   }
