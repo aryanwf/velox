@@ -1,0 +1,65 @@
+// npm run play: drives the live game with real key presses and checks how it responds.
+import { mkdir } from 'node:fs/promises';
+import { openGame, withGame } from './browser.mjs';
+
+let failures = 0;
+function check(label, ok, detail) {
+  if (!ok) failures++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}  (${detail})`);
+}
+
+await mkdir('shots', { recursive: true });
+await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--headed') }, async (context, base) => {
+  const { page, errors } = await openGame(context, base, { seed: '1', hud: '1' });
+  const state = () => page.evaluate(() => window.__game.state);
+  const hold = async (key, ms) => {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(ms);
+    const during = await state();
+    await page.keyboard.up(key);
+    return during;
+  };
+
+  if (errors.length === 0) {
+    let before = await state();
+    check('starts in the menu', before.mode === 'menu', before.mode);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    before = await state();
+    check('Enter starts the game', before.mode === 'playing', before.mode);
+
+    let after = await hold('ArrowLeft', 500);
+    check('left arrow steers left', after.position.x < before.position.x - 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
+    before = await state();
+    after = await hold('ArrowRight', 500);
+    check('right arrow steers right', after.position.x > before.position.x + 0.5, `x ${before.position.x.toFixed(2)} to ${after.position.x.toFixed(2)}`);
+
+    before = await state();
+    after = await hold('ArrowDown', 800);
+    check('down arrow brakes', after.speedKmh < before.speedKmh - 20, `${before.speedKmh.toFixed(0)} to ${after.speedKmh.toFixed(0)} km/h`);
+    before = await state();
+    after = await hold('ArrowUp', 1500);
+    check('up arrow accelerates', after.speedKmh > before.speedKmh + 20, `${before.speedKmh.toFixed(0)} to ${after.speedKmh.toFixed(0)} km/h`);
+    await page.screenshot({ path: 'shots/play-live.png' });
+
+    await page.keyboard.press('KeyP');
+    await page.waitForTimeout(200);
+    before = await state();
+    await page.waitForTimeout(500);
+    after = await state();
+    check('P pauses', after.mode === 'paused' && after.position.s === before.position.s, `${after.mode}, moved ${(after.position.s - before.position.s).toFixed(2)} m`);
+    await page.keyboard.press('KeyP');
+
+    await page.keyboard.press('Digit0');
+    await page.waitForTimeout(500);
+    after = await state();
+    check('0 starts a wipe to stage 0', after.stage === 0 && after.wiping, `stage ${after.stage}, wiping ${after.wiping}`);
+    await page.screenshot({ path: 'shots/play-wipe.png' });
+    await page.waitForTimeout(1800);
+    after = await state();
+    check('the wipe finishes', !after.wiping, `wiping ${after.wiping}`);
+    errors.push(...after.errors);
+  }
+  check('no console errors', errors.length === 0, [...new Set(errors)].join('; ') || 'none');
+});
+process.exit(failures > 0 ? 1 : 0);
