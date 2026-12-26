@@ -14,16 +14,19 @@ import {
 } from 'three';
 import type { LightEmitter } from '../core/lights';
 import type { UrlParams } from '../core/params';
-import type { Stage } from '../core/stages';
+import { Rng } from '../core/rng';
+import { MAX_STAGE, type Stage } from '../core/stages';
 import type { GameContext, RenderModule, SharedUniforms } from '../core/types';
 import type { WetnessField } from '../core/wetness';
+import { selectFaded, type PooledLight } from './lightPool';
 import { STAGE_LOOKS, type StageLook } from './looks';
 import { Pipeline } from './pipeline';
 import { QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
 import { createSky } from './sky';
 import { StageManager } from './stageManager';
-import { createSurfaces } from './surfaces';
+import { createSurfaces, type RoadUniforms } from './surfaces';
+import { createWaveTexture } from './waves';
 
 export { QUALITY_PRESETS };
 
@@ -60,6 +63,12 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uResolution: { value: new Vector2(1, 1) },
   };
 
+  const road: RoadUniforms = {
+    uWaves: { value: createWaveTexture(new Rng(params.seed).fork('waves')) },
+    uReflectionDepth: { value: null },
+    uReflectionInverse: { value: new Matrix4() },
+  };
+
   let ctx: GameContext | null = null;
   let pipeline: Pipeline | null = null;
   const stage = new StageManager(params, () => ctx?.bus ?? null);
@@ -71,7 +80,9 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   const fog = new FogExp2(0, 0);
   // The pool size never changes: a different light count would recompile every material.
   const pool = Array.from({ length: quality.maxDynamicLights }, () => new PointLight(0xffffff, 0, 1, 2));
-  const selected: LightEmitter[] = [];
+  const candidates: LightEmitter[] = [];
+  const selected: PooledLight[] = [];
+  let warm = false;
   let setSky: (look: StageLook) => void = () => {};
 
   function applyStage(target: Stage): void {
@@ -90,13 +101,27 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uniforms.uRoadRoughness.value = look.roadRoughness;
     pool.forEach((light, i) => {
       const e = selected[i];
-      light.intensity = e ? e.intensity * look.lamps : 0;
+      light.intensity = e ? e.emitter.intensity * e.weight * look.lamps : 0;
     });
     ctx!.stageMaterials.apply(target);
   }
 
+  /** Builds every stage's shaders before the first frame, so that switching stages never stalls. */
+  function warmUp(time: number): void {
+    warm = true;
+    // Each stage from 2 up uses the same materials. Compiling comes first because the driver does it in parallel.
+    for (const s of [0, 1, 2] as const) {
+      applyStage(s);
+      pipeline!.compile();
+    }
+    for (let s = 0; s <= MAX_STAGE; s++) {
+      applyStage(s as Stage);
+      pipeline!.render(s as Stage, { x: 0, width: 1 }, -1, time, 1);
+    }
+  }
+
   return {
-    surfaces: createSurfaces(uniforms),
+    surfaces: createSurfaces(uniforms, road),
     uniforms,
     stage,
     gpu,
@@ -106,7 +131,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       ctx = context;
       ctx.scene.fog = fog;
       ctx.scene.add(hemi, sun, ...pool);
-      pipeline = new Pipeline(renderer, ctx);
+      pipeline = new Pipeline(renderer, ctx, road);
       createRain(ctx);
       setSky = createSky(ctx);
     },
@@ -132,9 +157,9 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       ctx.camera.updateMatrixWorld();
       ctx.scene.updateMatrixWorld();
 
-      ctx.lights.select(ctx.camera.position, pool.length, selected);
+      selectFaded(ctx.lights, ctx.camera.position, pool.length, candidates, selected);
       pool.forEach((light, i) => {
-        const e = selected[i];
+        const e = selected[i]?.emitter;
         if (!e) return;
         light.position.copy(e.position);
         light.position.x += ctx!.space.bendX(e.position.z);
@@ -142,6 +167,9 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
         light.color.copy(e.color);
         light.distance = e.range;
       });
+
+      // A frozen page shows one stage, so screenshots skip the wait.
+      if (!warm && ctx.params.t === null) warmUp(frame.time);
 
       const width = uniforms.uResolution.value.x;
       const split = stage.wiping ? Math.round(stage.line * width) : width;

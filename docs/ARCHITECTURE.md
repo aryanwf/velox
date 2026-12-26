@@ -154,7 +154,7 @@ ctx.surfaces.bend(material)          // any other built-in material
 **Light on other objects and volumetric glow** come from registered emitters:
 
 ```ts
-const lamp = ctx.lights.add({ position, color, intensity, range, volumetric, priority, enabled });
+const lamp = ctx.lights.add({ kind: 'lamp', position, color, intensity, range, volumetric, priority, enabled });
 lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 ```
 
@@ -181,16 +181,18 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - The hero has three models: simple (`FLAT`), in between (`STAGE1`) and final (`FULL`).
 - `VehicleConfig` (`src/core/vehicleConfig.ts`) is how a car looks: paint, lights, wear, livery, number and parts. It is plain JSON. Save it as is, load it through `parseVehicleConfig`, show it with `vehicles.applyConfig(config)`. `PART_CATALOG` lists the options with labels for the garage UI.
 - `vehicles.attachPoint(name, out)` gives thrusters, pods, tail lamps and spark points on the moving body. Add `ctx.space.bendX(z)` for effects that do not bend themselves.
-- Gameplay may set `podTilt` and `damage` on `PlayerState`. Heave is `bob`. While `podTilt` is missing, Vehicles derives it.
+- Gameplay sets `damage` on every vehicle, and `indicator` and `wrecked` on traffic; it may set `podTilt` on `PlayerState`. Heave is `bob`. While `podTilt` is missing, Vehicles derives it.
 - Flyers are scenery owned by Vehicles. The simulation does not know about them.
 
 ## Camera and framing
 
 Horizon at 42.5 % from the top, in portrait and landscape. The camera is owned by Gameplay and is a pure function of simulation state, so a stepped frame looks like a live one. Any smoothing belongs in `game.step`.
 
+Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`, not `player.speed`, so that it all changes together: `feel.speed` 0..1, `feel.boost` 0..1, `feel.accel` -1..1.
+
 ## Events
 
-`ctx.bus` carries `stage:changed`, `game:started`, `game:reset`, `game:crash`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.
+`ctx.bus` carries `stage:changed`, `game:started`, `game:reset`, `game:crash`, `game:contact`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.
 
 ## Budgets
 
@@ -208,7 +210,7 @@ Per frame at stage 6, **counting the mirror pass**:
 
 - CPU per frame: City 1.5 ms, Vehicles 1 ms, Gameplay 1 ms (all steps), Render 3 ms.
 - These are planning limits, not measurements. Check yours with `npm run shot -- --bench 1` and put the result in the PR.
-- Textures: at most 2048², power of two, with mipmaps, generated from the seed at start-up. Start-up under 5 s in total.
+- Textures: at most 2048², power of two, with mipmaps, generated from the seed at start-up or CC0 files bundled locally, with source and licence recorded beside them. Start-up under 5 s in total.
 
 ## Test hook
 
@@ -220,6 +222,8 @@ URL parameters:
 | `stage=0..6` | starting stage |
 | `t=12` | step to this second and freeze |
 | `autodrive=1` | the game drives |
+| `speed=150` | holds this speed in km/h, to compare stills |
+| `tune=1` | sliders for the driving and camera values |
 | `hud=1`, `speed` or `0` | everything, km/h only (as in the reel), nothing |
 | `quality=low`, `medium`, `high` or `ultra` | preset |
 | `wipe=0.5&wipeFrom=0` | hold the wipe line there, `stage` on the left |

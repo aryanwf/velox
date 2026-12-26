@@ -79,7 +79,7 @@ export interface PlayerState extends VehicleState {
   /** How far the pods lean into a turn, radians, + leans right. Follows `steer` when absent. */
   podTilt?: number;
   /** 0 intact .. 1 wrecked, lasting. Drives scratches, dents and loose parts. */
-  damage?: number;
+  damage: number;
 }
 
 export interface TrafficCarState extends VehicleState {
@@ -89,6 +89,22 @@ export interface TrafficCarState extends VehicleState {
   /** 0..1, picks paint and wear. Changes when a car is recycled. */
   variant: number;
   lane: number;
+  /** Flashing side: -1 left, 1 right. */
+  indicator: -1 | 0 | 1;
+  /** 0 intact .. 1. */
+  damage: number;
+  /** Out of control for good: lights fail, hazards flash, pods sag. */
+  wrecked: boolean;
+}
+
+/** How fast it should feel, for everything that sells speed: camera, motion blur, rain, wind. Written once per step. */
+export interface SpeedFeel {
+  /** 0..1, not linear: nearly 0 up to 100 km/h, about 0.2 at 150, 0.6 at 200 and 1 at full boost. */
+  speed: number;
+  /** 0..1, how hard the boost is firing. */
+  boost: number;
+  /** -1 hardest braking .. 1 hardest launch, smoothed. */
+  accel: number;
 }
 
 export type GameMode = 'menu' | 'playing' | 'paused' | 'crashed';
@@ -98,6 +114,7 @@ export interface SimState {
   mode: GameMode;
   readonly player: PlayerState;
   readonly traffic: readonly TrafficCarState[];
+  readonly feel: Readonly<SpeedFeel>;
   score: number;
   combo: number;
   nearMisses: number;

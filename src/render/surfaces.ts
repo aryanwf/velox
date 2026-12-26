@@ -1,6 +1,22 @@
-import { MeshLambertMaterial, MeshStandardMaterial, type Material, type WebGLProgramParametersWithUniforms } from 'three';
+import {
+  MeshLambertMaterial,
+  MeshStandardMaterial,
+  type IUniform,
+  type Material,
+  type Matrix4,
+  type Texture,
+  type WebGLProgramParametersWithUniforms,
+} from 'three';
 import type { SharedUniforms, SurfaceFactory, WetKind } from '../core/types';
 import { PUDDLE_TILE } from '../core/wetness';
+import { WAVE_RANGE } from './waves';
+
+/** Only the road shader needs these, so they are not shared with the other teams. */
+export interface RoadUniforms {
+  readonly uWaves: IUniform<Texture | null>;
+  readonly uReflectionDepth: IUniform<Texture | null>;
+  readonly uReflectionInverse: IUniform<Matrix4>;
+}
 
 const VERTEX_HEAD = /* glsl */ `
 varying vec3 vNsrStraight;
@@ -59,32 +75,103 @@ float nsrNoise(vec2 p) {
 }
 `;
 
+const ROAD_HEAD = /* glsl */ `
+uniform sampler2D uWaves;
+uniform sampler2D uReflectionDepth;
+uniform mat4 uReflectionInverse;
+
+/** Adds one layer of waves of the given steepness: xy is the slope, z the variance too fine to see from here. */
+void nsrWaves(inout vec3 water, vec2 uv, float steepness) {
+  vec3 w = texture2D(uWaves, uv).xyz;
+  vec2 slope = (w.xy - 0.5) * ${(2 * WAVE_RANGE).toFixed(1)};
+  float hidden = max(w.z * ${(2 * WAVE_RANGE).toFixed(1)} - 0.5 * dot(slope, slope), 0.0);
+  water += vec3(slope * steepness, hidden * steepness * steepness);
+}
+
+/** Rings from raindrops, one drop per cell. A whole number of cells per metre keeps them steady at an origin shift. */
+vec2 nsrRings(vec2 p, float cells) {
+  p *= cells;
+  vec2 id = floor(p);
+  id.y = mod(id.y, 1024.0);
+  float seed = nsrHash(id + cells);
+  float clock = uTime * 1.4 + seed * 7.0;
+  float age = fract(clock);
+  float drop = nsrHash(id + floor(clock) * 1.7 + 3.1);
+  vec2 centre = 0.35 + 0.3 * vec2(drop, fract(drop * 57.3));
+  vec2 d = fract(p) - centre;
+  float r = length(d);
+  float wave = (r - age * 0.33) * 26.0;
+  return d / max(r, 0.001) * wave * exp(-wave * wave) * (1.0 - age) * (1.0 - age) * step(0.35, seed);
+}
+
+vec2 nsrMirrorUv(vec3 view, vec2 slope, float reach) {
+  vec3 ray = reflect(-view, normalize(vec3(-slope.x, 1.0, -slope.y)));
+  ray.y = max(ray.y, 0.01);
+  vec4 p = uReflectionMatrix * vec4(vNsrWorld + ray * reach, 1.0);
+  return p.xy / p.w;
+}
+
+/** Metres from the road to whatever the mirror shows there. */
+float nsrReachAt(vec2 uv) {
+  vec4 hit = uReflectionInverse * vec4(uv, texture2D(uReflectionDepth, uv).r, 1.0);
+  return clamp(distance(hit.xyz / hit.w, vNsrWorld), 0.2, 80.0);
+}
+`;
+
 const ROAD_WET = /* glsl */ `
 float nsrPuddle = texture2D(uPuddleMap, vNsrStraight.xz / ${PUDDLE_TILE.toFixed(1)}).r;
-float nsrWet = uWetness * mix(0.25, 1.0, nsrPuddle);
+// A thin film reaches further than the standing water that the simulation feels.
+nsrPuddle = smoothstep(0.06, 0.4, nsrPuddle + 0.16 * (nsrNoise(vNsrStraight.xz * 3.0) - 0.5));
+float nsrWet = uWetness * mix(0.3, 1.0, nsrPuddle);
 diffuseColor.rgb *= mix(1.0, 0.35, nsrWet);
 roughnessFactor = mix(roughnessFactor * uRoadRoughness, 0.1, uWetness * nsrPuddle);
 `;
 
+/**
+ * The view ray is reflected off the actual water slope and followed as far as the mirrored object is away,
+ * so reflections stay sharp at the contact point and stretch into vertical streaks for tall, distant lights.
+ */
+const ROAD_REFLECTION = /* glsl */ `
+if (uReflectionStrength > 0.0) {
+  vec3 nsrView = normalize(cameraPosition - vNsrWorld);
+  vec2 nsrPos = vNsrStraight.xz;
+  vec3 nsrWater = vec3(0.0);
+  float nsrChop = mix(0.35, 1.0, nsrPuddle);
+  nsrWaves(nsrWater, nsrPos / 2.0 + uTime * vec2(0.13, 0.21), 0.026 * uRipple * nsrChop);
+  nsrWaves(nsrWater, nsrPos.yx / 8.0 - uTime * vec2(0.05, 0.03), mix(0.0025, 0.022, uRipple));
+  float nsrPixel = max(length(dFdx(nsrPos)), length(dFdy(nsrPos)));
+  float nsrNear = uRipple * smoothstep(0.035, 0.006, nsrPixel);
+  if (nsrNear > 0.0) nsrWater.xy += (nsrRings(nsrPos, 2.0) + nsrRings(nsrPos + 0.37, 3.0)) * 0.3 * nsrNear;
+  // Damp asphalt is rough at a scale far below a pixel.
+  nsrWater.z += pow(mix(0.11, 0.004 + 0.018 * uRipple, nsrPuddle), 2.0);
+
+  // Twice, because the bent ray usually ends on a different object than the straight one.
+  float nsrReach = nsrReachAt(nsrMirrorUv(nsrView, vec2(0.0), 1.0));
+  nsrReach = nsrReachAt(nsrMirrorUv(nsrView, nsrWater.xy, nsrReach));
+
+  vec2 nsrAlong = normalize(nsrView.xz) * sqrt(nsrWater.z);
+  vec2 nsrA = nsrMirrorUv(nsrView, nsrWater.xy - nsrAlong, nsrReach);
+  vec2 nsrB = nsrMirrorUv(nsrView, nsrWater.xy + nsrAlong, nsrReach);
+  vec2 nsrMid = 0.5 * (nsrA + nsrB);
+  vec2 nsrStep = 0.4 * (nsrB - nsrA);
+  // Anisotropic filtering smears along the streak only, so its width stays that of the light.
+  vec2 nsrWide = vec2(max(length(nsrStep) * 0.12, 0.0004), 0.0);
+  vec2 nsrLong = vec2(nsrStep.x, abs(nsrStep.y) < 0.0004 ? 0.0004 : nsrStep.y);
+  vec3 nsrMirror = 0.33 * (textureGrad(uReflectionMap, nsrMid - 0.5 * nsrStep, nsrWide, nsrLong).rgb
+      + textureGrad(uReflectionMap, nsrMid + 0.5 * nsrStep, nsrWide, nsrLong).rgb)
+    + 0.17 * (textureGrad(uReflectionMap, nsrMid - 1.6 * nsrStep, nsrWide, nsrLong).rgb
+      + textureGrad(uReflectionMap, nsrMid + 1.6 * nsrStep, nsrWide, nsrLong).rgb);
+
+  float nsrFacing = clamp(dot(nsrView, normalize(vec3(-nsrWater.x, 1.0, -nsrWater.y))), 0.0, 1.0);
+  float nsrFresnel = 0.035 + 0.965 * pow(1.0 - nsrFacing, 3.3);
+  // The mirror already shows the lamps; their analytic highlight would draw them a second time as a pale round patch.
+  outgoingLight -= totalSpecular * uReflectionStrength;
+  outgoingLight = mix(outgoingLight, nsrMirror, nsrFresnel * mix(nsrWet, uWetness, 0.6 * nsrFresnel) * uReflectionStrength);
+}
+`;
 const SURFACE_WET = /* glsl */ `
 diffuseColor.rgb *= mix(1.0, 0.75, uWetness);
 roughnessFactor *= mix(1.0, 0.7, uWetness);
-`;
-
-const ROAD_REFLECTION = /* glsl */ `
-if (uReflectionStrength > 0.0) {
-  vec4 nsrProj = uReflectionMatrix * vec4(vNsrWorld, 1.0);
-  vec2 nsrUv = nsrProj.xy / nsrProj.w;
-  float nsrBand = nsrNoise(vec2(vNsrStraight.x * 1.6, vNsrStraight.z * 5.0 + uTime * 3.0));
-  float nsrFine = nsrNoise(vec2(vNsrStraight.x * 5.0 - uTime, vNsrStraight.z * 14.0));
-  float nsrShift = (nsrBand * 0.65 + nsrFine * 0.35 - 0.5) * 0.22 * uRipple;
-  vec3 nsrMirror = 0.5 * texture2D(uReflectionMap, nsrUv + vec2(0.0, nsrShift)).rgb
-    + 0.25 * texture2D(uReflectionMap, nsrUv + vec2(0.002 * uRipple, nsrShift * 1.6)).rgb
-    + 0.25 * texture2D(uReflectionMap, nsrUv + vec2(-0.002 * uRipple, nsrShift * 0.4)).rgb;
-  float nsrFacing = clamp(normalize(cameraPosition - vNsrWorld).y, 0.0, 1.0);
-  float nsrFresnel = mix(0.15, 0.95, pow(1.0 - nsrFacing, 3.0));
-  outgoingLight = mix(outgoingLight, nsrMirror, clamp(nsrFresnel * nsrWet * uReflectionStrength, 0.0, 1.0));
-}
 `;
 
 function replaceOnce(source: string, chunk: string, code: string): string {
@@ -93,7 +180,7 @@ function replaceOnce(source: string, chunk: string, code: string): string {
   return source.replace(token, () => code.replace('$CHUNK', token));
 }
 
-export function createSurfaces(uniforms: SharedUniforms): SurfaceFactory {
+export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms): SurfaceFactory {
   function bendVertex(shader: WebGLProgramParametersWithUniforms): void {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = VERTEX_HEAD + replaceOnce(shader.vertexShader, 'project_vertex', VERTEX_BEND);
@@ -113,7 +200,8 @@ export function createSurfaces(uniforms: SharedUniforms): SurfaceFactory {
       material.onBeforeCompile = (shader) => {
         extension?.patch(shader);
         bendVertex(shader);
-        let fragment = FRAGMENT_HEAD + shader.fragmentShader;
+        if (wet === 'road') Object.assign(shader.uniforms, road);
+        let fragment = FRAGMENT_HEAD + (wet === 'road' ? ROAD_HEAD : '') + shader.fragmentShader;
         const wetCode = wet === 'road' ? ROAD_WET : wet === 'surface' ? SURFACE_WET : '';
         fragment = replaceOnce(fragment, 'roughnessmap_fragment', `$CHUNK\n${wetCode}`);
         fragment = replaceOnce(
