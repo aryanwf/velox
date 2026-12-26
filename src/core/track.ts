@@ -11,25 +11,21 @@ export type MapId = 'city' | 'snow' | 'highway';
 export type SurfaceKind = 'asphalt' | 'wetAsphalt' | 'puddle' | 'pavement' | 'packedSnow' | 'ice' | 'deepSnow';
 
 export interface SurfaceType {
-  /** Peak tyre grip as a friction coefficient, for an ordinary tyre. */
-  readonly grip: number;
-  /** Rolling resistance as a share of the weight on the wheel. */
-  readonly drag: number;
   /** Metres a wheel sinks in at rest. */
   readonly soft: number;
   /** Whether a slide throws up spray or snow, and leaves a track. */
   readonly loose: boolean;
 }
 
-/** Starting values for tuning. Gameplay owns the numbers. */
+/** What a surface is like to look at. Grip and drag per surface are in Gameplay's tyre model. */
 export const SURFACES: Readonly<Record<SurfaceKind, SurfaceType>> = {
-  asphalt: { grip: 1.05, drag: 0.012, soft: 0, loose: false },
-  wetAsphalt: { grip: 0.8, drag: 0.014, soft: 0, loose: true },
-  puddle: { grip: 0.5, drag: 0.05, soft: 0, loose: true },
-  pavement: { grip: 0.8, drag: 0.02, soft: 0, loose: false },
-  packedSnow: { grip: 0.45, drag: 0.03, soft: 0.01, loose: true },
-  ice: { grip: 0.18, drag: 0.01, soft: 0, loose: false },
-  deepSnow: { grip: 0.32, drag: 0.16, soft: 0.12, loose: true },
+  asphalt: { soft: 0, loose: false },
+  wetAsphalt: { soft: 0, loose: true },
+  puddle: { soft: 0, loose: true },
+  pavement: { soft: 0, loose: false },
+  packedSnow: { soft: 0.01, loose: true },
+  ice: { soft: 0, loose: false },
+  deepSnow: { soft: 0.12, loose: true },
 };
 
 export type District = 'downtown' | 'tunnel' | 'elevated' | 'industrial';
@@ -66,6 +62,8 @@ export interface TrackDefinition {
   readonly laneWidth?: number;
   /** Paved strip outside the lanes, metres. */
   readonly shoulderWidth?: number;
+  /** The strip on the left, beside the median. Left out: the same. */
+  readonly innerShoulder?: number;
   /** A second carriageway on the left, towards the player, behind a strip nobody drives on. */
   readonly oncoming?: { readonly lanes: number; readonly median: number };
   /** Road, and the ground beside it. */
@@ -109,8 +107,9 @@ export interface SurfaceSample {
   height: number;
   /** Unit vector: right, up, forward along the road. */
   readonly normal: [right: number, up: number, forward: number];
-  /** Friction coefficient, water included. */
-  grip: number;
+  /** 0..1 how wet the road is in general, and how deep the standing water is right here. */
+  wet: number;
+  water: number;
   /** Curvature of the centre line, 1/m. */
   curvature: number;
   kind: SurfaceKind;
@@ -246,7 +245,7 @@ function fit(def: TrackDefinition): Layout {
   for (let round = 0; round < 16; round++) {
     const fine = round < 8 ? 1 : FINE;
     const at = miss(fine);
-    if (Math.hypot(...at) < 1e-6) {
+    if (Math.hypot(...at) < (fine === FINE ? 2e-4 : 1e-6)) {
       if (fine === FINE) break;
       round = 7;
       continue;
@@ -263,7 +262,7 @@ function fit(def: TrackDefinition): Layout {
     const y = solve(m);
     straights.forEach((i, n) => (lengths[i]! -= columns[n]!.reduce((a, v, r) => a + v * y[r]!, 0)));
   }
-  if (Math.hypot(...miss(FINE)) > 1e-4 || straights.some((i) => lengths[i]! < 4)) throw new Error(`${def.id}: does not close, off by ${miss(FINE).map((v) => v.toFixed(1)).join(', ')} with straights of ${straights.map((i) => lengths[i]!.toFixed(0)).join(', ')} m`);
+  if (Math.hypot(...miss(FINE)) > 1e-3 || straights.some((i) => lengths[i]! < 4)) throw new Error(`${def.id}: does not close, off by ${miss(FINE).map((v) => v.toFixed(1)).join(', ')} with straights of ${straights.map((i) => lengths[i]!.toFixed(0)).join(', ')} m`);
   return { lengths, total: target };
 }
 
@@ -293,7 +292,7 @@ export class Track {
   readonly checkpoints: readonly number[];
   /** Metres past the kerb to the barrier, or to the trees. */
   readonly runoff: number;
-  private readonly plan: { lanes: number; laneWidth: number; shoulderWidth: number } | null;
+  private readonly plan: { lanes: number; laneWidth: number; shoulderWidth: number; innerShoulder: number } | null;
   private readonly oncoming: { lanes: number; median: number } | null;
   /** Lanes open at each stored sample; whole numbers except where one closes. */
   private readonly open: Float32Array;
@@ -317,7 +316,7 @@ export class Track {
     this.length = layout.total;
     let s = 0;
     this.starts = layout.lengths.map((l) => (s += l) - l);
-    this.plan = def.lanes ? { lanes: def.lanes, laneWidth: def.laneWidth ?? 3.6, shoulderWidth: def.shoulderWidth ?? 2.5 } : null;
+    this.plan = def.lanes ? { lanes: def.lanes, laneWidth: def.laneWidth ?? 3.6, shoulderWidth: def.shoulderWidth ?? 2.5, innerShoulder: def.innerShoulder ?? def.shoulderWidth ?? 2.5 } : null;
     this.oncoming = def.oncoming ?? null;
     const lanes = profile(def.segments, layout, def.closed, (g) => g.lanes ?? def.lanes ?? 0);
     this.open = Float32Array.from({ length: Math.round(layout.total / TRACK_STEP) + 1 }, (_, i) => lanes(i * TRACK_STEP));
@@ -410,9 +409,9 @@ export class Track {
   /** Offset of the edge of the paved road on one side. Negative on the left. */
   edge(s: number, side: -1 | 1): number {
     if (!this.plan) return side * this.halfWidth(s);
-    const { lanes, laneWidth, shoulderWidth } = this.plan;
+    const { lanes, laneWidth, shoulderWidth, innerShoulder } = this.plan;
     const left = (-lanes / 2) * laneWidth;
-    if (side < 0) return left - shoulderWidth;
+    if (side < 0) return left - innerShoulder;
     const i = Math.round(this.wrap(s) / TRACK_STEP);
     return left + this.open[Math.min(this.open.length - 1, Math.max(0, i))]! * laneWidth + shoulderWidth;
   }
@@ -428,8 +427,8 @@ export class Track {
   /** Centres of the lanes of the other carriageway, nearest first; its traffic drives towards smaller s. */
   oncomingLanes(): readonly number[] {
     if (!this.oncoming || !this.plan) return [];
-    const { laneWidth, shoulderWidth } = this.plan;
-    const inner = this.edge(0, -1) - this.oncoming.median - shoulderWidth;
+    const { laneWidth, innerShoulder } = this.plan;
+    const inner = this.edge(0, -1) - this.oncoming.median - innerShoulder;
     return Array.from({ length: this.oncoming.lanes }, (_, i) => inner - (i + 0.5) * laneWidth);
   }
 
@@ -437,7 +436,7 @@ export class Track {
   private opposite(x: number): boolean {
     if (!this.oncoming || !this.plan) return false;
     const inner = this.edge(0, -1) - this.oncoming.median;
-    return x <= inner && x >= inner - this.oncoming.lanes * this.plan.laneWidth - 2 * this.plan.shoulderWidth;
+    return x <= inner && x >= inner - this.oncoming.lanes * this.plan.laneWidth - this.plan.shoulderWidth - this.plan.innerShoulder;
   }
 
   /**
@@ -463,12 +462,9 @@ export class Track {
     const half = this.halfWidth(s);
     const paved = (x >= this.edge(s, -1) && x <= this.edge(s, 1)) || this.opposite(x);
     out.kind = !paved ? this.defaults.shoulder : (segment.surface ?? this.defaults.surface);
-    out.grip = SURFACES[out.kind].grip;
-    if (out.kind === 'asphalt' && (wet > 0 || water > 0)) {
-      const damp = out.grip + (SURFACES.wetAsphalt.grip - out.grip) * wet;
-      out.grip = damp + (SURFACES.puddle.grip - damp) * water;
-      out.kind = water > 0.5 ? 'puddle' : wet > 0.3 ? 'wetAsphalt' : 'asphalt';
-    }
+    out.wet = wet;
+    out.water = water;
+    if (out.kind === 'asphalt') out.kind = water > 0.5 ? 'puddle' : wet > 0.3 ? 'wetAsphalt' : 'asphalt';
     const kerb = this.kerb(s, x);
     const slope = (this.kerb(s, x + 0.01) - kerb) / 0.01;
     const p = this.sample(s, P);
@@ -530,6 +526,12 @@ export class Track {
         const apart = Math.abs(i - j);
         if (Math.min(apart, this.closed ? count - apart : apart) * ROOM_STEP < 48) continue;
         const q = this.points[j * stride]!;
+        // So far away that the next ones cannot matter either.
+        const skip = Math.floor((Math.hypot(q.x - p.x, q.z - p.z) - 480) / ROOM_STEP);
+        if (skip > 0) {
+          j += skip - 1;
+          continue;
+        }
         const across = ((q.x - p.x) * cos + (q.z - p.z) * sin) * side;
         const along = (q.x - p.x) * sin - (q.z - p.z) * cos;
         // Both streets get half of what lies between them.

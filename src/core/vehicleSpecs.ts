@@ -1,57 +1,100 @@
-import type { AttachPoint, Vec3, VehicleSpec } from './types';
+import type { AttachPoint, Vec3, VehicleSpec, WheelSpec } from './types';
+import type { VehicleModelId } from './vehicleConfig';
 
-const corners = (x: number, y: number, z: number): readonly Vec3[] => [
-  [-x, y, -z],
-  [x, y, -z],
-  [-x, y, z],
-  [x, y, z],
-];
+interface Axle {
+  /** Distance of the axle from the middle of the car; - is ahead. */
+  readonly z: number;
+  /** Between the middles of the tyres. */
+  readonly track: number;
+  readonly radius: number;
+  readonly width: number;
+  readonly driven: boolean;
+}
 
-/** Sizes shared by game (hit boxes) and vehicles (models have to fit). */
-export const HERO_SPEC: VehicleSpec = {
-  name: 'hero',
-  length: 4.6,
-  width: 2,
-  height: 1.5,
-  hoverHeight: 0.3,
-  pods: [
-    [-0.69, 0.38, -1.75],
-    [0.69, 0.38, -1.75],
-    [-0.76, 0.38, 1.77],
-    [0.76, 0.38, 1.77],
-  ],
-  thrusters: [
-    [-0.31, 0.43, 2.3],
-    [0.31, 0.43, 2.3],
-  ],
-  mass: 1350,
+interface Layout {
+  readonly name: string;
+  readonly length: number;
+  readonly width: number;
+  readonly height: number;
+  readonly clearance: number;
+  readonly mass: number;
+  readonly front: Axle;
+  readonly rear: Axle;
+  /** Height of the centre of gravity, and the share of the weight on the front axle. */
+  readonly cog: readonly [height: number, front: number];
+}
+
+/** Everything that follows from the axles is worked out here, so it cannot disagree. */
+function car({ name, length, width, height, clearance, mass, front, rear, cog }: Layout): VehicleSpec {
+  const wheel = (a: Axle, side: number, steered: boolean): WheelSpec => ({
+    position: [(side * a.track) / 2, a.radius, a.z],
+    radius: a.radius,
+    width: a.width,
+    steered,
+    driven: a.driven,
+  });
+  const wheels = [wheel(front, -1, true), wheel(front, 1, true), wheel(rear, -1, false), wheel(rear, 1, false)];
+  const wheelbase = rear.z - front.z;
+  return {
+    name, length, width, height, mass, wheels, wheelbase,
+    hoverHeight: clearance,
+    trackFront: front.track,
+    trackRear: rear.track,
+    centreOfGravity: [0, cog[0], rear.z - wheelbase * cog[1]],
+    pods: wheels.map((w) => w.position),
+    thrusters: [],
+  };
+}
+
+const axle = (z: number, track: number, radius: number, width: number, driven: boolean): Axle => ({ z, track, radius, width, driven });
+
+/** Playable cars. Sizes are shared by game (physics, hit boxes) and vehicles (models have to fit). */
+export const PLAYER_SPECS: Readonly<Record<VehicleModelId, VehicleSpec>> = {
+  /** Mid-engined supercar. */
+  h7: {
+    ...car({ name: 'h7', length: 4.6, width: 2, height: 1.18, clearance: 0.11, mass: 1420, front: axle(-1.4, 1.7, 0.335, 0.255, false), rear: axle(1.3, 1.63, 0.355, 0.325, true), cog: [0.45, 0.42] }),
+    // The hover physics is tuned to these; `wheels` is what counts from now on.
+    pods: [[-0.69, 0.38, -1.75], [0.69, 0.38, -1.75], [-0.76, 0.38, 1.77], [0.76, 0.38, 1.77]],
+  },
+  hatch: car({ name: 'hatch', length: 4.25, width: 1.84, height: 1.42, clearance: 0.13, mass: 1390, front: axle(-1.28, 1.58, 0.325, 0.235, true), rear: axle(1.34, 1.56, 0.325, 0.235, false), cog: [0.53, 0.61] }),
+  muscle: car({ name: 'muscle', length: 4.85, width: 1.95, height: 1.33, clearance: 0.14, mass: 1720, front: axle(-1.45, 1.62, 0.345, 0.255, false), rear: axle(1.35, 1.62, 0.355, 0.305, true), cog: [0.54, 0.54] }),
+  rally: car({ name: 'rally', length: 4.55, width: 1.87, height: 1.47, clearance: 0.16, mass: 1480, front: axle(-1.37, 1.6, 0.33, 0.245, true), rear: axle(1.3, 1.6, 0.33, 0.245, true), cog: [0.52, 0.57] }),
+  gt: car({ name: 'gt', length: 4.65, width: 1.94, height: 1.28, clearance: 0.12, mass: 1590, front: axle(-1.42, 1.66, 0.345, 0.265, false), rear: axle(1.28, 1.63, 0.355, 0.305, true), cog: [0.48, 0.49] }),
+  hyper: car({ name: 'hyper', length: 4.72, width: 2.04, height: 1.12, clearance: 0.09, mass: 1360, front: axle(-1.44, 1.73, 0.345, 0.265, true), rear: axle(1.31, 1.67, 0.36, 0.345, true), cog: [0.42, 0.43] }),
 };
 
-/** Rest positions of the hero's named points, in vehicle space. */
+export const HERO_SPEC: VehicleSpec = PLAYER_SPECS.h7;
+
+/** Rest positions of the #07's named points, in vehicle space. */
 export const HERO_ATTACH: Readonly<Record<AttachPoint, Vec3>> = {
-  thruster_L: [-0.31, 0.43, 2.3],
-  thruster_R: [0.31, 0.43, 2.3],
-  pod_FL: [-0.69, 0.38, -1.75],
-  pod_FR: [0.69, 0.38, -1.75],
-  pod_RL: [-0.76, 0.38, 1.77],
-  pod_RR: [0.76, 0.38, 1.77],
-  tail_L: [-0.78, 0.82, 2.25],
-  tail_R: [0.78, 0.82, 2.25],
-  spark_FL: [-0.85, 0.55, -2.2],
-  spark_FR: [0.85, 0.55, -2.2],
-  spark_RL: [-0.95, 0.6, 2.15],
-  spark_RR: [0.95, 0.6, 2.15],
-  spark_L: [-0.98, 0.55, 0],
-  spark_R: [0.98, 0.55, 0],
+  exhaust_L: [-0.12, 0.5, 2.27],
+  exhaust_R: [0.12, 0.5, 2.27],
+  thruster_L: [-0.12, 0.5, 2.27],
+  thruster_R: [0.12, 0.5, 2.27],
+  wheel_FL: HERO_SPEC.wheels[0]!.position,
+  wheel_FR: HERO_SPEC.wheels[1]!.position,
+  wheel_RL: HERO_SPEC.wheels[2]!.position,
+  wheel_RR: HERO_SPEC.wheels[3]!.position,
+  cockpit: [-0.36, 0.98, 0.02],
+  head_L: [-0.72, 0.6, -2.05],
+  head_R: [0.72, 0.6, -2.05],
+  tail_L: [-0.76, 0.76, 2.24],
+  tail_R: [0.76, 0.76, 2.24],
+  spark_FL: [-0.85, 0.3, -2.15],
+  spark_FR: [0.85, 0.3, -2.15],
+  spark_RL: [-0.92, 0.35, 2.15],
+  spark_RR: [0.92, 0.35, 2.15],
+  spark_L: [-0.98, 0.3, 0],
+  spark_R: [0.98, 0.3, 0],
 };
 
 export const TRAFFIC_SPECS: readonly VehicleSpec[] = [
-  { name: 'coupe', length: 4.6, width: 1.9, height: 1.45, hoverHeight: 0.3, pods: corners(0.75, 0.36, 1.6), thrusters: [], mass: 1300 },
-  { name: 'van', length: 5.4, width: 2.05, height: 2.6, hoverHeight: 0.35, pods: corners(0.8, 0.4, 1.9), thrusters: [], mass: 2100 },
-  { name: 'truck', length: 8.5, width: 2.5, height: 3.6, hoverHeight: 0.4, pods: corners(1, 0.45, 3.2), thrusters: [], mass: 7500 },
-  { name: 'sedan', length: 4.9, width: 1.95, height: 1.65, hoverHeight: 0.3, pods: corners(0.76, 0.36, 1.7), thrusters: [], mass: 1600 },
-  { name: 'suv', length: 4.8, width: 2, height: 1.95, hoverHeight: 0.35, pods: corners(0.78, 0.4, 1.6), thrusters: [], mass: 1950 },
-  { name: 'bus', length: 11, width: 2.55, height: 3.5, hoverHeight: 0.4, pods: corners(1, 0.45, 4), thrusters: [], mass: 11000 },
+  car({ name: 'coupe', length: 4.6, width: 1.9, height: 1.32, clearance: 0.13, mass: 1450, front: axle(-1.4, 1.62, 0.34, 0.245, false), rear: axle(1.35, 1.6, 0.34, 0.265, true), cog: [0.5, 0.53] }),
+  car({ name: 'van', length: 5.4, width: 2.05, height: 2.45, clearance: 0.19, mass: 2100, front: axle(-1.8, 1.74, 0.355, 0.225, true), rear: axle(1.6, 1.72, 0.355, 0.225, false), cog: [0.85, 0.56] }),
+  car({ name: 'truck', length: 8.5, width: 2.5, height: 3.5, clearance: 0.3, mass: 7500, front: axle(-3.05, 2.1, 0.48, 0.28, false), rear: axle(1.95, 1.86, 0.48, 0.58, true), cog: [1.3, 0.4] }),
+  car({ name: 'sedan', length: 4.9, width: 1.95, height: 1.48, clearance: 0.15, mass: 1650, front: axle(-1.5, 1.64, 0.34, 0.235, false), rear: axle(1.4, 1.64, 0.34, 0.235, true), cog: [0.55, 0.52] }),
+  car({ name: 'suv', length: 4.8, width: 2, height: 1.75, clearance: 0.2, mass: 1950, front: axle(-1.44, 1.68, 0.375, 0.255, true), rear: axle(1.4, 1.68, 0.375, 0.255, true), cog: [0.68, 0.53] }),
+  car({ name: 'bus', length: 11, width: 2.55, height: 3.2, clearance: 0.27, mass: 11000, front: axle(-2.95, 2.14, 0.49, 0.29, false), rear: axle(2.85, 1.88, 0.49, 0.6, true), cog: [1.2, 0.36] }),
 ];
 
 /** Relative spawn frequency, same order as TRAFFIC_SPECS. */

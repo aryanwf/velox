@@ -57,9 +57,9 @@ const LEFT = -0.06;
 const RIGHT = 0.06;
 
 /** Through the forest, down to the lake, across the ice and up the other side. About 4 km. */
-const frostline: TrackDefinition = {
-  id: 'frostline',
-  name: 'Frostline',
+const tarnwood: TrackDefinition = {
+  id: 'tarnwood',
+  name: 'Tarnwood',
   map: 'snow',
   closed: false,
   halfWidth: 4.5,
@@ -100,33 +100,7 @@ const frostline: TrackDefinition = {
   ],
 };
 
-/** Placeholder for the Highway team: long banked bends, gentle gradients, and a lane that closes and opens again. */
-const northline: TrackDefinition = {
-  id: 'northline',
-  name: 'Northline',
-  map: 'highway',
-  closed: false,
-  lanes: 4,
-  laneWidth: 3.6,
-  shoulderWidth: 2.8,
-  oncoming: { lanes: 4, median: 5 },
-  runoff: 0.4,
-  segments: [
-    straight(700),
-    bend(35, 1200, { ease: 200, bank: 0.035, climb: 8 }),
-    straight(600, { ease: 200, climb: 6 }),
-    bend(-55, 900, { ease: 200, bank: -0.045, climb: -10 }),
-    straight(700, { ease: 200, lanes: 3 }),
-    bend(40, 1000, { ease: 200, bank: 0.04, lanes: 3, climb: 5 }),
-    straight(900, { ease: 200, climb: -12 }),
-    bend(-30, 1500, { ease: 200, bank: -0.03 }),
-    straight(600, { ease: 200, climb: 9 }),
-    bend(45, 850, { ease: 200, bank: 0.045 }),
-    straight(1200, { ease: 200 }),
-  ],
-};
-
-export const TRACKS: Readonly<Record<string, TrackDefinition>> = { boulevard, proving, frostline, northline };
+export const TRACKS: Readonly<Record<string, TrackDefinition>> = { boulevard, proving, tarnwood };
 export const DEFAULT_TRACK = 'boulevard';
 
 const built = new Map<string, Track>();
