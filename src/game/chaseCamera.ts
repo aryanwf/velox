@@ -40,15 +40,18 @@ export function updateChaseCamera(ctx: GameContext, frame: FrameInfo, motion: Ca
   const mix = (a: number, b: number) => a + (b - a) * frame.alpha;
   const view = camera.aspect < 1 ? PORTRAIT : LANDSCAPE;
   const { speed } = feel;
-  camera.fov = view.fov + (view.widen * speed + view.widenLate * speed * speed + 5 * feel.boost) * TUNING.cameraFov * comfort.fov;
+  camera.fov = view.fov + (view.widen * speed + view.widenLate * speed * speed) * TUNING.cameraFov * comfort.fov;
   const height = view.height - view.drop * speed;
   const gap = Math.max(closestGap(camera.fov, height), view.gap + view.stretch * speed + mix(motion.prevPull, motion.pull));
+  // Swings around the middle of the car, so that the tail stays in the frame in a slide.
+  const yaw = mix(motion.prevYaw, motion.yaw);
+  const arm = HERO_SPEC.length / 2 + gap;
   camera.position.set(
-    mix(motion.prevX, motion.x),
+    mix(motion.prevX, motion.x) + Math.sin(yaw) * arm,
     height + mix(motion.prevShake, motion.shake) * comfort.shake,
-    space.toZ(s) + HERO_SPEC.length / 2 + gap,
+    space.toZ(s) + Math.cos(yaw) * arm,
   );
   const pitch = Math.atan((1 - 2 * HORIZON) * Math.tan((camera.fov * Math.PI) / 360));
-  camera.rotation.set(-pitch, 0, 0);
+  camera.rotation.set(-pitch, yaw, 0, 'YXZ');
   camera.updateProjectionMatrix();
 }

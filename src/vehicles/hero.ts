@@ -138,6 +138,8 @@ export function createHero(ctx: GameContext): Hero {
       group.rotation.set(player.pitch, yaw, -player.roll, 'YXZ');
       // Stays flat on the ground whatever the body does.
       shadow.position.y = 0.012 - player.bob;
+      // On the street, render draws the shade under every car.
+      shadow.visible = materials.uniforms.uStudio.value > 0.5;
       shadow.rotation.set(-player.pitch, 0, player.roll);
       group.updateMatrixWorld();
       materials.uniforms.uCarInverse.value.copy(group.matrixWorld).invert();
@@ -154,7 +156,8 @@ export function createHero(ctx: GameContext): Hero {
         const side = position[0] < 0 ? -1 : 1;
         hub.position.y = position[1] + travel;
         hub.rotation.set(0, -steer, -side * (wheel?.camber ?? -0.018), 'YXZ');
-        spinner.rotation.set(-side * (spin % (2 * Math.PI)), side < 0 ? Math.PI : 0, 0, 'XYZ');
+        // Turns about the axle of the hub, which points right on both sides, so the sign is the same.
+        spinner.rotation.set(-(spin % (2 * Math.PI)), side < 0 ? Math.PI : 0, 0, 'XYZ');
         heat = Math.max(heat, wheel?.brakeHeat ?? 0);
       });
       column.rotation.z = -(player.wheels?.[0]?.steer ?? player.podSteer) * 7;
