@@ -1,4 +1,4 @@
-import { lerpState, type GameContext, type VehiclesModule } from '../core/types';
+import { lerpState, type GameContext, type ParkedVehicle, type VehiclesModule } from '../core/types';
 import { createFlyers } from './flyers';
 import { createHero } from './hero';
 import { createTraffic } from './traffic';
@@ -11,7 +11,9 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
   ctx.scene.add(hero.group);
   const trafficMaterials = createTrafficMaterials(ctx);
   const updateTraffic = createTraffic(ctx, trafficMaterials, MAX_TRAFFIC);
-  const updateFlyers = createFlyers(ctx, trafficMaterials);
+  const updateFlyers = ctx.track.map === 'city' ? createFlyers(ctx, trafficMaterials) : null;
+
+  let parked: readonly ParkedVehicle[] = [];
 
   return {
     hero: hero.group,
@@ -20,13 +22,16 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
     },
     applyConfig: hero.applyConfig,
     attachPoint: hero.attachPoint,
+    setParked(vehicles) {
+      parked = vehicles;
+    },
     garage: null,
     update(frame) {
       const { player } = frame.sim;
       const { s, x, yaw } = lerpState(player, frame.alpha);
       hero.update(player, x, ctx.space.toZ(s), yaw);
-      updateTraffic(frame);
-      updateFlyers(frame);
+      updateTraffic(frame, parked);
+      updateFlyers?.(frame);
     },
   };
 }

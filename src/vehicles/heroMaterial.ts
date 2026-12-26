@@ -103,7 +103,9 @@ vec3 streetReflection(vec3 from, vec3 dir, float rough, float night) {
     vec3 tint = pick > 0.9 ? vec3(0.2, 0.75, 1.0) : pick > 0.82 ? vec3(1.0, 0.2, 0.1) : vec3(1.0, 0.8, 0.52);
     dark += tint * sign_ * 1.3 / (1.0 + blur * 3.0);
   }
-  return mix(day, dark, night);
+  // Where the road's mirror image shows the real street, use that.
+  vec4 seen = nsrStreet(dir, rough);
+  return mix(mix(day, dark, night), seen.rgb, seen.a);
 }
 `;
 
@@ -262,7 +264,7 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   vec3 f0 = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor);
   reflectedLight.indirectSpecular += base * (f0 + (1.0 - f0) * grazing * (1.0 - roughnessFactor)) * open_ * (1.0 - 0.5 * roughnessFactor);
   vec3 lacquer = streetReflection(vNsrStraight, mirrored, 0.02 + 0.10 * (1.0 - coat), uNight);
-  reflectedLight.indirectSpecular += lacquer * coat * (0.04 + 0.96 * grazing) * open_;
+  reflectedLight.indirectSpecular += lacquer * coat * (0.04 + 0.09 * uWetness + 0.87 * grazing) * open_;
   // Light from the street as a whole, so the car never sinks into the dark.
   vec3 around = streetReflection(vNsrStraight, normalize(worldNormal + vec3(0.0, 0.25, 0.0)), 1.0, uNight);
   reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * 0.35;
@@ -304,9 +306,9 @@ const glassExtension: SurfaceExtension = {
         /* glsl */ `{
           vec3 toEye = normalize(cameraPosition - vNsrWorld);
           vec3 n = normalize(vStreetNormal) * (gl_FrontFacing ? 1.0 : -1.0);
-          float fresnel = 0.05 + 0.95 * pow(1.0 - clamp(dot(n, toEye), 0.0, 1.0), 5.0);
+          float fresnel = 0.13 + 0.87 * pow(1.0 - clamp(dot(n, toEye), 0.0, 1.0), 5.0);
           vec3 seen = streetReflection(vNsrStraight, reflect(-toEye, n), 0.01, uNight);
-          outgoingLight = outgoingLight * 0.4 + seen * fresnel * 1.2;
+          outgoingLight = outgoingLight * 0.4 + seen * fresnel * 1.5;
           diffuseColor.a = clamp(opacity + fresnel, 0.0, 1.0);
         }
         #include <opaque_fragment>`,

@@ -2,7 +2,7 @@ import { BoxGeometry, Color, Vector3 } from 'three';
 import { CHUNK_LENGTH } from '../core/config';
 import type { LightEmitter } from '../core/lights';
 import { LAYER } from '../core/stages';
-import type { GameContext, Placement, WorldModule } from '../core/types';
+import type { GameContext, ParkedVehicle, Placement, WorldModule } from '../core/types';
 import { FACADE_ATTRIBUTES, facadeExtension } from './facade';
 import { createGround } from './ground';
 import { findStretch } from './districts';
@@ -81,7 +81,9 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
 };
 
 /** Parts that join up along the road, so they have to bend with it. */
-const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence']);
+const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence', 'scaffold']);
+/** Metres ahead at which parked vehicles are still drawn. */
+const PARKED_REACH = 256;
 
 interface Slot {
   readonly plan: ChunkPlan;
@@ -141,15 +143,19 @@ export function createWorld(ctx: GameContext): WorldModule {
   let drawnFirst = Number.NaN;
   let drawnOrigin = Number.NaN;
 
+  const parked: ParkedVehicle[] = [];
+
   /** Copies every chunk in reach into the pools. Runs when a chunk is replaced or the origin moves. */
   function pack(first: number): void {
     const pools = [facades, signs, ...parts.values()];
     for (const pool of pools) pool.begin();
+    parked.length = 0;
     for (let i = 0; i < count; i++) {
       const { plan } = slots[(((first + i) % count) + count) % count] as Slot;
       const z = ctx.space.toZ(plan.index * CHUNK_LENGTH);
       facades.append(plan.facades, z);
       signs.append(plan.signs, z);
+      if (i < reach(PARKED_REACH)) for (const car of plan.parked) parked.push({ ...car, s: car.s + plan.index * CHUNK_LENGTH });
       for (const [name, list] of plan.parts) {
         const pool = parts.get(name)!;
         if (i < pool.reach) pool.append(list, z);
@@ -187,6 +193,7 @@ export function createWorld(ctx: GameContext): WorldModule {
 
   return {
     stats: { chunks: count },
+    parked,
     update({ sim }) {
       const first = Math.floor((sim.player.s - BEHIND) / CHUNK_LENGTH);
       if (first === drawnFirst && ctx.space.originS === drawnOrigin) return;

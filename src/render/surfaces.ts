@@ -13,7 +13,7 @@ import type { Placement, SharedUniforms, SurfaceFactory, WetKind } from '../core
 import { PUDDLE_TILE } from '../core/wetness';
 import { WAVE_RANGE } from './waves';
 
-/** Only the road shader needs these, so they are not shared with the other teams. */
+/** Used by the code in this file only, so they are not part of SharedUniforms. */
 export interface RoadUniforms {
   readonly uWaves: IUniform<Texture | null>;
   readonly uReflectionDepth: IUniform<Texture | null>;
@@ -136,6 +136,24 @@ uniform float uReflectionStrength;
 uniform sampler2D uPuddleMap;
 uniform sampler2D uReflectionMap;
 uniform mat4 uReflectionMatrix;
+uniform sampler2D uReflectionDepth;
+uniform mat4 uReflectionInverse;
+
+/**
+ * What a polished surface sees of the street in this direction, taken from the road's mirror image. Alpha is 0 where
+ * the mirror has no answer: behind the camera, outside its view, or where a vehicle blocks it. For vehicle materials.
+ */
+vec4 nsrStreet(vec3 dir, float rough) {
+  if (uReflectionStrength <= 0.0 || dir.z > -0.05 || dir.y < 0.0) return vec4(0.0);
+  vec3 eye = vec3(cameraPosition.x, -cameraPosition.y, cameraPosition.z);
+  vec4 p = uReflectionMatrix * vec4(eye + dir * 60.0, 1.0);
+  vec2 uv = p.xy / p.w;
+  vec2 inside = smoothstep(vec2(0.0), vec2(0.12), uv) * smoothstep(vec2(1.0), vec2(0.88), uv);
+  vec4 hit = uReflectionInverse * vec4(uv, textureLod(uReflectionDepth, uv, 0.0).r, 1.0);
+  float clear_ = smoothstep(11.0, 17.0, distance(hit.xyz / hit.w, eye));
+  float lod = log2(1.0 + rough * float(textureSize(uReflectionMap, 0).y) * 0.35);
+  return vec4(textureLod(uReflectionMap, uv, lod).rgb, inside.x * inside.y * clear_);
+}
 
 /** Direction on the straight street to direction as drawn. */
 vec3 nsrAlongRoad(vec3 v) {
@@ -168,8 +186,6 @@ float nsrNoise(vec2 p) {
 
 const ROAD_HEAD = /* glsl */ `
 uniform sampler2D uWaves;
-uniform sampler2D uReflectionDepth;
-uniform mat4 uReflectionInverse;
 
 /** Adds one layer of waves of the given steepness: xy is the slope, z the variance too fine to see from here. */
 void nsrWaves(inout vec3 water, vec2 uv, float steepness) {
@@ -300,7 +316,7 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms): Su
       material.onBeforeCompile = (shader) => {
         extension?.patch(shader);
         placeVertex(shader, placement);
-        if (wet === 'road') Object.assign(shader.uniforms, road);
+        Object.assign(shader.uniforms, road);
         let fragment = FRAGMENT_HEAD + (wet === 'road' ? ROAD_HEAD : '') + shader.fragmentShader;
         const wetCode = wet === 'road' ? ROAD_WET : wet === 'surface' ? SURFACE_WET : '';
         fragment = replaceOnce(fragment, 'roughnessmap_fragment', `$CHUNK\n${wetCode}`);

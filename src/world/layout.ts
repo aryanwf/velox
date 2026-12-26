@@ -1,6 +1,8 @@
 import { CHUNK_LENGTH, ROAD } from '../core/config';
 import type { Rng } from '../core/rng';
 import type { Track } from '../core/track';
+import type { ParkedVehicle } from '../core/types';
+import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { districtAt, TUNNEL, type District } from './districts';
 import type { KitName } from './kit';
 import { InstanceList } from './pools';
@@ -74,6 +76,8 @@ export class ChunkPlan {
   readonly parts = new Map<KitName, InstanceList>();
   readonly lights: PlannedLight[] = Array.from({ length: MAX_SIGN_LIGHTS }, () => ({ x: 0, y: 0, z: 0, color: 0, intensity: 0 }));
   lightCount = 0;
+  /** Parked vehicles, with s measured from the start of the chunk. */
+  readonly parked: ParkedVehicle[] = [];
   /** The four lamps with real light, as x, y, z. */
   readonly lamps: number[][] = Array.from({ length: LAMPS_PER_CHUNK }, () => [0, 0, 0]);
   lampIntensity: number = LAMP.intensity;
@@ -83,6 +87,7 @@ export class ChunkPlan {
     this.signs.clear();
     for (const list of this.parts.values()) list.clear();
     this.lightCount = 0;
+    this.parked.length = 0;
   }
 
   /** `layer` -1 keeps the texture layers of the part itself. */
@@ -113,9 +118,9 @@ function style(kind: FacadeKind, rng: Rng): Style {
   const q = rng.next();
   switch (kind) {
     case FACADE.masonry:
-      return { bay: 2.6 + r, floor: 3.3 + q * 0.4, winW: 0.42, winH: 0.6, recess: 0.28, presence: 0.94 };
+      return { bay: 2.9 + r * 0.8, floor: 3.3 + q * 0.4, winW: 0.42, winH: 0.6, recess: 0.28, presence: 0.94 };
     case FACADE.fins:
-      return { bay: 1.7 + r * 0.7, floor: 3.4 + q * 0.4, winW: 0.62, winH: 0.74, recess: 0.22, presence: 0.97 };
+      return { bay: 2.9 + r * 0.9, floor: 3.4 + q * 0.4, winW: 0.72, winH: 0.74, recess: 0.22, presence: 0.97 };
     case FACADE.grid:
       return { bay: 3.3 + r, floor: 3.4 + q * 0.3, winW: 0.8, winH: 0.76, recess: 0.6, presence: 1 };
     case FACADE.ribbon:
@@ -123,7 +128,7 @@ function style(kind: FacadeKind, rng: Rng): Style {
     case FACADE.tower:
       return { bay: 2 + r * 0.9, floor: 3.1 + q * 0.4, winW: 0.5 + r * 0.2, winH: 0.5, recess: 0.16, presence: 0.98 };
     case FACADE.industrial:
-      return { bay: 3 + r * 1.2, floor: 3.7 + q * 0.4, winW: 0.36, winH: 0.56, recess: 0.3, presence: 0.42 };
+      return { bay: 3.2 + r, floor: 3.7 + q * 0.4, winW: 0.36, winH: 0.56, recess: 0.3, presence: 0.42 };
   }
 }
 
@@ -545,6 +550,41 @@ function kerbLine(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, roadw
   }
 }
 
+const typeOf = (name: string) => TRAFFIC_SPECS.findIndex((spec) => spec.name === name);
+const PARKED_DOWNTOWN = ['sedan', 'sedan', 'coupe', 'suv', 'suv', 'van'].map(typeOf);
+const PARKED_INDUSTRY = ['van', 'van', 'truck', 'suv', 'sedan'].map(typeOf);
+
+/** A row of vehicles that have settled on the pavement, right behind the kerb. Returns the metres it takes up. */
+function parkedRow(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, industrial: boolean): readonly [number, number] | null {
+  const present = rng.chance(0.55);
+  const start = rng.range(2, 34);
+  const count = 2 + rng.int(4);
+  let at = start;
+  for (let i = 0; i < count; i++) {
+    const type = rng.pick(industrial ? PARKED_INDUSTRY : PARKED_DOWNTOWN);
+    const { length, width, hoverHeight } = TRAFFIC_SPECS[type]!;
+    const gap = rng.range(0.8, 2.6);
+    const lean = rng.range(-0.03, 0.03);
+    const variant = rng.next();
+    // Lamp posts stand in the same strip: move on past them.
+    const post = Math.round((at + length / 2 - lampAt) / LAMP.spacing) * LAMP.spacing + lampAt;
+    if (at < post + 0.7 && at + length > post - 0.7) at = post + 0.7;
+    if (at + length > CHUNK_LENGTH - 1) break;
+    if (present) {
+      plan.parked.push({
+        s: at + length / 2,
+        x: side * (ROAD.halfWidth + 0.75 + width / 2),
+        y: ROAD.kerbHeight - hoverHeight * 0.7,
+        yaw: lean,
+        type,
+        variant,
+      });
+    }
+    at += length + gap;
+  }
+  return present ? [start, at] : null;
+}
+
 /** Small lit banners on the lamp posts, always at the same height. */
 function banners(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, density: number): void {
   const keep = rng.next() < 0.42 * density;
@@ -566,13 +606,15 @@ function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number, indu
   for (let z = lampAt; z < CHUNK_LENGTH; z += LAMP.spacing) plan.part('lamp', side * LAMP.poleX, y, -z, 1, 1, 1, yaw);
   kerbLine(plan, side, rng, lampAt, roadworks);
   banners(plan, side, rng, lampAt, industrial || roadworks ? 0 : density);
+  const taken = roadworks ? null : parkedRow(plan, side, rng.fork('parked'), lampAt, industrial);
+  const free = (z: number) => !taken || -z < taken[0] - 3 || -z > taken[1] + 3;
   // One larger object per third of the chunk, then small ones against the wall.
   for (let i = 0; i < 3; i++) {
     const keep = rng.next() < 0.75 * density;
     const roll = rng.next();
     const z = -((i + 0.5) * CHUNK_LENGTH) / 3 + rng.range(-5, 5);
     const tint = rng.pick([[1, 1, 1], [1.1, 0.95, 0.8], [0.8, 1, 1.1]] as const);
-    if (!keep || roadworks) continue;
+    if (!keep || roadworks || !free(z)) continue;
     if (industrial) {
       if (roll < 0.4) plan.part('barrier', kerb(1.2), y, z, 1, 1, 1, Math.PI / 2);
       else if (roll < 0.6) plan.part('container', kerb(2.2), y, z, 0.9, 0.95, 0.9, 0, rng.fork(`box-${i}`).pick(CONTAINERS));
@@ -586,7 +628,7 @@ function pavement(plan: ChunkPlan, side: number, rng: Rng, density: number, indu
     const keep = rng.next() < 0.7 * density;
     const name = rng.pick(['bin', 'cabinet', 'cabinet', 'newsbox', 'standpipe', 'dumpster', 'bin'] as const);
     const z = -rng.range(1, CHUNK_LENGTH - 1);
-    if (keep) plan.part(name, kerb(name === 'dumpster' ? 2.6 : 2.95), y, z, 1, 1, 1, yaw);
+    if (keep && free(z)) plan.part(name, kerb(name === 'dumpster' ? 2.6 : 2.95), y, z, 1, 1, 1, yaw);
   }
 }
 
