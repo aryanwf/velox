@@ -115,6 +115,7 @@ varying vec2 vUv;
 uniform sampler2D tScene;
 uniform sampler2D tDepth;
 uniform sampler2D tScatter;
+uniform sampler2D tOcclusion;
 uniform vec2 uSmall;
 uniform vec2 uNearFar;
 
@@ -130,6 +131,7 @@ void main() {
   vec2 f = p - base;
   float here = metres(vUv);
   vec4 sum = vec4(0.0);
+  float open_ = 0.0;
   float total = 0.0;
   for (int i = 0; i < 4; i++) {
     vec2 o = vec2(float(i & 1), float(i >> 1));
@@ -137,10 +139,15 @@ void main() {
     vec2 side = mix(1.0 - f, f, o);
     float w = (side.x * side.y + 0.001) / (0.02 + abs(metres(uv) - here) / here);
     sum += texture2D(tScatter, uv) * w;
+    open_ += texture2D(tOcclusion, uv).r * w;
     total += w;
   }
   sum /= total;
-  gl_FragColor = vec4(texture2D(tScene, vUv).rgb * sum.a + sum.rgb, 1.0);
+  vec3 scene = texture2D(tScene, vUv).rgb;
+  // Things that shine by themselves are not shaded.
+  float shine = smoothstep(0.5, 1.5, max(scene.r, max(scene.g, scene.b)));
+  scene *= mix(open_ / total, 1.0, shine);
+  gl_FragColor = vec4(scene * sum.a + sum.rgb, 1.0);
 }
 `;
 
@@ -189,6 +196,7 @@ export class Volumetrics {
       tScene: { value: null },
       tDepth: { value: null },
       tScatter: { value: null },
+      tOcclusion: { value: null },
       uSmall: { value: new Vector2() },
       uNearFar: { value: new Vector2() },
     },
@@ -246,13 +254,14 @@ export class Volumetrics {
     this.draw(this.blend, target);
   }
 
-  apply(scene: WebGLRenderTarget, uvToWorld: Matrix4, output: WebGLRenderTarget): void {
+  apply(scene: WebGLRenderTarget, occlusion: Texture, uvToWorld: Matrix4, output: WebGLRenderTarget): void {
     const { camera } = this.ctx;
     this.solve(this.main, scene.depthTexture, uvToWorld, camera.position);
     const c = this.composite.uniforms as Record<string, { value: any }>;
     c['tScene']!.value = scene.texture;
     c['tDepth']!.value = scene.depthTexture;
     c['tScatter']!.value = this.main.texture;
+    c['tOcclusion']!.value = occlusion;
     (c['uSmall']!.value as Vector2).set(this.main.width, this.main.height);
     (c['uNearFar']!.value as Vector2).set(camera.near, camera.far);
     this.draw(this.composite, output);

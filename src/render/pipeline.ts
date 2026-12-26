@@ -14,11 +14,13 @@ import {
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { layerMask, stageFeatures, type Stage } from '../core/stages';
 import type { FrameInfo, GameContext } from '../core/types';
+import { ANTIALIAS_FRAGMENT } from './antialias';
 import { Bloom, BLOOM_TIGHT, BLOOM_WIDE } from './bloom';
 import type { RoadUniforms } from './surfaces';
 import { STAGE_LOOKS } from './looks';
 import { LENS_DROPS, LensDrops } from './lensDrops';
 import { MotionBlur } from './motionBlur';
+import { Occlusion } from './occlusion';
 import { FULLSCREEN_VERTEX, OUTPUT_FRAGMENT } from './postShaders';
 import type { Particles } from './particles';
 import type { VehicleBoxes } from './vehicleBoxes';
@@ -67,13 +69,22 @@ export class Pipeline {
       uExposure: { value: 1 },
       uGrade: { value: 1 },
       uLift: { value: new Vector3() },
-      uTime: { value: 0 },
       uSize: { value: this.size },
       uWipeX: { value: -1 },
       uBoost: { value: 0 },
       uDrops: { value: null as unknown },
     },
   });
+  /** The finished picture before edge smoothing. */
+  private readonly finalTarget = new WebGLRenderTarget(1, 1, { depthBuffer: false });
+  private readonly antialias = new ShaderMaterial({
+    vertexShader: FULLSCREEN_VERTEX,
+    fragmentShader: ANTIALIAS_FRAGMENT,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: { tColor: { value: this.finalTarget.texture }, uSize: { value: this.size }, uTime: { value: 0 }, uGrain: { value: 0 } },
+  });
+  private readonly occlusion: Occlusion;
   private readonly uvToWorld = new Matrix4();
   private readonly forward = new Vector3();
   private readonly target = new Vector3();
@@ -91,6 +102,7 @@ export class Pipeline {
       depthTexture: new DepthTexture(1, 1, UnsignedIntType),
     });
     this.volumetrics = new Volumetrics(renderer, ctx);
+    this.occlusion = new Occlusion(renderer, ctx, boxes);
     this.lens = new LensDrops(ctx);
     this.output.uniforms['uDrops']!.value = this.lens.drops;
     this.motionBlur = new MotionBlur(renderer, ctx, boxes);
@@ -103,6 +115,8 @@ export class Pipeline {
     this.sceneTarget.setSize(width, height);
     this.postTarget.setSize(width, height);
     this.blurTarget.setSize(width, height);
+    this.finalTarget.setSize(width, height);
+    this.occlusion.setSize(width, height);
     this.motionBlur.setSize(width, height);
     const scale = this.ctx.quality.reflectionScale;
     this.mirrorTarget.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
@@ -133,7 +147,8 @@ export class Pipeline {
     let lit = this.sceneTarget;
     if (features.volumetrics) {
       this.uvToWorld.multiplyMatrices(BIAS, camera.projectionMatrix).multiply(camera.matrixWorldInverse).invert();
-      this.volumetrics.apply(this.sceneTarget, this.uvToWorld, this.postTarget);
+      const occlusion = this.occlusion.render(this.sceneTarget.depthTexture, this.uvToWorld);
+      this.volumetrics.apply(this.sceneTarget, occlusion, this.uvToWorld, this.postTarget);
       lit = this.postTarget;
       this.motionBlur.apply(this.sceneTarget, this.postTarget, this.blurTarget, this.uvToWorld, frame);
       this.particles.draw(renderer, camera, this.sceneTarget.depthTexture, this.postTarget);
@@ -151,15 +166,20 @@ export class Pipeline {
     o['uExposure']!.value = exposure;
     o['uGrade']!.value = features.grade ? 1 : 0;
     (o['uLift']!.value as Vector3).fromArray(STAGE_LOOKS[stage].lift);
-    o['uTime']!.value = frame.time;
     o['uBoost']!.value = features.grade ? frame.sim.feel.boost : 0;
     o['uWipeX']!.value = wipeX;
     this.lens.update(frame, size.x / size.y, features.grade ? ctx.uniforms.uRain.value : 0);
+    this.quad.material = this.output;
+    renderer.setRenderTarget(this.finalTarget);
+    this.quad.render(renderer);
+    const a = this.antialias.uniforms;
+    a['uTime']!.value = frame.time;
+    a['uGrain']!.value = features.grade ? 1 : 0;
     renderer.setRenderTarget(null);
     const ratio = renderer.getPixelRatio();
     renderer.setScissorTest(true);
     renderer.setScissor(slice.x / ratio, 0, slice.width / ratio, size.y / ratio);
-    this.quad.material = this.output;
+    this.quad.material = this.antialias;
     this.quad.render(renderer);
     renderer.setScissorTest(false);
   }

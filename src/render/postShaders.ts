@@ -15,7 +15,6 @@ uniform float uToneMap;
 uniform float uExposure;
 uniform float uGrade;
 uniform vec3 uLift;
-uniform float uTime;
 uniform vec2 uSize;
 /** Wipe line in pixels, negative when there is none. */
 uniform float uWipeX;
@@ -97,9 +96,6 @@ void main() {
   color = uLift + color * (1.0 - uLift);
   if (uGrade > 0.0) color = grade(color);
 
-  // One noise value per pixel hides the steps of an 8-bit screen; the grade adds film grain on top.
-  float grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  color += grain * (uToneMap / 255.0 + uGrade * 0.022 * (1.0 - 0.6 * color));
   if (uWipeX >= 0.0) {
     float d = abs(gl_FragCoord.x - uWipeX) / uSize.y * 1080.0;
     color += vec3(smoothstep(2.0, 1.0, d) + 0.35 * exp(-d / 6.0));
