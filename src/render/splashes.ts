@@ -58,13 +58,16 @@ export function createSplashes(ctx: GameContext, particles: Particles): (frame: 
       varying float vAlpha;
       varying float vSeed;
       void main() {
-        // A crown that opens and falls apart into beads.
-        float height = vCorner.y * 1.2;
-        float wall = exp(-pow((abs(vCorner.x) - 0.25 - 0.6 * vAge * (0.4 + height)) * 7.0, 2.0));
-        float rim = smoothstep(1.0 - 0.6 * vAge, 0.0, height);
-        float beads = mix(1.0, step(0.45, fract(sin(floor(vCorner.y * 6.0 + vSeed * 31.0) * 91.7) * 437.5)), vAge);
-        float foot = exp(-vCorner.x * vCorner.x * 5.0 - vCorner.y * 14.0) * (1.0 - vAge);
-        gl_FragColor = vec4(vec3(0.62, 0.58, 0.5), (wall * rim * beads + foot) * vAlpha * 0.5 * softness(0.02));
+        // A handful of beads thrown up and out, over a flash where the drop hit.
+        float light = exp(-vCorner.x * vCorner.x * 9.0 - vCorner.y * 9.0) * (1.0 - vAge) * (1.0 - vAge);
+        for (int i = 0; i < 5; i++) {
+          float h = fract(vSeed * (17.3 + float(i) * 7.7) + float(i) * 0.37);
+          float side = (float(i) - 2.0) * 0.32 + (h - 0.5) * 0.3;
+          vec2 at = vec2(side * (0.4 + vAge), (0.5 + 0.7 * h) * 3.4 * vAge * (1.0 - vAge));
+          vec2 d = (vCorner - at) * vec2(1.0, 0.8);
+          light += exp(-dot(d, d) * (260.0 + 300.0 * h)) * 1.3;
+        }
+        gl_FragColor = vec4(vec3(0.62, 0.58, 0.5), min(light, 1.0) * vAlpha * 0.55 * softness(0.02));
       }
     `,
   });
