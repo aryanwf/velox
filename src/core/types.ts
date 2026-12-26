@@ -10,6 +10,7 @@ import type {
   Scene,
   Texture,
   Vector2,
+  WebGLProgramParametersWithUniforms,
 } from 'three';
 import type { QualitySettings } from './config';
 import type { EventBus } from './events';
@@ -139,10 +140,21 @@ export type WetKind =
   | 'surface'
   | 'none';
 
+/**
+ * A team's own shader code inside a standard surface, for example an atlas lookup per instance.
+ * patch edits the stock three.js shader before ours is added. It must leave these includes in place:
+ * project_vertex, roughnessmap_fragment, emissivemap_fragment and opaque_fragment.
+ */
+export interface SurfaceExtension {
+  /** Unique per variant of the code; materials with the same key share a program. */
+  readonly key: string;
+  patch(shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms' | 'vertexShader' | 'fragmentShader'>): void;
+}
+
 /** Implemented by render, so world and vehicles never import from it. */
 export interface SurfaceFactory {
   /** Stages 1-6. Handles wetness, reflections and emissive scaling. */
-  standard(params: MeshStandardMaterialParameters, wet?: WetKind): MeshStandardMaterial;
+  standard(params: MeshStandardMaterialParameters, wet?: WetKind, extension?: SurfaceExtension): MeshStandardMaterial;
   /** Stage 0: plain diffuse colour, no textures. */
   flat(color: number | Color, options?: { map?: Texture; vertexColors?: boolean }): Material;
   /** Adds the road bend to any other built-in three.js material. Required for everything placed along the street. */

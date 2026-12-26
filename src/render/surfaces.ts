@@ -11,6 +11,9 @@ uniform float uBendZ;
 
 const VERTEX_BEND = /* glsl */ `
 vec4 nsrWorld = vec4(transformed, 1.0);
+#ifdef USE_BATCHING
+  nsrWorld = batchingMatrix * nsrWorld;
+#endif
 #ifdef USE_INSTANCING
   nsrWorld = instanceMatrix * nsrWorld;
 #endif
@@ -42,13 +45,16 @@ float nsrHash(vec2 p) {
   return fract((p.x + p.y) * p.x);
 }
 
+/** Repeats every 1024 cells in y, so any whole number of cells per metre survives an origin shift. */
 float nsrNoise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
+  i.y = mod(i.y, 1024.0);
+  float j = mod(i.y + 1.0, 1024.0);
   f = f * f * (3.0 - 2.0 * f);
   return mix(
     mix(nsrHash(i), nsrHash(i + vec2(1.0, 0.0)), f.x),
-    mix(nsrHash(i + vec2(0.0, 1.0)), nsrHash(i + vec2(1.0, 1.0)), f.x),
+    mix(nsrHash(vec2(i.x, j)), nsrHash(vec2(i.x + 1.0, j)), f.x),
     f.y);
 }
 `;
@@ -102,9 +108,10 @@ export function createSurfaces(uniforms: SharedUniforms): SurfaceFactory {
   return {
     bend,
 
-    standard(params, wet: WetKind = 'surface') {
+    standard(params, wet: WetKind = 'surface', extension) {
       const material = new MeshStandardMaterial(params);
       material.onBeforeCompile = (shader) => {
+        extension?.patch(shader);
         bendVertex(shader);
         let fragment = FRAGMENT_HEAD + shader.fragmentShader;
         const wetCode = wet === 'road' ? ROAD_WET : wet === 'surface' ? SURFACE_WET : '';
@@ -121,7 +128,7 @@ export function createSurfaces(uniforms: SharedUniforms): SurfaceFactory {
         if (wet === 'road') fragment = replaceOnce(fragment, 'opaque_fragment', `${ROAD_REFLECTION}\n$CHUNK`);
         shader.fragmentShader = fragment;
       };
-      material.customProgramCacheKey = () => `nsr-${wet}`;
+      material.customProgramCacheKey = () => `nsr-${wet}-${extension?.key ?? ''}`;
       return material;
     },
 

@@ -58,6 +58,8 @@ export function createTraffic(ctx: GameContext, max: number): (frame: FrameInfo)
       return mesh;
     };
     const body = make('body');
+    // Allocated up front: a colour buffer appearing later would recompile the shared material.
+    body.setColorAt(0, new Color());
     return { body, meshes: [body, make('dark'), make('tail'), make('pods')], count: 0 };
   });
 
