@@ -14,7 +14,6 @@ const DESPAWN_BEHIND = 60;
 const CRUISE = 56;
 /** A car further ahead than this is out of sight in the haze and comes back into play. */
 const LOST_AHEAD = 520;
-const TRAFFIC_MASS: readonly number[] = [1300, 2300, 6000];
 /** Spacing between any two cars at spawn, so traffic never forms a wall across all lanes. */
 const SPAWN_GAP = 22;
 const NEAR_MISS_GAP = 1.1;
@@ -212,7 +211,7 @@ export class Simulation implements SimState {
   private collide(car: TrafficCarState, overlapS: number, overlapX: number): void {
     const p = this.player;
     const body = this.dynamics;
-    const mass = TRAFFIC_MASS[car.type]!;
+    const { mass } = TRAFFIC_SPECS[car.type]!;
     const endOn = overlapS < overlapX;
     const nS = endOn ? Math.sign(p.s - car.s) || -1 : 0;
     const nX = endOn ? 0 : Math.sign(p.x - car.x) || 1;
