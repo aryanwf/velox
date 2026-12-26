@@ -60,6 +60,19 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
     check('the wipe finishes', !after.wiping, `wiping ${after.wiping}`);
     errors.push(...after.errors);
   }
+
+  // stepTo and restarts jump along the road. The picture must not depend on where the jump started.
+  for (const [from, to] of [[12, 1], [5, 12]]) {
+    const images = [];
+    for (const start of [to, from]) {
+      const frozen = await openGame(context, base, { seed: '1', stage: '6', autodrive: '1', hud: '0', t: String(start) });
+      await frozen.page.evaluate((t) => window.__game.stepTo(t), to);
+      images.push(await frozen.page.screenshot());
+      errors.push(...frozen.errors);
+      await frozen.page.close();
+    }
+    check(`stepTo from ${from} s to ${to} s matches a fresh start`, images[0].equals(images[1]), `PNG ${images.map((i) => i.length).join(' and ')} bytes`);
+  }
   check('no console errors', errors.length === 0, [...new Set(errors)].join('; ') || 'none');
 });
 process.exit(failures > 0 ? 1 : 0);

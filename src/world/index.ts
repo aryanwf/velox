@@ -4,8 +4,6 @@ import { Chunk, createWorldAssets } from './chunk';
 
 /** Metres of street kept behind the player, for the chase camera and mirrors. */
 const BEHIND = CHUNK_LENGTH;
-/** Refilling a chunk uploads buffers; one per frame avoids a hitch. */
-const REFILLS_PER_FRAME = 1;
 
 export function createWorld(ctx: GameContext): WorldModule {
   const assets = createWorldAssets(ctx);
@@ -16,16 +14,10 @@ export function createWorld(ctx: GameContext): WorldModule {
     stats: { chunks: count },
     update({ sim }) {
       const first = Math.floor((sim.player.s - BEHIND) / CHUNK_LENGTH);
-      let refills = 0;
-      // Nearest first, so visible gaps are filled before distant ones.
+      // Driving makes at most one chunk stale per frame. A restart or stepTo makes many, and they must all be there at once.
       for (let index = first; index < first + count; index++) {
         const chunk = chunks[((index % count) + count) % count] as Chunk;
-        if (chunk.index !== index) {
-          const jumped = !(Math.abs(chunk.index - index) <= count);
-          if (!jumped && refills >= REFILLS_PER_FRAME) continue;
-          chunk.populate(index, ctx.rng.fork('chunk', index));
-          refills++;
-        }
+        if (chunk.index !== index) chunk.populate(index, ctx.rng.fork('chunk', index));
       }
       for (const chunk of chunks) chunk.place(ctx.space.toZ(chunk.index * CHUNK_LENGTH));
     },
