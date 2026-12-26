@@ -199,6 +199,12 @@ void signFace() {
     return;
   }
   vec2 h = vec2(width, height) * 0.5;
+  if (build > 2.5) {
+    // A bare lamp panel, for floodlights.
+    signAlbedo = vec3(0.1);
+    signEmissive = tint * power * 5.0;
+    return;
+  }
   if (build > 1.5) {
     vec3 art = signPicture(p / vec2(width, height) + 0.5, seed);
     float inside = smoothstep(px, -px, signBox(p, h - 0.12, 0.0));
@@ -235,19 +241,23 @@ void signFace() {
 
   float border = signBox(p, h, shortSide * 0.06);
   float dirt = 0.82 + 0.18 * cityNoise(p * 2.3 + seed) - 0.12 * cityNoise(vec2(p.x * 9.0 + seed, p.y * 0.6));
-  // One sign in twenty has a bad ballast.
-  float bad = step(0.95, cityHash(vec2(seed, 5.0)));
-  float flicker = 1.0 - bad * 0.75 * step(0.72, cityHash(vec2(floor(uTime * 11.0), seed)));
+  // One sign in ten has a bad ballast and stutters in bursts. Another one in ten is partly dead.
+  float bad = step(0.9, cityHash(vec2(seed, 5.0)));
+  float burst = step(0.45, cityNoise(vec2(uTime * 0.9, seed)));
+  float flicker = 1.0 - bad * burst * 0.85 * step(0.55, cityHash(vec2(floor(uTime * 13.0), seed)));
+  float worn = step(0.9, cityHash(vec2(seed, 9.0)));
+  float deadHalf = worn * step(cityHash(vec2(seed, 11.0)) * 0.5 + 0.25, along / longSide);
+  float deadGlyph = worn * step(0.45, cityHash(vec2(index, seed + 13.0)));
   if (build < 0.5) {
     // Tubes behind a diffuser: a little brighter in the middle.
     float tubes = 0.86 + 0.14 * cos(cross_ / shortSide * 6.0) + 0.05 * cos(along * 5.0);
     float panel = smoothstep(px, -px, border + 0.05);
     vec3 glass = tint * tubes * dirt;
     signAlbedo = mix(vec3(0.03), mix(tint * 0.55, vec3(0.035), ink), panel);
-    signEmissive = glass * panel * mix(1.0, 0.045, ink) * power * flicker * 2.3;
+    signEmissive = glass * panel * mix(1.0, 0.045, ink) * power * flicker * (1.0 - 0.93 * deadHalf) * 2.3;
   } else {
     float line = smoothstep(px + 0.018, 0.018, abs(border + shortSide * 0.075));
-    float glowing = max(line, ink);
+    float glowing = max(line * (1.0 - 0.9 * deadHalf), ink * (1.0 - 0.92 * deadGlyph));
     float halo = exp(-abs(border + shortSide * 0.075) * 9.0);
     signAlbedo = mix(tint * 0.09 + 0.012, tint * 0.6, glowing);
     signEmissive = tint * (glowing * 3.6 + halo * 0.12 + 0.05) * power * flicker * step(border, 0.0);

@@ -20,8 +20,8 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/world/` | City | `createWorld(ctx): WorldModule` |
 | `src/vehicles/` | Vehicles | `createVehicles(ctx): VehiclesModule` |
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
-| `src/game/` | Gameplay | `createGame(ctx, hudRoot): GameModule` |
-| `src/ui/` | UI | everything drawn over the game: HUD, menus, garage, settings |
+| `src/game/` | Gameplay | `createGame(ctx): GameModule` |
+| `src/ui/` | UI | `createUi(ctx, root, game.ui, preferences): UiModule`: HUD, menus, garage, settings |
 | `src/core/`, `src/main.ts`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
 
 - Teams import from `src/core/` and their own folder only, never from each other. `main.ts` connects the modules.
@@ -72,6 +72,25 @@ From `ROAD` in `src/core/config.ts`:
 
 The road surface is at y = 0 and must stay flat: it is the mirror plane.
 
+### Districts
+
+`src/world/districts.ts` decides from the chunk index alone what stands beside the road: downtown (as in the reel), tunnel, elevated road, tunnel, industry, and then downtown again, about 4.7 km in all. The road keeps its width, height and lanes everywhere. Tunnel walls stand at |x| = 7.7, closer than the building line. On the elevated road the city beside it lies 13 m lower.
+
+`ctx.uniforms.uShelter` holds the render-z range of the tunnel in view. Rain skips it; use it for anything else that should stop under a roof.
+
+## Tracks
+
+`src/core/track.ts` defines a route by its curvature, and `src/core/tracks.ts` lists the routes. The simulation, the shaders and the camera all read the same curve.
+
+- A position is `s` along the centre line and `x` to the right of it, as before. **Curvature is in 1/m, and + turns right.** `s` keeps growing over laps; `track.wrap(s)`, `track.lap(s)` and `track.chunk(index)` give the place within the lap.
+- A definition is a list of segments: length, radius, ease (metres to turn into the bend), district and kerb distance. For a circuit the straights are adjusted until the ends meet and the lap is a whole number of chunks, so lengths need only be roughly right. A layout that cannot close throws.
+- **Driving on a bend.** `ds/dt = speed * track.progress(s, x)`, because the inside of a bend is shorter. While the road turns by `w = curvature * ds/dt`, a car that goes straight sees its `yaw` grow by `w` per second, its `vx` change by `-w * speed` and its `speed` by `+w * vx`.
+- `track.surface(s, x, out, water)` gives height, normal, grip and curvature for one wheel. The ground is flat apart from the kerb.
+- `track.corners`, `track.checkpoints` and `track.gridSlot(n)` serve race logic, markers and AI.
+- `track.room(s, side)` is how far from the centre line content may reach before it meets the centre of a bend or another part of the route. Keep buildings within it.
+
+Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb needs a radius of more than 13 m. Parts of a route need at least 24 m between centre lines. Both are checked in `tests/track.test.ts` for every listed track.
+
 ## Frame order
 
 ```
@@ -79,7 +98,8 @@ FixedClock   game.step(1/120 s), zero or more times
 RoadSpace    recentre, then follow
 World        world.update(frame)
 Vehicles     vehicles.update(frame)
-Game         game.update(frame)     camera, HUD, audio
+Game         game.update(frame)     camera, audio
+UI           ui.update(frame)       writes to the page only what changed
 Render       render.render(frame)   once, or twice during a wipe
 ```
 
@@ -175,7 +195,9 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 
 ## Vehicles
 
-**Nothing has wheels.** `VehicleSpec` in `src/core/vehicleSpecs.ts` gives length, width, height, `hoverHeight`, `pods` and `thrusters` in vehicle space. Gameplay uses it for hit boxes, and Vehicles builds models that fit. Changing a spec affects both teams.
+**Everything drives on wheels.** `VehicleSpec` in `src/core/vehicleSpecs.ts` gives length, width, height, ground clearance, wheels, wheelbase, track, mass and centre of gravity. Gameplay uses it for physics and hit boxes, and Vehicles builds models that fit. `PLAYER_SPECS` has one entry per playable car; `HERO_SPEC` is the #07. `pods`, `thrusters` and `hoverHeight` are left from the hovercars and go once nobody reads them.
+
+- Gameplay publishes one `WheelState` per wheel on `PlayerState.wheels`: steer, spin, travel, camber, slip, load and brake heat. It also sets `reversing` and `exhaustFlame`. All are optional until the new physics lands.
 
 - `PlayerState` carries `steer`, `throttle`, `brake`, `boost`, `thrust`, `slip`, `podSteer`, `handbrake`, `pods` (compression and load per pod) and `damageFlash` for animation.
 - Every vehicle, traffic included, carries `roll`, `pitch` and `bob`. Apply them as `rotation.set(pitch, yaw, -roll, 'YXZ')`.
@@ -183,7 +205,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - Traffic is instanced per type: draw calls must not grow with the number of cars.
 - The hero has three models: simple (`FLAT`), in between (`STAGE1`) and final (`FULL`).
 - `VehicleConfig` (`src/core/vehicleConfig.ts`) is how a car looks: paint, lights, wear, livery, number and parts. It is plain JSON. Save it as is, load it through `parseVehicleConfig`, show it with `vehicles.applyConfig(config)`. `PART_CATALOG` lists the options with labels for the garage UI.
-- `vehicles.attachPoint(name, out)` gives thrusters, pods, tail lamps and spark points on the moving body. Add `ctx.space.bendX(z)` for effects that do not bend themselves.
+- `vehicles.attachPoint(name, out)` gives exhausts, wheels, lamps, spark points and the driver's eyes (`cockpit`) on the moving body. Add `ctx.space.bendX(z)` for effects that do not bend themselves.
 - Gameplay sets `damage` on every vehicle, and `indicator` and `wrecked` on traffic; it may set `podTilt` on `PlayerState`. Heave is `bob`. While `podTilt` is missing, Vehicles derives it.
 - `vehicles.garage` is the showroom: `enter()`, `exit()` and `orbit(yaw, pitch, distance)`. It is a room 400 m beside the street, drawn by the normal pipeline. `main.ts` calls `aim(camera)` after the game has placed the camera. `?garage=yaw,pitch,distance` opens it for screenshots, as in `node tools/showroom.mjs name "2.5,0.2,6.2"`.
 - Flyers are scenery owned by Vehicles. The simulation does not know about them.
@@ -202,7 +224,8 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - **A null or empty part of the view is not drawn.** A mode with laps sets `session.lap`; when the economy ships, `garage.credits` becomes a number. No UI change is needed.
 - `SHIPPED` in the same file lists systems that UI cannot detect, such as motion blur or liveries. Flip yours in the PR that ships it and its controls appear.
 - UI never shows invented data. `?mock=1` fills every part for design work, in development builds only.
-- The player's choices are in `src/core/preferences.ts`. Races, cars and credits are saved by Gameplay.
+- Type, colours, spacing, motion and the tick bank are defined once in `src/ui/ui.css`. Sizes are multiples of `--u`, one pixel at 1600x900.
+- The player's choices are in `ctx.preferences` (`src/core/preferences.ts`), one live object. Change it in place and call `savePreferences`; key bindings, volumes, camera effects and stick dead zone follow at once. For blur, drops and resolution also call `usePreferences(ctx.settings, ...)`. The game ignores keys typed into inputs and buttons. Races, cars and credits are saved by Gameplay.
 
 ## Events
 
@@ -236,6 +259,7 @@ URL parameters:
 | `stage=0..6` | starting stage; development builds only, 6 otherwise |
 | `t=12` | step to this second and freeze |
 | `autodrive=1` | the game drives |
+| `mock=1` | invented values in every display; development builds only |
 | `speed=150` | holds this speed in km/h, to compare stills |
 | `tune=1` | sliders for the driving and camera values |
 | `hud=1`, `speed` or `0` | everything, km/h only (as in the reel), nothing |

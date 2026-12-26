@@ -5,22 +5,27 @@ import { EventBus } from './core/events';
 import { LightRegistry } from './core/lights';
 import { FixedClock } from './core/loop';
 import { parseParams } from './core/params';
+import { loadPreferences } from './core/preferences';
 import { Rng } from './core/rng';
-import { parseSettings } from './core/settings';
+import { parseSettings, usePreferences } from './core/settings';
 import { RoadSpace } from './core/space';
 import { StageMaterials, toStage } from './core/stages';
 import { lerpState, type FrameInfo, type GameContext } from './core/types';
 import { WetnessField } from './core/wetness';
 import { createGame } from './game';
 import { createRender, QUALITY_PRESETS } from './render';
+import { createUi } from './ui';
 import { createVehicles } from './vehicles';
 import { createWorld } from './world';
 
 const errors = captureErrors();
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
-const hudRoot = document.querySelector<HTMLElement>('#hud')!;
+const uiRoot = document.querySelector<HTMLElement>('#ui')!;
 
-const params = parseParams(location.search);
+const preferences = loadPreferences();
+const asked = parseParams(location.search);
+// The address wins over the saved choice, for screenshots and checks.
+const params = new URLSearchParams(location.search).has('quality') ? asked : { ...asked, quality: preferences.quality };
 const rng = new Rng(params.seed);
 const wetness = new WetnessField(rng.fork('wetness'));
 const render = createRender(canvas, params, wetness);
@@ -31,7 +36,8 @@ const ctx: GameContext = {
   camera: new PerspectiveCamera(60, 1, 0.3, quality.drawDistance + 200),
   params,
   quality,
-  settings: parseSettings(location.search),
+  settings: usePreferences(parseSettings(location.search), preferences, location.search),
+  preferences,
   rng,
   bus: new EventBus(),
   space: new RoadSpace(),
@@ -46,7 +52,9 @@ const ctx: GameContext = {
 render.attach(ctx);
 const world = createWorld(ctx);
 const vehicles = createVehicles(ctx);
-const game = createGame(ctx, hudRoot);
+vehicles.setParked(world.parked);
+const game = createGame(ctx);
+const ui = createUi(ctx, uiRoot, game.ui, preferences);
 const clock = new FixedClock((dt) => game.step(dt));
 
 let frozen = params.t !== null;
@@ -67,6 +75,7 @@ function drawFrame(): void {
   vehicles.update(frame);
   game.update(frame);
   vehicles.garage.aim(ctx.camera);
+  ui.update(frame);
   render.render(frame);
   dirty = false;
 }

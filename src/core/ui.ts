@@ -140,11 +140,11 @@ export interface GameUi {
  */
 export const SHIPPED = {
   /** Graphics: GraphicsSettings that change the picture. */
-  motionBlur: false,
-  lensDrops: false,
+  motionBlur: true,
+  lensDrops: true,
   dynamicResolution: false,
   /** Gameplay: sound that follows Preferences.volume. */
-  audio: false,
+  audio: true,
   /** Vehicles: the parts of VehicleConfig that are visible on the car. */
   paint: true,
   finish: true,
