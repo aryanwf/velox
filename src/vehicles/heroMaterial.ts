@@ -189,7 +189,7 @@ if (painted) {
   carBase *= mix(1.0, 0.74 + 0.42 * big, carWear);
   // Edges chip first: undercoat, then metal.
   float chipAt = masks.g * (0.65 + 0.75 * fine) + 0.16 * smoothstep(0.62, 0.85, big);
-  float chip = smoothstep(1.02 - carWear * 0.62, 1.10 - carWear * 0.62, chipAt);
+  float chip = smoothstep(1.00 - carWear * 0.80, 1.08 - carWear * 0.80, chipAt);
   float spot = smoothstep(0.80 - 0.10 * carWear, 0.84 - 0.10 * carWear, fine) * smoothstep(0.45, 0.7, big) * carWear;
   chip = max(chip, spot);
   vec2 flat_ = abs(vCarNormal.y) > 0.6 ? vCar.xz : vec2(vCar.z, vCar.y * 1.4);
@@ -197,6 +197,9 @@ if (painted) {
   vec3 bare = mix(vec3(0.20, 0.20, 0.19), vec3(0.17, 0.062, 0.022), smoothstep(0.40, 0.62, carNoise(vCar * 34.0)));
   carBase = mix(carBase, zone == 3 ? vec3(0.13) : bare, chip * 0.92);
   carBase = mix(carBase, zone < 2 ? carBase * 0.45 + 0.17 : vec3(0.16), scratch * 0.55);
+  // Rust weeps down from chips and rivets.
+  float weep = smoothstep(0.60, 0.80, carNoise(vec3(vCar.x * 30.0, vCar.y * 2.5 + vCar.z * 2.0, vCar.z * 6.0))) * smoothstep(0.42, 0.66, big);
+  carBase = mix(carBase, carBase * vec3(0.50, 0.30, 0.20), weep * carWear * 0.75);
   carSurface.x = mix(carSurface.x, 0.62, max(chip, scratch * 0.6));
   carSurface.y = mix(carSurface.y, 0.55, chip * 0.6);
   carSurface.z *= 1.0 - max(chip, scratch * 0.7);
@@ -206,7 +209,7 @@ float low = smoothstep(0.75, 0.30, vCar.y);
 float runs = carNoise(vec3(vCar.x * 26.0, vCar.y * 1.6, vCar.z * 26.0)) * (1.0 - abs(vCarNormal.y));
 float seam = smoothstep(0.12, 0.55, masks.b);
 float dirt = seam * (0.55 + 0.6 * fine) + (low * 0.55 + 0.30 * runs * smoothstep(1.05, 0.55, vCar.y)) * smoothstep(0.30, 0.65, big + 0.25 * fine)
-  + 0.28 * smoothstep(0.50, 0.75, big);
+  + 0.42 * smoothstep(0.46, 0.72, big) * (0.5 + 0.8 * fine);
 dirt = clamp(dirt * (0.18 + carWear * 0.95), 0.0, 0.92) * (zone >= ${FIRST_LIGHT} && zone < ${FIRST_LIGHT + 5} ? 0.0 : 1.0);
 carBase = mix(carBase, vec3(0.030, 0.023, 0.016), dirt);
 carSurface.x = mix(carSurface.x, 0.85, dirt * 0.8);
@@ -265,7 +268,7 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * 0.35;
   // Soft key from above and behind, as if the street behind the camera lit the car.
   float key = pow(clamp(dot(worldNormal, vec3(0.10, 0.80, 0.59)) * 0.6 + 0.4, 0.0, 1.0), 1.5);
-  reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * vec3(1.0, 0.90, 0.74) * key * ao * 0.40 * uNight;
+  reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * vec3(1.0, 0.95, 0.84) * key * ao * 0.40 * uNight;
 }
 `;
 

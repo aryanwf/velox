@@ -490,6 +490,8 @@ def vertex_masks(obs):
     scene.cycles.use_denoising = False
     scene.world = scene.world or bpy.data.worlds.new("bake")
     scene.render.bake.target = "VERTEX_COLORS"
+    for ob in scene.collection.objects:
+        ob.hide_render = ob not in obs  # glass and decals must not shade the paint under them
     for ob in obs:
         ob.data.color_attributes.active_color = ob.data.color_attributes.new("bake", "FLOAT_COLOR", "POINT")
 

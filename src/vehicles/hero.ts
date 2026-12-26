@@ -1,7 +1,6 @@
-import { Color, Group, Mesh, Vector3, type Object3D } from 'three';
+import { Group, Mesh, type Object3D, type Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import type { LightEmitter } from '../core/lights';
 import { LAYER } from '../core/stages';
 import type { AttachPoint, GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type PartSlot, type VehicleConfig } from '../core/vehicleConfig';
@@ -25,7 +24,6 @@ const POD_KEYS = ['FL', 'FR', 'RL', 'RR'] as const;
 
 /** The model is built by tools/blender/hero.py. It is drawn the same at every stage. */
 export function createHero(ctx: GameContext): Hero {
-  const { lights } = ctx;
   const group = new Group();
   group.name = 'hero';
 
@@ -55,18 +53,12 @@ export function createHero(ctx: GameContext): Hero {
     parts.set(name, node);
   }
 
-  const emitter = (color: number, intensity: number, range: number): LightEmitter =>
-    lights.add({ position: new Vector3(), color: new Color(color), intensity, range, volumetric: 0, priority: 50, enabled: true });
-  const thruster = emitter(0x6fe4ff, 0.6, 6);
-  const tail = emitter(0xff2a14, 1, 8);
-
+  // No registered lights: they left hot spots on the wet road, and the mirror already shows the real lamps.
   let config = defaultVehicleConfig();
   const applyConfig = (next: VehicleConfig) => {
     config = structuredClone(next);
     materials.apply(config);
     atlas.draw(config);
-    tail.color.set(config.lights);
-    thruster.color.set(config.glow);
     for (const [name, node] of parts) {
       const [, slot, option] = /^(?:decal_)?([a-zA-Z]+)_([a-z]+)/.exec(name) ?? [];
       if (!slot || !(slot in config.parts)) continue;
@@ -100,10 +92,6 @@ export function createHero(ctx: GameContext): Hero {
       uZoneLight.value[0] = 4 + 7 * player.brake;
       uZoneLight.value[2] = 6 + 2.5 * player.thrust + 6 * player.boost;
       uDamage.value = player.damage ?? 0;
-      tail.intensity = 1 + 4 * player.brake;
-      thruster.intensity = 0.6 + 3 * player.boost;
-      thruster.position.set(x, 0.3, z + 2.7);
-      tail.position.set(x, 0.8, z + 3);
     },
   };
 }
