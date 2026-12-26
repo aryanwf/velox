@@ -2,6 +2,7 @@ import type { GameContext, GameModule } from '../core/types';
 import { createAudio } from './audio';
 import { updateChaseCamera } from './chaseCamera';
 import { Input } from './controls';
+import { createFinishLine } from './finishLine';
 import { createSession } from './session';
 import { createHud } from './hud';
 import { Simulation } from './simulation';
@@ -24,6 +25,7 @@ export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
     weather.puddle = ctx.uniforms.uWetness.value * ctx.wetness.puddleAt(sim.player.x, sim.player.s);
     return weather;
   });
+  const placeFinish = createFinishLine(ctx);
   const updateSparks = createSparks(ctx);
   const updateHud = createHud(hudRoot, params.hud);
   const session = createSession(ctx, sim);
@@ -62,11 +64,12 @@ export function createGame(ctx: GameContext, hudRoot: HTMLElement): GameModule {
     step(dt) {
       road.wet = stage.current >= 3 ? 1 : 0;
       sim.step(dt, input.controls, params.autodrive);
-      session.step();
+      session.step(dt);
     },
     update(frame) {
       input.poll();
       updateChaseCamera(ctx, frame, sim.camera, comfort());
+      placeFinish(session.finish);
       updateSparks(frame);
       updateAudio(frame);
       updatePanel();

@@ -44,6 +44,14 @@ export interface SessionView {
   readonly damage: boolean;
   /** Police attention, 0..5, in steps or anything between. */
   readonly heat: number | null;
+  /** Seconds until the start signal, 0 once it is given. */
+  readonly startsIn?: number | null;
+  /** Seconds to the opponent ahead and behind; null when there is none. */
+  readonly gap?: { readonly ahead: number | null; readonly behind: number | null } | null;
+  /** Seconds against the ghost; negative is faster. */
+  readonly delta?: number | null;
+  /** 0..1, how close the police are to an arrest. */
+  readonly bust?: number | null;
 }
 
 export interface ResultsView {

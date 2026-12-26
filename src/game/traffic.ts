@@ -38,6 +38,8 @@ interface Driver {
   startled: number;
   /** Extra speed while making room for a racer, m/s. */
   hurry: number;
+  /** What the feet are doing, m/s². */
+  accel: number;
 }
 
 /** Ground traffic: every car holds its own speed, keeps its distance, signals, changes lanes and avoids wrecks. */
@@ -61,7 +63,7 @@ export class Traffic {
   add(id: number): TrafficCar {
     const car = new TrafficCar(id);
     this.cars.push(car);
-    this.drivers.set(car, { cruise: 25, headway: 1, restless: 0.5, think: 0, signal: 0, goal: 1, startled: 0, hurry: 0 });
+    this.drivers.set(car, { cruise: 25, headway: 1, restless: 0.5, think: 0, signal: 0, goal: 1, startled: 0, hurry: 0, accel: 0 });
     return car;
   }
 
@@ -85,8 +87,10 @@ export class Traffic {
         continue;
       }
       this.steer(dt, car, driver, racers);
+      // Drivers judge distances 30 times a second, in turn.
+      if ((this.clock + car.id) % 4 === 0) driver.accel = this.pedals(car, driver, racers);
       const flinch = driver.startled > 0 ? 1 : 0;
-      car.step(dt, this.pedals(car, driver, racers) - flinch * 2.5, LANES[car.lane]! + car.offset);
+      car.step(dt, driver.accel - flinch * 2.5, LANES[car.lane]! + car.offset);
     }
   }
 
@@ -308,14 +312,14 @@ export class Traffic {
     const blocked = () => this.cars.some((o) => o !== car && Math.abs(o.s - s) < SPAWN_GAP);
     while (direction > 0 && blocked()) s += SPAWN_GAP / 2;
     if (direction < 0 && blocked()) s = around - LOST_BEHIND;
-    if (shuts(car.lane)) car.lane = LANES.findIndex((_, lane) => !shuts(lane));
+    if (shuts(car.lane)) car.lane = Math.max(0, LANES.findIndex((_, lane) => !shuts(lane)));
     const driver = this.drivers.get(car)!;
     driver.cruise = heavy ? 21 + car.variant * 3 : 22.5 + car.variant * 10;
     driver.headway = heavy ? 1.5 : rng.range(0.7, 1.4);
     driver.restless = heavy ? 0.1 : rng.next();
     driver.think = rng.range(0, 1);
     driver.goal = car.lane;
-    driver.signal = driver.startled = driver.hurry = 0;
+    driver.signal = driver.startled = driver.hurry = driver.accel = 0;
     car.place(s, LANES[car.lane]!, driver.cruise);
   }
 }
