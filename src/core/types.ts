@@ -14,6 +14,7 @@ import type {
   WebGLProgramParametersWithUniforms,
 } from 'three';
 import type { QualitySettings } from './config';
+import type { MapEnvironment } from './environment';
 import type { EventBus } from './events';
 import type { LightRegistry } from './lights';
 import type { UrlParams } from './params';
@@ -366,6 +367,8 @@ export interface RenderModule {
   readonly stage: StageController;
   readonly gpu: string;
   attach(ctx: GameContext): void;
+  /** The map's light and air. Call once, before the first frame; null is the city. */
+  setEnvironment(environment: MapEnvironment | null): void;
   resize(width: number, height: number): void;
   render(frame: FrameInfo): void;
   readonly stats: { drawCalls: number; triangles: number; textures: number; programs: number };
