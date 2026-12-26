@@ -5,7 +5,8 @@ import { TUNNEL } from '../../src/world/districts';
 import { createKit, kitTriangles, LAMP_HEAD, type KitName } from '../../src/world/kit';
 
 const LIMITS: Record<KitName, number> = {
-  box: 36,
+  box: 12,
+  strip: 68,
   pipe: 16,
   pipeBracket: 60,
   acUnit: 140,
@@ -53,6 +54,19 @@ const LIMITS: Record<KitName, number> = {
   tank: 320,
   chimney: 300,
   crane: 1100,
+  rumble: 40,
+  tyreWall: 620,
+  catchFence: 100,
+  chevronL: 40,
+  chevronR: 40,
+  brake1: 40,
+  brake2: 40,
+  brake3: 40,
+  startGantry: 260,
+  startLine: 100,
+  gridBox: 6,
+  grandstand: 120,
+  crowd: 1400,
 };
 
 const GROUND: KitName[] = [
@@ -60,6 +74,7 @@ const GROUND: KitName[] = [
   'bin', 'cabinet', 'standpipe', 'newsbox', 'dumpster', 'barrier', 'adPanel', 'shelter', 'kiosk', 'treePlanter',
   'guardRail', 'jersey', 'hoarding', 'cone', 'pipeBridge', 'signGantry', 'tunnelSection',
   'tunnelPortal', 'laneSignal', 'jetFan', 'noiseWall', 'scaffold', 'fence', 'container', 'silo', 'tank', 'chimney', 'crane',
+  'rumble', 'tyreWall', 'catchFence', 'chevronL', 'chevronR', 'brake1', 'brake2', 'brake3', 'startGantry', 'startLine', 'gridBox', 'grandstand', 'crowd',
 ];
 
 const WALL: KitName[] = ['pipeBracket', 'acUnit', 'balcony', 'fireEscape', 'louvre', 'duct', 'awning'];
@@ -69,6 +84,7 @@ const LIT: Partial<Record<KitName, number>> = {
   antenna: 3, lamp: 9, bollard: 5, gantry: 3, footbridge: 5, barrier: 4, adPanel: 2.6, shelter: 4, kiosk: 1.5,
   guardRail: 1.6, jersey: 3, hoarding: 4, lightString: 6, tunnelSection: 7,
   tunnelPortal: 5, laneSignal: 3, parapet: 3, silo: 4, chimney: 5, crane: 5,
+  chevronL: 1.7, chevronR: 1.7, brake1: 0.9, brake2: 0.9, brake3: 0.9, startGantry: 5, grandstand: 5,
 };
 
 const kit = createKit();
@@ -134,7 +150,7 @@ describe('street kit', () => {
   });
 
   it('leaves the road clear', () => {
-    for (const name of ['gantry', 'signGantry', 'footbridge', 'pipeBridge', 'tunnelSection', 'tunnelPortal', 'laneSignal', 'jetFan'] as const) {
+    for (const name of ['gantry', 'signGantry', 'footbridge', 'pipeBridge', 'tunnelSection', 'tunnelPortal', 'laneSignal', 'jetFan', 'startGantry'] as const) {
       for (const points of triangles(kit[name])) {
         const xs = points.map((p) => p.x);
         if (Math.min(...xs) >= ROAD.halfWidth || Math.max(...xs) <= -ROAD.halfWidth) continue;
