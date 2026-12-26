@@ -12,6 +12,8 @@ export class VehicleBoxes {
   count = 0;
   /** x, z, sine and cosine of the yaw. */
   readonly place = Array.from({ length: MAX_VEHICLES }, () => new Vector4());
+  /** Sideways position on the straight street, without the bend. */
+  readonly straightX = new Float32Array(MAX_VEHICLES);
   /** Half width, height, half length, m/s along the road. */
   readonly size = Array.from({ length: MAX_VEHICLES }, () => new Vector4());
   /** Half the track width, front and rear axle along the car (+ is back), ground clearance. */
@@ -24,6 +26,7 @@ export class VehicleBoxes {
       const { s, x, yaw } = lerpState(v, frame.alpha);
       const z = space.toZ(s);
       this.place[this.count]!.set(x + space.bendX(z), z, Math.sin(yaw), Math.cos(yaw));
+      this.straightX[this.count] = x;
       this.size[this.count]!.set(spec.width / 2, spec.height, spec.length / 2, v.speed);
       const [front, , rear] = spec.pods;
       this.wheels[this.count]!.set(Math.abs(front![0]), front![2], rear![2], spec.hoverHeight);

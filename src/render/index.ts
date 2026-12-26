@@ -14,6 +14,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import { ROAD } from '../core/config';
 import type { LightEmitter } from '../core/lights';
 import type { MapEnvironment } from '../core/environment';
 import type { UrlParams } from '../core/params';
@@ -21,6 +22,7 @@ import { Rng } from '../core/rng';
 import type { Stage } from '../core/stages';
 import type { FrameInfo, GameContext, RenderModule, SharedUniforms } from '../core/types';
 import type { WetnessField } from '../core/wetness';
+import type { GroundSampler } from './ground';
 import { selectFaded, type PooledLight } from './lightPool';
 import { STAGE_LOOKS, type StageLook } from './looks';
 import { Particles } from './particles';
@@ -34,6 +36,8 @@ import { createSplashes } from './splashes';
 import { createSpray } from './spray';
 import { createSurfaces, type RoadUniforms, type StreetUniforms, type SunSetup } from './surfaces';
 import { createSunUniforms, SunShadows } from './sunShadows';
+import { createTyreSmoke } from './tyreSmoke';
+import { TyreTracks } from './tyreTracks';
 import { VehicleBoxes } from './vehicleBoxes';
 import { VehicleLights } from './vehicleLights';
 import { createWaveTexture } from './waves';
@@ -66,6 +70,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uRoadRoughness: { value: 1 },
     uWetness: { value: 0 },
     uPuddleMap: { value: puddles },
+    uTyreTracks: { value: null },
     uReflectionMap: { value: null },
     uReflectionMatrix: { value: new Matrix4() },
     uReflectionStrength: { value: 0 },
@@ -119,6 +124,16 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   let moveRain: (frame: FrameInfo) => void = () => {};
   let moveSplashes: (frame: FrameInfo) => void = () => {};
   let moveSpray: (frame: FrameInfo) => void = () => {};
+  let moveSmoke: (frame: FrameInfo) => void = () => {};
+  let tracks: TyreTracks | null = null;
+  /** The city: asphalt, and puddles when it is wet. */
+  const ground: GroundSampler = (s, x, out) => {
+    const wet = uniforms.uWetness.value;
+    out.snow = 0;
+    out.water = wet * (0.35 + 0.65 * wetness.puddleAt(x, s));
+    out.rubber = Math.abs(x) < ROAD.halfWidth ? 1 : 0.5;
+    return out;
+  };
   let probe: StreetProbe | null = null;
   let warm = false;
   let environment: MapEnvironment | null = null;
@@ -201,7 +216,9 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       probe = new StreetProbe(renderer, ctx, road);
       moveRain = createRain(ctx, particles);
       moveSplashes = createSplashes(ctx, particles);
-      moveSpray = createSpray(ctx, particles, boxes, road);
+      moveSpray = createSpray(ctx, particles, boxes, road, ground);
+      moveSmoke = createTyreSmoke(ctx, particles, boxes, road, ground);
+      tracks = new TyreTracks(renderer, ctx, boxes, ground);
       setSky = createSky(ctx);
     },
 
@@ -237,6 +254,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveRain(frame);
       moveSplashes(frame);
       moveSpray(frame);
+      moveSmoke(frame);
       ctx.camera.updateMatrixWorld();
       ctx.scene.updateMatrixWorld();
 
@@ -258,6 +276,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       const split = stage.wiping ? Math.round(stage.line * width) : width;
       if (stage.current >= 3) {
         applyStage(stage.current);
+        tracks?.update(frame);
         shadows?.render();
         probe?.update(frame);
       }

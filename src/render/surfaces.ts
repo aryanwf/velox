@@ -14,6 +14,7 @@ import {
 } from 'three';
 import type { SharedUniforms, SurfaceFactory, WetKind } from '../core/types';
 import { PUDDLE_TILE } from '../core/wetness';
+import { TRACKS_LENGTH, TRACKS_WIDTH } from './tyreTracks';
 import { LIT_VEHICLES } from './vehicleLights';
 import { sunlightGlsl, type SunUniforms } from './sunShadows';
 import { WAVE_RANGE } from './waves';
@@ -89,6 +90,7 @@ uniform float uRoadRoughness;
 uniform float uEmissiveScale;
 uniform float uReflectionStrength;
 uniform sampler2D uPuddleMap;
+uniform sampler2D uTyreTracks;
 uniform sampler2D uReflectionMap;
 uniform mat4 uReflectionMatrix;
 
@@ -119,6 +121,14 @@ vec4 nsrStreet(vec3 dir, float rough) {
   float along = d.z * d.z;
   seen += uStreetGlow * along * along * exp(-d.y * d.y / (0.03 + 0.1 * rough));
   return vec4(min(seen, vec3(12.0)) * below, 1.0);
+}
+
+/** Tyre tracks at a place on the straight street: snow pressed down, rubber, water pushed aside, snow piled up. */
+vec4 nsrTracks(vec2 straight) {
+  // Further ahead the texture already shows the road behind the player.
+  float seen = smoothstep(82.0, 60.0, cameraPosition.z - vNsrWorld.z) * step(abs(straight.x), ${(TRACKS_WIDTH / 2).toFixed(1)});
+  if (seen <= 0.0) return vec4(0.0);
+  return texture2D(uTyreTracks, vec2(straight.x / ${TRACKS_WIDTH.toFixed(1)} + 0.5, straight.y / ${TRACKS_LENGTH.toFixed(1)})) * seen;
 }
 
 float nsrHash(vec2 p) {
@@ -195,9 +205,15 @@ const ROAD_WET = /* glsl */ `
 float nsrPuddle = texture2D(uPuddleMap, vNsrStraight.xz / ${PUDDLE_TILE.toFixed(1)}).r;
 // A thin film reaches further than the standing water that the simulation feels.
 nsrPuddle = smoothstep(0.06, 0.4, nsrPuddle + 0.16 * (nsrNoise(vNsrStraight.xz * 3.0) - 0.5));
+vec4 nsrTyres = nsrTracks(vNsrStraight.xz);
+// Tyres push the film aside; it closes again within seconds.
+nsrPuddle *= 1.0 - 0.55 * nsrTyres.b;
 float nsrWet = uWetness * mix(0.3, 1.0, nsrPuddle);
 diffuseColor.rgb *= mix(1.0, 0.35, nsrWet);
 roughnessFactor = mix(roughnessFactor * uRoadRoughness, 0.1, uWetness * nsrPuddle);
+// Rubber is darker and smoother than asphalt, and shows its grain.
+diffuseColor.rgb *= 1.0 - nsrTyres.g * (0.5 + 0.3 * nsrNoise(vNsrStraight.xz * 24.0));
+roughnessFactor = mix(roughnessFactor, 0.55, 0.5 * nsrTyres.g * (1.0 - uWetness));
 `;
 
 /** Headlight pools ahead of each car and red light behind it, on everything outdoors. */
