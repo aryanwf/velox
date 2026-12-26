@@ -38,14 +38,14 @@ export function createHud(root: HTMLElement, mode: HudMode): (sim: SimState, sta
     if (el.textContent !== text) el.textContent = text;
   };
   return (sim, stage) => {
-    set(value, String(Math.round(sim.player.speed * 3.6)));
+    set(value, String(Math.round(Math.abs(sim.player.speed) * 3.6)));
     if (mode === 'speed') return;
     set(stageLabel, stage === 0 ? STAGE_LABELS[0] : `${stage}/6 ${STAGE_LABELS[stage]}`);
     set(score, `${Math.floor(sim.score)}${sim.combo > 1 ? `  x${sim.combo}` : ''}`);
     set(
       prompt,
       sim.mode === 'menu'
-        ? 'Enter to drive. Arrows or WASD steer, Shift boosts, 0-6 changes the stage, P pauses.'
+        ? 'Enter to drive. Arrows or WASD drive, Space slides, Shift boosts, R resets the car, 0-6 changes the stage, P pauses.'
         : sim.mode === 'paused'
           ? 'Paused. P to continue.'
           : '',

@@ -14,7 +14,7 @@ const merge = (parts: BufferGeometry[]) => mergeGeometries(parts) as BufferGeome
 /** Tail lights per type, in vehicle space. */
 function tailLights({ name, length: l, width: w, height: h }: VehicleSpec): BufferGeometry {
   const z = l / 2 + 0.02;
-  if (name === 'coupe') return box(w * 0.9, 0.07, 0.04, 0, 0.8, z);
+  if (h < 2.2) return box(w * 0.9, 0.07, 0.04, 0, 0.8, z);
   const side = w * 0.44;
   const top = box(w * 0.88, 0.07, 0.04, 0, h - 0.15, z);
   const tall = name === 'truck' ? h - 0.8 : h * 0.35;
@@ -23,7 +23,7 @@ function tailLights({ name, length: l, width: w, height: h }: VehicleSpec): Buff
 
 function shapes(spec: VehicleSpec) {
   const { length: l, width: w, height: h, hoverHeight, pods } = spec;
-  const boxy = spec.name !== 'coupe';
+  const boxy = h > 2.2;
   const deck = boxy ? h : h * 0.65;
   const body = [box(w, deck - hoverHeight, l, 0, (deck + hoverHeight) / 2, 0)];
   if (!boxy) body.push(box(w * 0.75, h - deck, l * 0.45, 0, (h + deck) / 2, 0));
