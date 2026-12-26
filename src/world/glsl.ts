@@ -11,18 +11,6 @@ export function around(source: string, include: string, before: string, after = 
   return source.replace(token, () => `${before}\n${token}\n${after}`);
 }
 
-/** The haze thins upward, so the towers stay visible above the glow at street level. */
-export function hazeByHeight(shader: Patchable): void {
-  shader.vertexShader = around(
-    shader.vertexShader,
-    'fog_vertex',
-    '',
-    /* glsl */ `#ifdef USE_FOG
-      vFogDepth *= mix(1.0, 0.5, smoothstep(12.0, 90.0, nsrWorld.y));
-    #endif`,
-  );
-}
-
 const f = (n: number) => n.toFixed(3);
 const floats = (values: readonly number[]) => `float[](${values.map(f).join(', ')})`;
 
@@ -38,6 +26,18 @@ vec4 cityMaterial(float layer, vec2 metres, out vec2 bump) {
   vec4 detail = texture(uWallDetail, uv);
   bump = detail.rg * 2.0 - 1.0;
   return vec4(texture(uWallAlbedo, uv).rgb * 2.0, detail.b);
+}
+/** The same, for large walls: layers without a regular pattern blend with a shifted copy of themselves. */
+vec4 cityWall(float layer, vec2 metres, out vec2 bump) {
+  vec4 result = cityMaterial(layer, metres, bump);
+  vec2 dx = dFdx(metres) / CITY_TILE[int(layer)];
+  vec2 dy = dFdy(metres) / CITY_TILE[int(layer)];
+  if (layer == 0.0 || layer == 2.0 || layer == 4.0 || layer == 5.0) {
+    float k = smoothstep(0.35, 0.65, cityNoise(metres * 0.21 + 7.0));
+    vec2 other = metres * 0.77 / CITY_TILE[int(layer)] + 0.37;
+    result.rgb = mix(result.rgb, textureGrad(uWallAlbedo, vec3(other, layer), dx * 0.77, dy * 0.77).rgb * 2.0, k);
+  }
+  return result;
 }
 `;
 
