@@ -42,7 +42,7 @@ export function createBeacon(ctx: GameContext, night: number): (playerS: number,
   const { s, x } = at;
   const long = 110;
   const beam = (turn: number) => {
-    const cone = new ConeGeometry(5.5, long, 14, 1, true).rotateZ(Math.PI / 2).translate(-long / 2, 0, 0).rotateY(turn);
+    const cone = new ConeGeometry(5.5, long, 14, 1, true).rotateZ(Math.PI / 2).translate(long / 2, 0, 0).rotateY(turn);
     const p = cone.getAttribute('position');
     const shade = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) shade.fill(Math.hypot(p.getX(i), p.getZ(i)) < 1 ? 1 : 0, i * 3, i * 3 + 3);
