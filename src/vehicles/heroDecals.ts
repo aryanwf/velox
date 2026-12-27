@@ -87,6 +87,7 @@ export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, s
       g.fillRect(4, 58, w - 40, 3);
     });
     inCell('hazard', (w, h) => {
+      if (config.model === 'h7') return;
       for (let x = 0; x < w; x += 34) {
         g.beginPath();
         g.moveTo(x + 14, 6);
