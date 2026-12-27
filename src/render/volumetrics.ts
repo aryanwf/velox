@@ -260,7 +260,7 @@ export class Volumetrics {
       (u['uLight']!.value[i] as Vector4).set(LAMP_AT.x, LAMP_AT.y, LAMP_AT.z, e.kind === 'lamp' ? 1 : 0);
       (u['uLightColor']!.value[i] as Color).copy(e.color).lerp(WHITE, 0.35).multiplyScalar(e.intensity * e.volumetric * weight);
     });
-    if (map) {
+    if (map && !map.haze) {
       (u['uGlow']!.value as Color).copy(map.fog.color);
       (u['uGlowHigh']!.value as Color).copy(map.fog.color);
       (u['uGlowSun']!.value as Color).copy(map.fog.sunColor);

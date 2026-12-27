@@ -260,7 +260,8 @@ export function createGround(ctx: GameContext, field: SnowField, sun: SunUniform
           2.0 * snowE.x,
           snowHeight(snowS + snowE.x, snowX) - snowHeight(snowS - snowE.x, snowX)));`)
       .replace('#include <begin_vertex>', `${lit ? '' : VERTEX_SHAPE}
-        vec3 transformed = vec3(snowX, snowY, position.z);`);
+        // The sheet for the shadow is coarser. A little lower, it cannot poke out of the snow and shade it in stripes.
+        vec3 transformed = vec3(snowX, snowY${lit ? '' : ' - 0.12'}, position.z);`);
   };
   const look: SurfaceExtension = {
     key: 'snow-ground',

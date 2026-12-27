@@ -27,14 +27,17 @@ float snowGrain(vec2 id) {
 
 void RE_Direct_Snow(const in IncidentLight light, const in vec3 at, const in vec3 n, const in vec3 v, const in vec3 cn,
     const in PhysicalMaterial m, inout ReflectedLight sum) {
+  vec3 before = sum.directSpecular;
   RE_Direct_Physical(light, at, n, v, cn, m, sum);
   if (snowGlow <= 0.0) return;
+  // Snow is grains and air, not a film: towards a low sun it must not shine like one and lose its relief.
+  sum.directSpecular = mix(sum.directSpecular, mix(before, sum.directSpecular, 0.15), snowGlow);
   float nl = dot(n, light.direction);
   float wrapped = clamp((nl + 0.45) / 1.45, 0.0, 1.0);
   float soak = max(wrapped * wrapped - max(nl, 0.0), 0.0);
   // Looking towards the light, thin edges shine through.
   float through = pow(clamp(dot(-v, light.direction), 0.0, 1.0), 4.0) * (0.35 + 0.65 * clamp(1.0 - nl, 0.0, 1.0));
-  sum.directDiffuse += light.color * m.diffuseColor * uGlowColor * snowGlow * (0.30 * soak + 0.10 * through);
+  sum.directDiffuse += light.color * m.diffuseColor * uGlowColor * snowGlow * (0.26 * soak + 0.06 * through);
   if (snowSparkle > 0.0) {
     // Cells stay about two pixels wide at every distance.
     float px = max(length(dFdx(vNsrStraight.xz)), length(dFdy(vNsrStraight.xz)));

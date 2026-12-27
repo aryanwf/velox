@@ -34,7 +34,7 @@ export const MAP_OFFERS: readonly MapOffer[] = [
     id: 'snow',
     name: 'Snow rally',
     summary: 'Packed snow, ice and trees that do not move.',
-    shipped: false,
+    shipped: true,
     routes: [['whitepine', 'Down through the forest, across the frozen lake and up the other side.']],
     weathers: [],
     times: [],
