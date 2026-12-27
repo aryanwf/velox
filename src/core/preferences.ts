@@ -7,7 +7,7 @@ const STORE = 'nsr-preferences';
 
 /** Held or pressed while driving. Steering on a gamepad is always the left stick or the d-pad. */
 export const KEY_ACTIONS = [
-  'throttle', 'brake', 'left', 'right', 'handbrake', 'shiftUp', 'shiftDown', 'clutch', 'camera', 'lookBack', 'rewind', 'recover', 'pause', 'boost',
+  'throttle', 'brake', 'left', 'right', 'handbrake', 'shiftUp', 'shiftDown', 'clutch', 'camera', 'lookBack', 'rewind', 'recover', 'pause', 'boost', 'frameRate',
 ] as const;
 export type KeyAction = (typeof KEY_ACTIONS)[number];
 export const PAD_ACTIONS = [
@@ -35,6 +35,7 @@ export const defaultKeys = (): KeyBindings => ({
   recover: ['KeyR'],
   pause: ['Escape', 'KeyP'],
   boost: ['ShiftLeft', 'ShiftRight'],
+  frameRate: ['KeyI'],
 });
 
 export const defaultPad = (): PadBindings => ({
@@ -62,6 +63,10 @@ export type Assists = { [A in Assist]: (typeof ASSISTS)[A][number] };
 export const VOLUMES = ['master', 'engine', 'effects', 'ambience', 'music'] as const;
 export type Volume = (typeof VOLUMES)[number];
 
+/** How much the corner of the screen says about the frame rate, in the order its key steps through. */
+export const FRAME_RATES = ['off', 'short', 'long'] as const;
+export type FrameRateShown = (typeof FRAME_RATES)[number];
+
 export interface Preferences {
   version: typeof PREFERENCES_VERSION;
   /** Takes effect when the page loads. */
@@ -81,6 +86,7 @@ export interface Preferences {
   volume: Record<Volume, number>;
   assists: Assists;
   cameraView: CameraView;
+  frameRate: FrameRateShown;
   /** 0..1; 0.5 is standard. */
   steeringSensitivity: number;
   /** 0 straight .. 1 gentle around the centre. */
@@ -115,6 +121,7 @@ export function defaultPreferences(): Preferences {
       abs: 'on', traction: 'on', stability: 'on', braking: 'off', steering: 'assisted', line: 'braking', gearbox: 'automatic', damage: 'looks', rewind: 'on',
     },
     cameraView: 'chase',
+    frameRate: 'off',
     steeringSensitivity: 0.5,
     steeringCurve: 0.5,
     vibration: 1,
@@ -151,6 +158,7 @@ export function parsePreferences(input: unknown): Preferences {
   for (const key of ['stickDeadzone', 'throttleDeadzone', 'brakeDeadzone'] as const) out[key] = between(raw[key], 0.4, out[key]);
   for (const key of ['steeringSensitivity', 'steeringCurve', 'vibration'] as const) out[key] = between(raw[key], 1, out[key]);
   out.cameraView = oneOf(raw['cameraView'], CAMERA_VIEWS, out.cameraView);
+  out.frameRate = oneOf(raw['frameRate'], FRAME_RATES, out.frameRate);
   const assists = record(raw['assists']);
   for (const name of Object.keys(ASSISTS) as Assist[]) {
     (out.assists as Record<Assist, string>)[name] = oneOf(assists[name], ASSISTS[name] as readonly string[], out.assists[name]);
