@@ -150,7 +150,7 @@ void main() {
   c *= held / max(bright, 0.001) * vec3(0.94, 0.98, 1.08);
   // Thin evening cloud: pale blue between, pink where it is thick.
   float veil = smoothstep(0.32, 0.95, held + 0.10 * d.y);
-  c = mix(c, mix(vec3(0.33, 0.44, 0.62), vec3(0.98, 0.84, 0.82), veil) * (0.55 + 0.55 * held), 0.7);
+  c = mix(c, mix(vec3(0.27, 0.41, 0.66), vec3(1.0, 0.82, 0.81), veil) * (0.62 + 0.42 * held), 0.85);
   if (uDark > 0.0) {
     // The same clouds, lit by the moon, with stars in the gaps.
     float cloud = smoothstep(0.25, 0.9, held);
@@ -164,7 +164,7 @@ void main() {
   float near_ = max(dot(d, uSun), 0.0);
   // The moon is a disc with an edge, the sun only a glare.
   c += uDark * vec3(1.9, 2.0, 2.1) * smoothstep(0.99985, 0.99991, near_);
-  c += (1.0 - 0.85 * uCloud) * uSunLight * (0.9 * (1.0 - uDark) * (1.0 - uCloud) * pow(near_, 2600.0) + 0.04 * pow(near_, 160.0) + 0.006 * pow(near_, 14.0));
+  c += (1.0 - 0.85 * uCloud) * uSunLight * (0.9 * (1.0 - uDark) * (1.0 - uCloud) * pow(near_, 2600.0) + 0.03 * pow(near_, 160.0) + 0.003 * pow(near_, 14.0));
   gl_FragColor = vec4(c, 1.0);
 }
 `;

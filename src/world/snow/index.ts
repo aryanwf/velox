@@ -42,8 +42,8 @@ interface Hour {
 
 /** The sun stands a little right of where the route ends, just above the mountains. */
 const EVENING: Hour = {
-  turn: 0.36, height: 0.17, light: [1, 0.71, 0.48], power: 7.2, shafts: 0.12, glow: [1, 0.72, 0.52],
-  sky: 1.2, skyLight: [0.3, 0.36, 0.5], air: [0.36, 0.4, 0.5], airSun: [0.8, 0.69, 0.63], density: 0.0014,
+  turn: 0.36, height: 0.17, light: [1, 0.71, 0.48], power: 6.6, shafts: 0.05, glow: [1, 0.72, 0.52],
+  sky: 1.2, skyLight: [0.3, 0.36, 0.5], air: [0.36, 0.4, 0.5], airSun: [0.6, 0.52, 0.5], density: 0.0006,
   exposure: 0.55, grade: 'goldenHour', night: 0, cloud: 0, snowfall: 0,
 };
 
