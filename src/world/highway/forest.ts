@@ -15,8 +15,11 @@ const FIRST = 9.5;
 const LAST = 170;
 const CELL = 5.5;
 const BLOCK = 256;
+/** Beyond this many metres only the trees nearest to the road are drawn. The others stand behind them. */
+const FRONT_ONLY = 850;
+const FRONT_ROWS = 62;
 /** Metres at which a tree drops to the next model. Beyond the last it is a flat picture. */
-const LEVELS = { low: [0, 14, 45], medium: [10, 28, 65], high: [16, 42, 85], ultra: [30, 80, 170] } as const;
+const LEVELS = { low: [0, 14, 45], medium: [10, 28, 65], high: [14, 34, 72], ultra: [30, 80, 170] } as const;
 const ROOM = [50, 200, 520] as const;
 /** The models near the player are chosen again after this many metres. */
 const REFILL = 6;
@@ -33,12 +36,17 @@ const smooth = (from: number, to: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** `off` is the distance from the paved edge. */
+export interface PlantedTree extends Tree {
+  readonly off: number;
+}
+
 /** Where trees stand on the whole lap, sorted by s. `clear` keeps them off bridges and noise walls. */
 export function plantForest(
   track: Track, c: CrossSection, junctions: readonly Junction[], rng: Rng, density: number,
   clear: (s: number, side: -1 | 1, off: number) => boolean,
-): Tree[] {
-  const trees: Tree[] = [];
+): PlantedTree[] {
+  const trees: PlantedTree[] = [];
   const turn = (Math.PI * 2) / c.lap;
   for (let row = 0; row < Math.floor(c.lap / CELL); row++) {
     const s = row * CELL;
@@ -67,7 +75,7 @@ export function plantForest(
         if (off < 18 && shade < 0.25) type = 'young';
         const tone = 0.8 + 0.3 * shade;
         trees.push({
-          type, s: at, x: edge + side * off, y: groundHeight(c.lap, at, side, off, level) - 0.25, yaw: yaw * Math.PI * 2,
+          off, type, s: at, x: edge + side * off, y: groundHeight(c.lap, at, side, off, level) - 0.25, yaw: yaw * Math.PI * 2,
           scale: 0.75 + 0.5 * size * size + 0.12 * smooth(20, 60, off), tint: new Color(tone * (0.96 + 0.08 * u), tone, tone * (0.98 + 0.06 * v)),
         });
       }
@@ -79,6 +87,8 @@ export function plantForest(
 interface Block {
   readonly mesh: InstancedMesh;
   readonly start: number;
+  /** How many of its pictures, which come first, stand near the road. */
+  readonly front: number;
 }
 
 /**
@@ -100,7 +110,7 @@ export class Forest {
   constructor(
     private readonly ctx: GameContext,
     private readonly lap: number,
-    private readonly trees: readonly Tree[],
+    private readonly trees: readonly PlantedTree[],
     models: ConiferModels,
     /** Towards the sun, on a map with shadows. */
     sun: IUniform<Vector3> | null,
@@ -128,8 +138,12 @@ export class Forest {
         const card = new PlaneGeometry(1, 1);
         const kinds = new Float32Array(count * 2);
         const mesh = new InstancedMesh(card, flat, count);
+        const inFront = (tree: PlantedTree) => tree.off < FRONT_ROWS;
+        const own = trees.slice(from, to);
+        const pictures = [...own.filter(inFront), ...own.filter((tree) => !inFront(tree))];
+        const front = own.filter(inFront).length;
         for (let i = 0; i < count; i++) {
-          const tree = trees[from + i]!;
+          const tree = pictures[i]!;
           matrix.makeScale(tree.scale, tree.scale, tree.scale).setPosition(tree.x, tree.y, start - tree.s);
           mesh.setMatrixAt(i, matrix);
           mesh.setColorAt(i, tree.tint);
@@ -143,7 +157,7 @@ export class Forest {
         mesh.receiveShadow = true;
         mesh.layers.set(LAYER.DETAIL);
         ctx.scene.add(mesh);
-        this.blocks.push({ mesh, start });
+        this.blocks.push({ mesh, start, front });
       }
       from = to;
     }
@@ -155,12 +169,12 @@ export class Forest {
     const lapStart = Math.floor(from / lap) * lap;
     const first = !this.sent;
     this.sent = true;
-    for (const { mesh, start } of this.blocks) {
+    for (const { mesh, start, front } of this.blocks) {
       const s = start + BLOCK < from - lapStart ? lapStart + start + lap : lapStart + start;
       const inView = s <= from + VIEW.ahead;
       mesh.visible = inView || first;
       // In the first frame every block goes to the GPU, those out of sight without being drawn.
-      mesh.count = inView ? mesh.instanceMatrix.count : 0;
+      mesh.count = !inView ? 0 : s > playerS + FRONT_ONLY ? front : mesh.instanceMatrix.count;
       mesh.position.z = ctx.space.toZ(s);
       // The reflections on the car see 160 m. Further blocks stay out of them, as they are drawn once more for each.
       mesh.layers.set(s < playerS + PROBE_REACH ? LAYER.DETAIL : LAYER.DETAIL_NO_REFLECT);
