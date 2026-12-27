@@ -54,6 +54,10 @@ export type KitName =
   | 'tunnelPortal'
   | 'laneSignal'
   | 'exitDoor'
+  | 'conveyor'
+  | 'pipeRack'
+  | 'gatehouse'
+  | 'pallets'
   | 'sosPoint'
   | 'jetFan'
   | 'parapet'
@@ -1101,6 +1105,62 @@ function container(b: Builder): void {
   for (const x of [-0.7, -0.25, 0.25, 0.7]) b.box(x - 0.03, 0.2, 3.03, x + 0.03, 2.5, 3.09, STEEL, 'xXZ');
 }
 
+/** A closed conveyor that climbs across the street from one works to another. */
+function conveyor(b: Builder): void {
+  const skin = paint(LAYER_OF.corrugated, 0.17, 0.18, 0.17);
+  const [w, low, rise, h] = [13, 7.6, 3.4, 2.3];
+  const bays = 10;
+  for (let i = 0; i < bays; i++) {
+    const [x0, x1] = [lerp(-w, w, i / bays), lerp(-w, w, (i + 1) / bays)];
+    const [y0, y1] = [low + (rise * i) / bays, low + (rise * (i + 1)) / bays];
+    b.face([[x0, y0, 0.9], [x1, y1, 0.9], [x1, y1 + h, 0.9], [x0, y0 + h, 0.9]], skin);
+    b.face([[x1, y1, -0.9], [x0, y0, -0.9], [x0, y0 + h, -0.9], [x1, y1 + h, -0.9]], skin);
+    b.face([[x0, y0, -0.9], [x1, y1, -0.9], [x1, y1, 0.9], [x0, y0, 0.9]], IRON);
+    b.face([[x0, y0 + h, 0.9], [x1, y1 + h, 0.9], [x1, y1 + h, -0.9], [x0, y0 + h, -0.9]], RUST);
+    b.box(x0 - 0.06, y0 - 0.1, 0.9, x0 + 0.06, y0 + h, 0.98, STEEL, 'xXZ');
+    // Every third window is lit.
+    const m = (x0 + x1) / 2;
+    const y = (y0 + y1) / 2 + 1.15;
+    b.box(m - 0.5, y, 0.9, m + 0.5, y + 0.55, 0.93, i % 3 === 1 ? light(1, 0.68, 0.34, 2) : GLASS, 'Z');
+  }
+  for (const s of [-1, 1]) for (const z of [-0.8, 0.8]) b.bar([s * 9.4, 0.15, z * 1.6], [s * 9.4, low + (rise * (s * 9.4 + w)) / (2 * w), z], 0.22, 0.22, IRON);
+}
+
+/** 8 m of pipes on a steel frame, along the road. */
+function pipeRack(b: Builder): void {
+  const lagged = paint(LAYER_OF.plaster, 0.3, 0.3, 0.27);
+  for (const z of [-3.9, 0]) {
+    for (const x of [-1.3, 1.3]) b.box(x - 0.1, 0, z - 0.1, x + 0.1, 6.2, z + 0.1, IRON, 'xXYzZ');
+    for (const y of [3, 4.6, 6]) b.bar([-1.4, y, z], [1.4, y, z], 0.14, 0.18, IRON);
+  }
+  for (const [x, y, r, m] of [[-0.9, 3.4, 0.3, RUST], [-0.1, 3.3, 0.2, STEEL], [0.8, 3.4, 0.32, lagged], [-0.7, 5, 0.32, lagged], [0.3, 4.9, 0.22, RUST], [1, 4.85, 0.16, STEEL], [-0.8, 6.3, 0.2, STEEL], [0.4, 6.4, 0.3, RUST]] as const) {
+    b.tube([x, y, -4], [x, y, 4], r, r, 8, m);
+  }
+  b.box(-1.5, 5.5, -0.15, -1.4, 5.75, 0.15, light(1, 0.7, 0.4, 4), 'xyYzZ');
+}
+
+/** Gatekeeper's hut with a lit window towards the road and a barrier along it. */
+function gatehouse(b: Builder): void {
+  const white = paint(METAL, 0.42, 0.42, 0.4);
+  const red = paint(METAL, 0.34, 0.05, 0.03);
+  b.box(-1.1, 0, -1.3, 1.1, 2.7, 1.3, PANELS, 'xXzZ');
+  b.box(-1.35, 2.7, -1.55, 1.35, 2.9, 1.55, IRON);
+  b.box(-1.13, 1.05, -1, -1.1, 2.2, 1, light(1, 0.78, 0.48, 2.2), 'xyYzZ');
+  b.box(-0.7, 1.05, 1.3, 0.7, 2.2, 1.33, light(1, 0.78, 0.48, 2.2), 'xXyYZ');
+  b.box(-1.55, 0, 1.75, -1.25, 1.1, 2.05, BLACK, 'xXYzZ');
+  for (let i = 0; i < 6; i++) b.box(-1.44, 0.92, 2.05 + i * 0.8, -1.36, 1.04, 2.85 + i * 0.8, i % 2 ? white : red, 'xXyY');
+}
+
+/** Stacks of pallets and drums under a tarpaulin. */
+function pallets(b: Builder): void {
+  const wood = paint(LAYER_OF.paintedMetal, 0.2, 0.13, 0.07);
+  const sheet = paint(LAYER_OF.plaster, 0.06, 0.12, 0.17);
+  const drum = paint(METAL, 0.05, 0.14, 0.2);
+  for (const [z, n] of [[-1.9, 9], [-0.6, 6]] as const) for (let i = 0; i < n; i++) b.box(-0.6, i * 0.17 + 0.02, z - 0.5, 0.6, i * 0.17 + 0.15, z + 0.5, wood, 'xXYzZ');
+  b.taper(0, [-0.75, 0.15, 0.75, 1.55], 1.7, [-0.5, 0.35, 0.5, 1.4], sheet, 'xXzZY');
+  for (const [x, z] of [[-0.35, 1.95], [0.35, 1.95], [0, 2.55]] as const) b.tube([x, 0, z], [x, 0.9, z], 0.3, 0.3, 8, drum, 'b');
+}
+
 function silo(b: Builder): void {
   const steel = paint(LAYER_OF.corrugated, 0.22, 0.23, 0.23);
   b.tube([0, 2.4, 0], [0, 15, 0], 2.6, 2.6, 16, steel);
@@ -1365,6 +1425,10 @@ export function createKit(): Kit {
     tunnelPortal: make(tunnelPortal),
     laneSignal: make(laneSignal),
     exitDoor: make(exitDoor),
+    conveyor: make(conveyor),
+    pipeRack: make(pipeRack),
+    gatehouse: make(gatehouse),
+    pallets: make(pallets),
     sosPoint: make(sosPoint),
     jetFan: make(jetFan),
     parapet: make(parapet),

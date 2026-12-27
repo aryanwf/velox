@@ -762,8 +762,10 @@ function overhead(plan: ChunkPlan, index: number, { kind }: District, rng: Rng, 
     return;
   }
   if (kind === 'industrial') {
+    // Gantry, pipes, conveyor, and then open sky for a while.
     if (phase === 0) plan.part('gantry', 0, 0, gantryZ);
-    else plan.part('pipeBridge', 0, lift * 0.6, bridgeZ);
+    else if (phase === 1) plan.part('pipeBridge', 0, lift * 0.6, bridgeZ);
+    else if (phase === 2) plan.part('conveyor', 0, 0, bridgeZ, 1, 1, 1, lift < 1.5 ? 0 : Math.PI);
   } else {
     // The start has a gantry of its own.
     if (phase % 2 === 0 && !zones.stands(1)) plan.part('gantry', 0, 0, gantryZ);
@@ -1000,10 +1002,42 @@ function shed(plan: ChunkPlan, side: number, z: number, width: number, rng: Rng,
     addLight(plan, x, 7.2, z + width * 0.3 + 0.8, color, 50);
   }
   addFacade(plan, b, sign ? { z: width * 0.3, y: 7.2, color, strength: 0.5 } : NO_GLOW);
-  // Saw-tooth roof lights.
-  const teeth = Math.floor(width / 6);
-  for (let i = 0; i < teeth; i++) {
-    plan.part('box', side * (b.front + 1 + b.depth / 3), b.height + 0.9, z - width / 2 + (i + 0.5) * (width / teeth), b.depth * 0.6, 1.8, 0.4, 0, tint, 6);
+  shedRoof(plan, b, tint, rng.fork('roof'));
+  // A canopy over the loading doors.
+  const dock = rng.fork('dock');
+  if (dock.chance(0.45)) {
+    const [w, zz] = [width * dock.range(0.35, 0.6), z + width * dock.range(-0.15, 0.15)];
+    plan.part('box', side * (b.front - 1), ground - 0.5, zz, 2.1, 0.22, w, 0, METAL, 6);
+    addSign(plan, side * (b.front - 0.9), ground - 0.68, zz, 0.3, 0.1, w * 0.8, SIGN.plain, dock.pick([0, 2]), 1, 0.9);
+  }
+}
+
+/** What stands on a shed. Four kinds, so that neighbours seldom have the same outline. */
+function shedRoof(plan: ChunkPlan, b: Building, tint: Rgb, rng: Rng): void {
+  const { side, z, width, height, front, depth } = b;
+  const x = side * (front + 1 + depth / 3);
+  const kind = rng.int(4);
+  if (kind === 0) {
+    // Saw-tooth roof lights.
+    const teeth = Math.floor(width / 6);
+    for (let i = 0; i < teeth; i++) plan.part('box', x, height + 0.9, z - width / 2 + (i + 0.5) * (width / teeth), depth * 0.6, 1.8, 0.4, 0, tint, 6);
+  } else if (kind === 1) {
+    // A raised lantern with a lit band along the ridge.
+    plan.part('box', x, height + 1.1, z, depth * 0.35, 2.2, width * 0.8, 0, tint, 6);
+    addSign(plan, side * (front + 1 + depth * 0.155), height + 1.2, z, 0.1, 0.7, width * 0.72, SIGN.plain, rng.pick([0, 1, 2]), 1, 0.55);
+  } else if (kind === 2) {
+    // Filters and stacks.
+    for (let i = 0; i < 3; i++) {
+      const at = z + (i - 1) * width * 0.28;
+      plan.part('roofUnit', side * (front + 2.5), height, at, 1.5, 1.5, 1.5, wallYaw(side));
+      plan.part('pipe', side * (front + 4.2), height, at + 1.4, 0.8, rng.range(3, 6.5), 0.8, 0, RUST, 5);
+    }
+  } else {
+    // A taller part at one end.
+    const end = rng.chance(0.5) ? 1 : -1;
+    const [w, h] = [width * 0.3, rng.range(4, 8)];
+    plan.part('box', x, height + h / 2, z + end * (width - w) / 2, depth * 0.62, h, w, 0, [tint[0] * 1.2, tint[1] * 1.2, tint[2] * 1.2], 6);
+    plan.part('waterTank', side * (front + 3), height, z - end * width * 0.25);
   }
 }
 
@@ -1014,7 +1048,29 @@ function yard(plan: ChunkPlan, side: number, z: number, width: number, rng: Rng)
     plan.part('fence', x(0.1), y, z + width / 2 - (i + 0.5) * RAIL_MODULE, 1, 1, 1, walkYaw(side));
   }
   const kind = rng.next();
-  if (kind < 0.45) {
+  const own = rng.fork('yard');
+  const back = z - width / 2;
+  // Something small behind every fence, and a hut at some of the gates.
+  if (own.chance(0.5)) plan.part('gatehouse', x(1.9), y, back + 2.4, 1, 1, 1, walkYaw(side));
+  for (let i = own.int(3); i > 0; i--) plan.part('pallets', x(own.range(1.4, 2)), y, z + own.range(-0.05, 0.4) * width, 1, 1, 1, own.chance(0.5) ? 0 : Math.PI);
+  if (kind < 0.18) {
+    // A process plant: pipe racks with columns behind them.
+    for (let i = 0; i < Math.floor((width - 2) / 8); i++) plan.part('pipeRack', x(4.4), y, back + 5 + i * 8);
+    for (let i = 0; i < Math.floor(width / 9); i++) {
+      const [r, h] = [own.range(1.2, 2.6), own.range(9, 21)];
+      plan.part('pipe', x(9.5), y, back + 5 + i * 8.6, r, h, r, 0, own.pick([RUST, METAL, [0.2, 0.2, 0.18]] as const), 4);
+      addSign(plan, x(9.5), h + 0.4, back + 5 + i * 8.6, 0.25, 0.25, 0.25, SIGN.plain, 4, 1, 1);
+    }
+  } else if (kind < 0.36) {
+    // Scrap and gravel in open bays, with a crane over them.
+    for (let i = 0; i <= Math.floor(width / 7); i++) plan.part('box', x(7.5), y + 1.3, back + 1 + i * 6.8, 7, 2.6, 0.5, 0, [0.2, 0.195, 0.18], 0);
+    plan.part('box', x(11), y + 1.3, z, 0.5, 2.6, width - 2, 0, [0.2, 0.195, 0.18], 0);
+    for (let i = 0; i < Math.floor(width / 7); i++) {
+      const tint = own.pick([[0.13, 0.07, 0.04], [0.16, 0.15, 0.13], [0.05, 0.05, 0.05]] as const);
+      const at = back + 4.4 + i * 6.8;
+      for (const [w, h] of [[5.4, 0.7], [3.9, 1.4], [2.3, 2]] as const) plan.part('box', x(8), y + h / 2, at, w, h, w, own.range(-0.3, 0.3), tint, 5);
+    }
+  } else if (kind < 0.6) {
     for (let row = 0; row < 3; row++) {
       for (let i = 0; i < Math.floor(width / 7); i++) {
         const stack = rng.int(4);
@@ -1023,7 +1079,7 @@ function yard(plan: ChunkPlan, side: number, z: number, width: number, rng: Rng)
         }
       }
     }
-  } else if (kind < 0.75) {
+  } else if (kind < 0.8) {
     for (let i = 0; i < Math.floor(width / 7); i++) plan.part('silo', x(6), y, z - width / 2 + 4 + i * 6.6, 1, rng.range(0.85, 1.3), 1, walkYaw(side));
   } else {
     for (let i = 0; i < Math.floor(width / 13); i++) plan.part('tank', x(8), y, z - width / 2 + 7 + i * 12.5, 1, rng.range(0.8, 1.3), 1);
