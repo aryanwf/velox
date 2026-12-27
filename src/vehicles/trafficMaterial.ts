@@ -237,7 +237,7 @@ export function createTrafficMaterials({ surfaces }: GameContext): TrafficMateri
     patch: patch('#define CAR_GLASS'),
   }, 'vehicle');
   return {
-    body: surfaces.standard(params, 'surface', { key: 'traffic', patch: patch('') }, 'vehicle'),
+    body: surfaces.standard(params, 'surface', { key: 'traffic', ownLights: true, patch: patch('') }, 'vehicle'),
     glass,
   };
 }

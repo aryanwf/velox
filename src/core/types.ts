@@ -279,6 +279,8 @@ export type WetKind =
 export interface SurfaceExtension {
   /** Unique per variant of the code; materials with the same key share a program. */
   readonly key: string;
+  /** The material's emissive parts are a vehicle's own lights: they shine by day as well. Street lamps and signs do not. */
+  readonly ownLights?: boolean;
   patch(shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms' | 'vertexShader' | 'fragmentShader'>): void;
 }
 
