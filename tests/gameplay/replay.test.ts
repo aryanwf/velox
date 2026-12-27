@@ -26,14 +26,17 @@ describe('Replay', () => {
     for (let i = 0; i < 24; i++) {
       seen.push(cars());
       drive(0.5);
+      if (i === 11) sim.player.hits![1] = 0.8;
     }
     actions.replay!(true);
     expect(view.replay).toBeNull();
     actions.finish();
     expect(view.results!.replay).toBe(true);
     drive(1);
-    const present = JSON.stringify([cars(), sim.time, sim.player.wheels, sim.player.rpm]);
+    const present = JSON.stringify([cars(), sim.time, sim.player.wheels, sim.player.hits, sim.player.rpm]);
     actions.replay!(true);
+    // Dents appear when they happened, not from the start.
+    expect(sim.player.hits![1]).toBe(0);
     expect(view.replay!.of).toBeGreaterThan(11);
     for (let i = 1; i < 23; i++) {
       for (let n = 0; n < 60; n++) expect(session.replaying(1 / 120)).toBe(true);
@@ -53,9 +56,10 @@ describe('Replay', () => {
     actions.setReplay!({ paused: false, speed: 0.5 });
     session.replaying(0.1);
     expect(view.replay!.now).toBeCloseTo(now + 0.05);
+    expect(sim.player.hits![1]).toBeCloseTo(0.8);
     actions.replay!(false);
     expect(view.replay).toBeNull();
-    expect(JSON.stringify([cars(), sim.time, sim.player.wheels, sim.player.rpm])).toBe(present);
+    expect(JSON.stringify([cars(), sim.time, sim.player.wheels, sim.player.hits, sim.player.rpm])).toBe(present);
     expect(session.replaying(1 / 120)).toBe(false);
   }, 60_000);
 
@@ -74,7 +78,9 @@ describe('Replay', () => {
     session.actions.finish();
     session.actions.replay!(true);
     expect(Math.abs(session.view.replay!.of - (time + 2))).toBeLessThan(0.3);
+    sim.player.hits![1] = 0.8;
     session.actions.restart();
+    expect(sim.player.hits).toEqual([0, 0, 0, 0, 0, 0]);
     expect(session.view.replay).toBeNull();
     expect(session.view.session?.modeId).toBe('race');
   }, 60_000);

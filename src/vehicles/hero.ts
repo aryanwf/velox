@@ -6,6 +6,7 @@ import { PLAYER_ATTACH } from '../core/vehicleSpecs';
 import { builtModel, fitCar, perModel, snowAfter, tailOf, type BuiltModel, type FittedCar } from './carModels';
 import { createCockpit } from './cockpit';
 import { createContactShadow } from './contactShadow';
+import { dentShape, LONGEST_EDGE, readyForDents } from './damage';
 import { createDecalAtlas } from './heroDecals';
 import { createHeroMaterials } from './heroMaterial';
 import { standOnRoad } from './stance';
@@ -20,6 +21,10 @@ export interface Hero {
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
   /** Overrides the snow on the car, 0..1, for screenshots. Null lets it build up with the distance driven on snow. */
   setSnow(amount: number | null): void;
+  /** Makes the chosen car ready for dents. Only the first call per model does anything. */
+  prepare(): void;
+  /** Overrides PlayerState.hits, for screenshots. */
+  setHits(hits: readonly number[] | null): void;
   /** `s` is the distance along the road, `seconds` the time of the simulation. */
   update(player: PlayerState, x: number, z: number, yaw: number, s: number, time: number, seconds: number): void;
 }
@@ -50,14 +55,25 @@ export function createHero(ctx: GameContext): Hero {
     for (const [key, { group: body }] of Object.entries(cars)) body.visible = key === id;
     materials.apply(config);
     materials.uniforms.uTail.value.set(...tailOf(id));
+    const [halfWidth, halfLength, front, rear, radius] = dentShape(car.spec);
+    materials.uniforms.uDentBox.value.set(halfWidth, halfLength, front, rear);
+    materials.uniforms.uDentMore.value.x = radius;
     cockpit.choose(id, attach.cockpit);
     atlas.draw(config);
     car.choose(config);
   };
   applyConfig(config);
 
+  const prepared = new Set<FittedCar>();
+  const prepare = () => {
+    if (prepared.has(car)) return;
+    prepared.add(car);
+    readyForDents(car.group.children, car.spec, LONGEST_EDGE.near);
+  };
+
   let snowSince: number | null = null;
   let snowFixed: number | null = null;
+  let hitsFixed: readonly number[] | null = null;
   ctx.bus.on('game:reset', () => (snowSince = null));
 
   return {
@@ -74,10 +90,15 @@ export function createHero(ctx: GameContext): Hero {
     setSnow(amount) {
       snowFixed = amount;
     },
+    prepare,
+    setHits(hits) {
+      hitsFixed = hits;
+      prepare();
+    },
     update(player, x, z, yaw, s, time, seconds) {
       const { grade, bank } = ctx.track.sample(s, road);
       standOnRoad(group, x, z, grade, bank, { yaw, pitch: player.pitch, roll: player.roll, bob: player.bob });
-      const { uStudio, uCarInverse, uZoneLight, uDamage, uBrakeHeat, uSnow } = materials.uniforms;
+      const { uStudio, uCarInverse, uZoneLight, uHits, uDentMore, uBrakeHeat, uSnow } = materials.uniforms;
       for (const [key, shadow] of Object.entries(shadows)) {
         shadow.visible = uStudio.value > 0.5 && cars[key as BuiltModel] === car;
         shadow.position.y = 0.012 - player.bob;
@@ -89,7 +110,9 @@ export function createHero(ctx: GameContext): Hero {
       uBrakeHeat.value = car.move(player, s, time);
       uZoneLight.value[0] = 2.6 + 5 * player.brake;
       uZoneLight.value[5] = player.reversing ? 5 : 0;
-      uDamage.value = player.damage;
+      const hits = hitsFixed ?? player.hits;
+      for (let i = 0; i < 6; i++) uHits.value[i] = hits?.[i] ?? 0;
+      uDentMore.value.y = Math.max(...uHits.value);
       // A pure function of the distance since the start, so a stepped frame looks like a live one.
       if (snowSince === null || s < snowSince) snowSince = s;
       uSnow.value = snowFixed ?? (ctx.track.map === 'snow' ? snowAfter(s - snowSince) : 0);

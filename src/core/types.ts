@@ -113,6 +113,11 @@ export interface PlayerState extends VehicleState {
   exhaustFlame?: number;
   /** 0 intact .. 1 wrecked, lasting. Drives scratches, dents and loose parts. */
   damage: number;
+  /**
+   * Where the car was hit, 0 intact .. 1 crushed: front left, front right, side left, side right, rear left, rear right.
+   * Lasts as long as `damage`. A repair clears both. Missing means intact.
+   */
+  hits?: number[];
 }
 
 export interface TrafficCarState extends VehicleState {

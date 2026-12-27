@@ -26,7 +26,7 @@ function goBack(trackId: string, rules: Rules, before: number) {
     const view = {} as Mutable<SessionView>;
     rules.show(sim, view);
     const cars = [sim.player, ...sim.rivals, ...sim.traffic].map((v) => [v.s, v.x, v.yaw, v.speed, v.roll]);
-    return JSON.stringify([sim.time, sim.score, sim.combo, sim.crashes, cars, sim.player.wheels, sim.player.rpm, view]);
+    return JSON.stringify([sim.time, sim.score, sim.combo, sim.crashes, cars, sim.player.wheels, sim.player.hits, sim.player.rpm, view]);
   };
   const seen = new Map<number, string>();
   const drive = (seconds: number, visit: (step: number) => void) => {
@@ -91,4 +91,22 @@ describe('Rewind', () => {
     expect(session.view.session!.rewind!.active).toBe(false);
     expect(suggested()).toBe(false);
   }, 60_000);
+
+  it('takes back dents', () => {
+    const track = loadTrack('boulevard');
+    const sim = new Simulation(1, new EventBus(), new TrackSurface(track, () => 0));
+    const rules = scoreAttack();
+    rules.start(sim, { track, seed: 1, level: 0.5 });
+    sim.mode = 'playing';
+    const rewind = new Rewind(sim);
+    rewind.rules = rules.memory!;
+    for (let i = 0; i < 3 / SIM_DT; i++) {
+      rewind.record();
+      sim.step(SIM_DT, neutral(), true);
+      if (i === Math.round(2 / SIM_DT)) sim.player.hits![1] = 0.8;
+    }
+    expect(sim.player.hits).toEqual([0, 0.8, 0, 0, 0, 0]);
+    for (let held = 0; !rewind.step(held < 160); held++) expect(held).toBeLessThan(2000);
+    expect(sim.player.hits).toEqual([0, 0, 0, 0, 0, 0]);
+  });
 });

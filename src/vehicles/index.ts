@@ -17,12 +17,14 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
   const updateTraffic = createTraffic(ctx, MAX_TRAFFIC);
 
   const garage = createGarage(ctx, hero.studio, hero.carInverse);
-  // For screenshots: ?garage=yaw,pitch,distance&car=hatch&parts=rims:mesh,tyres:rally&snow=0.8
+  // For screenshots: ?garage=yaw,pitch,distance&car=hatch&parts=rims:mesh,tyres:rally&snow=0.8&hits=1,0.5,0,0,0,0
   const query = new URLSearchParams(location.search);
   const model = VEHICLE_MODELS.find((id) => id === query.get('car'));
   if (model) hero.applyConfig(defaultVehicleConfig(model));
   const snow = query.get('snow');
   if (snow) hero.setSnow(Math.min(1, Math.max(0, Number(snow) || 0)));
+  const hits = query.get('hits');
+  if (hits) hero.setHits(hits.split(',').map((v) => Math.min(1, Math.max(0, Number(v) || 0))));
   const parts = query.get('parts');
   if (parts) hero.applyConfig(parseVehicleConfig({ ...hero.config, parts: Object.fromEntries(parts.split(',').map((p) => p.split(':'))) }));
   const view = query.get('garage')?.split(',').map(Number);
@@ -50,6 +52,8 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
     update(frame) {
       const { player } = frame.sim;
       const { s, x, yaw } = lerpState(player, frame.alpha);
+      // Already in the menu, where the few milliseconds it takes are not felt.
+      hero.prepare();
       hero.update(player, x, ctx.space.toZ(s), yaw, s, frame.time, frame.sim.time);
       updateTraffic(frame, parked, oncoming);
       // Patrol cars are drawn with the traffic, which has their model.
