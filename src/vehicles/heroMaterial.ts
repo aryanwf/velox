@@ -438,29 +438,58 @@ function extension(uniforms: HeroUniforms, decal: boolean): SurfaceExtension {
   };
 }
 
-const glassExtension = (uStudio: IUniform<number>): SurfaceExtension => ({
+const FROST_NOISE = /* glsl */ `
+float frostNoise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec2 a = i.xy + i.z * vec2(37.0, 17.0) + 300.0;
+  vec2 b = a + vec2(37.0, 17.0);
+  return mix(
+    mix(mix(nsrHash(a), nsrHash(a + vec2(1.0, 0.0)), f.x), mix(nsrHash(a + vec2(0.0, 1.0)), nsrHash(a + 1.0), f.x), f.y),
+    mix(mix(nsrHash(b), nsrHash(b + vec2(1.0, 0.0)), f.x), mix(nsrHash(b + vec2(0.0, 1.0)), nsrHash(b + 1.0), f.x), f.y), f.z);
+}
+`;
+
+/** Snow creeps up the rear window from its foot. `frost` is how much of the pane is covered here. */
+const FROST = /* glsl */ `#include <metalnessmap_fragment>
+float frost = 0.0;
+if (uSnow > 0.0 && vStreetNormal.z > 0.15) {
+  float foot = uTail.y + 0.16;
+  float crumbs = frostNoise(vPlace * 9.0) * 0.6 + frostNoise(vPlace * 31.0) * 0.4;
+  frost = smoothstep(0.0, 0.16, uSnow * 0.34 - (vPlace.y - foot) - 0.06 * abs(vPlace.x) + 0.26 * (crumbs - 0.5));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.82, 0.88), frost);
+  roughnessFactor = mix(roughnessFactor, 0.92, frost);
+}`;
+
+const glassExtension = ({ uStudio, uSnow, uTail }: Pick<HeroUniforms, 'uStudio'> & Partial<Pick<HeroUniforms, 'uSnow' | 'uTail'>>): SurfaceExtension => ({
   key: 'hero-glass',
   patch(shader) {
     shader.uniforms['uStudio'] = uStudio;
+    if (uSnow && uTail) Object.assign(shader.uniforms, { uSnow, uTail });
     shader.vertexShader =
-      'attribute vec2 uv1;\nvarying float vZone;\nvarying vec3 vStreetNormal;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone = uv1.x * 32.0;\nvStreetNormal = mat3(modelMatrix) * normal;');
+      'varying vec3 vPlace;\nattribute vec2 uv1;\nvarying float vZone;\nvarying vec3 vStreetNormal;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = position;\nvZone = uv1.x * 32.0;\nvStreetNormal = mat3(modelMatrix) * normal;');
     // FRAGMENT_HEAD of surfaces.ts comes first and declares nsrHash.
     shader.fragmentShader =
-      `varying float vZone;\nvarying vec3 vStreetNormal;\nuniform float uNight;\nuniform float uStudio;\n${STREET_REFLECTION}\n` +
-      shader.fragmentShader.replace(
+      `varying float vZone;\nvarying vec3 vPlace;\nvarying vec3 vStreetNormal;\nuniform float uNight;\nuniform float uStudio;\nuniform float uSnow;\nuniform vec3 uTail;\n${FROST_NOISE}${STREET_REFLECTION}\n` +
+      shader.fragmentShader.replace('#include <metalnessmap_fragment>', FROST).replace(
         '#include <opaque_fragment>',
         /* glsl */ `{
           vec3 toEye = normalize(cameraPosition - vNsrWorld);
           vec3 n = normalize(vStreetNormal) * (gl_FrontFacing ? 1.0 : -1.0);
           float fresnel = 0.13 + 0.87 * pow(1.0 - clamp(dot(n, toEye), 0.0, 1.0), 5.0);
           vec3 seen = streetReflection(vNsrStraight, reflect(-toEye, n), 0.01, uNight);
+          vec3 caked = outgoingLight;
           outgoingLight = outgoingLight * 0.4 + min(seen * fresnel * 2.2, vec3(uStudio > 0.5 ? 0.16 : 4.0));
           diffuseColor.a = clamp(opacity + fresnel, 0.0, 1.0);
           // Lamp covers are clear: only what they mirror shows.
           if (int(vZone) == ${ZONES.indexOf('mirror')}) {
             outgoingLight = min(seen * 1.4, vec3(uStudio > 0.5 ? 0.9 : 4.0));
             diffuseColor.a = clamp(fresnel * 0.75, 0.0, 1.0);
+          } else {
+            outgoingLight = mix(outgoingLight, caked, frost);
+            diffuseColor.a = mix(diffuseColor.a, 1.0, frost);
           }
         }
         #include <opaque_fragment>`,
@@ -498,7 +527,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
     extension(uniforms, true),
     'fixed',
   );
-  const glass = ctx.surfaces.standard({ roughness: 0.05, transparent: true, opacity: 0.8, depthWrite: false }, 'none', glassExtension(uniforms.uStudio), 'fixed');
+  const glass = ctx.surfaces.standard({ roughness: 0.05, transparent: true, opacity: 0.8, depthWrite: false }, 'none', glassExtension(uniforms), 'fixed');
 
   return {
     body,
@@ -646,7 +675,7 @@ export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Te
     key: 'rival-glass',
     patch(shader) {
       const own = { uniforms: {}, vertexShader: '', fragmentShader: shader.fragmentShader };
-      glassExtension(uniforms.uStudio).patch(own);
+      glassExtension(uniforms).patch(own);
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = rivalVertex(shader.vertexShader, null);
       shader.fragmentShader = FLEET_READ + fromFleet(own.fragmentShader)
