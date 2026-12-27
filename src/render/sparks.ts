@@ -145,7 +145,7 @@ export function createSparks(ctx: GameContext, particles: Particles): (frame: Fr
   bus.on('game:contact', ({ impact, slide, x, s, player }) => {
     if (!sim || (!player && Math.abs(s - sim.player.s) > REACH)) return;
     // Scraping throws sparks at a steady rate per step, hits all at once.
-    pending += Math.min(1.6, slide * 0.024) + (impact > 2.5 ? Math.min(140, impact * 8) : 0);
+    pending += Math.min(3, slide * 0.05) + (impact > 2.5 ? Math.min(140, impact * 8) : 0);
     const speed = player ? sim.player.speed : sim.player.speed * 0.6;
     for (; pending >= 1; pending--) throwOne(s, x, speed, Math.min(1, impact / 15));
   });
