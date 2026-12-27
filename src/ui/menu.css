@@ -258,7 +258,7 @@ kbd {
 input.swatch { background: conic-gradient(#c23a1e, #e6ad0c, #2c5b34, #2f7fa3, #4d3a63, #c23a1e); }
 input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper { opacity: 0; }
 
-.garage-side { position: absolute; right: var(--edge); bottom: 12vh; width: calc(480 * var(--u)); max-width: calc(100vw - 2 * var(--edge)); pointer-events: none; }
+.garage-side { position: absolute; right: var(--edge); bottom: 12vh; width: calc(570 * var(--u)); max-width: calc(100vw - 2 * var(--edge)); pointer-events: none; }
 .garage-side .buy { flex-direction: row; justify-content: space-between; align-items: baseline; pointer-events: auto; margin: var(--s1) 0 0; padding: calc(12 * var(--u)) var(--s3); width: 100%; background: var(--panel); }
 .stats { padding: var(--s2) var(--s3); background: var(--panel); }
 .credits { position: fixed; top: 6vh; right: var(--edge); margin: 0; padding: 0.15em 0.5em; background: var(--panel); font-size: calc(26 * var(--u)); font-weight: 700; }
@@ -266,7 +266,7 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
 .better { color: var(--yellow); }
 .worse { color: var(--ember); }
 .stats h3 { margin: 0 0 var(--s2); font-size: calc(30 * var(--u)); line-height: 1.2; }
-.stats > div { display: grid; grid-template-columns: 6.4em 1fr auto; align-items: center; gap: var(--s2); padding: calc(5 * var(--u)) 0; font-weight: 600; }
+.stats > div { display: grid; white-space: nowrap; grid-template-columns: 7.6em 1fr auto; align-items: center; gap: var(--s2); padding: calc(5 * var(--u)) 0; font-weight: 600; }
 .stats .ticks { --kept: 24; --pitch: round(7 * var(--u), 1px); --tick: round(up, 3 * var(--u), 1px); height: calc(14 * var(--u)); }
 /* What a kit adds or takes away, at the end of the bar. */
 .stats .ticks[data-change='up'] { --change: var(--yellow); }
@@ -289,7 +289,8 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
 #boot[data-failed] .tail-light { display: none; }
 
 @media (orientation: portrait) {
-  .menu[data-garage]::before { background: linear-gradient(transparent 42%, rgb(5 7 9 / 0.92) 54%); }
+  .menu[data-garage]::before { background: linear-gradient(rgb(5 7 9 / 0.86) 13%, transparent 24%, transparent 42%, rgb(5 7 9 / 0.92) 54%); }
+  .garage { padding-bottom: 15vh; }
   .garage header { padding-bottom: 40vh; }
   .garage[data-bare] header { padding-bottom: 29vh; }
   /* The price goes below the list, so that the car stays in view. */
