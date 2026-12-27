@@ -1,7 +1,5 @@
 # 2026-12-28 10:30: real vehicles on the far carriageway
 
-![Oncoming traffic by night, dusk and day](images/2026-12-28-highway-oncoming.webp)
-
 - The plain boxes across the median are now the trimmed traffic models (#143), up to 500 m away. Beyond that a car is under four pixels wide and stays a box.
 - **Who does what:** the highway decides who drives where and draws headlights and beams. Vehicles draws the bodies, picks the level of detail, paint and dirt. In between is `WorldModule.oncoming`, as sketched in #143.
 - They join the batches of the traffic on our side, so there are no draw calls of their own.

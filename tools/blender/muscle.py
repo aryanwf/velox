@@ -1,4 +1,4 @@
-"""The muscle coupe: long hood, short deck, wide sails beside a sloping rear window. An original design.
+"""The muscle coupe: long hood, short deck, wide sails beside a sloping rear window.
 blender --background --factory-startup --python tools/blender/muscle.py -- [--views chase,front34] [--export]
 """
 import math
@@ -299,24 +299,23 @@ def build_front(part):
 def build_tail(part):
     recessed("tail", 1, .640, ((1, .02), (.96, -.004), (.86, -.002), (.845, 0), (.13, 0), (.115, -.002), (.04, -.004), (0, .02)), (0, .25, .50, .70, .800, .806, .893), .045)
     for side in (-1, 1):
-        # Two long lenses above each other, each cut by fine ribs, in one bright frame.
-        turn = side * .085
-        x = side * .500
-        z = tail_z(.50) - .016
-        box(f"lampbed{side}", (.555, .165, .012), (x, .782, z - .020), "rubber", rot=(0, turn, 0), edge=.004)
-        for row, y in enumerate((.820, .744)):
-            box(f"lens{side}{row}", (.530, .062, .024), (x, y, z - .004), "tail", rot=(0, turn, 0), edge=.010, segments=3)
-            for k in (-1, 0, 1):
-                box(f"rib{side}{row}{k}", (.530, .0028, .005), (x, y + k * .015, z + .0085), "rubber", rot=(0, turn, 0), edge=0)
-        box(f"lampbar{side}", (.548, .007, .020), (x, .782, z), CHROME, rot=(0, turn, 0), edge=.002, segments=1)
-        for y in (.858, .706):
-            box(f"frame{side}{y}", (.560, .006, .026), (x, y, z), CHROME, rot=(0, turn, 0), edge=.002, segments=1)
-        for dx in (-.278, .278):
-            box(f"frameend{side}{dx}", (.006, .158, .026), (x + dx * math.cos(turn), .782, z - dx * math.sin(turn)), CHROME, rot=(0, turn, 0), edge=.002, segments=1)
+        # One upright lamp in each corner, leaning outwards, in a bright frame.
+        turn = side * .13
+        x, y = side * .655, .782
+        z = tail_z(.655) - .022
+
+        def leaning(w, h, lean):
+            return [(side * (dx + lean * dy / h), dy) for dx, dy in ((-w, -h), (w, -h), (w, h), (-w, h))]
+        prism(f"lampframe{side}", leaning(.106, .082, .030), .022, (x, y, z), CHROME, rot=(0, turn, 0), edge=.005)
+        prism(f"lamp{side}", leaning(.097, .073, .027), .026, (x, y, z + .004), "tail", rot=(0, turn, 0), edge=.004)
+        # An amber field at the foot, and two fine bars that divide the red above it.
+        prism(f"lampamber{side}", [(side * (dx + .027 * dy / .073), dy) for dx, dy in ((-.092, -.069), (.092, -.069), (.092, -.036), (-.092, -.036))], .029, (x, y, z + .004), "amber", rot=(0, turn, 0), edge=.003)
+        for dy in (-.031, .020):
+            prism(f"lampline{side}{dy}", [(side * (dx + .027 * yy / .073), yy) for dx, yy in ((-.096, dy - .0025), (.096, dy - .0025), (.096, dy + .0025), (-.096, dy + .0025))], .032, (x, y, z + .004), CHROME, rot=(0, turn, 0), edge=0)
         box(f"reverse{side}", (.110, .040, .014), (side * .66, .500, tail_z(.66) + .012), "reverse", part, rot=(0, side * .10, 0), edge=.008)
-    # Filler cap between the lamps.
-    lathe("cap", [(.078, -.03), (.078, .010), (.070, .018), (.058, .018), (.054, .012), (.030, .013), (.026, .020), (0, .022)], (0, .782, tail_z(0) - .024), CHROME, axis="z", segments=48)
-    lathe("capinlay", [(.054, .0125), (.030, .0135)], (0, .782, tail_z(0) - .024), "accent", axis="z", segments=48)
+    # Between them a dark panel with fine ribs.
+    for k in range(5):
+        strip(f"midrib{k}", [(x, .726 + k * .028, tail_z(x) - .034) for x in (-.52, -.26, 0, .26, .52)], (0, 1, 0), .004, CHROME if k == 2 else "metal", depth=.008, depth_dir=(0, 0, 1))
     wrapped_bar("rearbumper", ((0, 2.420), (.40, 2.416), (.68, 2.396), (.84, 2.360), (.918, 2.295), (.950, 2.18), (.960, 2.00)), .590, BUMPER, CHROME, part)
     for side in (-1, 1):
         box(f"rearguard{side}", (.050, .150, .050), (side * .40, .590, 2.410), "rubber", part, edge=.016, segments=3)
