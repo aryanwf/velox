@@ -14,7 +14,7 @@ const STICKERS: readonly (readonly [cell: Cell, name: string, line: string, back
   ['stickerF', 'DAMPERS', 'GRAVEL AND SNOW', '#15181c', '#e06a1c'],
 ];
 
-/** Every number gets a plate of its own. */
+/** Every number has a plate of its own. */
 const plate = (number: string): string => `KV ${number.padStart(2, '0')}${10 + ((Number(number) * 37 + 23) % 90)}`;
 
 /**

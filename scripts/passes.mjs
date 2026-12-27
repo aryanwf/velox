@@ -1,4 +1,4 @@
-// node scripts/passes.mjs --at whitepine:1500:130,zugspitz:3000:200 [--quality high] [--frames 24] [--query a=b]
+// node scripts/passes.mjs --at whitepine:1500:130,varnmoor:3000:200 [--quality high] [--frames 24] [--query a=b]
 // Draw calls and triangles per pass, told apart by viewport, for a frozen still and as an average while driving.
 import { parseArgs } from 'node:util';
 import { openGame, withGame } from './browser.mjs';

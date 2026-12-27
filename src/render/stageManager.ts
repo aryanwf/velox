@@ -5,7 +5,7 @@ import type { StageController } from '../core/types';
 
 const WIPE_SECONDS = 1.4;
 
-/** Current stage plus the wipe: the new stage grows from the left, as in the reel. */
+/** Current stage plus the wipe: the new stage grows from the left. */
 export class StageManager implements StageController {
   private stage: Stage;
   private from: Stage;
