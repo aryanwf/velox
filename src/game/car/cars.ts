@@ -178,7 +178,7 @@ export const CARS: readonly PlayableCar[] = [
   { model: 'muscle', name: MUSCLE.name, summary: 'A big V8 and rear-wheel drive. Leaves hard, slides early and needs room to stop.', price: 9000, modelled: true, spec: MUSCLE },
   { model: 'rally', name: RALLY.name, summary: 'Four doors, four driven wheels and a big turbo. Quick on every road, quickest on a loose one.', price: 14000, modelled: true, spec: RALLY },
   { model: 'gt', name: GT.name, summary: 'A front engine, a long hood and rear-wheel drive. Fast, calm and at home on long roads.', price: 26000, modelled: true, spec: GT },
-  { model: 'hyper', name: HYPER.name, summary: 'Two motors, four driven wheels and a wing that works. Nothing on asphalt keeps up.', price: 60000, modelled: false, spec: HYPER },
+  { model: 'hyper', name: HYPER.name, summary: 'Two motors, four driven wheels and a wing that works. Nothing on asphalt keeps up.', price: 60000, modelled: true, spec: HYPER },
 ];
 
 /** What each car is for, in two or three words for the list in the garage. */
