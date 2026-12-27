@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## The game is online
+
+27 December 2026, 22:40
+
+![Starting grid of the first race at night, from the game at its web address, with the six drivers listed](images/progress/online.webp)
+
+The game can now be played at https://veloxrace.pages.dev on a computer, with nothing to install. The first visit downloads 55 MB, later visits only what has changed. Search engines are told not to list it for now. A phone is told before the download that the game needs a keyboard or a gamepad, and the title screen links to the credits and licences. Saved games are kept per address: the copy on your laptop and the website each have their own, and Settings, Save game moves one to the other. The picture was taken on the server, which has no graphics card.
+
 ## Many more credits
 
 27 December 2026, 21:45

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { licenceFiles } from './scripts/licences.mjs';
 
 /** What the game downloads before it starts: every such file under src/. */
 const GRAPHICS = /\.(glb|webp|ktx2|bin)$/;
@@ -36,9 +37,26 @@ function gameFiles(): Plugin {
   };
 }
 
+/** `licences.txt` beside the built game: what others made, under what terms. The title screen links to it. */
+function licences(): Plugin {
+  const text = () => licenceFiles().map(([name, path]) => `---- ${name} ----\n\n${readFileSync(path, 'utf8').trim()}\n`).join('\n');
+  return {
+    name: 'nsr-licences',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'licences.txt', source: text() });
+    },
+    configureServer(server) {
+      server.middlewares.use('/licences.txt', (_request, response) => {
+        response.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        response.end(text());
+      });
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
-  plugins: [gameFiles()],
+  plugins: [gameFiles(), licences()],
   server: { host: '127.0.0.1', port: 5173 },
   build: { target: 'es2023', chunkSizeWarningLimit: 1500 },
   // The simulation tests are heavy; on a busy laptop they need far more than the default 5 s.
