@@ -1,3 +1,4 @@
+import { finishLine } from '../../core/finishLine';
 import { Rng } from '../../core/rng';
 import type { Track } from '../../core/track';
 import type { Entrant } from '../../core/ui';
@@ -14,8 +15,6 @@ const COUNTDOWN = 3;
 const TIME_LIMIT = 120;
 /** Metres between two cars that have stopped after the finish. */
 const PARKING = 9;
-/** Road left behind the finish of a whole route, metres. From 210 km/h a car needs 290 to stop on snow. */
-const runOut = (track: Track) => (track.map === 'snow' ? 380 : 150);
 
 export interface RaceFormat {
   /** Laps of a circuit, or metres of a sprint. */
@@ -146,7 +145,7 @@ export function race(format: RaceFormat): Rules {
   };
 
   return {
-    least: (on) => (circuit ? format.laps! * on.length : Math.min(format.metres!, on.length - runOut(on))) / TOP_PACE,
+    least: (on) => (circuit ? format.laps! * on.length : Math.min(format.metres!, finishLine(on))) / TOP_PACE,
     best: { label: 'Best race time', unit: 'seconds', better: 'lower' },
     get finish() {
       // Circuits have a gantry of their own.
@@ -154,7 +153,7 @@ export function race(format: RaceFormat): Rules {
     },
     start(sim, { track: on, seed, level }) {
       track = on;
-      distance = circuit ? format.laps! * track.length : Math.min(format.metres!, track.closed ? Infinity : track.length - runOut(track));
+      distance = circuit ? format.laps! * track.length : Math.min(format.metres!, track.closed ? Infinity : finishLine(track));
       countdown = null;
       green = 0;
       sector = null;

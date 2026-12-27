@@ -145,6 +145,12 @@ describe('Cars', () => {
     expect(view.config).toMatchObject({ model: 'h7', number: '07' });
   });
 
+  it('drops times from before the finish at Whitepine moved, and no others', () => {
+    const bests = { 'whitepine-stage': 200, 'whitepine-rally': 210, 'lantern-cup': 230 };
+    expect(parseSave({ version: 4, bests }).bests).toEqual({ 'lantern-cup': 230 });
+    expect(parseSave({ version: 5, bests }).bests).toEqual(bests);
+  });
+
   it('takes over the car of older saves', () => {
     const save = parseSave({ version: 3, credits: 7, config: { model: 'h7', number: '55' }, car: { owned: ['engine:street'], fitted: { engine: 'street' }, tuning: {} } });
     expect(save.model).toBe('h7');
