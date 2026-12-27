@@ -12,6 +12,6 @@ What it has to do: road and lines readable at 250 km/h, cars and barriers standi
 
 ## Results
 
-Judged on screen together with #203, which is not part of this branch: road, lines, barriers and traffic are clear at 250 km/h on both nights. The two lower pictures are from before the last change to the town, which does not show in them. `tsc` and the highway tests (25) pass.
+Judged on screen together with #203, which has been merged since: road, lines, barriers and traffic are clear at 250 km/h on both nights. The two lower pictures are from before the last change to the town, which does not show in them. `tsc` and the highway tests (25) pass.
 
 The reflectances hold by day as well, so the asphalt may be a little lighter then. Day and dusk were not looked at. Frame time was not measured.
