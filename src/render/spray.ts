@@ -6,7 +6,7 @@ import type { StreetUniforms } from './surfaces';
 import { MAX_VEHICLES, type VehicleBoxes } from './vehicleBoxes';
 
 /** Per vehicle: fine droplets, then puffs of mist. */
-const COUNTS = { low: [40, 14], medium: [110, 24], high: [260, 40], ultra: [420, 60] } as const;
+const COUNTS = { low: [40, 14], medium: [110, 24], high: [260, 60], ultra: [420, 90] } as const;
 
 /**
  * Water or snow thrown up by the tyres. Every particle is a function of time and the vehicle's place, so nothing is stored.
@@ -86,7 +86,7 @@ uniform float uGroundY[${MAX_VEHICLES}];
         float axle = other < 0.75 ? wheels.z + 0.25 : wheels.y + 0.25;
         // Metres per second as seen from the car: outwards, up, and left behind.
         vec3 kick = mist
-          ? vec3(side * (0.3 + 1.6 * seed) * pace, (0.5 + 1.0 * other) * pace, speed * (0.32 + 0.2 * seed))
+          ? vec3(side * (0.3 + 1.6 * seed) * pace, (0.6 + 1.3 * other) * pace, speed * (hero ? 0.09 + 0.13 * seed : 0.32 + 0.2 * seed))
           : vec3(side * (3.2 * seed * seed - 0.5) * pace, (0.7 + 3.4 * other * other) * pace, speed * (0.25 + 0.4 * seed));
         vec3 local = vec3(side * wheels.x + (seed - 0.5) * 0.3, mist ? 0.16 : 0.05 + 0.25 * other * other, axle) + kick * t;
         // Snow comes off the tyre in a higher fan, and powder hangs in the air.
@@ -106,6 +106,8 @@ uniform float uGroundY[${MAX_VEHICLES}];
 
         // White and rough, snow scatters everything that falls on it.
         vLight = mix(vLight, min(sky, vec3(6.0)) * 0.95 + vec3(0.03, 0.034, 0.04) + tail * 0.4, powder);
+        // Mist is thin, but lit from all sides and from behind.
+        if (mist) vLight *= mix(2.1, 1.0, powder);
         float water = uWet[id] * mix(pace * pace, min(1.0, 1.4 * pace), powder);
         float fade = smoothstep(0.0, 0.1, age) * (1.0 - age);
         float seen = smoothstep(120.0, 45.0, far);
@@ -113,7 +115,7 @@ uniform float uGroundY[${MAX_VEHICLES}];
           float radius = 0.16 + age * (hero ? 0.75 : 1.5) * (0.6 + 0.8 * seed) * (1.0 + 0.5 * powder);
           view.xy += vCorner * vec2(radius * 1.25, radius);
           gl_Position = projectionMatrix * view;
-          vAlpha = water * fade * (1.0 - age) * seen * smoothstep(1.2, 3.0, far) * (hero ? 0.8 + 0.5 * uFeel : 1.1) * (1.0 + 0.7 * powder);
+          vAlpha = water * fade * (1.0 - age) * seen * smoothstep(1.2, 3.0, far) * (hero ? 1.0 + 0.9 * uFeel : 1.3) * (1.0 + 0.7 * powder);
         } else {
           // A streak along the path that the camera sees while its shutter is open.
           vec3 drift = turned(kick - vec3(0.0, 9.8 * t, 0.0), place) + vec3(0.0, 0.0, uBox[0].w - box.w);

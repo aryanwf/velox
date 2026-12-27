@@ -41,13 +41,16 @@ void main() {
   float turned = -2.0 * uBend * uTravel.z;
   vec2 around = vec2(p.x, p.z - uBendZ);
   vec3 before = vec3(around.x * cos(turned) - around.y * sin(turned), p.y, uBendZ + around.x * sin(turned) + around.y * cos(turned)) + uTravel;
+  // Snow can lie higher than the floor of a car, but unlike the car's back it faces up.
+  vec3 facing = cross(dFdx(p), dFdy(p));
+  bool flat_ = abs(facing.y) > 0.6 * length(facing);
   float amount = 1.0;
   if (p.y > 0.06) {
     for (int i = 0; i < ${MAX_VEHICLES}; i++) {
       if (i >= uCount) break;
       vec2 d = p.xz - uPlace[i].xy;
       vec2 local = vec2(d.x * uPlace[i].w - d.y * uPlace[i].z, d.x * uPlace[i].z + d.y * uPlace[i].w);
-      if (abs(local.x) < uBox[i].x + 0.25 && abs(local.y) < uBox[i].z + 0.25 && p.y - uGroundY[i] > uWheels[i].w * 0.85 && p.y - uGroundY[i] < uBox[i].y + 0.35) {
+      if (abs(local.x) < uBox[i].x + 0.25 && abs(local.y) < uBox[i].z + 0.25 && p.y - uGroundY[i] > (flat_ ? 0.4 : uWheels[i].w * 0.6) && p.y - uGroundY[i] < uBox[i].y + 0.35) {
         before = p + uTravel + vec3(0.0, 0.0, uBox[i].w * uShutter);
         // The eye follows cars that move along; only what the player really passes streaks.
         amount = i == 0 ? 0.0 : 0.3;

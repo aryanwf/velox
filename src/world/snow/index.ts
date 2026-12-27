@@ -37,7 +37,7 @@ export function createWorld(ctx: GameContext): WorldModule {
   const { direction } = environment.sun;
   environment.sun.color.setRGB(1, 0.66, 0.38);
   environment.sun.intensity = 7.5;
-  environment.sun.shafts = 0.6;
+  environment.sun.shafts = 0.25;
   sun.uSunDirection.value = sky.uniforms.uSun.value = direction;
   sky.uniforms.uSunLight.value.copy(environment.sun.color).multiplyScalar(environment.sun.intensity);
   sky.uniforms.uAir.value = environment.fog.color;
