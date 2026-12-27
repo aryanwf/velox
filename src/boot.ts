@@ -2,6 +2,7 @@ import files from 'virtual:game-files';
 import { DownloadError, downloadFiles, forgetFiles, OfflineError, releaseFiles } from './core/download';
 import { journey, routeAddress } from './core/journey';
 import { loading } from './core/progress';
+import { hasWebGL2, isMissingPart, touchOnly } from './core/support';
 import './ui/ui.css';
 import './ui/menu.css';
 
@@ -39,8 +40,34 @@ function offer(text: string, address: string): HTMLButtonElement {
   return button;
 }
 
+/** Holds a phone back before it downloads a game it cannot steer, once per visit. */
+async function warnTouch(bytes: number): Promise<void> {
+  const agreed = 'nsr-touch';
+  try {
+    if (!touchOnly((query) => matchMedia(query).matches) || sessionStorage.getItem(agreed)) return;
+  } catch {
+    // Without storage it asks every time.
+  }
+  label.textContent = 'Velox is played with a keyboard or a gamepad. Open it on a computer.';
+  const button = document.createElement('button');
+  button.className = 'item';
+  button.textContent = `Load it anyway (${Math.round(bytes / 1e6)} MB)`;
+  label.after(button);
+  await new Promise((resolve) => button.addEventListener('click', resolve, { once: true }));
+  button.remove();
+  label.textContent = 'Loading';
+  try {
+    sessionStorage.setItem(agreed, '1');
+  } catch {
+    // See above.
+  }
+}
+
 try {
+  // Before anything is downloaded for nothing.
+  if (!hasWebGL2()) throw new Error('This browser has no WebGL 2');
   const everything = files.reduce((sum, [, bytes]) => sum + bytes, 0);
+  await warnTouch(everything);
   await downloadFiles(files, {
     progress: (received, total) => loading.download(received, total, everything),
     retrying: () => loading.note('The connection dropped. Trying again.'),
@@ -64,13 +91,13 @@ try {
   // What has arrived is kept, so this goes on where it stopped.
   if (offline) addEventListener('online', () => location.reload());
   label.textContent = /webgl/i.test(String(error))
-    ? 'This browser cannot start WebGL 2, which the game needs. Turn on hardware acceleration in the browser settings, or try a current version of Chrome.'
+    ? 'This browser cannot start WebGL 2, which the game needs. Turn on hardware acceleration in the browser settings, or try a current version of Chrome, Edge, Firefox or Safari.'
     : offline
       ? 'You are offline. The game needs a connection to download its graphics; it carries on as soon as you are back.'
       : error instanceof DownloadError
         ? `The graphics could not all be downloaded. Check the connection and try again.${error.kept ? ' What has arrived is kept.' : ''}`
         : `${journey ? journey.route : 'The game'} could not be loaded. Check the connection and try again.`;
-  if (!offline && !(error instanceof DownloadError) && !/webgl/i.test(String(error))) await forgetFiles();
+  if (!offline && !(error instanceof DownloadError) && !isMissingPart(error) && !/webgl/i.test(String(error))) await forgetFiles();
   const retry = offer('Try again', location.href);
   label.after(retry, ...(new URLSearchParams(location.search).has('track') ? [offer('Back to the first route', routeAddress(null))] : []));
   retry.focus();
