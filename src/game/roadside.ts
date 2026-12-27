@@ -8,6 +8,7 @@ const HEIGHTS = [0.9, 1.7, 5.5, 1.3, 3.4] as const;
 /** Metres of road in the picture around the car, and the lenses, degrees. */
 const FRAMED = 9;
 const LENS = [7, 58] as const;
+const LENS_PORTRAIT = 88;
 
 /** Cameras along the road, each following the car as it goes by. A function of the place of the car alone. */
 export function placeRoadside(ctx: GameContext, frame: FrameInfo): void {
@@ -24,7 +25,9 @@ export function placeRoadside(ctx: GameContext, frame: FrameInfo): void {
   const [dx, dy, dz] = [x - eye.x, 0.6 + player.bob - eye.y, space.toZ(s) - eye.z];
   const flat = Math.hypot(dx, dz);
   camera.near = 0.2;
-  camera.fov = Math.min(LENS[1], Math.max(LENS[0], (2 * Math.atan(FRAMED / 2 / Math.max(1, flat)) * 180) / Math.PI));
+  // A narrow picture needs a wider lens for the same car.
+  const narrow = Math.min(1, camera.aspect);
+  camera.fov = Math.min(narrow < 1 ? LENS_PORTRAIT : LENS[1], Math.max(LENS[0], (2 * Math.atan(FRAMED / 2 / Math.max(1, flat) / narrow) * 180) / Math.PI));
   camera.position.set(eye.x, eye.y, eye.z);
   camera.rotation.set(Math.atan2(dy, flat), Math.atan2(-dx, -dz), 0, 'YXZ');
   camera.updateProjectionMatrix();
