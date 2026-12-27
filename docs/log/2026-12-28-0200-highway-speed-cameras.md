@@ -1,7 +1,5 @@
 # 2026-12-28 02:00: speed cameras on the highway
 
-![Gantry and flash, by night and day](images/2026-12-28-highway-cameras.webp)
-
 - A slim gantry at each camera: one post on the verge, an arm over our four lanes, a housing per lane, and a plate that announces it 300 m before.
 - A white line across the lanes where the speed is taken, with short marks on the last 13 m.
 - Two quick flashes when the player or a rival crosses the line at more than 130 km/h. They follow from where the car is, not from a timer, so frozen frames show them. They light the road and what stands beside it, not the car itself.

@@ -1,7 +1,5 @@
 # 2026-12-27 23:30: landmarks on the highway
 
-![River bridge by night and dusk, tunnel mouth and tube](images/2026-12-27-highway-landmarks.webp)
-
 - **River bridge**, 5.0 to 5.6 km: two towers of 66 m with cables on both sides, floodlit, red beacons on top, over a frozen river 34 m below.
 - **Hill tunnel**, 8.8 to 9.3 km: two tubes with tiles, lamps and escape signs. Sun and sky fade out inside, also for the road. Rain and snow stop there (`uShelter`).
 - **Skyline of Varnmoor** in the sky, small, ahead of the start straight.
