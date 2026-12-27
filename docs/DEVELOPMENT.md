@@ -12,8 +12,9 @@ You need Node 22.12 or newer. The game is developed in desktop Chrome on an RTX 
 | `npm run ui` | steps through menus for screenshots |
 | `npm run release` | the finished game, in `dist-release/Neon Street Racer`. The folder can be copied to any Windows 10 or 11 computer. |
 | `npm run release:check` | starts that folder as a player would and tries it in Chrome |
-| `npm run log:index` | brings the index of the log up to date |
 
 The finished game and `npm run dev` keep separate progress, because a browser stores it per address. Settings, Save game moves it from one to the other.
+
+The website, https://veloxrace.pages.dev, is this same build as static files on Cloudflare Pages, deployed from `main` only, with `~/projects/neon/deploy.sh` on the server. `public/_headers` sets what the browser may keep and `public/404.html` answers for what is not there; the build writes `licences.txt`. Pages has every other file checked again on each visit. The address must never change: browsers keep saved games by address.
 
 How the code fits together, and the options for the address: [ARCHITECTURE.md](ARCHITECTURE.md). The look of the city: [ART_BIBLE.md](ART_BIBLE.md).
