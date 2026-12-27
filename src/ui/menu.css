@@ -72,7 +72,7 @@
 .modes { gap: var(--s1); }
 .modes .item { padding-block: calc(14 * var(--u)); }
 
-.note { margin: 0 0 var(--s2); color: var(--text-soft); }
+.note { margin: 0 0 var(--s2); max-width: 34em; color: var(--text-soft); }
 
 .results h2 { font-size: calc(26 * var(--u)); font-weight: 600; letter-spacing: 0; }
 .headline { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: baseline; gap: var(--s2) var(--s3); margin: var(--s4) 0; }

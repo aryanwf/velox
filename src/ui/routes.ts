@@ -73,6 +73,17 @@ export function offerEveryMap(): void {
 export const mapsOf = (view: UiView, offers: readonly MapOffer[] = offered): readonly MapOffer[] =>
   offers.filter((m) => m.shipped && routesOf(m, view).length > 0);
 
+/** A race to begin with, for a player who has not earned anything yet: the first one that is open. Null for everybody else. */
+export function firstRace(view: UiView): { readonly map: MapOffer; readonly offer: Offer } | null {
+  if (view.reputation !== 0) return null;
+  const event = view.events?.find((e) => e.locked === null && e.opponents > 0);
+  for (const map of event ? mapsOf(view) : []) {
+    const track = routesOf(map, view).find((t) => t.id === event!.trackId);
+    if (track) return { map, offer: { event: event!, mode: view.modes.find((m) => m.id === event!.modeId) ?? null, track } };
+  }
+  return null;
+}
+
 /** What can be done on a route: its events, then every mode that no event covers there. */
 export function offersOn(track: TrackInfo, view: UiView): readonly Offer[] {
   const events = (view.events ?? []).filter((e) => e.trackId === track.id);

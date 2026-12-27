@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { MAP_OFFERS } from '../../src/core/maps';
 import type { EventInfo, ModeInfo, UiView } from '../../src/core/ui';
-import { mapsOf, offersOn, routesOf } from '../../src/ui/routes';
+import { firstRace, mapsOf, offersOn, routesOf } from '../../src/ui/routes';
 
 const mode = (id: string): ModeInfo => ({ id, name: id, summary: '', best: null });
 const view = (events?: readonly EventInfo[]): UiView => ({
@@ -29,4 +29,13 @@ test('events come first, and modes fill in what they do not cover', () => {
   const elsewhere = { ...event, id: 'other', trackId: 'other' };
   const offers = offersOn(track, view([event, elsewhere]));
   expect(offers.map((o) => o.event?.id ?? o.mode?.id)).toEqual(['opener', 'free']);
+});
+
+test('a new player is led to the first open race with opponents, and nobody else is', () => {
+  const event = (id: string, more: Partial<EventInfo>) => ({ id, name: id, modeId: 'race', trackId: 'copperyard', opponents: 5, locked: null, ...more }) as EventInfo;
+  const events = [event('closed', { locked: 'Needs 100 reputation.' }), event('trial', { opponents: 0 }), event('opener', {})];
+  const first = firstRace({ ...view(events), reputation: 0 });
+  expect([first?.map.id, first?.offer.event?.id, first?.offer.track.id]).toEqual(['city', 'opener', 'copperyard']);
+  expect(firstRace({ ...view(events), reputation: 12 })).toBe(null);
+  expect(firstRace(view(events))).toBe(null);
 });
