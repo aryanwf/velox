@@ -4,7 +4,7 @@ What the city should look like in rain at night, its standard look. The snow sta
 
 - Percentages are of the width or height of the picture.
 - Hex values are display colours in the finished picture, about ±8 per channel. Do not paste them in as material albedo.
-- These are targets. Where the game differs, the logs say so.
+- These are targets. The game may still differ.
 
 ## 1. The picture in one paragraph
 
