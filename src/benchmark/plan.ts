@@ -45,11 +45,12 @@ export function readOptions(search: string): Options {
     const value = Number(raw);
     return raw !== null && raw !== '' && Number.isFinite(value) ? Math.min(most, Math.max(least, value)) : fallback;
   };
-  const size = /^(\d{2,4})x(\d{2,4})$/.exec(query.get('size') ?? '');
+  const size = /^(\d+)x(\d+)$/.exec(query.get('size') ?? '');
+  const within = (value: string, least: number, most: number) => Math.min(most, Math.max(least, Number(value)));
   return {
     quality: (['low', 'medium', 'high', 'ultra'] as const).find((name) => name === query.get('quality')) ?? STANDARD.quality,
-    width: size ? Number(size[1]) : STANDARD.width,
-    height: size ? Number(size[2]) : STANDARD.height,
+    width: size ? within(size[1]!, 64, 3840) : STANDARD.width,
+    height: size ? within(size[2]!, 36, 2160) : STANDARD.height,
     warmup: number('warmup', 0, 60, STANDARD.warmup),
     seconds: number('seconds', 0.1, 600, STANDARD.seconds),
   };
