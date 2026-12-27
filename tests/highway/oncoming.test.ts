@@ -22,6 +22,10 @@ describe('oncoming traffic', () => {
     }
   });
 
+  it('has no patrol cars in it', () => {
+    expect(lanes.flat().some((car) => TRAFFIC_SPECS[car.type]!.name === 'police')).toBe(false);
+  });
+
   it('finds room for types that do not exist yet', () => {
     expect(shareOf({ name: 'new lorry', mass: 30_000 })[0]).toBe(0);
     expect(shareOf({ name: 'new lorry', mass: 30_000 })[3]).toBeGreaterThan(0);
