@@ -11,7 +11,7 @@ import { MAX_VEHICLES, type VehicleBoxes } from './vehicleBoxes';
 const COUNTS = { low: [24, 24], medium: [60, 50], high: [120, 96], ultra: [190, 140] } as const;
 
 /** Crumbs in a handful. */
-const CRUMBS = 6;
+const CRUMBS = 9;
 
 const HEAD = /* glsl */ `
 attribute vec4 grain;
@@ -39,8 +39,29 @@ varying vec2 vAlong;
 /** Its place, to look up the shade. */
 varying vec3 vAt;
 
+/** Light on snow in the shade. Like the snow on the ground it is bluer than the haze. */
+vec3 shadeOf(vec3 seen) {
+  vec3 air = max(uAir, seen);
+  return mix(air, dot(air, vec3(0.3, 0.55, 0.15)) * vec3(0.78, 0.98, 1.4), 0.75);
+}
+
 vec3 turned(vec3 v, vec4 place) {
   return vec3(v.x * place.w + v.z * place.z, v.y, -v.x * place.z + v.z * place.w);
+}
+`;
+
+/** Noise as fine as powder, 0..1. The shared puddle map is made for a street and has nothing this small. */
+const POWDER = /* glsl */ `
+float powderAt(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec4 h = fract(sin(vec4(dot(i, vec2(12.99, 78.23)), dot(i + vec2(1.0, 0.0), vec2(12.99, 78.23)), dot(i + vec2(0.0, 1.0), vec2(12.99, 78.23)), dot(i + 1.0, vec2(12.99, 78.23)))) * 43758.55);
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+float powder(vec2 p) {
+  // Bent by itself, which curls it.
+  p += 0.9 * powderAt(p * 0.7 + 5.2);
+  return powderAt(p) * 0.5 + powderAt(p * 2.3 + 1.7) * 0.31 + powderAt(p * 5.3 + 9.1) * 0.19;
 }
 `;
 
@@ -82,9 +103,9 @@ export class SnowSpray {
       geometry.instanceCount = 0;
       return geometry;
     });
-    const { uTime, uPuddleMap } = ctx.uniforms;
+    const { uTime } = ctx.uniforms;
     const uniforms = {
-      uTime, uPuddleMap, uStreetB: street.uStreetB, uPlace: { value: boxes.place }, uBox: { value: boxes.size }, uWheels: { value: boxes.wheels },
+      uTime, uStreetB: street.uStreetB, uPlace: { value: boxes.place }, uBox: { value: boxes.size }, uWheels: { value: boxes.wheels },
       uGroundY: { value: boxes.groundY }, uThrown: { value: this.thrown }, uSunDirection: this.sunDirection, uSunColor: this.sunColor, uAir: this.air, uShutter: this.shutter,
     };
     const clumps = particles.add('snow-clumps', 1, this.geometries[0]!, {
@@ -146,7 +167,7 @@ export class SnowSpray {
           view.xy += along * at.x + vec2(-along.y, along.x) * at.y;
           gl_Position = projectionMatrix * view;
           vAlpha = smoothstep(0.0, 0.03, t) * smoothstep(life, life * 0.7, t) * smoothstep(1.4, 3.0, far) * smoothstep(70.0, 40.0, far);
-          vSky = max(uAir, 0.5 * (textureLod(uStreetB, vec3(0.0, 1.0, -0.2), 6.0).rgb + textureLod(uStreetB, vec3(side, 0.35, 0.2), 6.0).rgb));
+          vSky = shadeOf(0.5 * (textureLod(uStreetB, vec3(0.0, 1.0, -0.2), 6.0).rgb + textureLod(uStreetB, vec3(side, 0.35, 0.2), 6.0).rgb));
           vAt = p;
           vSun = uSunColor;
           vCorner = at;
@@ -154,9 +175,8 @@ export class SnowSpray {
           vAlong = along;
         }
       `,
-      fragmentShader: /* glsl */ `${SHADE}
+      fragmentShader: /* glsl */ `${SHADE}${POWDER}
         uniform vec3 uSunDirection;
-        uniform sampler2D uPuddleMap;
         /** Metres from the middle of the handful: along its flight, and across. */
         varying vec2 vCorner;
         varying vec3 vSky;
@@ -173,8 +193,7 @@ export class SnowSpray {
           // A breath of powder holds the crumbs together.
           vec2 reach = vCorner / vec2(vLook.y + vLook.z, vLook.y);
           float rim = max(1.0 - dot(reach, reach), 0.0);
-          float mist = texture2D(uPuddleMap, vCorner * 1.3 + vLook.x).r * 0.6 + texture2D(uPuddleMap, vCorner * 4.1 - vLook.x).r * 0.4;
-          float cover = 0.3 * rim * rim * smoothstep(0.3, 0.75, mist);
+          float cover = 0.42 * rim * rim * smoothstep(0.36, 0.72, powder(vCorner * 13.0 + vLook.x));
           // Share of the light of the sky, and of the sun.
           vec2 tone = vec2(1.0, 0.7);
           for (int i = 0; i < ${CRUMBS}; i++) {
@@ -182,7 +201,7 @@ export class SnowSpray {
             float a = roll(n) * 6.28318;
             vec2 centre = vec2(cos(a), sin(a)) * sqrt(roll(n + 1.7)) * vLook.y * 0.9;
             // Most are 1 to 3 cm across. One in ten handfuls has a bigger one.
-            float size = 0.004 + 0.011 * roll(n + 2.9);
+            float size = 0.005 + 0.011 * roll(n + 2.9);
             if (i == 0 && roll(n + 4.1) > 0.9) size = 0.022;
             float seen = max(size, 0.75 * vLook.w);
             vec2 d = vCorner - centre;
@@ -193,12 +212,12 @@ export class SnowSpray {
             float shape = length(d * vec2(1.0, 1.0 + 0.5 * roll(n + 5.3))) + 0.3 * sin(d.x * 1.9 + n) * sin(d.y * 2.3 + n * 1.7);
             float solid = smoothstep(1.1, 0.35, shape) * min(1.0, (size * size) / (seen * seen));
             // Smeared over a longer way it covers each point for a shorter time.
-            solid *= min(1.0, 2.4 * seen / (seen + vLook.z));
+            solid *= min(1.0, 3.6 * seen / (seen + vLook.z));
             vec2 q = clamp(d, -1.0, 1.0) * 0.8;
             vec3 normal = normalize(vec3(vAlong * q.x + across * q.y, sqrt(max(1.0 - dot(q, q), 0.05))));
             float lit = max(0.25 + 0.75 * dot(normal, sun), 0.0) + 0.3 * pow(max(-sun.z, 0.0), 2.0);
             float now = 1.0 - (1.0 - cover) * (1.0 - solid);
-            tone = mix(tone, vec2(0.98 + 0.34 * dot(normal, above), lit), solid / max(now, 0.001));
+            tone = mix(tone, vec2(1.12 + 0.4 * dot(normal, above), 1.15 * lit), solid / max(now, 0.001));
             cover = now;
           }
           if (cover < 0.01) discard;
@@ -247,7 +266,7 @@ export class SnowSpray {
           view.xy += vCorner * radius * vec2(1.1, 0.95);
           gl_Position = projectionMatrix * view;
           vAlpha = min(strength, 1.2) * (0.25 + 0.75 * min(pace, 1.0)) * smoothstep(0.0, 0.08, age) * pow(1.0 - age, 1.4) * smoothstep(1.8, 5.5, far) * smoothstep(130.0, 70.0, far);
-          vSky = max(uAir, 0.5 * (textureLod(uStreetB, vec3(0.0, 1.0, -0.2), 6.0).rgb + textureLod(uStreetB, vec3(side, 0.35, 0.2), 6.0).rgb));
+          vSky = shadeOf(0.5 * (textureLod(uStreetB, vec3(0.0, 1.0, -0.2), 6.0).rgb + textureLod(uStreetB, vec3(side, 0.35, 0.2), 6.0).rgb));
           vec3 sight = normalize(p - cameraPosition);
           // Fine snow scatters mostly forwards, so it lights up in front of the sun.
           float forward = pow(max(dot(sight, normalize(uSunDirection)), 0.0), 5.0);
@@ -256,8 +275,7 @@ export class SnowSpray {
           vLook = vec4(seed * 7.0, other * 5.0 - age * 0.1, 0.0, 0.0);
         }
       `,
-      fragmentShader: /* glsl */ `${SHADE}
-        uniform sampler2D uPuddleMap;
+      fragmentShader: /* glsl */ `${SHADE}${POWDER}
         uniform vec3 uSunDirection;
         varying vec2 vCorner;
         varying vec3 vSky;
@@ -266,15 +284,14 @@ export class SnowSpray {
         varying vec4 vLook;
         void main() {
           float rim = max(1.0 - dot(vCorner, vCorner), 0.0);
-          // Three scales of the same noise: billows, curls, and the grain of the powder.
-          float wisp = texture2D(uPuddleMap, vCorner * 0.13 + vLook.xy).r * 0.45 + texture2D(uPuddleMap, vCorner * 0.41 - vLook.yx).r * 0.33
-            + texture2D(uPuddleMap, vCorner * 1.1 + vLook.yx * 1.9).r * 0.22;
-          float shape = rim * rim * smoothstep(0.34, 0.74, wisp + 0.3 * rim);
+          float wisp = powder(vCorner * 2.6 + vLook.xy * 9.0);
+          // Torn from the rim inwards, so that no two puffs have the same outline.
+          float shape = smoothstep(0.0, 0.8, rim) * smoothstep(0.62, 0.95, wisp + 0.55 * rim);
           // Billows are bright on the side of the sun and dim behind.
           vec2 toSun = (mat3(viewMatrix) * uSunDirection).xy;
-          float side = clamp(0.75 + 0.45 * dot(vCorner, toSun) + 0.7 * (wisp - 0.5), 0.3, 1.4);
+          float side = clamp(0.75 + 0.45 * dot(vCorner, toSun) + 1.1 * (wisp - 0.5), 0.3, 1.4);
           // The thin edge of a cloud passes more light than its middle.
-          gl_FragColor = vec4(0.9 * (vSky * 1.1 + vSun * sunlit() * side * (1.25 - 0.5 * rim)), 0.8 * (1.0 - exp(-1.7 * shape * vAlpha)) * softness(0.4));
+          gl_FragColor = vec4(0.9 * (vSky * 1.1 + vSun * sunlit() * side * (1.25 - 0.5 * rim)), 0.75 * (1.0 - exp(-1.5 * shape * vAlpha)) * softness(0.4));
         }
       `,
     });
