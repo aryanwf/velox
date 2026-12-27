@@ -148,9 +148,9 @@ void main() {
   float bright = max(c.r, max(c.g, c.b));
   float held = bright < 0.45 ? bright : 0.45 + 0.75 * (1.0 - exp((0.45 - bright) / 1.1));
   c *= held / max(bright, 0.001) * vec3(0.94, 0.98, 1.08);
-  // Thin evening cloud: pale blue between, pink where it is thick.
+  // Thin evening cloud: teal between, pale copper where it is thick.
   float veil = smoothstep(0.32, 0.95, held + 0.10 * d.y);
-  c = mix(c, mix(vec3(0.27, 0.41, 0.66), vec3(1.0, 0.82, 0.81), veil) * (0.62 + 0.42 * held), 0.85);
+  c = mix(c, mix(vec3(0.21, 0.41, 0.52), vec3(1.0, 0.80, 0.65), veil) * (0.62 + 0.42 * held), 0.85);
   if (uDark > 0.0) {
     // The same clouds, lit by the moon, with stars in the gaps.
     float cloud = smoothstep(0.25, 0.9, held);
