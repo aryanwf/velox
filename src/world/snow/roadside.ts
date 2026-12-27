@@ -4,7 +4,7 @@ import { LAYER } from '../../core/stages';
 import type { GameContext, SurfaceExtension } from '../../core/types';
 import { Batch, type Placed } from '../shared/batch';
 import type { SnowField } from './field';
-import { SNOW_LIGHT_GLSL, type SunUniforms } from './light';
+import { SNOW_LIGHT_GLSL, softenCarLight, type SunUniforms } from './light';
 
 interface Prop extends Placed {
   /** Node in the model files; those that have levels end in _0 and _1. */
@@ -106,7 +106,7 @@ const EXTENSION = (sun: SunUniforms): SurfaceExtension => ({
       vKind = _mask.gb;
       transformed.y += _mask.a * 0.05 * sin(uTime * 5.0 + instanceMatrix[3].x * 3.0 + position.x * 4.0);
       transformed.z += _mask.a * 0.06 * sin(uTime * 6.3 + instanceMatrix[3].z + position.x * 5.0);`);
-    shader.fragmentShader = SNOW_LIGHT_GLSL.head + shader.fragmentShader
+    shader.fragmentShader = SNOW_LIGHT_GLSL.head + softenCarLight(shader.fragmentShader, 'mix(0.4, 0.09, vKind.y)')
       .replace('void main() {', 'varying vec3 vPaint;\nvarying vec2 vKind;\nvoid main() {')
       .replace('#include <color_fragment>', 'diffuseColor.rgb = vPaint;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = max(0.2, vKind.x);')

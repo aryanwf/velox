@@ -38,15 +38,15 @@ interface Hour {
 
 /** The sun stands a little right of where the route ends, just above the mountains. */
 const EVENING: Hour = {
-  turn: 0.36, height: 0.17, light: [1, 0.66, 0.38], power: 7.5, shafts: 0.25, glow: [1, 0.72, 0.52],
+  turn: 0.36, height: 0.17, light: [1, 0.66, 0.38], power: 7.5, shafts: 0.12, glow: [1, 0.72, 0.52],
   sky: 1.2, skyLight: [0.3, 0.36, 0.5], air: [0.3, 0.37, 0.52], airSun: [0.82, 0.66, 0.54], density: 0.0014,
   exposure: 0.55, grade: 'goldenHour', night: 0,
 };
 
 /** Clear and cold. The moon stands high enough to light the road between the trees. */
 const NIGHT: Hour = {
-  turn: -0.55, height: 0.5, light: [0.56, 0.7, 1], power: 0.5, shafts: 0, glow: [0.6, 0.75, 1],
-  sky: 0.07, skyLight: [0.022, 0.03, 0.052], air: [0.014, 0.021, 0.04], airSun: [0.03, 0.04, 0.066], density: 0.0014,
+  turn: -0.55, height: 0.5, light: [0.68, 0.79, 1], power: 0.55, shafts: 0, glow: [0.6, 0.75, 1],
+  sky: 0.07, skyLight: [0.02, 0.026, 0.04], air: [0.010, 0.0145, 0.025], airSun: [0.024, 0.031, 0.046], density: 0.0014,
   exposure: 1, grade: 'clearNight', night: 1,
 };
 

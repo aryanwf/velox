@@ -123,14 +123,14 @@ varying vec3 vDirection;
 
 /** Stars stay with the sky as the road turns, so they are measured from the moon. */
 float stars(vec3 d, float turn) {
-  vec2 at = vec2((atan(d.x, -d.z) / 6.2831853 - turn) * 260.0, asin(clamp(d.y, 0.0, 1.0)) * 85.0);
+  vec2 at = vec2((atan(d.x, -d.z) / 6.2831853 - turn) * 420.0, asin(clamp(d.y, 0.0, 1.0)) * 90.0);
   vec2 id = floor(at);
   vec3 p = fract(vec3(id.xyx) * vec3(0.1031, 0.1030, 0.0973));
   p += dot(p, p.yzx + 33.33);
   float pick = fract((p.x + p.y) * p.z);
   vec2 off = fract(at) - 0.5 - 0.6 * (vec2(fract(pick * 71.3), fract(pick * 31.7)) - 0.5);
   float size = fract(pick * 913.0);
-  return step(0.78, pick) * exp(-dot(off, off) * mix(260.0, 60.0, size * size)) * mix(0.15, 1.0, size * size);
+  return step(0.72, pick) * exp(-dot(off, off) * mix(1500.0, 420.0, size * size)) * mix(0.15, 1.0, size * size);
 }
 
 void main() {
@@ -144,8 +144,8 @@ void main() {
   if (uDark > 0.0) {
     // The same clouds, lit by the moon, with stars in the gaps.
     float cloud = smoothstep(0.25, 0.9, held);
-    vec3 night = vec3(0.010, 0.017, 0.040) + vec3(0.030, 0.042, 0.070) * cloud;
-    night += vec3(0.85, 0.92, 1.0) * stars(d, sunTurn) * (1.0 - cloud) * smoothstep(0.03, 0.25, d.y);
+    vec3 night = vec3(0.0055, 0.0080, 0.0150) + vec3(0.020, 0.026, 0.038) * cloud;
+    night += vec3(0.85, 0.92, 1.0) * 1.6 * stars(d, sunTurn) * (1.0 - cloud) * smoothstep(0.03, 0.25, d.y);
     c = mix(c, night, uDark);
   }
   c = mix(airColor(d), c, smoothstep(-0.01, 0.12, d.y));

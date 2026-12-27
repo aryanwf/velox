@@ -5,7 +5,7 @@ import looseUrl from './assets/loose.webp';
 import packedUrl from './assets/packed.webp';
 import treadUrl from './assets/tread.webp';
 import { FIELD_GLSL, type SnowField } from './field';
-import { SNOW_LIGHT_GLSL, type SunUniforms } from './light';
+import { SNOW_LIGHT_GLSL, softenCarLight, type SunUniforms } from './light';
 
 export interface GroundTextures {
   readonly loose: Texture;
@@ -267,7 +267,7 @@ export function createGround(ctx: GameContext, field: SnowField, sun: SunUniform
     key: 'snow-ground',
     patch(shader) {
       shape(shader);
-      shader.fragmentShader = FIELD_GLSL + SNOW_LIGHT_GLSL.head + shader.fragmentShader
+      shader.fragmentShader = FIELD_GLSL + SNOW_LIGHT_GLSL.head + softenCarLight(shader.fragmentShader, 'mix(0.09, 0.4, snowIce)')
         .replace('void main() {', `${FRAGMENT_HEAD}\nvoid main() {`)
         .replace('#include <map_fragment>', FRAGMENT_SURFACE.replace('SNOW_LAKE', FRAGMENT_LAKE))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = snowRough;')
