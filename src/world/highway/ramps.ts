@@ -98,6 +98,8 @@ interface Corner {
   readonly x: number;
   readonly y: number;
   readonly a: number;
+  /** Second value of aRoad, when it is not the same everywhere. */
+  readonly b?: number;
 }
 
 /** A surface between cross-sections given left to right. z is measured from the first one. */
@@ -109,7 +111,7 @@ export function sheet(rows: readonly { readonly s: number; readonly line: readon
   rows.forEach(({ s, line }, r) => {
     for (const p of line) {
       position.push(p.x, p.y, rows[0]!.s - s);
-      road.push(p.a, lanes);
+      road.push(p.a, p.b ?? lanes);
     }
     if (r === 0) return;
     for (let c = 0; c < width - 1; c++) {
