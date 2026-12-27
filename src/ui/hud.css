@@ -78,8 +78,8 @@
 .hud-clock .time[data-urgent] { color: var(--ember); }
 .split { margin-top: calc(18 * var(--u)); font-size: calc(24 * var(--u)); line-height: 1; white-space: pre; }
 .split b { margin-left: 0.7em; padding: 0.1em 0.35em; color: var(--ink); text-shadow: none; }
-.faster { background: var(--ice); }
-.slower { background: var(--ember); }
+.faster, .split b { background: var(--ice); }
+.split b.slower, .split b[data-slower] { background: var(--ember); }
 
 /* Upper right */
 .hud-score { right: var(--edge); top: 6vh; text-align: right; }
@@ -123,6 +123,8 @@
 .hud-call span { font-weight: 500; margin-left: 0.5em; }
 .hud-big { left: 50%; top: 24vh; translate: -50% 0; font-size: calc(130 * var(--u)); font-weight: 700; line-height: 0.8; white-space: nowrap; }
 .hud-prompt { left: 50%; top: 21vh; translate: -50% 0; display: flex; align-items: center; gap: 0.6em; padding: 0.45em 0.7em; background: var(--panel); font-size: calc(24 * var(--u)); font-weight: 600; white-space: nowrap; }
+.hud-bust { left: 50%; top: 21vh; translate: -50% 0; display: grid; gap: 0.5em; justify-items: center; padding: 0.55em 0.8em; background: var(--panel); font-size: calc(24 * var(--u)); font-weight: 600; white-space: nowrap; }
+.hud-bust .ticks { color: var(--ember); }
 
 /* hud=speed is the reel: 9 % from the side, digits 3.1 % of the height, and nothing else. */
 .hud[data-only-speed] .hud-speed { left: 9vw; bottom: 15%; }
@@ -138,7 +140,7 @@
   .hud-call { top: calc(5vh + 94 * var(--u)); }
   .map .track-map { width: calc(160 * var(--u)); height: calc(160 * var(--u)); }
   .hud-score { top: calc(5vh + 100 * var(--u)); }
-  .hud-prompt { top: 31vh; }
+  .hud-prompt, .hud-bust { top: 31vh; }
   /* Beside the speed there is only room for the car. */
   .hud-state .map { position: fixed; right: var(--edge); top: calc(5vh + 200 * var(--u)); }
 }
