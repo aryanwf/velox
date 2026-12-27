@@ -34,6 +34,7 @@ function steer(buttons: readonly HTMLButtonElement[]): () => void {
   addEventListener('keydown', key);
 
   const before = new Map<number, string>();
+  const shown = performance.now();
   let frame = requestAnimationFrame(function poll() {
     frame = requestAnimationFrame(poll);
     for (const pad of navigator.getGamepads?.() ?? []) {
@@ -41,10 +42,11 @@ function steer(buttons: readonly HTMLButtonElement[]): () => void {
       const down = (...list: number[]) => list.some((i) => pad.buttons[i]?.pressed);
       const y = pad.axes[1] ?? 0;
       const now = down(0) ? 'press' : down(12, 14) || y < -0.5 ? 'up' : down(13, 15) || y > 0.5 ? 'down' : '';
-      const last = before.get(pad.index);
+      // What a pad holds when the screen appears was pressed for something else, such as Check again. A browser that
+      // shows a pad only once a button is pressed shows it later, and that press counts.
+      const last = before.get(pad.index) ?? (performance.now() - shown < 500 ? now : '');
       before.set(pad.index, now);
-      // What is held when a pad is first seen was pressed for something else.
-      if (last === undefined || last === now || now === '') continue;
+      if (last === now || now === '') continue;
       if (now === 'press') buttons[Math.max(0, at())]!.click();
       else move(now === 'up' ? -1 : 1);
     }
@@ -90,7 +92,7 @@ const steps = () => h('ol', {}, ...NO_CHIP_STEPS.map((line) => h('li', {}, line)
 export function askNoChip(screen: HTMLElement, chip: string, start: string): Promise<void> {
   return new Promise((resolve) => {
     const close = present(screen, 'No GPU found', [
-      h('p', {}, 'Your browser found no graphics card it can use. The game will be very slow, perhaps unplayable.'),
+      h('p', {}, 'Your browser found no graphics chip it can use. The game will be very slow, perhaps unplayable.'),
       h('p', { class: 'note chip-name' }, `The browser draws with: ${chip}`),
       h('p', {}, 'To fix it:'),
       steps(),
@@ -105,7 +107,7 @@ export function askNoChip(screen: HTMLElement, chip: string, start: string): Pro
 export function cannotDraw(screen: HTMLElement, noChip: boolean): Promise<never> {
   present(screen, noChip ? 'No GPU found' : 'WebGL 2 is not available', [
     h('p', {}, noChip
-      ? 'Your browser found no graphics card it can use, and without one the game cannot run.'
+      ? 'Your browser found no graphics chip it can use, and without one the game cannot run.'
       : 'The game needs WebGL 2, which this browser does not offer here. Try a current version of Chrome, Edge, Firefox or Safari.'),
     h('p', {}, noChip ? 'To fix it:' : 'If your browser is current:'),
     steps(),
