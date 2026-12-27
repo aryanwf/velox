@@ -402,6 +402,7 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
 function extension(uniforms: HeroUniforms, decal: boolean): SurfaceExtension {
   return {
     key: decal ? 'hero-decal' : 'hero-body',
+    ownLights: true,
     patch(shader) {
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = VERTEX_HEAD + shader.vertexShader.replace('#include <begin_vertex>', VERTEX_BODY);

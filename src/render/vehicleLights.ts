@@ -11,6 +11,8 @@ export class VehicleLights {
   readonly place = Array.from({ length: LIT_VEHICLES }, () => new Vector4());
   /** Half width, half length, headlight and tail light strength. */
   readonly shine = Array.from({ length: LIT_VEHICLES }, () => new Vector4());
+  /** Height of the road under it. */
+  readonly ground = new Float32Array(LIT_VEHICLES);
   private readonly order: number[] = [];
 
   update(frame: FrameInfo, boxes: VehicleBoxes): void {
@@ -33,6 +35,7 @@ export class VehicleLights {
       // Fades out before a car gives up its slot.
       const near = i === 0 ? 1 : Math.min(1, Math.max(0, (90 - gap(i)) / 30));
       this.place[slot]!.copy(boxes.place[i]!);
+      this.ground[slot] = boxes.groundY[i]!;
       this.shine[slot]!.set(x, z, (i === 0 ? 1 : 0.55) * near, (0.22 + 0.78 * v.brake) * near);
     }
   }
