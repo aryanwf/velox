@@ -8,7 +8,7 @@ import type { Build } from './career/performance';
 import { FEWER_SUBSTEPS, type Car, type Surface } from './car/car';
 import { mixGround, type CompoundId, type Patch } from './car/ground';
 import { enginePower, H7 } from './car/spec';
-import { collide, type Body, type Contact } from './contact';
+import { type Body, type Contact } from './contact';
 import type { Controls } from './controls';
 import { cornerSpeeds } from './cornerSpeeds';
 import { lanesOf, type Lanes } from './lanes';
@@ -334,9 +334,9 @@ export class Simulation implements SimState {
   /** A racer against one traffic car. */
   private touch(racer: Racer, traffic: TrafficCar): void {
     const { car } = racer;
-    if (Math.abs(car.s - traffic.s) > 12) return;
+    if (Math.abs(car.s - traffic.s) > 24) return;
     const { speed, vx } = car;
-    const hit = this.street.shocked(traffic, null, () => collide(car, traffic));
+    const hit = this.street.shocked(traffic, null, () => this.street.touch(car, traffic));
     if (!hit) return;
     const shock = Math.hypot(car.speed - speed, car.vx - vx);
     if (racer === this.me) this.felt(hit, shock);
@@ -350,9 +350,9 @@ export class Simulation implements SimState {
     for (let i = 0; i < racers.length; i++) {
       for (let j = i + 1; j < racers.length; j++) {
         const pair = [racers[i]!, racers[j]!] as const;
-        if (Math.abs(pair[0].car.s - pair[1].car.s) > 8) continue;
+        if (Math.abs(pair[0].car.s - pair[1].car.s) > 24) continue;
         const before = pair.map(({ car }) => [car.speed, car.vx] as const);
-        const hit = collide(pair[0].car, pair[1].car);
+        const hit = this.street.touch(pair[0].car, pair[1].car);
         if (!hit) continue;
         pair.forEach((racer, k) => {
           const shock = Math.hypot(racer.car.speed - before[k]![0], racer.car.vx - before[k]![1]);
