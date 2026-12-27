@@ -73,6 +73,7 @@ function look({ number, color, glow }: Driver, model: VehicleModelId, place: num
   }
   config.paint.primary = { color, finish: 'gloss' };
   config.paint.secondary = { color, finish: 'gloss' };
+  config.paint.accent = { color: '#101214', finish: 'satin' };
   config.livery = 'stripes';
   config.glow = glow;
   config.wear = 0.2;

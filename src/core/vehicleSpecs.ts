@@ -66,7 +66,7 @@ export const PLAYER_SPECS: Readonly<Record<VehicleModelId, VehicleSpec>> = {
 
 export const HERO_SPEC: VehicleSpec = PLAYER_SPECS.h7;
 
-/** Rest positions of the #07's named points, in vehicle space. */
+/** Rest positions of the first car's named points, in vehicle space. */
 export const HERO_ATTACH: Readonly<Record<AttachPoint, Vec3>> = {
   exhaust_L: [-0.31, 0.375, 2.32],
   exhaust_R: [0.31, 0.375, 2.32],

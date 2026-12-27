@@ -1,4 +1,4 @@
-"""The #07: a mid-engined road car.  blender --background --factory-startup --python tools/blender/h7.py -- [--views chase,side] [--export]
+"""The first car: a mid-engined road car.  blender --background --factory-startup --python tools/blender/h7.py -- [--views chase,side] [--export]
 
 The body is one subdivision surface cut into panels, so highlights run on across the gaps.
 """
