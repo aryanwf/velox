@@ -360,7 +360,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     const id = onPad ? `${text} pad` : text;
     if (id === shownPrompt) return;
     shownPrompt = id;
-    rewindKey.textContent = onPad ? padLabel(preferences.pad.rewind) : keyLabel(preferences.keys.rewind[0]!);
+    rewindKey.textContent = onPad ? padLabel(preferences.pad.rewind) : keyLabel(preferences.keys.rewind[0] ?? 'No key');
     rewindText.data = text;
   }
 

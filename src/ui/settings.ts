@@ -56,7 +56,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED): Screen 
 
   tabs.add('View', page(
     shipped.cameraViews && choice('Camera', CAMERA_VIEWS.map((v) => [v, VIEW_NAMES[v]] as const), () => p.cameraView, save((v) => (p.cameraView = v)), '', undefined,
-      () => `${keyLabel(p.keys.camera[0]!)} changes it while driving`),
+      () => (p.keys.camera[0] ? `${keyLabel(p.keys.camera[0])} changes it while driving` : 'Has no key yet: choose one under Controls')),
     choice('Speed in', [['kmh', 'km/h'], ['mph', 'mph']], () => p.units, save((v) => (p.units = v))),
     slider('Camera shake', () => p.cameraShake, save((v) => (p.cameraShake = v))),
     slider('Wider view at speed', () => p.fovEffect, save((v) => (p.fovEffect = v)), { note: 'Lower it if fast driving makes you dizzy.' }),

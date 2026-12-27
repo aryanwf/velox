@@ -56,12 +56,11 @@ export function gearHints(keys: KeyBindings, pad: PadBindings, onPad: boolean): 
   ];
 }
 
-/** Looking around, on the first drive. */
+/** Looking around, on the first drive. Both actions may be without a key, when the player uses it for something else. */
 export function viewHints(keys: KeyBindings, pad: PadBindings, onPad: boolean): readonly (readonly [readonly string[], string])[] {
-  const label = (action: 'camera' | 'lookBack') => (onPad ? padLabel(pad[action]) : keyLabel(keys[action][0]!));
-  return [
-    [[label('camera')], 'Change camera'],
-    [[label('lookBack')], 'Look back'],
-    [[onPad ? 'Right stick' : 'Drag'], 'Look around'],
-  ];
+  const row = (action: 'camera' | 'lookBack', text: string): (readonly [readonly string[], string])[] => {
+    const code = keys[action][0];
+    return onPad ? [[[padLabel(pad[action])], text]] : code ? [[[keyLabel(code)], text]] : [];
+  };
+  return [...row('camera', 'Change camera'), ...row('lookBack', 'Look back'), [[onPad ? 'Right stick' : 'Drag'], 'Look around']];
 }
