@@ -1,148 +1,184 @@
-import { AdditiveBlending, InstancedBufferAttribute, Vector4, type IUniform } from 'three';
-import { lerpState, type FrameInfo, type GameContext } from '../core/types';
-import { HERO_ATTACH } from '../core/vehicleSpecs';
+import { InstancedBufferAttribute, type IUniform } from 'three';
+import type { FrameInfo, GameContext } from '../core/types';
 import { quadGeometry, type Particles } from './particles';
+import type { Ground, GroundSampler } from './ground';
+import type { StreetUniforms } from './surfaces';
 import { MAX_VEHICLES, type VehicleBoxes } from './vehicleBoxes';
 
-const PUFFS = { low: 30, medium: 60, high: 110, ultra: 170 } as const;
+/** Per vehicle: fine droplets, then puffs of mist. */
+const COUNTS = { low: [40, 14], medium: [110, 24], high: [260, 60], ultra: [420, 90] } as const;
 
-/** Water thrown up behind the hover pods. Every puff is a function of time and the vehicle's place, so nothing is stored. */
-export function createSpray(ctx: GameContext, particles: Particles, boxes: VehicleBoxes): (frame: FrameInfo) => void {
+/**
+ * Water or snow thrown up by the tyres. Every particle is a function of time and the vehicle's place, so nothing is stored.
+ * Its light comes from the captured street, so it turns blue under a blue sign and cream under a lamp.
+ */
+export function createSpray(ctx: GameContext, particles: Particles, boxes: VehicleBoxes, street: StreetUniforms, sample: GroundSampler): (frame: FrameInfo) => void {
   const rng = ctx.rng.fork('spray');
-  const perVehicle = PUFFS[ctx.quality.name];
+  const [droplets, puffs] = COUNTS[ctx.quality.name];
+  const perVehicle = droplets + puffs;
   const count = perVehicle * MAX_VEHICLES;
-  const puff = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) puff.set([Math.floor(i / perVehicle), rng.next(), rng.next(), rng.next()], i * 4);
+  const grain = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    const kind = i % perVehicle < droplets ? 0 : 1;
+    grain.set([Math.floor(i / perVehicle) + kind * MAX_VEHICLES, rng.next(), rng.next(), rng.next()], i * 4);
+  }
   const geometry = quadGeometry();
-  geometry.setAttribute('puff', new InstancedBufferAttribute(puff, 4));
-  const { uTime, uRain } = ctx.uniforms;
+  geometry.setAttribute('grain', new InstancedBufferAttribute(grain, 4));
+  const { uTime, uRain, uWetness, uPuddleMap } = ctx.uniforms;
   /** 0..1 water under each vehicle. */
   const wet = new Float32Array(MAX_VEHICLES);
+  /** 0 water .. 1 snow under each vehicle. */
+  const snow = new Float32Array(MAX_VEHICLES);
   const uFeel: IUniform<number> = { value: 0 };
   particles.add('spray', 1, geometry, {
-    uniforms: { uTime, uRain, uFeel, uPlace: { value: boxes.place }, uBox: { value: boxes.size }, uWet: { value: wet } },
+    uniforms: {
+      uTime, uRain, uWetness, uPuddleMap, uFeel,
+      uStreetB: street.uStreetB,
+      uPlace: { value: boxes.place },
+      uBox: { value: boxes.size },
+        uGroundY: { value: boxes.groundY },
+      uWheels: { value: boxes.wheels },
+      uWet: { value: wet },
+      uSnow: { value: snow },
+    },
     vertexShader: /* glsl */ `
-      attribute vec4 puff;
+      attribute vec4 grain;
       uniform float uTime;
       uniform float uFeel;
+      uniform vec2 uResolution;
+      uniform samplerCube uStreetB;
       uniform vec4 uPlace[${MAX_VEHICLES}];
       uniform vec4 uBox[${MAX_VEHICLES}];
+uniform float uGroundY[${MAX_VEHICLES}];
+      uniform vec4 uWheels[${MAX_VEHICLES}];
       uniform float uWet[${MAX_VEHICLES}];
+      uniform float uSnow[${MAX_VEHICLES}];
       varying vec2 vCorner;
       varying float vAlpha;
-      varying float vRed;
-      varying float vSeed;
+      varying vec3 vLight;
+      varying float vMist;
+      varying vec2 vWisp;
+      varying float vSnow;
+
+      vec3 turned(vec3 v, vec4 place) {
+        return vec3(v.x * place.w + v.z * place.z, v.y, -v.x * place.z + v.z * place.w);
+      }
+
       void main() {
-        int id = int(puff.x + 0.5);
+        bool mist = grain.x > ${(MAX_VEHICLES - 0.5).toFixed(1)};
+        int id = int(grain.x + 0.5) - (mist ? ${MAX_VEHICLES} : 0);
         vec4 place = uPlace[id];
         vec4 box = uBox[id];
+        vec4 wheels = uWheels[id];
         bool hero = id == 0;
-        float life = 0.45 + 0.35 * puff.z;
-        float clock = uTime / life + puff.y;
+        float powder = uSnow[id];
+        vSnow = powder;
+        float speed = max(box.w, 0.0);
+        float pace = clamp(speed / 55.0, 0.0, 1.5);
+        float life = mist ? 0.5 + 0.4 * grain.z : 0.16 + 0.24 * grain.z;
+        float clock = uTime / life + grain.y;
         float age = fract(clock);
-        float seed = fract(puff.w + floor(clock) * 0.618);
-        float side = fract(puff.w * 31.0) < 0.5 ? -1.0 : 1.0;
-        float pace = clamp(box.w / 60.0, 0.0, 1.5);
-        // Thrown outwards and up, then left behind as the air slows it down.
-        float back = box.w * life * (age - 0.3 * age * age) * (hero ? 0.3 : 0.6);
-        float out_ = box.x * (0.55 + 0.4 * seed) + age * (0.5 + 1.5 * fract(seed * 9.7)) * pace;
-        vec3 local = vec3(side * out_, 0.12 + age * (0.35 + 1.3 * fract(seed * 5.3)) * pace, box.z * (hero ? 0.75 : 0.9) + back);
-        vec3 p = vec3(place.x + local.x * place.w + local.z * place.z, local.y, place.y - local.x * place.z + local.z * place.w);
-        float radius = (hero ? 0.2 : 0.3) + age * (hero ? 0.9 : 1.7) * (0.6 + 0.8 * seed);
+        float seed = fract(grain.w + floor(clock) * 0.618);
+        float other = fract(seed * 17.31);
+        float t = age * life;
+        float side = fract(grain.w * 31.0) < 0.5 ? -1.0 : 1.0;
+        // The rear tyres throw the most.
+        float axle = other < 0.75 ? wheels.z + 0.25 : wheels.y + 0.25;
+        // Metres per second as seen from the car: outwards, up, and left behind.
+        vec3 kick = mist
+          ? vec3(side * (0.3 + 1.6 * seed) * pace, (0.6 + 1.3 * other) * pace, speed * (hero ? 0.09 + 0.13 * seed : 0.32 + 0.2 * seed))
+          : vec3(side * (3.2 * seed * seed - 0.5) * pace, (0.7 + 3.4 * other * other) * pace, speed * (0.25 + 0.4 * seed));
+        vec3 local = vec3(side * wheels.x + (seed - 0.5) * 0.3, mist ? 0.16 : 0.05 + 0.25 * other * other, axle) + kick * t;
+        // Snow comes off the tyre in a higher fan, and powder hangs in the air.
+        local += vec3(side * 0.8 * seed, 1.6 * other, 0.0) * pace * t * powder;
+        if (!mist) local.y -= 4.9 * t * t;
+        vec3 p = vec3(place.x, uGroundY[id], place.y) + turned(local, place);
         vec4 view = viewMatrix * vec4(p, 1.0);
         float far = -view.z;
-        view.x += position.x * radius * 1.1;
-        view.y += (position.y * 2.0 - 1.0) * radius;
-        gl_Position = projectionMatrix * view;
         vCorner = vec2(position.x, position.y * 2.0 - 1.0);
-        vSeed = seed;
-        vAlpha = uWet[id] * pace * pace * smoothstep(0.0, 0.12, age) * (1.0 - age) * (1.0 - age);
-        vAlpha *= smoothstep(1.0, 2.6, far) * smoothstep(110.0, 40.0, far) * (hero ? 0.2 + 0.3 * uFeel : 0.42);
-        vRed = (1.0 - age) * (hero ? 0.35 : 0.6);
-        if (vAlpha < 0.002) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        vMist = mist ? 1.0 : 0.0;
+        vWisp = vec2(seed * 7.0, other * 5.0 - age * 0.12);
+
+        // Light of the street on this side and above, very blurred.
+        vec3 sky = textureLod(uStreetB, vec3(side * 0.8, 0.5, -0.35), 5.0).rgb + textureLod(uStreetB, vec3(side * 0.25, 0.45, -1.0), 4.0).rgb;
+        vec3 tail = vec3(1.0, 0.16, 0.06) * exp(-3.0 * max(local.z - box.z, 0.0)) * smoothstep(-0.05, 0.3, local.z - box.z) * smoothstep(1.1, 0.3, abs(local.y - 0.5));
+        vLight = min(sky, vec3(2.5)) * 0.9 + vec3(0.1, 0.105, 0.1) + tail * (hero ? 0.35 : 0.55);
+
+        // White and rough, snow scatters everything that falls on it.
+        vLight = mix(vLight, min(sky, vec3(3.0)) * 0.34 + vec3(0.03, 0.034, 0.04) + tail * 0.3, powder);
+        // Mist is thin, but lit from all sides and from behind.
+        if (mist) vLight *= mix(2.1, 1.0, powder);
+        float water = uWet[id] * mix(pace * pace, min(1.0, 1.4 * pace), powder);
+        float fade = smoothstep(0.0, 0.1, age) * (1.0 - age);
+        float seen = smoothstep(120.0, 45.0, far);
+        if (mist) {
+          float radius = 0.16 + age * (hero ? 0.75 : 1.5) * (0.6 + 0.8 * seed) * (1.0 + 0.5 * powder);
+          view.xy += vCorner * vec2(radius * 1.25, radius);
+          gl_Position = projectionMatrix * view;
+          vAlpha = water * fade * (1.0 - age) * seen * smoothstep(1.2, 3.0, far) * (hero ? 0.65 + 0.6 * uFeel : 1.0) * (1.0 + 0.7 * powder);
+        } else {
+          // A streak along the path that the camera sees while its shutter is open.
+          vec3 drift = turned(kick - vec3(0.0, 9.8 * t, 0.0), place) + vec3(0.0, 0.0, uBox[0].w - box.w);
+          vec4 a = projectionMatrix * view;
+          vec4 b = projectionMatrix * viewMatrix * vec4(p + drift * 0.0045, 1.0);
+          vec2 along = normalize((b.xy / b.w - a.xy / a.w) * uResolution + vec2(0.001, 0.0));
+          vec4 clip = mix(a, b, position.y);
+          // Snow flies in clumps, a few of them as big as a fist.
+          float width = (0.0025 + 0.004 * seed * seed + powder * (0.01 + 0.06 * pow(other, 5.0))) * projectionMatrix[1][1] * uResolution.y / max(clip.w, 0.1);
+          float shown = max(width, 1.1);
+          clip.xy += vec2(-along.y, along.x) * position.x * shown / uResolution * clip.w;
+          gl_Position = clip;
+          vAlpha = min(1.0, water * 1.6) * fade * seen * smoothstep(0.8, 1.8, far) * (width / shown) * mix(0.35 + 0.65 * other, 1.0, powder);
+          // Drops are little lenses: some catch a lamp fully.
+          vLight = mix(vLight, vec3(dot(vLight, vec3(0.33))), 0.55) * mix(1.1 + 1.6 * step(0.9, seed), 1.0, powder);
+        }
+        if (vAlpha < 0.003 || far < 0.6) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
       varying vec2 vCorner;
       varying float vAlpha;
-      varying float vRed;
-      varying float vSeed;
+      varying vec3 vLight;
+      varying float vMist;
+      varying vec2 vWisp;
+      varying float vSnow;
       uniform float uRain;
+      uniform float uWetness;
+      uniform sampler2D uPuddleMap;
       void main() {
-        float r = dot(vCorner, vCorner);
-        float a = atan(vCorner.y, vCorner.x) + vSeed * 40.0;
-        float ragged = 0.85 + 0.15 * sin(a * 2.0);
-        float shape = exp(-r * 3.0 / ragged) - 0.05;
-        if (shape <= 0.0) discard;
-        vec3 color = mix(vec3(0.42, 0.42, 0.38), vec3(0.9, 0.25, 0.13), vRed * 0.6);
-        gl_FragColor = vec4(color, shape * vAlpha * min(uRain, 1.4) * softness(0.35));
+        float shape;
+        if (vMist > 0.5) {
+          float r = dot(vCorner, vCorner);
+          // Torn edges and gaps: two scales of the same noise.
+          float wisp = texture2D(uPuddleMap, vCorner * 0.11 + vWisp).r * 0.65 + texture2D(uPuddleMap, vCorner * 0.29 - vWisp).r * 0.35;
+          shape = smoothstep(1.0, 0.0, r) * smoothstep(0.12, 0.8, wisp * 0.9 + 0.22 * (1.0 - r)) * softness(0.3);
+        } else {
+          shape = (1.0 - vCorner.x * vCorner.x) * (1.0 - vCorner.y * vCorner.y) * softness(0.04);
+        }
+        gl_FragColor = vec4(vLight, clamp(shape * vAlpha * mix(uWetness * (0.6 + 0.4 * min(uRain, 1.6)), 1.0, vSnow), 0.0, 1.0));
       }
     `,
   });
 
-  const jets = createJets(ctx, particles);
+  const ground: Ground = { snow: 0, water: 0, rubber: 0 };
   return (frame) => {
     const { player, traffic, feel } = frame.sim;
     geometry.instanceCount = boxes.count * perVehicle;
     uFeel.value = feel.speed;
-    const under = (x: number, s: number) => {
-      let sum = 0;
-      for (let i = 0; i < 4; i++) sum += ctx.wetness.puddleAt(x, s - i * 1.5);
-      return 0.35 + 0.65 * (sum / 4);
+    const under = (i: number, x: number, s: number) => {
+      let water = 0;
+      let loose = 0;
+      for (let k = 0; k < 4; k++) {
+        sample(s - k * 1.5, x, ground);
+        water += ground.water / 4;
+        loose += ground.snow / 4;
+      }
+      snow[i] = loose;
+      wet[i] = Math.max(water, loose);
     };
-    wet[0] = under(player.x, player.s);
+    under(0, player.x, player.s);
     traffic.forEach((car, i) => {
-      if (i + 1 < MAX_VEHICLES) wet[i + 1] = under(car.x, car.s);
-    });
-    jets(frame);
-  };
-}
-
-/** The flare around the hero's two jets when the boost fires. */
-function createJets(ctx: GameContext, particles: Particles): (frame: FrameInfo) => void {
-  const geometry = quadGeometry();
-  geometry.setAttribute('which', new InstancedBufferAttribute(new Float32Array([0, 1]), 1));
-  geometry.instanceCount = 2;
-  const places = [new Vector4(), new Vector4()];
-  const uFire: IUniform<number> = { value: 0 };
-  particles.add('jets', 3, geometry, {
-    blending: AdditiveBlending,
-    uniforms: { uJet: { value: places }, uFire, uTime: ctx.uniforms.uTime },
-    vertexShader: /* glsl */ `
-      attribute float which;
-      uniform vec4 uJet[2];
-      uniform float uFire;
-      varying vec2 vCorner;
-      void main() {
-        vCorner = vec2(position.x, position.y * 2.0 - 1.0);
-        vec4 view = viewMatrix * vec4(uJet[which < 0.5 ? 0 : 1].xyz, 1.0);
-        view.xy += vCorner * vec2(1.5, 0.75) * (0.35 + 0.65 * uFire);
-        gl_Position = uFire < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * view;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying vec2 vCorner;
-      uniform float uFire;
-      uniform float uTime;
-      void main() {
-        float flicker = 0.88 + 0.12 * sin(uTime * 91.0) * sin(uTime * 57.0);
-        float r = length(vCorner * vec2(2.0, 1.0));
-        float core = exp(-r * r * 9.0);
-        // The horizontal smear of a wide-screen lens.
-        float smear = exp(-abs(vCorner.y) * 26.0) * exp(-abs(vCorner.x) * 3.2);
-        float edge = smoothstep(1.0, 0.6, max(abs(vCorner.x), abs(vCorner.y)));
-        gl_FragColor = vec4(vec3(0.35, 0.8, 1.0) * (core * 1.3 + smear * 0.55) * uFire * flicker * edge * softness(0.15), 1.0);
-      }
-    `,
-  });
-  return (frame) => {
-    const { player } = frame.sim;
-    uFire.value = player.boost;
-    const { s, x, yaw } = lerpState(player, frame.alpha);
-    const z = ctx.space.toZ(s);
-    (['thruster_L', 'thruster_R'] as const).forEach((name, i) => {
-      const [px, py, pz] = HERO_ATTACH[name];
-      places[i]!.set(x + px * Math.cos(yaw) + pz * Math.sin(yaw), py + player.bob - px * Math.sin(player.roll), z + pz * Math.cos(yaw) + 0.12, 1);
+      if (i + 1 < MAX_VEHICLES) under(i + 1, car.x, car.s);
     });
   };
 }

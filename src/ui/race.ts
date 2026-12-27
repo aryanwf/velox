@@ -1,16 +1,12 @@
 import type { MapOffer } from '../core/maps';
-import type { TimeOfDay, Weather } from '../core/settings';
 import type { RaceSetup, SHIPPED, TrackInfo } from '../core/ui';
 import { assistControls } from './assists';
 import { choice, Tabs, type Control } from './controls';
 import { h } from './dom';
 import { figure, longDistance, ratingText, thousands } from './format';
-import { currentTrackId, mapsOf, offersOn, routesOf, type Offer, type Plan } from './routes';
+import { currentCondition, currentMap, currentTrackId, mapsOf, type Offer, offersOn, type Plan, routesOf } from './routes';
 import { heading, item, type MenuHost, type Screen } from './screens';
 import { TrackMap } from './trackMap';
-
-const WEATHER_NAMES: Readonly<Record<Weather, string>> = { clear: 'Clear', drizzle: 'Drizzle', rain: 'Rain', storm: 'Storm' };
-const TIME_NAMES: Readonly<Record<TimeOfDay, string>> = { dusk: 'Dusk', night: 'Night', dawn: 'Dawn' };
 
 const facts = (rows: readonly (readonly [string, string])[]) =>
   h('dl', { class: 'facts' }, ...rows.map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, value))));
@@ -136,8 +132,7 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
     modeId: offer.event?.modeId ?? offer.mode!.id,
     trackId: offer.track.id,
     difficultyId: plan.difficultyId,
-    weather: plan.weather,
-    timeOfDay: plan.timeOfDay,
+    condition: plan.condition,
   });
   const go = item('Start', () => {
     if (plan.offer && plan.map) begin(setup(plan.offer), plan.offer.track, plan.map);
@@ -162,14 +157,11 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
 
   /** Keeps the last choice if this map offers it. */
   const conditions = (): Control[] => {
-    const { weathers = [], times = [] } = plan.map ?? {};
-    const keep = <T>(value: T | null, options: readonly T[]) => (value !== null && options.includes(value) ? value : (options[0] ?? null));
-    plan.weather = keep(plan.weather, weathers);
-    plan.timeOfDay = keep(plan.timeOfDay, times);
-    return [
-      ...(weathers.length > 1 ? [choice('Weather', weathers.map((w) => [w, WEATHER_NAMES[w]] as const), () => plan.weather!, (w) => (plan.weather = w))] : []),
-      ...(times.length > 1 ? [choice('Time of day', times.map((t) => [t, TIME_NAMES[t]] as const), () => plan.timeOfDay!, (t) => (plan.timeOfDay = t))] : []),
-    ];
+    const offered = plan.map?.conditions ?? [];
+    const here = plan.map === currentMap() ? currentCondition() : null;
+    plan.condition = [plan.condition, here].find((id) => offered.some((c) => c.id === id)) ?? offered[0]?.id ?? null;
+    if (offered.length < 2) return [];
+    return [choice('Weather and light', offered.map((c) => [c.id, c.name] as const), () => plan.condition!, (id) => (plan.condition = id))];
   };
 
   return {
@@ -181,7 +173,7 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
       const difficulties = raced ? (view.difficulties ?? []) : [];
       title.textContent = offer?.event?.name ?? offer?.mode?.name ?? '';
       go.firstElementChild!.textContent = raced ? 'To the grid' : 'Start';
-      plan.difficultyId = difficulties.find((d) => d.id === plan.difficultyId)?.id ?? difficulties[0]?.id ?? null;
+      plan.difficultyId = difficulties.find((d) => d.id === plan.difficultyId)?.id ?? difficulties.find((d) => d.standard)?.id ?? difficulties[0]?.id ?? null;
       const car = garage.cars.find((c) => c.model === garage.config.model);
       const cars = garage.cars.filter((c) => c.price === null);
       // A car that cannot be changed here is part of the heading, not of the choices.
@@ -199,7 +191,7 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
           ? [choice('Opponents', difficulties.map((d) => [d.id, d.name] as const), () => plan.difficultyId ?? '', (id) => {
               plan.difficultyId = id;
               sum();
-            })]
+            }, 'How hard they drive.', undefined, () => difficulties.find((d) => d.id === plan.difficultyId)?.summary ?? '')]
           : []),
         ...assistControls(host, shipped, sum),
       ];

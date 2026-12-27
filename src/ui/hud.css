@@ -24,7 +24,7 @@
 .hud-speed .row { display: flex; align-items: flex-end; width: var(--width); }
 .hud-speed:has(.tach[hidden]) .row { width: auto; }
 /* At this line height the baseline of Space Grotesk is the bottom edge of the box. */
-.hud-speed .value { font-size: calc(94 * var(--u)); font-weight: 700; line-height: 0.692; min-width: 1.92em; margin-left: -0.05em; }
+.hud-speed .value { font-size: calc(94 * var(--u)); font-weight: 700; line-height: 0.692; margin-left: -0.05em; }
 .hud-speed .unit { font-size: calc(27 * var(--u)); line-height: 0.692; margin-left: 0.3em; color: rgb(255 255 255 / 0.82); }
 
 /* Engine speed is the car's own bank of ticks, rising to the red zone. */
@@ -138,5 +138,7 @@
   .hud-call { top: calc(5vh + 94 * var(--u)); }
   .map .track-map { width: calc(160 * var(--u)); height: calc(160 * var(--u)); }
   .hud-score { top: calc(5vh + 100 * var(--u)); }
-  .hud-prompt { top: 19vh; }
+  .hud-prompt { top: 31vh; }
+  /* Beside the speed there is only room for the car. */
+  .hud-state .map { position: fixed; right: var(--edge); top: calc(5vh + 200 * var(--u)); }
 }

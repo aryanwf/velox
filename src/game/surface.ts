@@ -3,11 +3,11 @@ import type { Surface } from './car/car';
 import type { GroundKind, Patch } from './car/ground';
 import { TUNING } from './tuning';
 
-/** Steepness of the snow banks, and the height of the lumps in deep snow. */
-const SNOW_BANK = 0.42;
+/** Height of the lumps in deep snow. */
 const RUTS = 0.03;
+/** Half the width over which a car feels how the ground beside the road leans. */
+const LEAN = 0.8;
 
-const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** An endless flat test pad. */
@@ -45,9 +45,13 @@ export class TrackSurface implements Surface {
     // The drawn road is smooth, so the bumps stay below a centimetre.
     const bumps = 0.0045 * Math.sin(s * 0.31 + x * 0.35) + 0.0022 * Math.sin(s * 0.83 - x * 0.9 + 1.3) + 0.0012 * Math.sin(s * 2.7 + x * 1.7);
     // The car moves in the plane of the road, so slope and banking act as forces and only what sticks out of it counts here.
-    const plane = this.track.sample(s, this.point);
     const rough = sample.kind === 'deepSnow' ? RUTS * (Math.sin(s * 1.9 + x * 2.3) + 0.6 * Math.sin(s * 3.7 - x * 1.1)) : 0;
-    return sample.height - plane.height + Math.tan(plane.bank) * x + bumps * TUNING.roughness + rough;
+    let above = bumps * TUNING.roughness + rough;
+    if (sample.kind === 'pavement') {
+      const plane = this.track.sample(s, this.point);
+      above += sample.height - plane.height + Math.tan(plane.bank) * x;
+    }
+    return above;
   }
 
   curvature(s: number): number {
@@ -60,10 +64,10 @@ export class TrackSurface implements Surface {
 
   bank(s: number, x: number): number {
     const road = Math.tan(this.track.sample(s, this.point).bank);
-    if (this.track.map !== 'snow') return road;
+    const { relief } = this.track;
+    if (!relief) return road;
     // The ploughed snow beside the road rises, and leads a car back before it meets anything solid.
-    const over = Math.max(0, x - this.track.edge(s, 1), this.track.edge(s, -1) - x);
-    return road - Math.sign(x) * SNOW_BANK * smooth(clamp((over - 1) / 4, 0, 1));
+    return road - (relief.height(s, x + LEAN) - relief.height(s, x - LEAN)) / (2 * LEAN);
   }
 
   dip(s: number): number {
