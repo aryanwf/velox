@@ -56,7 +56,7 @@ void main() {
       if (abs(local.x) < uBox[i].x + 0.25 && abs(local.y) < uBox[i].z + 0.25 && p.y - uGroundY[i] > (flat_ ? 0.4 : uWheels[i].w * 0.6) && p.y - uGroundY[i] < uBox[i].y + 0.35) {
         before = p + uTravel + vec3(0.0, 0.0, uBox[i].w * uShutter);
         // The eye follows cars that move along; only what the player really passes streaks.
-        amount = i == 0 ? 0.0 : 0.3;
+        amount = i == 0 ? 0.0 : mix(1.0, 0.3, smoothstep(0.0, 3.0, abs(uBox[i].w)));
         break;
       }
     }

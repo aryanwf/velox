@@ -1,4 +1,5 @@
 import { Color, Vector3 } from 'three';
+import { finishLine } from '../../core/finishLine';
 import type { LightEmitter } from '../../core/lights';
 import type { GameContext, ParkedVehicle } from '../../core/types';
 import { TRAFFIC_SPECS } from '../../core/vehicleSpecs';
@@ -22,12 +23,14 @@ export function planService(ctx: GameContext, field: SnowField): ParkedVehicle[]
   return parked;
 }
 
-/** At night: lamps on the finish arch and on the huts where the cars stop. */
+/** At night: lamps in front of the finish arch and on the huts where the cars stop. */
 export function createStopLights(ctx: GameContext, field: SnowField, night: number): (playerS: number) => void {
   if (night === 0) return () => {};
   const { track, space } = ctx;
+  const finish = finishLine(track);
   const places = [
-    [track.finish + 1, -6.5, 6], [track.finish + 1, 6.5, 6],
+    // In front of the arch, so that they light the word on it.
+    [finish - 4, -5.5, 5.4], [finish - 4, 5.5, 5.4],
     ...[-1, 1].map((side) => [track.length - 150, side * (track.halfWidth(track.length - 150) + 9.4), 4.3]),
   ] as [s: number, x: number, y: number][];
   const lamps = places.map(([s, x, y]): readonly [number, LightEmitter] => [

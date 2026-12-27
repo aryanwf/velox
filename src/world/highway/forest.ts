@@ -26,7 +26,12 @@ const ROOM = [50, 200, 520] as const;
 const REFILL = 6;
 /** Metres ahead that show in the paint and glass of the car. */
 const PROBE_REACH = 170;
-const SHADE_REACH = 130;
+/** Metres to which trees throw a shadow, and to which a model does it instead of a flat card turned to the sun. */
+const SHADE_REACH = 210;
+const SOLID_SHADE = 45;
+/** Trees further than this from the centre line cannot reach the road with their shadow. */
+const SHADE_SIDE = 95;
+const SHADE_CARDS = 900;
 
 const KINDS: readonly (readonly [TreeName, number])[] = [
   ['spruce_tall', 0.28], ['spruce_mid', 0.3], ['spruce_slim', 0.22], ['fir_wide', 0.12], ['young', 0.06], ['snag', 0.02],
@@ -109,6 +114,7 @@ export class Forest {
   private readonly starts: number[] = [];
   private readonly near: Batch[][];
   private readonly shade: Batch[] = [];
+  private readonly shadeCards: { readonly batch: Batch; readonly kinds: InstancedBufferAttribute } | null = null;
   private readonly levels: readonly [number, number, number];
   /** Render z and radius within which models stand in for the pictures. */
   private readonly clearing: IUniform<Vector2>;
@@ -134,7 +140,14 @@ export class Forest {
       return models.nodes.get(lods[Math.min(lod, lods.length - 1)]!.node)!;
     };
     this.near = TREE_NAMES.map((name) => ROOM.map((room, lod) => new Batch(ctx, geometry(name, lod), material, room, LAYER.DETAIL_NO_REFLECT)));
-    if (sun) this.shade = TREE_NAMES.map((name) => new Batch(ctx, geometry(name, 2), material, 260, LAYER.SHADOW_ONLY, depth));
+    if (sun) {
+      this.shade = TREE_NAMES.map((name) => new Batch(ctx, geometry(name, 2), material, 60, LAYER.SHADOW_ONLY, depth));
+      const cards = impostorMaterials(ctx, glow, models, sun);
+      const batch = new Batch(ctx, new PlaneGeometry(1, 1), cards.material, SHADE_CARDS, LAYER.SHADOW_ONLY, cards.depth ?? undefined);
+      const kinds = new InstancedBufferAttribute(new Float32Array(SHADE_CARDS * 2), 2);
+      batch.mesh.geometry.setAttribute('kind', kinds);
+      this.shadeCards = { batch, kinds };
+    }
 
     const matrix = new Matrix4();
     let from = 0;
@@ -197,9 +210,9 @@ export class Forest {
 
   /** Picks the models for the trees around this place. */
   private choose(centre: number): void {
-    const { ctx, lap, trees, levels, near, shade } = this;
+    const { ctx, lap, trees, levels, near, shade, shadeCards } = this;
     this.clearing.value.x = ctx.space.toZ(centre);
-    const all = [...near.flat(), ...shade];
+    const all = [...near.flat(), ...shade, ...(shadeCards ? [shadeCards.batch] : [])];
     for (const batch of all) batch.begin();
     const reach = shade.length > 0 ? Math.max(SHADE_REACH, levels[2]) : levels[2];
     const local = ((centre % lap) + lap) % lap;
@@ -217,9 +230,15 @@ export class Forest {
         const kind = TREE_NAMES.indexOf(tree.type);
         const z = ctx.space.toZ(centre + ahead);
         if (far < levels[2] && ahead > -26) near[kind]![far < levels[0] ? 0 : far < levels[1] ? 1 : 2]!.add(tree, z);
-        if (shade.length > 0 && far < SHADE_REACH) shade[kind]!.add(tree, z);
+        if (!shadeCards || far > SHADE_REACH || Math.abs(tree.x) > SHADE_SIDE) continue;
+        if (far < SOLID_SHADE) shade[kind]!.add(tree, z);
+        else {
+          const i = shadeCards.batch.add(tree, z, false);
+          if (i >= 0) shadeCards.kinds.setXY(i, kind, tree.yaw);
+        }
       }
     }
+    if (shadeCards) shadeCards.kinds.needsUpdate = true;
     for (const batch of all) batch.commit();
   }
 }

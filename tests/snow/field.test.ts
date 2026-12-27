@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { finishLine } from '../../src/core/finishLine';
 import { Rng } from '../../src/core/rng';
 import type { SurfaceSample } from '../../src/core/track';
 import { loadTrack } from '../../src/core/tracks';
@@ -44,7 +45,8 @@ describe('snow beside the road', () => {
   });
 
   it('has level ground beside the road where cars stop after the finish', () => {
-    expect(track.finish).toBe(track.length - 380);
+    // The cars need 290 m from the line to stop.
+    expect(track.length - finishLine(track)).toBeGreaterThan(300);
     for (let d = 1; d < 14; d += 0.5) expect(Math.abs(field.height(track.length - 80, field.profile(track.length - 80).half + d))).toBeLessThan(0.1);
   });
 });
