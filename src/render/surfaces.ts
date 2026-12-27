@@ -16,6 +16,7 @@ import { PATH_SAMPLES } from '../core/space';
 import { SQUEEZE, TRACK_STEP } from '../core/track';
 import type { Placement, SharedUniforms, SurfaceFactory, WetKind } from '../core/types';
 import { PUDDLE_TILE } from '../core/wetness';
+import { TRACKS_LENGTH, TRACKS_WIDTH } from './tyreTracks';
 import { LIT_VEHICLES } from './vehicleLights';
 import { WAVE_RANGE } from './waves';
 
@@ -29,6 +30,7 @@ export interface RoadUniforms {
   /** VehicleLights.place and .shine. */
   readonly uCarPlace: IUniform<Vector4[]>;
   readonly uCarShine: IUniform<Vector4[]>;
+  readonly uCarGround: IUniform<Float32Array>;
 }
 
 /** The captured street, read through nsrStreet(). */
@@ -42,10 +44,8 @@ export interface StreetUniforms {
   readonly uStreetGlow: IUniform<Color>;
 }
 
-const VERTEX_HEAD = /* glsl */ `
-varying vec3 vNsrStraight;
-varying vec3 vNsrWorld;
-varying vec2 vNsrTurn;
+/** Lays a point of the straight street along the track. For any vertex shader; needs uPath and uPathZ. */
+export const ROAD_GLSL = /* glsl */ `
 uniform highp sampler2D uPath;
 uniform float uPathZ;
 
@@ -86,10 +86,24 @@ float nsrOffset(float x, float k) {
   return (${SQUEEZE.from.toFixed(3)} + ${SQUEEZE.room.toFixed(3)} * (1.0 - exp((${SQUEEZE.from.toFixed(3)} - u) / ${SQUEEZE.room.toFixed(3)}))) / k;
 }
 
+/** A point of the straight street, as drawn. */
+vec3 nsrPlaced(vec3 p) {
+  NsrRoad r = nsrRoad(p.z);
+  float x = nsrOffset(p.x, r.curvature);
+  vec2 at = r.at + x * vec2(r.turn.y, r.turn.x);
+  return vec3(at.x, p.y + r.height - r.tilt * clamp(p.x, -r.edge, r.edge), at.y);
+}
+
 vec3 nsrTurned(vec3 v, vec2 turn) {
   return vec3(v.x * turn.y - v.z * turn.x, v.y, v.x * turn.x + v.z * turn.y);
 }
 `;
+
+const VERTEX_HEAD = /* glsl */ `
+varying vec3 vNsrStraight;
+varying vec3 vNsrWorld;
+varying vec2 vNsrTurn;
+${ROAD_GLSL}`;
 
 const VERTEX_BEND = /* glsl */ `
 vec4 nsrWorld = vec4(transformed, 1.0);
@@ -168,6 +182,7 @@ uniform float uRoadRoughness;
 uniform float uEmissiveScale;
 uniform float uReflectionStrength;
 uniform sampler2D uPuddleMap;
+uniform sampler2D uTyreTracks;
 uniform sampler2D uReflectionMap;
 uniform mat4 uReflectionMatrix;
 
@@ -209,6 +224,14 @@ vec3 nsrStraighten(vec3 v) {
   return vec3(v.x * vNsrTurn.y + v.z * vNsrTurn.x, v.y, v.z * vNsrTurn.y - v.x * vNsrTurn.x);
 }
 
+/** Tyre tracks at a place on the straight street: depth pressed into snow, place across the tyre, rubber, water pushed aside. */
+vec4 nsrTracks(vec2 straight) {
+  // Further ahead the texture already shows the road behind the player.
+  float seen = smoothstep(82.0, 60.0, cameraPosition.z - vNsrWorld.z) * step(abs(straight.x), ${(TRACKS_WIDTH / 2).toFixed(1)});
+  if (seen <= 0.0) return vec4(0.0);
+  return texture2D(uTyreTracks, vec2(straight.x / ${TRACKS_WIDTH.toFixed(1)} + 0.5, -straight.y / ${TRACKS_LENGTH.toFixed(1)})) * vec4(seen, 1.0, seen, seen);
+}
+
 float nsrHash(vec2 p) {
   p = fract(p * vec2(0.1031, 0.1030));
   p += dot(p, p.yx + 33.33);
@@ -234,6 +257,7 @@ const LIGHT_HEAD = /* glsl */ `
 uniform float uCarNight;
 uniform vec4 uCarPlace[${LIT_VEHICLES}];
 uniform vec4 uCarShine[${LIT_VEHICLES}];
+uniform float uCarGround[${LIT_VEHICLES}];
 `;
 
 const ROAD_HEAD = /* glsl */ `
@@ -285,9 +309,15 @@ const ROAD_WET = /* glsl */ `
 float nsrPuddle = texture2D(uPuddleMap, vNsrStraight.xz / ${PUDDLE_TILE.toFixed(1)}).r;
 // A thin film reaches further than the standing water that the simulation feels.
 nsrPuddle = smoothstep(0.06, 0.4, nsrPuddle + 0.16 * (nsrNoise(vNsrStraight.xz * 3.0) - 0.5));
+vec4 nsrTyres = nsrTracks(vNsrStraight.xz);
+// Tyres push the film aside; it closes again within seconds.
+nsrPuddle *= 1.0 - 0.55 * nsrTyres.a;
 float nsrWet = uWetness * mix(0.3, 1.0, nsrPuddle);
 diffuseColor.rgb *= mix(1.0, 0.35, nsrWet);
 roughnessFactor = mix(roughnessFactor * uRoadRoughness, 0.1, uWetness * nsrPuddle);
+// Rubber is darker and smoother than asphalt, and shows its grain.
+diffuseColor.rgb *= 1.0 - nsrTyres.b * (0.5 + 0.3 * nsrNoise(vNsrStraight.xz * 24.0));
+roughnessFactor = mix(roughnessFactor, 0.55, 0.5 * nsrTyres.b * (1.0 - uWetness));
 `;
 
 /** Headlight pools ahead of each car and red light behind it, on everything outdoors. */
@@ -303,7 +333,7 @@ const VEHICLE_LIGHT = /* glsl */ `
     float ahead = -local.y - shine.y;
     if (uCarNight > 0.0 && ahead > 0.0 && ahead < 75.0) {
       for (int side = -1; side < 2; side += 2) {
-        vec3 to = vec3(float(side) * shine.x * 0.72 - local.x, 0.66 - vNsrWorld.y, ahead);
+        vec3 to = vec3(float(side) * shine.x * 0.72 - local.x, 0.66 - vNsrWorld.y + uCarGround[i], ahead);
         float spread = to.x / (ahead + 0.4);
         float drop = to.y / (ahead + 0.4);
         // Low beam: a flat cut-off just under the lamp's height, brightest right below it, wider than it is tall.
@@ -311,14 +341,14 @@ const VEHICLE_LIGHT = /* glsl */ `
         vec3 l = vec3(to.x * place.w + to.z * place.z, to.y, -to.x * place.z + to.z * place.w);
         float facing = max(dot(normal, normalize(mat3(viewMatrix) * l)), 0.0);
         // The road is lit at a very flat angle. Its grain catches more of that than a perfectly smooth plane would.
-        float light = shine.z * beam * pow(facing, 0.55) * mix(20000.0, 3000.0, smoothstep(0.05, 0.6, facing)) / (dot(to, to) + 6.0);
+        float light = shine.z * beam * pow(facing, 0.55) * mix(20000.0, 250.0, smoothstep(0.05, 0.5, facing)) / (dot(to, to) + 6.0);
         nsrSum += vec3(1.0, 0.95, 0.86) * uCarNight * light / (1.0 + 0.045 * light) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
       }
     }
     float behind = local.y - shine.y;
     if (behind > -0.4 && behind < 14.0) {
       float across = max(abs(local.x) - shine.x * 0.8, 0.0);
-      vec3 l = vec3(0.0, 0.8 - vNsrWorld.y, -behind - 0.2);
+      vec3 l = vec3(0.0, 0.8 - vNsrWorld.y + uCarGround[i], -behind - 0.2);
       l = vec3(-sign(local.x) * across * place.w + l.z * place.z, l.y, sign(local.x) * across * place.z + l.z * place.w);
       float facing = max(dot(normal, normalize(mat3(viewMatrix) * l)), 0.0);
       nsrSum += vec3(1.0, 0.09, 0.03) * shine.w * facing * 26.0 / (dot(l, l) + 0.6) * smoothstep(14.0, 5.0, behind) * smoothstep(-0.4, 0.3, behind);

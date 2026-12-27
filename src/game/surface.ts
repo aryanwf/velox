@@ -3,11 +3,11 @@ import type { Surface } from './car/car';
 import type { GroundKind, Patch } from './car/ground';
 import { TUNING } from './tuning';
 
-/** Steepness of the snow banks, and the height of the lumps in deep snow. */
-const SNOW_BANK = 0.42;
+/** Height of the lumps in deep snow. */
 const RUTS = 0.03;
+/** Half the width over which a car feels how the ground beside the road leans. */
+const LEAN = 0.8;
 
-const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** An endless flat test pad. */
@@ -64,10 +64,10 @@ export class TrackSurface implements Surface {
 
   bank(s: number, x: number): number {
     const road = Math.tan(this.track.sample(s, this.point).bank);
-    if (this.track.map !== 'snow') return road;
+    const { relief } = this.track;
+    if (!relief) return road;
     // The ploughed snow beside the road rises, and leads a car back before it meets anything solid.
-    const over = Math.max(0, x - this.track.edge(s, 1), this.track.edge(s, -1) - x);
-    return road - Math.sign(x) * SNOW_BANK * smooth(clamp((over - 1) / 4, 0, 1));
+    return road - (relief.height(s, x + LEAN) - relief.height(s, x - LEAN)) / (2 * LEAN);
   }
 
   dip(s: number): number {

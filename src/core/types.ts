@@ -264,6 +264,11 @@ export interface SharedUniforms {
   readonly uWetness: IUniform<number>;
   /** Tileable, sampled with world xz / PUDDLE_TILE. */
   readonly uPuddleMap: IUniform<Texture | null>;
+  /**
+   * Where tyres went, for every car: red is the depth pressed into snow, green the place across the tyre, blue rubber,
+   * alpha water pushed aside. Read it through nsrTracks() in a standard surface.
+   */
+  readonly uTyreTracks: IUniform<Texture | null>;
   readonly uReflectionMap: IUniform<Texture | null>;
   readonly uReflectionMatrix: IUniform<Matrix4>;
   /** 0 below stage 3. */

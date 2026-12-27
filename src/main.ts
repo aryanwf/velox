@@ -58,6 +58,7 @@ render.attach(ctx);
 // Each map is loaded only when a track needs it. Add yours here; until then its tracks run through the city.
 const MAPS: Partial<Record<MapId, () => Promise<{ createWorld(ctx: GameContext): WorldModule }>>> = {
   city: () => import('./world'),
+  snow: () => import('./world/snow'),
   highway: () => import('./world/highway'),
 };
 await loading.step(track.map === 'city' ? 'Building the city' : 'Building the road', 0.58);
