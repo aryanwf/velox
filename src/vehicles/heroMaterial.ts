@@ -624,6 +624,13 @@ vec2 dentMore() { return fleetAt(${FLEET.dents + 1}).zw; }
 float dentHit(int i) { return i < 4 ? fleetAt(${FLEET.dents})[i] : fleetAt(${FLEET.dents + 1})[i - 4]; }
 `;
 
+/** A ghost is never damaged. With a plain zero here the compiler drops all of the dents. */
+const DENT_NEVER = /* glsl */ `
+vec4 dentBox() { return vec4(1.0); }
+vec2 dentMore() { return vec2(1.0, 0.0); }
+float dentHit(int i) { return 0.0; }
+`;
+
 /** Turns the player's shader into one that looks up its car. */
 function fromFleet(code: string): string {
   return code
@@ -731,8 +738,9 @@ export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Te
       extension({} as HeroUniforms, decal).patch(own);
       if (light) own.fragmentShader = lighter(own.fragmentShader);
       Object.assign(shader.uniforms, uniforms);
-      shader.vertexShader = rivalVertex(shader.vertexShader, decal ? tiles : null);
-      const code = fromFleet(own.fragmentShader);
+      const whole = (code: string) => (ghost ? code.replace(DENT_FLEET, DENT_NEVER) : code);
+      shader.vertexShader = whole(rivalVertex(shader.vertexShader, decal ? tiles : null));
+      const code = whole(fromFleet(own.fragmentShader));
       shader.fragmentShader = FLEET_READ + (ghost ? code.replace('#include <emissivemap_fragment>', GHOST) : code);
     },
   });
