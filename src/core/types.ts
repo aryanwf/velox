@@ -111,8 +111,6 @@ export interface PlayerState extends VehicleState {
   reversing?: boolean;
   /** 0..1, flame at the exhausts: overrun pops, gear changes, boost. */
   exhaustFlame?: number;
-  /** How far the pods lean into a turn, radians, + leans right. Follows `steer` when absent. */
-  podTilt?: number;
   /** 0 intact .. 1 wrecked, lasting. Drives scratches, dents and loose parts. */
   damage: number;
 }
