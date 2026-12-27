@@ -10,6 +10,15 @@ export const BROWSER = SOFTWARE
   ? { channel: 'chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }
   : { channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--force_high_performance_gpu'] };
 
+/** Answers the question that the loading page asks of a browser without a graphics chip: see src/core/noGpu.ts. */
+export const answerNoGpu = (context) => context.addInitScript(() => {
+  try {
+    sessionStorage.setItem('nsr-no-gpu', 'script');
+  } catch {
+    // A blank page has no storage.
+  }
+});
+
 /**
  * Starts a private server and installed Chrome, runs `use`, then always cleans up. `dist` is the folder of a production
  * build to serve instead of the sources: frame times of the dev server are several milliseconds too long.
@@ -26,6 +35,7 @@ export async function withGame({ width, height, headed = false, dist }, use) {
     // Installed Chrome in its new headless mode uses the GPU; Playwright's own headless shell does not.
     browser = await chromium.launch({ ...BROWSER, headless: !headed });
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
+    await answerNoGpu(context);
     await use(context, base);
   } finally {
     const limit = new Promise((resolve) => setTimeout(resolve, 15_000));

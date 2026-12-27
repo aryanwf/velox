@@ -6,8 +6,9 @@ import { captureErrors, type DebugState } from './core/debug';
 import { EventBus } from './core/events';
 import { LightRegistry } from './core/lights';
 import { FixedClock } from './core/loop';
+import { wentOn } from './core/noGpu';
 import { parseParams } from './core/params';
-import { loadPreferences } from './core/preferences';
+import { lightenForVisit, loadPreferences } from './core/preferences';
 import { loading } from './core/progress';
 import { Rng } from './core/rng';
 import { parseSettings, usePreferences } from './core/settings';
@@ -30,6 +31,8 @@ const uiRoot = document.querySelector<HTMLElement>('#ui')!;
 // boot.ts has set the player's saved game aside by then.
 const benchmark = new URLSearchParams(location.search).has('benchmark') ? (await import('./benchmark/run')).benchmark : null;
 const preferences = loadPreferences();
+// The benchmark stays the same on every machine.
+if (wentOn && !benchmark) lightenForVisit(preferences);
 const asked = parseParams(location.search);
 // The address wins over the saved choice, for screenshots and checks.
 const chosen = new URLSearchParams(location.search).has('quality') ? asked : { ...asked, quality: preferences.quality };

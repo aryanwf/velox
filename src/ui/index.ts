@@ -7,6 +7,7 @@ import { slowChip } from './chipNotice';
 import { createFrameRate } from './frameRate';
 import { createHud } from './hud';
 import { createMenus } from './menus';
+import { createNowPlaying } from './nowPlaying';
 import { offerEveryMap } from './routes';
 import './ui.css';
 
@@ -47,7 +48,9 @@ export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, vehi
   };
   // Scripts that drive the browser draw in software on some machines, and their menus and pictures are to stay as they are.
   const chip = { name: chipName(gpu), slow: navigator.webdriver ? null : slowChip(gpu) };
-  const menus = scripted ? null : createMenus(ctx, vehicles, root, { view, actions: mock ? mock.mockActions(game.actions) : game.actions }, preferences, shipped, calm, changed, chip);
+  const actions = mock ? mock.mockActions(game.actions) : game.actions;
+  const menus = scripted ? null : createMenus(ctx, vehicles, root, { view, actions }, preferences, shipped, calm, changed, chip);
+  const nowPlaying = scripted ? null : createNowPlaying(root, preferences, view, actions);
 
   const frameRate = scripted ? null : createFrameRate(root, preferences, ctx.uniforms.uResolution.value,
     document.querySelector<HTMLCanvasElement>('#view')!, chip.name, () => Boolean(view.photo || view.replay));
@@ -61,6 +64,7 @@ export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, vehi
       mock?.mockSim(sim);
       menus?.update(frame);
       hud.update(sim, view.session, !menus?.open, menus?.onPad ?? false);
+      nowPlaying?.update(performance.now() / 1000, menus?.open ?? false);
     },
     drawn: (now) => frameRate?.drawn(now),
   };

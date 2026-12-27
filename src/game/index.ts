@@ -30,13 +30,13 @@ export function createGame(ctx: GameContext): GameModule {
   if (scripted) sim.mode = 'playing';
   else sim.opponentsLine(ctx.track);
   const weather = { rain: 0, puddle: 0 };
-  const updateAudio = createAudio(ctx, () => ctx.preferences.volume, () => {
+  const audio = createAudio(ctx, () => ctx.preferences.volume, () => {
     weather.rain = ctx.uniforms.uRain.value;
     weather.puddle = ctx.uniforms.uWetness.value * ctx.wetness.puddleAt(sim.player.x, sim.player.s);
     return weather;
-  }, () => session.view.replay?.paused === false);
+  }, () => session.view);
   const placeFinish = createFinishLine(ctx);
-  const session = createSession(ctx, sim, setRoad);
+  const session = createSession(ctx, sim, setRoad, audio.music);
 
   // Pausing and starting are up to the menus in src/ui/.
   const input = new Input(window, ctx.preferences);
@@ -115,7 +115,7 @@ export function createGame(ctx: GameContext): GameModule {
         updateCamera(ctx, frame, sim.camera, comfort(), { view, retreat, room, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
       }
       placeFinish(session.finish);
-      updateAudio(frame);
+      audio.update(frame);
       if (sim.mode === 'playing') {
         const { wheels, damageFlash, brake, throttle } = sim.player;
         const slide = (a: number, b: number) => Math.max(wheels[a]!.slip, wheels[b]!.slip);

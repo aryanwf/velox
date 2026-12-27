@@ -136,7 +136,7 @@ A track names its map: `city`, `snow` or `highway` (`MapId` in `src/core/track.t
 
 ## Downloads
 
-`src/core/download.ts` downloads every `.glb`, `.webp`, `.ktx2` and `.bin` file under `src/` before the game is loaded, and keeps them in Cache Storage under their content hash. The list is made at build time (`virtual:game-files` in `vite.config.ts`), so a new file needs nothing but its usual import. Later visits download only what has changed. Sounds are synthesised, so there are none to download.
+`src/core/download.ts` downloads every `.glb`, `.webp`, `.ktx2` and `.bin` file under `src/` before the game is loaded, and keeps them in Cache Storage under their content hash. The list is made at build time (`virtual:game-files` in `vite.config.ts`), so a new file needs nothing but its usual import. Later visits download only what has changed. Sounds are synthesised, so there are none to download. The music too: its tracks are written down as chords and patterns in `src/game/audio/tracks/`, and `sequencer.ts` puts their notes on the audio clock a second ahead.
 
 Read such a file through a three.js loader, or through `fetch(fileUrl(url))`, and have it read before `main.ts` has finished loading: afterwards `releaseFiles()` lets go of the copies in memory.
 
@@ -284,7 +284,7 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - **A null or empty part of the view is not drawn.** A mode with laps sets `session.lap`; when the economy ships, `garage.credits` becomes a number. No UI change is needed.
 - `SHIPPED` in the same file lists systems that UI cannot detect, such as motion blur or liveries. Flip yours in the PR that ships it and its controls appear.
 - The state of the game picks the menu: `menu` shows the title, `paused` the pause menu, and a non-null `results` the results. UI alone handles Enter, Escape, the pause key and the gamepad in menus.
-- `src/boot.ts` runs first and shows real progress from `src/core/progress.ts`: the download in bytes (see Downloads), then the steps that `main.ts` announces. On the first start of a build with a map and quality, the bar also follows every shader that the graphics driver finishes.
+- `src/boot.ts` runs first and shows real progress from `src/core/progress.ts`: the download in bytes (see Downloads), then the steps that `main.ts` announces. On the first start of a build with a map and quality, the bar also follows every shader that the graphics driver finishes. Before anything is downloaded, a browser that draws without a graphics chip gets a full screen first (`src/ui/noGpu.ts`), once a visit; scripts answer it beforehand through the session entry of `src/core/noGpu.ts` (`answerNoGpu` in `scripts/browser.mjs`).
 - Races: `view.events`, `tracks` and `difficulties` fill the screens before a race, `session.grid` the starting grid, `session.dashboard`, `timing` and `map` the instruments, `results.standings` the final order. Assists, gearbox and camera view are in `ctx.preferences`.
 - Ratings run from 0 to 1000 in the classes of `RATING_CLASSES`.
 - **Maps in the menus** come from `src/core/maps.ts`: names, the routes offered, and the conditions (weather and light together) a map can really show. The map reads the chosen one from `?weather=` while it loads, so changing it reloads the page like changing the route. A map with `shipped: false` does not appear anywhere. Length, corners and outline are measured on the track.
