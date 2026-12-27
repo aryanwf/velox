@@ -1,4 +1,6 @@
-import type { KeyBindings, PadBindings } from '../core/preferences';
+import type { CameraView, KeyBindings, PadBindings } from '../core/preferences';
+
+export const VIEW_NAMES: Readonly<Record<CameraView, string>> = { chase: 'Behind the car', far: 'Further back', cockpit: 'Cockpit', hood: 'Hood', bumper: 'Bumper' };
 
 const KEYS: Readonly<Record<string, string>> = {
   ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc', Space: 'Space', Enter: 'Enter',
@@ -51,5 +53,15 @@ export function gearHints(keys: KeyBindings, pad: PadBindings, onPad: boolean): 
   return [
     [[label('shiftUp')], 'Shift up when the gear turns yellow'],
     [[label('shiftDown')], 'Shift down'],
+  ];
+}
+
+/** Looking around, on the first drive. */
+export function viewHints(keys: KeyBindings, pad: PadBindings, onPad: boolean): readonly (readonly [readonly string[], string])[] {
+  const label = (action: 'camera' | 'lookBack') => (onPad ? padLabel(pad[action]) : keyLabel(keys[action][0]!));
+  return [
+    [[label('camera')], 'Change camera'],
+    [[label('lookBack')], 'Look back'],
+    [[onPad ? 'Right stick' : 'Drag'], 'Look around'],
   ];
 }
