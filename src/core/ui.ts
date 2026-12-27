@@ -341,7 +341,7 @@ export const SHIPPED = {
   /** Graphics: GraphicsSettings that change the picture. */
   motionBlur: true,
   lensDrops: true,
-  dynamicResolution: false,
+  dynamicResolution: true,
   /** Gameplay: sound that follows Preferences.volume. */
   audio: true,
   /** Vehicles: the parts of VehicleConfig that are visible on the car. */
