@@ -392,7 +392,8 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   props('gantries', VIEW.ahead, gantry(span), solid, gantries, LAYER.DETAIL);
   props('sign-backs', 1200, box(SIGN_SIZE.width, SIGN_SIZE.height, 0.12, 0, 0, 0, DARK), solid, backs, LAYER.DETAIL);
   const atlas = signAtlas();
-  const lit = surfaces.standard({ map: atlas, emissiveMap: atlas, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.5 }, 'none', undefined, 'rigid');
+  // Lit from within by day as well: with the sun behind them they could not be read.
+  const lit = surfaces.standard({ map: atlas, emissiveMap: atlas, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.5 }, 'none', { key: 'highway-sign', ownLights: true, patch: () => {} }, 'rigid');
   signs.forEach((list, i) => {
     const plate = new PlaneGeometry(SIGN_SIZE.width, SIGN_SIZE.height);
     const uv = plate.getAttribute('uv');
