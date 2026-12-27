@@ -47,8 +47,8 @@ const ALL: readonly EventDef[] = [
   },
 ];
 
-/** Events on the tracks that exist. The snow map is not built yet: until then its track runs through the city, so it stays out of the menus. */
-export const EVENTS = ALL.filter((e) => TRACKS[e.trackId] && TRACKS[e.trackId]!.map !== 'snow');
+/** Events on the tracks that exist. */
+export const EVENTS = ALL.filter((e) => TRACKS[e.trackId]);
 
 export const DIFFICULTIES: readonly (Difficulty & { readonly level: number })[] = [
   { id: 'relaxed', name: 'Relaxed', summary: 'Opponents brake early and make mistakes.', level: 0.15 },
