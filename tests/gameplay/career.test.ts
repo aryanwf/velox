@@ -45,6 +45,8 @@ describe('Career', () => {
     const save = parseSave({});
     expect(lockOf(event('lantern-cup'), save)).toBeNull();
     expect(lockOf(event('ringway-finals'), save)).toContain('reputation');
+    // A new player can try every mode once.
+    for (const mode of new Set(EVENTS.map((e) => e.modeId))) expect(EVENTS.some((e) => e.modeId === mode && e.reputation === 0), mode).toBe(true);
     save.reputation = 5000;
     expect(EVENTS.every((e) => lockOf(e, save) === null)).toBe(true);
     // Every step can be reached by winning what is open before it.

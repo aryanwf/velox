@@ -90,7 +90,7 @@ const ALL: readonly EventDef[] = [
   },
   {
     id: 'boulevard-pursuit', name: 'Boulevard pursuit', summary: 'Shake off the police. The longer it takes, the more come, and the more it is worth.',
-    modeId: 'pursuit', trackId: 'boulevard', laps: null, opponents: 0, reward: 2500, reputation: 100, par: 3000, rules: pursuit,
+    modeId: 'pursuit', trackId: 'boulevard', laps: null, opponents: 0, reward: 2500, reputation: 0, par: 3000, rules: pursuit,
   },
   {
     id: 'whitepine-rally', name: 'Whitepine rally', summary: 'Four cars, one narrow road of packed snow and ice. Start last, finish first.',
@@ -121,8 +121,8 @@ const ALL: readonly EventDef[] = [
   },
 ];
 
-/** Events on the tracks that exist. */
-export const EVENTS = ALL.filter((e) => TRACKS[e.trackId]);
+/** Events on the tracks that exist. The snow map is not built yet: until then its track runs through the city, so it stays out of the menus. */
+export const EVENTS = ALL.filter((e) => TRACKS[e.trackId] && TRACKS[e.trackId]!.map !== 'snow');
 
 export const DIFFICULTIES: readonly (Difficulty & { readonly level: number })[] = [
   { id: 'relaxed', name: 'Relaxed', summary: 'Opponents brake early and make mistakes.', level: 0.15 },
