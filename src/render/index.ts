@@ -265,6 +265,10 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       pipeline.setShadows(shadows);
     },
 
+    setParked(vehicles) {
+      boxes.parked = vehicles;
+    },
+
     resize(width, height) {
       const enough = Math.max(1, Math.sqrt(FULL_PIXELS[quality.name] / (width * height)));
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, enough));
@@ -288,8 +292,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       uniforms.uBendZ.value = ctx.space.pivotZ;
       // Wheels need to know how wet it is, in the very first frame too.
       applyStage(stage.current);
-      boxes.update(frame, ctx.space);
-      vehicleLights.update(frame, boxes);
+      boxes.update(frame, ctx.space, ctx.camera.position);
+      vehicleLights.update(boxes);
       moveRain(frame);
       moveSplashes(frame);
       moveSpray(frame);
