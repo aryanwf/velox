@@ -1,7 +1,8 @@
 import { lerpState, type GameContext, type ParkedVehicle, type VehiclesModule } from '../core/types';
-import { parseVehicleConfig } from '../core/vehicleConfig';
+import { defaultVehicleConfig, parseVehicleConfig, VEHICLE_MODELS } from '../core/vehicleConfig';
 import { createGarage } from './garage';
-import { createHero, heroModel } from './hero';
+import { CAR_MODELS } from './carModels';
+import { createHero } from './hero';
 import { createRivals } from './rivals';
 import { createTraffic } from './traffic';
 
@@ -9,14 +10,18 @@ const MAX_TRAFFIC = 64;
 
 export function createVehicles(ctx: GameContext): VehiclesModule {
   // First: the player's car takes its parts out of the model.
-  const updateRivals = createRivals(ctx, heroModel);
+  const updateRivals = createRivals(ctx, CAR_MODELS);
   const hero = createHero(ctx);
   ctx.scene.add(hero.group);
   const updateTraffic = createTraffic(ctx, MAX_TRAFFIC);
 
   const garage = createGarage(ctx, hero.studio, hero.carInverse);
-  // For screenshots: ?garage=yaw,pitch,distance&parts=spoiler:gt,hood:scoop
+  // For screenshots: ?garage=yaw,pitch,distance&car=hatch&parts=rims:mesh,tyres:rally&snow=0.8
   const query = new URLSearchParams(location.search);
+  const model = VEHICLE_MODELS.find((id) => id === query.get('car'));
+  if (model) hero.applyConfig(defaultVehicleConfig(model));
+  const snow = query.get('snow');
+  if (snow) hero.setSnow(Math.min(1, Math.max(0, Number(snow) || 0)));
   const parts = query.get('parts');
   if (parts) hero.applyConfig(parseVehicleConfig({ ...hero.config, parts: Object.fromEntries(parts.split(',').map((p) => p.split(':'))) }));
   const view = query.get('garage')?.split(',').map(Number);
@@ -40,7 +45,7 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
     update(frame) {
       const { player } = frame.sim;
       const { s, x, yaw } = lerpState(player, frame.alpha);
-      hero.update(player, x, ctx.space.toZ(s), yaw, s);
+      hero.update(player, x, ctx.space.toZ(s), yaw, s, frame.time);
       updateTraffic(frame, parked);
       updateRivals(frame);
       garage.pose(hero.group);
