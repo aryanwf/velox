@@ -443,11 +443,11 @@ const glassExtension = (uStudio: IUniform<number>): SurfaceExtension => ({
   patch(shader) {
     shader.uniforms['uStudio'] = uStudio;
     shader.vertexShader =
-      'varying vec3 vStreetNormal;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStreetNormal = mat3(modelMatrix) * normal;');
+      'attribute vec2 uv1;\nvarying float vZone;\nvarying vec3 vStreetNormal;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone = uv1.x * 32.0;\nvStreetNormal = mat3(modelMatrix) * normal;');
     // FRAGMENT_HEAD of surfaces.ts comes first and declares nsrHash.
     shader.fragmentShader =
-      `varying vec3 vStreetNormal;\nuniform float uNight;\nuniform float uStudio;\n${STREET_REFLECTION}\n` +
+      `varying float vZone;\nvarying vec3 vStreetNormal;\nuniform float uNight;\nuniform float uStudio;\n${STREET_REFLECTION}\n` +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         /* glsl */ `{
@@ -457,6 +457,11 @@ const glassExtension = (uStudio: IUniform<number>): SurfaceExtension => ({
           vec3 seen = streetReflection(vNsrStraight, reflect(-toEye, n), 0.01, uNight);
           outgoingLight = outgoingLight * 0.4 + min(seen * fresnel * 2.2, vec3(uStudio > 0.5 ? 0.16 : 4.0));
           diffuseColor.a = clamp(opacity + fresnel, 0.0, 1.0);
+          // Lamp covers are clear: only what they mirror shows.
+          if (int(vZone) == ${ZONES.indexOf('mirror')}) {
+            outgoingLight = min(seen * 1.4, vec3(uStudio > 0.5 ? 0.9 : 4.0));
+            diffuseColor.a = clamp(fresnel * 0.75, 0.0, 1.0);
+          }
         }
         #include <opaque_fragment>`,
       );
