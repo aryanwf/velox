@@ -92,12 +92,14 @@ describe('Balance', () => {
     expect(first(cheapest, career(12, 8))).toBeLessThanOrEqual(4);
   });
 
-  it('opens a race on every map after three events, the snow rally first, and everything after a dozen', () => {
+  it('opens a race on every map after three events, the snow rally first, everything up to the finals after a dozen, and the open class later', () => {
     const open = (events: number) => EVENTS.filter((e) => e.reputation <= (events === 0 ? 0 : after[events - 1]!.reputation));
     expect(open(2).some((e) => e.id === 'whitepine-rally')).toBe(true);
     for (const map of ['city', 'snow', 'highway']) expect(open(3).some((e) => e.modeId === 'race' && loadTrack(e.trackId).map === map), map).toBe(true);
     expect(open(9).length).toBeLessThan(EVENTS.length);
-    expect(open(12)).toHaveLength(EVENTS.length);
+    const later = EVENTS.filter((e) => !open(12).includes(e));
+    expect(later.map((e) => e.id)).toEqual(['boulevard-open', 'varnmoor-open', 'ringway-open']);
+    for (const e of later) expect(e.reputation, e.id).toBeGreaterThan(event('ringway-finals').reputation);
     expect(career(5, 1)[4]!.reputation).toBeGreaterThan(after[4]!.reputation * 1.4);
   });
 
