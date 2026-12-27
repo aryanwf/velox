@@ -36,6 +36,7 @@ interface PartSetup {
 const PARTS: Readonly<Record<KitName, PartSetup>> = {
   box: { max: 300, reach: 1000, reflect: true },
   strip: { max: 190, reach: 1000, reflect: true, shadeless: true },
+  beam: { max: 24, reach: 1000, reflect: true },
   lightStrip: { max: 6, reach: 640, reflect: true },
   pipe: { max: 40, reach: 400, reflect: true },
   pipeBracket: { max: 4, reach: 64, shadeless: true },
@@ -50,13 +51,13 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   roofHut: { max: 8, reach: 384, shadeless: true },
   antenna: { max: 16, reach: 512, shadeless: true },
   lamp: { max: 4, reach: 1000, reflect: true },
-  bollard: { max: 36, reach: 448, shadeless: true },
+  bollard: { max: 36, reach: 448 },
   gantry: { max: 1, reach: 1000, reflect: true },
   footbridge: { max: 1, reach: 1000, reflect: true },
   cables: { max: 4, reach: 384, shadeless: true },
   bin: { max: 10, reach: 192 },
   cabinet: { max: 10, reach: 192 },
-  standpipe: { max: 8, reach: 128, shadeless: true },
+  standpipe: { max: 8, reach: 128 },
   newsbox: { max: 8, reach: 192 },
   dumpster: { max: 10, reach: 256 },
   barrier: { max: 8, reach: 256 },
@@ -67,7 +68,7 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   guardRail: { max: 32, reach: 256 },
   jersey: { max: 32, reach: 320 },
   hoarding: { max: 32, reach: 384, reflect: true },
-  cone: { max: 24, reach: 192, shadeless: true },
+  cone: { max: 24, reach: 192 },
   pipeBridge: { max: 1, reach: 512, reflect: true },
   lightString: { max: 3, reach: 384, reflect: true, shadeless: true },
   signGantry: { max: 1, reach: 1000, reflect: true },
@@ -91,8 +92,8 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   chimney: { max: 2, reach: 1000 },
   crane: { max: 2, reach: 1000 },
   rumble: { max: 20, reach: 320, shadeless: true },
-  tyreWall: { max: 14, reach: 256, shadeless: true },
-  catchFence: { max: 18, reach: 256, shadeless: true },
+  tyreWall: { max: 14, reach: 256 },
+  catchFence: { max: 18, reach: 256 },
   chevronL: { max: 5, reach: 384, reflect: true },
   chevronR: { max: 5, reach: 384, reflect: true },
   brake1: { max: 2, reach: 320, reflect: true },
@@ -109,7 +110,7 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
 const PARKED_REACH = 256;
 const PEOPLE_REACH = 160;
 /** Parts that join up along the road, so they have to bend with it. */
-const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'strip', 'lightStrip', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence', 'scaffold', 'rumble', 'tyreWall', 'catchFence']);
+const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'strip', 'beam', 'lightStrip', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence', 'scaffold', 'rumble', 'tyreWall', 'catchFence']);
 
 /** With about 60 pools, a new chunk is complete after 8 frames. */
 const POOLS_PER_FRAME = 8;
