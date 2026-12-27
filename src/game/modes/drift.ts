@@ -31,6 +31,12 @@ const LINK = 12;
 const MOST_TIMES = 4;
 /** Points of one slide from which it is called good, great and superb. */
 const GRADES = [150, 500, 1200] as const;
+/**
+ * Road tyres that hold this much are hard to get sideways on asphalt, and their slides are worth more: about twice as
+ * much on the hypercar. On snow every car slides.
+ */
+const HELD = 1.35;
+const HELD_WORTH = 6;
 /** The car rolls up to the line at this speed, m/s. */
 const ROLLING = 14;
 
@@ -74,6 +80,8 @@ export function drift({ laps }: DriftFormat = {}): Rules {
   let track!: Track;
   let distance = 0;
   let time = 0;
+  /** What a slide of this car is worth. */
+  let worth = 1;
   let state = fresh();
   const view: Mutable<DriftView> = { points: 0, times: 1, left: 0, grade: 0, close: false, banked: 0, lost: 0, last: 0 };
   const lapView = { now: 1, of: laps ?? 1 };
@@ -148,7 +156,7 @@ export function drift({ laps }: DriftFormat = {}): Rules {
       // Past the snow bank there is no wall to be close to.
       const wall = near >= 0 && near < NEAR ? 1 - near / NEAR : 0;
       state.close = wall > 0.5;
-      const points = gained * RATE * (0.4 + 0.6 * clamp((wide - START) / (FULL - START), 0, 1)) * clamp(speed / USUAL, 0.5, 1.5) * (1 + wall);
+      const points = gained * RATE * (0.4 + 0.6 * clamp((wide - START) / (FULL - START), 0, 1)) * clamp(speed / USUAL, 0.5, 1.5) * (1 + wall) * worth;
       state.combo += points;
       state.slide += points;
       if (state.metres < LINK && state.metres + gained >= LINK) state.links++;
@@ -190,6 +198,8 @@ export function drift({ laps }: DriftFormat = {}): Rules {
       distance = laps === undefined ? finishLine(track) : laps * track.length;
       distanceView.of = distance;
       time = 0;
+      const { front, rear } = sim.dynamics.spec.tyres;
+      worth = track.map === 'snow' ? 1 : 1 + HELD_WORTH * Math.max(0, (front + rear) / 2 - HELD);
       state = fresh();
       sim.reset(seed, { speed: ROLLING, traffic: 0 });
       state.furthest = sim.player.s;
