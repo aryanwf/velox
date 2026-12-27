@@ -26,6 +26,7 @@ function visit(search: string) {
   vi.stubGlobal('location', { search, pathname: '/', replace: vi.fn() });
   vi.stubGlobal('history', { replaceState: vi.fn() });
   vi.stubGlobal('addEventListener', vi.fn());
+  vi.stubGlobal('document', { querySelector: () => null });
   const contents = () => JSON.stringify(Array.from({ length: real.length }, (_, i) => [real.key(i), real.getItem(real.key(i)!)]));
   return { real, contents, before: contents() };
 }
