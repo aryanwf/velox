@@ -7,7 +7,7 @@ import { Navigator } from './navigation';
 import { garageScreen } from './garage';
 import { depart, journey } from '../core/journey';
 import { eventsScreen, firstQuestion, gridScreen, mapsScreen, setupScreen, type Go } from './race';
-import { currentCondition, currentMap, currentTime, currentTrackId, type Plan } from './routes';
+import { currentCondition, currentMap, currentTime, currentTrackId, firstRace, type Plan } from './routes';
 import { layOut, outlineOf } from './trackMap';
 import { modesScreen, pauseScreen, resultsScreen, titleScreen, type MenuHost, type Press, type Screen } from './screens';
 import { settingsScreen } from './settings';
@@ -137,7 +137,10 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
   screens.set('modes', modesScreen(host));
   screens.set('pause', pauseScreen(host));
   screens.set('results', resultsScreen(host));
-  screens.set('title', titleScreen(host, () => firstQuestion(host, plan)));
+  screens.set('title', titleScreen(host, () => firstQuestion(host, plan), () => firstRace(host.view)?.offer.event ?? null, () => {
+    Object.assign(plan, firstRace(host.view));
+    host.show('setup');
+  }));
   for (const { el } of screens.values()) {
     el.hidden = true;
     menu.append(el);

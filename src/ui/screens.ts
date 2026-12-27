@@ -1,5 +1,5 @@
 import type { Preferences } from '../core/preferences';
-import type { Figure, ModeInfo, ResultsView, UiActions, UiView } from '../core/ui';
+import type { EventInfo, Figure, ModeInfo, ResultsView, UiActions, UiView } from '../core/ui';
 import { h, Ticks } from './dom';
 import { delta, figure, lapTime, ordinal, thousands } from './format';
 
@@ -68,8 +68,8 @@ function standing(view: UiView): string {
   return next ? `${have}. ${next.name} opens at ${thousands(next.reputation!)}.` : have;
 }
 
-/** `ask` names the first screen of a race, or null when there is no map or route to choose. */
-export function titleScreen(host: MenuHost, ask: () => string | null): Screen {
+/** `ask` names the first screen of a race, or null when there is no map or route to choose. `first` is a new player's first race, and `begin` leads to it. */
+export function titleScreen(host: MenuHost, ask: () => string | null, first: () => EventInfo | null, begin: () => void): Screen {
   const best = h('p', { class: 'note' });
   const drive = item('Drive', () => {
     const { modes } = host.view;
@@ -79,7 +79,8 @@ export function titleScreen(host: MenuHost, ask: () => string | null): Screen {
     else if (modes.length === 1) host.actions.start(modes[0]!.id);
     else host.show('modes');
   });
-  const list = h('nav', { class: 'list' }, drive);
+  const start = item('First race', begin, ' ');
+  const list = h('nav', { class: 'list' }, drive, start);
   if (host.has('garage')) list.append(item('Garage', () => host.show('garage')));
   if (host.has('settings')) list.append(item('Settings', () => host.show('settings')));
   const el = h('section', { class: 'screen title', 'aria-label': 'Title' }, h('header', {}, h('h1', {}, 'Neon Street Racer'), tailLight()), h('div', {}, best, list));
@@ -87,6 +88,13 @@ export function titleScreen(host: MenuHost, ask: () => string | null): Screen {
     el,
     open() {
       const only = host.view.modes.length === 1 ? host.view.modes[0]!.best : null;
+      const event = first();
+      start.hidden = event === null;
+      if (event) {
+        start.lastElementChild!.textContent = `${event.name}. ${event.summary}`;
+        best.textContent = 'Races pay credits, which buy upgrades in the garage, and reputation, which opens more events.';
+        return;
+      }
       best.textContent = standing(host.view) || (only ? `${only.label} ${figure(only, host.preferences.units)}` : '');
     },
   };
@@ -147,7 +155,10 @@ export function resultsScreen(host: MenuHost): Screen {
   const fill = (r: ResultsView) => {
     const { units } = host.preferences;
     const row = (f: Figure) => h('div', {}, h('dt', {}, f.label), h('dd', {}, figure(f, units)));
-    const rows = [...r.figures, ...r.rewards.filter((f) => f.unit === 'credits')].map(row);
+    const race = (r.standings?.length ?? 0) > 0;
+    // The table has the times already, and beside it only what happened is worth a line.
+    const figures = race ? r.figures.filter((f) => f.unit !== 'seconds' && f.value !== 0) : r.figures;
+    const rows = [...figures, ...r.rewards.filter((f) => f.unit === 'credits')].map(row);
     const paid = r.rewards.filter((f) => f.unit === 'credits');
     if (paid.length > 1) {
       const value = paid.reduce((sum, f) => sum + f.value, 0);
@@ -170,7 +181,7 @@ export function resultsScreen(host: MenuHost): Screen {
       ...order(r),
       h('dl', {}, ...rows),
     );
-    summary.toggleAttribute('data-race', (r.standings?.length ?? 0) > 0);
+    summary.toggleAttribute('data-race', race);
   };
   return {
     el: h('section', { class: 'screen', 'aria-label': 'Results' }, summary, list),
