@@ -9,6 +9,7 @@ import {
   SRGBColorSpace,
   Texture,
 } from 'three';
+import { loading } from '../core/progress';
 import asphaltAlbedoUrl from './assets/asphalt_albedo.webp';
 import asphaltDetailUrl from './assets/asphalt_orm.webp';
 import manholeAlbedoUrl from './assets/manhole_albedo.webp';
@@ -116,7 +117,9 @@ export async function loadSurfaceTextures(): Promise<SurfaceTextures> {
   };
 }
 
-async function loadBitmap(url: string): Promise<ImageBitmap> {
+const loadBitmap = (url: string): Promise<ImageBitmap> => loading.track(fetchBitmap(url));
+
+async function fetchBitmap(url: string): Promise<ImageBitmap> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Texture ${url}: HTTP ${response.status}`);
   // WebGL ignores UNPACK_FLIP_Y for bitmaps, so flip here: the first row is then v = 0.
