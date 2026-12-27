@@ -31,6 +31,7 @@ const atRest = () => ({
 
 export const createPlayerState = (): PlayerState => ({
   ...atRest(),
+  hits: [0, 0, 0, 0, 0, 0],
   pods: HERO_SPEC.pods.map(() => ({ compression: 0, load: 1 })),
   wheels: [0, 1, 2, 3].map(() => ({ steer: 0, spin: 0, travel: 0, camber: 0, slip: 0, load: 1, brakeHeat: 0 })),
 });
@@ -48,6 +49,26 @@ export function createRivalState(id: number, { name, kind, config }: RivalOption
     ...createPlayerState(), id: 1000 + id, name, kind, config: config ?? defaultVehicleConfig(),
     type: 0, variant: (id * 0.37 + 0.1) % 1, lane: 1, indicator: 0, wrecked: false,
   };
+}
+
+/** Adds a hit to the parts of the body around the point of contact. Order as in PlayerState.hits. */
+export function bruise(hits: number[], car: Pick<Body, 's' | 'x' | 'yaw' | 'halfLength' | 'halfWidth'>, at: Pick<Contact, 's' | 'x'>, amount: number): void {
+  const sin = Math.sin(car.yaw);
+  const cos = Math.cos(car.yaw);
+  const ds = at.s - car.s;
+  const dx = at.x - car.x;
+  const ahead = clamp((ds * cos - dx * sin) / car.halfLength, -1, 1);
+  const right = clamp((ds * sin + dx * cos) / car.halfWidth, -1, 1);
+  const front = clamp((ahead - 0.45) / 0.35, 0, 1);
+  const rear = clamp((-ahead - 0.45) / 0.35, 0, 1);
+  // A hit in the middle counts for both sides in full.
+  const sides = [Math.min(1, 1 - right), Math.min(1, 1 + right)];
+  [front, 1 - front - rear, rear].forEach((share, part) => {
+    sides.forEach((side, i) => {
+      const zone = part * 2 + i;
+      hits[zone] = Math.min(1, hits[zone]! + amount * share * side);
+    });
+  });
 }
 
 /** One racing car and its driver's fate: the player, an opponent or the police. All of them obey the same physics. */
@@ -72,6 +93,7 @@ export class Racer {
 
   place(s: number, x: number, speed: number): void {
     Object.assign(this.state, atRest(), { s, x, speed });
+    this.state.hits?.fill(0);
     this.stunned = this.recoverTimer = this.tow = 0;
     this.car.airShare = 1;
     this.car.reset();
@@ -127,6 +149,7 @@ export class Racer {
     const p = this.state;
     if (hit.impact < 3.5) return false;
     p.damage = Math.min(1, p.damage + (shock / 34) ** 1.5);
+    if (p.hits) bruise(p.hits, this.car, hit, (shock / 17) ** 1.2);
     if (shock > 8) this.stunned = Math.max(this.stunned, clamp(shock * 0.05, 0, 1.4));
     if (p.damageFlash >= 0.4) return false;
     p.damageFlash = clamp(0.4 + shock / 14, 0, 1);

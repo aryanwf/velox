@@ -24,6 +24,7 @@ import { lerpState, type FrameInfo, type GameContext, type RivalState } from '..
 import type { VehicleConfig } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
 import { builtModel, flapSwing, flapPlace, perModel, snowAfter, tailOf, type BuiltModel } from './carModels';
+import { dentShape, LONGEST_EDGE, readyForDents } from './damage';
 import { drawDecals } from './heroDecals';
 import { createRivalMaterials, FLEET, liveryIndex, paintZones, type RivalMaterials } from './heroMaterial';
 
@@ -176,6 +177,8 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     color.set(config.glass);
     put(car, FLEET.glass, color.r, color.g, color.b, 1);
     put(car, FLEET.tail, ...tailOf(PLAYER_ATTACH[builtModel(config.model)]), 0);
+    const [halfWidth, halfLength, front, rear] = dentShape(PLAYER_SPECS[builtModel(config.model)]);
+    put(car, FLEET.dents + 2, halfWidth, halfLength, front, rear);
     g.save();
     g.translate((car % COLUMNS) * TILE, Math.floor(car / COLUMNS) * TILE);
     drawDecals(g, config, TILE);
@@ -192,6 +195,17 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   const one = new Vector3(1, 1, 1);
   const rotation = new Quaternion();
   const euler = new Euler();
+
+  const prepared = new Set<BuiltModel>();
+  /** One model per frame, so that a mixed field does not hold up the first one. */
+  function prepare(rivals: readonly RivalState[]): void {
+    const ids = rivals.filter(({ kind }) => kind !== 'ghost').map(({ config }) => builtModel(config.model));
+    const id = ids.find((one) => fleets[one] && !prepared.has(one));
+    if (!id) return;
+    prepared.add(id);
+    const { body, glass, decals } = fleets[id].mid;
+    readyForDents([body, glass, decals].flatMap((batch) => (batch ? [batch.mesh] : [])), PLAYER_SPECS[id], LONGEST_EDGE.rival);
+  }
 
   function add(rival: RivalState, car: number, alpha: number, playerS: number, playerX: number, time: number): void {
     const id = builtModel(rival.config.model);
@@ -220,7 +234,10 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     // A wreck's lamps are dead.
     const lamps = rival.wrecked ? 0 : 1;
     put(car, FLEET.lights, (2.6 + 5 * rival.brake) * lamps, 4 * lamps, 6, 6 * lamps);
-    put(car, FLEET.lights + 1, 0.8 * lamps, rival.reversing ? 5 * lamps : 0, rival.config.wear, rival.damage);
+    put(car, FLEET.lights + 1, 0.8 * lamps, rival.reversing ? 5 * lamps : 0, rival.config.wear, 0);
+    const [frontLeft = 0, frontRight = 0, left = 0, right = 0, rearLeft = 0, rearRight = 0] = rival.hits ?? [];
+    put(car, FLEET.dents, frontLeft, frontRight, left, right);
+    put(car, FLEET.dents + 1, rearLeft, rearRight, PLAYER_SPECS[id].wheels[2]!.radius, Math.max(frontLeft, frontRight, left, right, rearLeft, rearRight));
     put(car, FLEET.lights + 2, heat, ctx.track.map === 'snow' ? snowAfter(s - started) : 0, liveryIndex(rival.config), rival.kind === 'ghost' ? Math.min(1, Math.max(0.12, (Math.abs(s - playerS) - 3) / 9)) : 1);
   }
 
@@ -229,6 +246,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     const player = lerpState(sim.player, alpha);
     const count = Math.min(MAX_RIVALS, sim.rivals.length);
     if (!(sim.player.s >= started)) started = sim.player.s;
+    prepare(sim.rivals);
     for (let i = 0; i < count; i++) add(sim.rivals[i]!, i, alpha, player.s, player.x, time);
     for (const batch of all) batch.finish();
     if (count > 0) fleet.needsUpdate = true;
