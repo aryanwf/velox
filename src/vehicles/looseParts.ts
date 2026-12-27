@@ -1,0 +1,94 @@
+import { Box3, Matrix4, Vector3, type Object3D } from 'three';
+
+/** A part starts to come off when the body behind it is hurt this badly, and hangs in full from the second value. */
+const GIVES = [0.68, 0.95] as const;
+/** How far the loose end of a bumper drops, metres, and what is left between it and the road. */
+const DROP = 0.13;
+const ROAD = 0.035;
+/** How far the loose end of a wing springs up, metres. */
+const LIFT = 0.09;
+/** Everything in damage.ts that moves less than this from its place still counts as bodywork. */
+export const LOOSEST = 0.2;
+
+export type LoosePart = 'frontBumper' | 'rearBumper' | 'spoiler';
+export const LOOSE_PARTS: readonly LoosePart[] = ['frontBumper', 'rearBumper', 'spoiler'];
+
+const share = (hit: number): number => {
+  const t = Math.min(1, Math.max(0, (hit - GIVES[0]) / (GIVES[1] - GIVES[0])));
+  return t * t * (3 - 2 * t);
+};
+
+/** The two values of PlayerState.hits that a part hangs on, left and right. */
+export const hitsOn = (part: LoosePart, hits: readonly number[]): readonly [left: number, right: number] =>
+  part === 'frontBumper' ? [hits[0] ?? 0, hits[1] ?? 0] : [hits[4] ?? 0, hits[5] ?? 0];
+
+const PIVOT = new Vector3();
+const TURN = new Matrix4();
+const BACK = new Matrix4();
+
+/**
+ * Where a damaged part hangs: a turn about the mount that still holds, on the side that was hit less. Writes `out` and
+ * returns whether the part is loose at all. `rest` is the part in its place; `shake` -1..1 is what the wind does to it.
+ */
+export function hang(part: LoosePart, rest: Box3, left: number, right: number, shake: number, out: Matrix4): boolean {
+  const worse = Math.max(share(left), share(right));
+  if (worse === 0) return false;
+  // + when the right end is the loose one.
+  const side = right >= left ? 1 : -1;
+  const width = Math.max(0.5, rest.max.x - rest.min.x);
+  const front = part === 'frontBumper';
+  const wing = part === 'spoiler';
+  // Both mounts hurt: it hangs from what is left in the middle, so each end moves less.
+  const other = Math.min(share(left), share(right));
+  const reach = width * (1 - 0.5 * other);
+  const travel = wing ? LIFT : -Math.min(DROP, Math.max(0, rest.min.y - ROAD));
+  const roll = (side * worse * travel * (0.9 + 0.1 * shake)) / reach;
+  // The loose end also swings away from the body, never into it.
+  const yaw = (side * worse * (front ? 1 : -1) * (0.035 + 0.008 * shake)) / reach;
+  PIVOT.set(-side * (width / 2) * (1 - other), wing ? rest.min.y : rest.max.y, front ? rest.max.z : rest.min.z);
+  out.makeTranslation(PIVOT).multiply(TURN.makeRotationZ(roll)).multiply(BACK.makeRotationY(yaw)).multiply(TURN.makeTranslation(-PIVOT.x, -PIVOT.y, -PIVOT.z));
+  return true;
+}
+
+/** How the wind shakes a loose part, -1..1: a pure function of time, and nothing at a standstill. */
+export function shakeAt(speed: number, time: number, seed: number): number {
+  const wind = Math.min(1, Math.abs(speed) / 50);
+  return wind * (0.6 * Math.sin(time * 37 + seed * 2.1) + 0.4 * Math.sin(time * 61 + seed));
+}
+
+/** The parts of one fitted car that can come loose. */
+export class LooseParts {
+  private readonly parts: { readonly part: LoosePart; readonly nodes: readonly { readonly node: Object3D; readonly rest: Matrix4 }[]; readonly box: Box3 }[] = [];
+  private loose = false;
+  private readonly matrix = new Matrix4();
+
+  /** `nodes` by the names in the model, without the level of detail: `spoiler_stock`, `decal_spoiler_stock`... */
+  constructor(nodes: ReadonlyMap<string, readonly Object3D[]>) {
+    for (const part of LOOSE_PARTS) {
+      const box = new Box3();
+      const own = [...nodes].filter(([name]) => name.startsWith(`${part}_`) || name.startsWith(`decal_${part}_`)).flatMap(([, list]) => list);
+      for (const node of own) {
+        node.updateMatrix();
+        const one = new Box3().setFromObject(node);
+        if (!one.isEmpty() && Number.isFinite(one.min.x)) box.union(one);
+      }
+      if (!box.isEmpty()) this.parts.push({ part, box, nodes: own.map((node) => ({ node, rest: node.matrix.clone() })) });
+    }
+  }
+
+  update(hits: readonly number[], speed: number, time: number): void {
+    const hurt = hits.some((hit) => hit > GIVES[0]);
+    // Intact cars are left alone, after one frame that puts everything back.
+    if (!hurt && !this.loose) return;
+    this.loose = hurt;
+    this.parts.forEach(({ part, box, nodes }, i) => {
+      const moved = hang(part, box, ...hitsOn(part, hits), shakeAt(speed, time, i), this.matrix);
+      for (const { node, rest } of nodes) {
+        node.matrixAutoUpdate = false;
+        if (moved) node.matrix.multiplyMatrices(this.matrix, rest);
+        else node.matrix.copy(rest);
+        node.matrixWorldNeedsUpdate = true;
+      }
+    });
+  }
+}
