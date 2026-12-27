@@ -31,30 +31,36 @@ export const SIGN = { lightbox: 0, outline: 1, picture: 2, plain: 3 } as const;
 
 /** Linear colours; the facade shader uses the same table to tint walls near a sign. */
 export const SIGN_COLORS: readonly (readonly [number, number, number])[] = [
-  [1, 0.9, 0.72],
-  [1, 0.8, 0.52],
-  [0.86, 0.93, 1],
-  [1, 0.5, 0.1],
-  [1, 0.13, 0.08],
-  [0.12, 0.7, 0.95],
+  /* bone      */ [1, 0.89, 0.71],
+  /* cobalt    */ [0.13, 0.32, 1],
+  /* pearl     */ [0.8, 0.9, 1],
+  /* marigold  */ [1, 0.49, 0.03],
+  /* vermilion */ [1, 0.1, 0.05],
+  /* verdigris */ [0.2, 0.82, 0.74],
 ];
-/** Half cream or white, then amber, red and cyan (art bible section 7). */
-const SIGN_MIX = [0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5];
+/** Shares of the art bible, section 7. Pearl is for street light and floodlights only. */
+const SIGN_MIX = [0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 3, 3, 3, 3, 1, 1, 1, 5, 5, 5];
+
+/** Outlines of a sign: a plain board, a capsule, an arch, a string of discs, a pennant with a cut end. */
+export const SHAPE = { board: 0, capsule: 1, arch: 2, discs: 3, pennant: 4 } as const;
+const BLADES = [SHAPE.capsule, SHAPE.capsule, SHAPE.arch, SHAPE.arch, SHAPE.discs, SHAPE.discs, SHAPE.pennant, SHAPE.board];
+const OVER_SHOPS = [SHAPE.capsule, SHAPE.capsule, SHAPE.board];
 
 type Rgb = readonly [number, number, number];
-/** Linear wall tints: warm brown, grey, blue-grey, ochre, brick, olive. */
+/** Linear wall tints: limewash, stone, slate, bone, oxblood brick, sea green, dark brick, blue plaster. */
 const SKINS: readonly (readonly [Rgb, number])[] = [
-  [[0.2, 0.155, 0.12], 2],
-  [[0.17, 0.165, 0.155], 0],
-  [[0.11, 0.135, 0.155], 4],
-  [[0.215, 0.165, 0.105], 3],
-  [[0.2, 0.12, 0.1], 1],
-  [[0.135, 0.14, 0.105], 7],
-  [[0.16, 0.14, 0.125], 1],
-  [[0.13, 0.15, 0.16], 2],
+  [[0.235, 0.235, 0.225], 2],
+  [[0.165, 0.17, 0.175], 0],
+  [[0.095, 0.12, 0.155], 4],
+  [[0.225, 0.2, 0.165], 3],
+  [[0.19, 0.075, 0.055], 1],
+  [[0.075, 0.145, 0.135], 7],
+  [[0.12, 0.108, 0.112], 1],
+  [[0.105, 0.14, 0.19], 2],
 ];
 const METAL: Rgb = [0.055, 0.06, 0.062];
-const RUST: Rgb = [0.15, 0.115, 0.085];
+/** Old copper. */
+const RUST: Rgb = [0.17, 0.085, 0.055];
 
 export interface PlannedLight {
   x: number;
@@ -423,7 +429,7 @@ function dress(plan: ChunkPlan, b: Building, floors: number, rng: Rng, density: 
 
   for (let i = 0; i < shops; i++) {
     const keep = rng.next() < 0.3 * density;
-    const tint = rng.pick([[0.5, 0.18, 0.12], [0.2, 0.32, 0.3], [0.5, 0.42, 0.3], [0.2, 0.22, 0.26]] as const);
+    const tint = rng.pick([[0.5, 0.13, 0.08], [0.1, 0.16, 0.34], [0.5, 0.46, 0.38], [0.45, 0.27, 0.05]] as const);
     if (keep) plan.part('awning', out(0.05), 3.75, wall.at(((i + 0.5) * real) / shops), 1, 1, Math.min(1, Math.max(0.3, (real / shops - 0.5) / 3.2)), yaw, tint);
   }
 
@@ -449,11 +455,11 @@ function dress(plan: ChunkPlan, b: Building, floors: number, rng: Rng, density: 
 
 function addSign(
   plan: ChunkPlan, x: number, y: number, z: number, sx: number, sy: number, sz: number,
-  build: number, color: number, seed: number, strength: number,
+  build: number, color: number, seed: number, strength: number, shape: number = SHAPE.board,
 ): void {
   const o = plan.signs.add(x, y, z, sx, sy, sz);
   const rgb = SIGN_COLORS[color] as Rgb;
-  plan.signs.data.set([...rgb, strength, seed, build, 0, 0], o);
+  plan.signs.data.set([...rgb, strength, seed, build, shape, 0], o);
 }
 
 function addLight(plan: ChunkPlan, x: number, y: number, z: number, color: number, intensity: number): void {
@@ -480,7 +486,7 @@ function signs(plan: ChunkPlan, b: Building, rng: Rng, density: number): Glow {
     const strength = rng.range(0.75, 1.15);
     if (!keep) continue;
     const x = side * (front - 0.35 - w / 2);
-    addSign(plan, x, y + h / 2, zz, w, h, 0.32, build, color, seed, strength);
+    addSign(plan, x, y + h / 2, zz, w, h, 0.32, build, color, seed, strength, BLADES[seed % BLADES.length]);
     for (const at of [0.12, 0.88]) plan.part('box', side * (front - 0.2), y + h * at, zz, 0.5, 0.09, 0.09, 0, METAL, 4);
     addLight(plan, x, y + h / 2, zz + 0.8, color, (build === SIGN.lightbox ? 95 : 45) * strength);
     if (i === 0) glow = { z: zz - z, y: y + h / 2, color, strength: build === SIGN.lightbox ? strength : strength * 0.5 };
@@ -500,8 +506,8 @@ function signs(plan: ChunkPlan, b: Building, rng: Rng, density: number): Glow {
     if (!keep) continue;
     const u = (i + 0.5) * shopWidth;
     const zz = wall.at(u);
-    if (flag) addSign(plan, side * (front - 0.9), 3.9, wall.at(Math.min(wall.real, u + 1.4)), 1.2, 0.7, 0.2, build, color, seed, 1);
-    else addSign(plan, side * (front - 0.22), 4.0, zz, 0.26, h, w, build, color, seed, 0.9);
+    if (flag) addSign(plan, side * (front - 0.9), 3.9, wall.at(Math.min(wall.real, u + 1.4)), 0.95, 0.95, 0.2, build, color, seed, 1, SHAPE.discs);
+    else addSign(plan, side * (front - 0.22), 4.0, zz, 0.26, h, w, build, color, seed, 0.9, OVER_SHOPS[seed % OVER_SHOPS.length]);
   }
   // Now and then a large picture high on the wall.
   const picture = rng.chance(0.13);
@@ -641,7 +647,7 @@ function banners(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, densit
   if (!keep) return;
   for (let z = lampAt; z < CHUNK_LENGTH; z += LAMP.spacing) {
     const x = side * (LAMP.poleX + 0.55);
-    addSign(plan, x, 5, -z, 0.72, 2.3, 0.08, SIGN.lightbox, color, seed, 0.6);
+    addSign(plan, x, 5, -z, 0.72, 2.3, 0.08, SIGN.lightbox, color, seed, 0.6, SHAPE.pennant);
     for (const y of [3.95, 6.05]) plan.part('box', side * (LAMP.poleX + 0.4), y, -z, 0.8, 0.05, 0.05, 0, METAL, 4);
   }
 }
@@ -1037,7 +1043,7 @@ function shedRoof(plan: ChunkPlan, b: Building, tint: Rgb, rng: Rng): void {
   } else if (kind === 1) {
     // A raised lantern with a lit band along the ridge.
     plan.part('box', x, height + 1.1, z, depth * 0.35, 2.2, width * 0.8, 0, tint, 6);
-    const [r, g, bl] = SIGN_COLORS[rng.pick([0, 1, 2])]!;
+    const [r, g, bl] = SIGN_COLORS[rng.pick([0, 2, 3])]!;
     plan.part('lightStrip', side * (front + 1 + depth * 0.155), height + 1.2, z, 0.1, 0.7, width * 0.72, 0, [r * 0.45, g * 0.45, bl * 0.45]);
   } else if (kind === 2) {
     // Filters and stacks.

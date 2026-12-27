@@ -176,7 +176,7 @@ export function createWorld(ctx: GameContext): WorldModule {
   // One more than is drawn: the next chunk is planned in it ahead of time.
   const slots: Slot[] = Array.from({ length: count + 1 }, () => ({
     plan: new ChunkPlan(),
-    lamps: Array.from({ length: LAMPS_PER_CHUNK }, () => emitter('lamp', new Color(1, 0.74, 0.44), LAMP.intensity, 40, 1)),
+    lamps: Array.from({ length: LAMPS_PER_CHUNK }, () => emitter('lamp', new Color(0.72, 0.81, 0.89), LAMP.intensity, 40, 1)),
     signs: Array.from({ length: MAX_SIGN_LIGHTS }, () => emitter('sign', new Color(), 0, 24, 0.5)),
   }));
   const raceLine = createRaceLine(ctx.track);
