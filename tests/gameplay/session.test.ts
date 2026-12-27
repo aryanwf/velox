@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SIM_DT } from '../../src/core/config';
 import { EventBus } from '../../src/core/events';
 import { defaultPreferences } from '../../src/core/preferences';
@@ -28,11 +28,11 @@ export function openSession(trackId: string) {
 
 describe('Session', () => {
   it.each(EVENTS.map((e) => [e.id, e] as const))('leads %s from the menu to the results and back', (_, event) => {
+    // A driver with a name, for whom every event is open.
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ reputation: 5000 }), setItem: () => {} });
     const { sim, session, drive } = openSession(event.trackId);
     const { view, actions } = session;
-    const offer = view.events!.find((e) => e.id === event.id)!;
-    // Some are closed until later in the career.
-    (offer as { locked: string | null }).locked = null;
+    expect(view.events!.find((e) => e.id === event.id)!.locked).toBeNull();
     actions.enter!({ modeId: event.modeId, eventId: event.id, difficultyId: 'steady' } as Parameters<NonNullable<typeof actions.enter>>[0]);
     expect(view.session?.modeId).toBe(event.modeId);
     if (event.id === 'whitepine-rally') expect(sim.rivals.map((r) => r.config.model)).toEqual(['hatch', 'h7', 'hatch']);
