@@ -5,15 +5,15 @@ import type { MenuHost } from './screens';
 
 type Shipped = typeof SHIPPED;
 
-/** The driving aids that work today, easiest setting first. Shown in the settings and before a race. */
-export function assistControls(host: MenuHost, shipped: Shipped, changed: () => void = () => {}): Control[] {
+/** The driving aids that work today, easiest setting first. Shown in the settings and before a race, where `rewinds` says how many the level allows. */
+export function assistControls(host: MenuHost, shipped: Shipped, changed: () => void = () => {}, rewinds: () => number | null | undefined = () => undefined): Control[] {
   const { assists } = host.preferences;
   const set = <A extends Assist>(name: A, value: Assists[A]) => {
     assists[name] = value;
     host.changed();
     changed();
   };
-  const onOff = (name: 'abs' | 'traction' | 'stability' | 'rewind', label: string, note: string) =>
+  const onOff = (name: 'abs' | 'traction' | 'stability', label: string, note: string) =>
     toggle(label, () => assists[name] === 'on', (on) => set(name, on ? 'on' : 'off'), note);
   const gearboxes = [
     ['automatic', 'Automatic'],
@@ -38,6 +38,11 @@ export function assistControls(host: MenuHost, shipped: Shipped, changed: () => 
     ...(shipped.damageLevel
       ? [choice('Damage', [['none', 'None'], ['looks', 'Looks only'], ['full', 'Affects the car']], () => assists.damage, (v) => set('damage', v), 'What a crash does to the car.')]
       : []),
-    ...(shipped.rewind ? [onOff('rewind', 'Rewind', 'Go back a few seconds after a mistake.')] : []),
+    ...(shipped.rewind
+      ? [choice('Rewind', [['off', 'Off'], ['on', 'On']], () => assists.rewind, (v) => set('rewind', v), 'Go back a few seconds after a mistake.', undefined, () => {
+          const most = rewinds();
+          return assists.rewind === 'off' || most === undefined ? '' : most === null ? 'As often as you like' : most === 0 ? 'Not on this level' : `${most} per race`;
+        })]
+      : []),
   ];
 }

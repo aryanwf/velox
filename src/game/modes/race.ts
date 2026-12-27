@@ -24,6 +24,8 @@ export interface RaceFormat {
   readonly traffic: number;
   /** What the opponents' cars have fitted. */
   readonly kit?: Fitted;
+  /** Added to the share of the grip they use, where their cars are better than the player's first one. */
+  readonly ease?: number;
   /** Their cars, from the front of the grid, starting over when there are more drivers. The H7 by default. */
   readonly cars?: readonly VehicleModelId[];
 }
@@ -39,6 +41,16 @@ interface Driver {
   /** Lapses of attention per minute. */
   readonly slips: number;
 }
+
+/**
+ * Share of the grip that opponents use at a level from 0 to 1, before talent and form. An average player uses about 0.63:
+ * that is among the first three on the easiest level and mid-field on the standard one. Only the top level is near the limit.
+ */
+const paceOf = (level: number) => 0.477 - 0.067 * level + 0.345 * level * level;
+/** Fastest they go on a straight, m/s: on wide open roads the bends alone would make no difference between the levels. */
+const boldnessOf = (level: number) => 48 + 47 * level * level;
+/** How much more often they lose their attention on the lower levels. */
+const slipsOf = (level: number) => 2.2 - 1.7 * level;
 
 /** Everyone has a character. Nobody is adjusted to the player: a good start or a crash stays worth what it is. */
 const DRIVERS: readonly Driver[] = [
@@ -175,7 +187,7 @@ export function race(format: RaceFormat): Rules {
       field.forEach((driver, i) => {
         const slot = track.gridSlot(i);
         const form = rng.range(-0.015, 0.015);
-        const style: PilotStyle = { pace: 95, caution: driver.caution, skill: 0.6 + 0.2 * level + driver.talent + form, slips: driver.slips * (1.5 - level), seed: seed * 31 + i };
+        const style: PilotStyle = { pace: boldnessOf(level), caution: driver.caution, skill: paceOf(level) + (format.ease ?? 0) + driver.talent + form, slips: driver.slips * slipsOf(level), seed: seed * 31 + i };
         const { model, name: car, spec: stock } = carOf(models[i % models.length]!);
         const { spec } = fit(stock, format.kit ?? {});
         const { pilot } = sim.addRival({ name: driver.name, kind: 'racer', style, spec, config: look(driver, model, i) }, slot.s, slot.x, 0).racer;

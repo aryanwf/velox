@@ -5,6 +5,7 @@ import { bindButton, bindKey, clearSpareKey } from './bindings';
 import { choice, slider, Tabs, toggle, type Control } from './controls';
 import { h } from './dom';
 import { keyLabel, padLabel, VIEW_NAMES } from './labels';
+import { savePage } from './saves';
 import { heading, item, type MenuHost, type Press, type Screen } from './screens';
 
 const ACTION_NAMES: Readonly<Record<KeyAction, string>> = {
@@ -156,6 +157,9 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED): Screen 
   if (shipped.audio) {
     tabs.add('Sound', page(...VOLUMES.map((v) => slider(VOLUME_NAMES[v], () => p.volume[v], save((value) => (p.volume[v] = value))))));
   }
+
+  const saves = savePage(host);
+  if (saves) tabs.add('Save game', page(saves));
 
   const el = h('section', { class: 'screen wide', 'aria-label': 'Settings' }, h('header', {}, heading('Settings'), tabs.bar), tabs.body);
   tabs.show(0);

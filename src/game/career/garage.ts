@@ -1,6 +1,6 @@
 import type { CarOffer, CarStat, GarageView, PartOffer, TuningGroup, UiActions, UpgradeTrack } from '../../core/ui';
 import { defaultVehicleConfig, PART_CATALOG, PART_SLOTS, type VehicleConfig, type VehicleModelId } from '../../core/vehicleConfig';
-import { carOf, CARS, H7 } from '../car/cars';
+import { carOf, CARS, H7, STRENGTHS } from '../car/cars';
 import { parseCar, storeSave, type Save } from '../save';
 import { measure, measureAhead, type Build, type Figures } from './performance';
 import { build, fit, lockOf, rangeOf, TUNING_GROUPS, TUNING_ITEMS, UPGRADES, type Fitted } from './upgrades';
@@ -106,7 +106,7 @@ export function createGarage(save: Save, changed: (car: Build) => void): Garage 
   let parts = listParts();
 
   const cars = CARS.filter((c) => c.modelled).map(({ model, name, summary, price }): CarOffer => ({
-    model, name, summary,
+    model, name, summary, strength: STRENGTHS[model],
     get price() {
       return save.cars[model] ? null : price;
     },

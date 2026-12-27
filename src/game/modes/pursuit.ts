@@ -71,9 +71,10 @@ export function pursuit(): Rules {
     title: caught ? 'Busted' : hidden >= HIDE ? 'Escaped' : 'You gave up',
     won: hidden >= HIDE && !caught,
     place: null,
-    // An arrest costs most of what was at stake.
-    headline: { label: 'Bounty', value: Math.floor(caught ? bounty * 0.25 : bounty), unit: 'points' },
-    counts: hidden >= HIDE || caught,
+    // An arrest costs everything that was at stake.
+    headline: { label: 'Bounty', value: caught ? 0 : Math.floor(bounty), unit: 'points' },
+    // Getting caught is no result, however long it took.
+    counts: hidden >= HIDE,
     figures: [
       { label: 'Time on the run', value: time, unit: 'seconds' },
       { label: 'Heat', value: Math.floor(heat), unit: 'count' },

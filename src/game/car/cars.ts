@@ -68,26 +68,26 @@ export const HATCH: CarSpec = {
   lock: 0.65,
 };
 
-/** A big V8 in front, about 300 kW, a live rear axle and a soft chassis: strong from idle, heavy in bends, and loose under throttle. */
+/** A big V8 in front, about 355 kW, a live rear axle and a soft chassis: strong from idle, heavy in bends, and loose under throttle. */
 export const MUSCLE: CarSpec = {
   ...measures('Muscle coupe', PLAYER_SPECS.muscle),
   yawInertia: 2900,
   rollInertia: 640,
   pitchInertia: 2800,
   wheelInertia: 1.5,
-  tyres: { front: 1.08, rear: 1.13, snow: 'winter', loadLoss: 0.11, peakAngle: 0.155, peakRatio: 0.125, relaxation: 0.38, rolling: 0.013 },
+  tyres: { front: 1.12, rear: 1.28, snow: 'winter', loadLoss: 0.11, peakAngle: 0.155, peakRatio: 0.125, relaxation: 0.38, rolling: 0.013 },
   engine: {
-    torque: [[600, 430], [1500, 560], [2400, 640], [3200, 660], [4000, 635], [4800, 575], [5500, 490], [6000, 340]],
+    torque: [[600, 505], [1500, 660], [2400, 755], [3200, 780], [4000, 750], [4800, 680], [5500, 575], [6000, 400]],
     idle: 750,
     redline: 5700,
     inertia: 0.26,
     braking: 110,
-    clutch: 1100,
+    clutch: 1300,
   },
   gears: { ratios: [2.7, 1.85, 1.38, 1.08, 0.86], reverse: 2.8, final: 3.4, shift: 0.17 },
   drive: { front: 0, lock: 0.5, coastLock: 0.3, preload: 90 },
   brakes: { torque: 7000, bias: 0.63, handbrake: 2800, fade: 0.55 },
-  suspension: { frontHz: 1.5, rearHz: 1.6, damping: 0.45, frontBar: 20000, rearBar: 8000, travel: 0.12 },
+  suspension: { frontHz: 1.5, rearHz: 1.6, damping: 0.45, frontBar: 19000, rearBar: 11000, travel: 0.12 },
   aero: { drag: 0.5, frontLift: 0.02, rearLift: 0.1 },
   lock: 0.6,
 };
@@ -106,18 +106,18 @@ export const RALLY: CarSpec = {
   aero: { drag: 0.5, frontLift: 0.16, rearLift: 0.42 },
 };
 
-/** A front engine set far back, rear-wheel drive, about 370 kW: calm at speed, balanced, and quick to forgive. */
+/** A front engine set far back, rear-wheel drive, about 435 kW: calm at speed, balanced, and quick to forgive. */
 export const GT: CarSpec = {
   ...H7,
   ...measures('GT', PLAYER_SPECS.gt),
   yawInertia: 2550,
   rollInertia: 560,
   pitchInertia: 2450,
-  tyres: { ...H7.tyres, front: 1.23, rear: 1.29 },
-  engine: { ...H7.engine, torque: [[600, 300], [1500, 480], [2400, 620], [3500, 650], [4800, 630], [5800, 570], [6600, 500], [7200, 340]], redline: 6900, clutch: 1100 },
+  tyres: { ...H7.tyres, front: 1.2, rear: 1.27 },
+  engine: { ...H7.engine, torque: [[600, 355], [1500, 565], [2400, 730], [3500, 765], [4800, 745], [5800, 675], [6600, 590], [7200, 400]], redline: 6900, clutch: 1300 },
   gears: { ratios: [3.2, 2.2, 1.62, 1.26, 1.0, 0.8], reverse: 3.1, final: 3.35, shift: 0.1 },
   brakes: { torque: 8200, bias: 0.6, handbrake: 2700, fade: 0.35 },
-  aero: { drag: 0.38, frontLift: 0.2, rearLift: 0.32 },
+  aero: { drag: 0.36, frontLift: 0.2, rearLift: 0.32 },
 };
 
 /** Mid-engined, rear-wheel drive with some help from the front, about 600 kW and little drag: the highest top speed of all. */
@@ -173,11 +173,20 @@ export interface PlayableCar {
 /** Every car that can be driven. A new one needs an entry here, its size in core/vehicleSpecs.ts and a model from Vehicles. */
 export const CARS: readonly PlayableCar[] = [
   { model: 'h7', name: H7.name, summary: 'Mid-engined, rear-wheel drive, yellow and weathered.', price: 0, modelled: true, spec: H7 },
-  { model: 'hatch', name: HATCH.name, summary: 'Small, four-wheel drive and turbocharged. Left behind on asphalt, at home on snow and ice.', price: 6000, modelled: true, spec: HATCH },
+  { model: 'hatch', name: HATCH.name, summary: 'Small, four-wheel drive and turbocharged. Left behind on asphalt, at home on snow and ice.', price: 8000, modelled: true, spec: HATCH },
   { model: 'muscle', name: MUSCLE.name, summary: 'A big V8 and rear-wheel drive. Leaves hard, slides early and needs room to stop.', price: 9000, modelled: true, spec: MUSCLE },
   { model: 'rally', name: RALLY.name, summary: 'Four doors, four driven wheels and a big turbo. Quick on every road, quickest on a loose one.', price: 14000, modelled: true, spec: RALLY },
   { model: 'gt', name: GT.name, summary: 'A front engine, a long hood and rear-wheel drive. Fast, calm and at home on long roads.', price: 26000, modelled: true, spec: GT },
   { model: 'hyper', name: HYPER.name, summary: 'A mid-mounted engine, a wide wing and very little drag. Nothing here is faster.', price: 60000, modelled: true, spec: HYPER },
 ];
+
+/** What each car is for, in two or three words for the list in the garage. */
+export const STRENGTHS: Readonly<Partial<Record<VehicleModelId, string>>> = {
+  h7: 'Fast bends',
+  hatch: 'Best on snow',
+  muscle: 'Straight lines',
+  rally: 'Every kind of road',
+  gt: 'Long roads',
+};
 
 export const carOf = (model: VehicleModelId): PlayableCar => CARS.find((c) => c.model === model && c.modelled) ?? CARS[0]!;

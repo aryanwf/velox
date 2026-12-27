@@ -1,0 +1,27 @@
+NEON STREET RACER
+
+START
+  Double-click "Start game.cmd". A small window opens, and the game appears in your browser.
+  Keep the window open while you play. Close it to stop the game.
+
+  Windows may warn about a file from the internet. Choose "More info", then "Run anyway".
+
+YOU NEED
+  Windows 10 or 11, a graphics card made for games, and a current Chrome or Edge as the default browser.
+  Nothing is installed, and no internet connection is needed. The game is visible to this computer only.
+
+UPDATE
+  Close the game, unpack the new version anywhere, and start it. Your progress is kept.
+  It is stored in your browser, so it stays with this browser on this computer. Clearing the browser's data deletes it.
+
+BRING YOUR PROGRESS ALONG
+  In the other copy of the game, open Settings, then Save game, and choose "Save to file".
+  Then open the same page here and choose "Load from file"; your present save is kept as a backup.
+
+IF IT DOES NOT START
+  - Keep all files of this folder together.
+  - The picture stays black or the game is very slow: turn on hardware acceleration in the browser's settings.
+  - The small window tells you when another program is in the way.
+
+All cars, people, places and brands in the game are invented.
+Licences of the parts made by others are in the folder "licences".
