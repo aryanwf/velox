@@ -6,6 +6,8 @@ import albedoUrl from '../assets/asphalt_albedo.webp';
 import detailUrl from '../assets/asphalt_orm.webp';
 import { loadConifers } from '../shared/conifers';
 import { Forest, plantForest } from './forest';
+import { speedCameras } from '../../core/speedCameras';
+import { createFlashes } from './cameras';
 import { createUniforms, MAX_CARS } from './glsl';
 import { createGround, createGroundAt } from './ground';
 import { TUNNEL, valleyTrees } from './landmarks';
@@ -46,6 +48,8 @@ export function createWorld(ctx: GameContext): WorldModule {
   const ground = createGround(ctx, track, c, uniforms, { asphaltAlbedo, asphaltDetail }, groundAt);
   const roadside = createRoadside(ctx, track, c, uniforms, ctx.rng.fork('highway'), list, ground, groundAt);
 
+  const flash = createFlashes(ctx, track, speedCameras(track.id), uniforms, roadside.flash);
+
   const sky = createSky(ctx);
   const light = createLight(weatherNamed(new URLSearchParams(location.search).get('weather')), sky, uniforms);
 
@@ -66,6 +70,7 @@ export function createWorld(ctx: GameContext): WorldModule {
       light.turn(space.heading);
       forest.update(player.s);
       moveLamps(player.s);
+      flash(sim, alpha);
       const from = player.s - VIEW.behind;
       const lap = Math.floor(from / c.lap) * c.lap;
       for (const part of [...ground.strips, ...roadside.parts]) part.show(space.toZ(lap), from - lap);
