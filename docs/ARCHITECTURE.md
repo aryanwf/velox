@@ -228,7 +228,8 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 ## Reflections and lights on vehicles
 
 - `nsrStreet(dir, rough)` is available in the fragment shader of every `ctx.surfaces.standard` material. It returns the real street in that direction (a cube map around the player, projected onto the walls) and 1 in alpha, or 0 where there is none, as in the garage. Use it for paint and glass; `rough` 0 is a mirror.
-- Headlight pools and the red glow behind each car are drawn by render for the player and the five nearest vehicles, from `VehicleState.brake` and `uNight`. Do not add emitters for them.
+- Headlight pools and the red glow behind each car are drawn by render for the player and the five nearest vehicles, from `VehicleState.brake` and `uNight`. Do not add emitters for them. The pools follow `uNight`; the red glow does not.
+- Give vehicle materials `ownLights: true` in their `SurfaceExtension`: their emissive parts then shine by day too. Everything else emissive goes off with the street lamps.
 - Contact shade under bodies and tyres comes from `VehicleSpec` too: size, ground clearance and wheel positions.
 
 ## Reflections and wetness
