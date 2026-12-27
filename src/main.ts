@@ -96,13 +96,6 @@ function drawFrame(): void {
   dirty = false;
 }
 
-/** Waits until the GPU has drawn everything it was given. Reading a pixel is the only way that browsers do not skip. */
-function finishFrame(): void {
-  const gl = canvas.getContext('webgl2')!;
-  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, PIXEL);
-}
-const PIXEL = new Uint8Array(4);
-
 function stepTo(t: number): DebugState {
   frozen = true;
   if (t < clock.time) {
@@ -135,29 +128,6 @@ function state(): DebugState {
     errors: [...errors],
   };
 }
-
-/**
- * Draws behind the loading screen until frames come regularly. The browser and the driver go on preparing shaders and
- * textures for a while after the first frame, and stop the picture for up to half a second when they do.
- */
-async function settle(): Promise<void> {
-  const begin = performance.now();
-  let last = begin;
-  for (let steady = 0; steady < SETTLED && last - begin < SETTLE_LIMIT; ) {
-    drawFrame();
-    // A page in the background gets no animation frames, but should go on loading.
-    await new Promise<void>((resolve) => {
-      requestAnimationFrame(() => resolve());
-      setTimeout(resolve, 1000);
-    });
-    const now = performance.now();
-    steady = now - last < 50 ? steady + 1 : 0;
-    last = now;
-  }
-}
-/** Frames in a row without a pause, and the longest wait for them in ms. */
-const SETTLED = 60;
-const SETTLE_LIMIT = 5000;
 
 function resize(): void {
   render.resize(window.innerWidth, window.innerHeight);
@@ -196,12 +166,14 @@ window.__game = {
     if (frozen) drawFrame();
   },
   bench(frames = 120) {
+    const gl = canvas.getContext('webgl2')!;
+    const pixel = new Uint8Array(4);
     const times: number[] = [];
     for (let i = 0; i < frames; i++) {
       const start = performance.now();
       clock.stepTo(clock.time + 1 / 60);
       drawFrame();
-      finishFrame();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
       times.push(performance.now() - start);
     }
     const sorted = [...times].sort((a, b) => a - b);
@@ -216,7 +188,7 @@ window.__game = {
 resize();
 await loading.step('Compiling shaders', 0.76);
 if (params.t !== null) stepTo(params.t);
-else await settle();
+else drawFrame();
 await loading.step('Ready', 1);
 lastReal = performance.now();
 ready = true;
