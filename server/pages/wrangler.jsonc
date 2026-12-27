@@ -1,0 +1,15 @@
+// The website (Cloudflare Pages project veloxrace): static files, and one Function that passes /room/* on to nsr-rooms.
+// Deploy from this folder: wrangler pages deploy <built game>. Which paths run the Function: public/_routes.json.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "veloxrace",
+  "pages_build_output_dir": "../../dist",
+  "compatibility_date": "2026-12-17",
+  "send_metrics": false,
+  // The rooms are bound in production only: preview addresses must not reach them.
+  // Locally: wrangler pages dev <built game> --service ROOMS=nsr-rooms, beside `npm run dev` for the Worker.
+  "env": {
+    "production": { "services": [{ "binding": "ROOMS", "service": "nsr-rooms" }] },
+    "preview": { "services": [] }
+  }
+}
