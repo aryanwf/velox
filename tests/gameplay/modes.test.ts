@@ -30,6 +30,36 @@ export function play(trackId: string, rules: Rules, seconds: number, input?: (si
   return { sim, view, outcome, most };
 }
 
+describe('Pursuit by level', () => {
+  it('sends fewer and slower cars on the easiest level', () => {
+    const chase = (level: number) => {
+      const track = loadTrack('boulevard');
+      const sim = new Simulation(3, new EventBus(), new TrackSurface(track, () => 0));
+      const rules = pursuit();
+      rules.start(sim, { track, seed: 3, level });
+      sim.mode = 'playing';
+      const view = {} as Mutable<SessionView>;
+      let most = 0;
+      let pace = 0;
+      let heat = 0;
+      for (let i = 0; i < 110 / SIM_DT; i++) {
+        sim.step(SIM_DT, neutral(), true);
+        // The run goes on here even if it would be over.
+        rules.step(sim, SIM_DT);
+        rules.show(sim, view);
+        most = Math.max(most, sim.field.length);
+        heat = Math.max(heat, view.heat!);
+        pace = Math.max(pace, ...sim.field.map(({ racer }) => racer.pilot.style.pace));
+      }
+      return { most, pace, heat };
+    };
+    const [easy, hard] = [chase(0.15), chase(1)];
+    expect(easy.heat).toBeLessThan(hard.heat);
+    expect(easy.most).toBeLessThan(hard.most);
+    expect(easy.pace).toBeLessThan(hard.pace - 15);
+  }, 60_000);
+});
+
 describe('Time trial', () => {
   it('times three flying laps, keeps the best as a ghost and compares with it next time', () => {
     const track = loadTrack('copperyard');
