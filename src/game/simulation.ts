@@ -311,7 +311,7 @@ export class Simulation implements SimState {
   /** A racer against one traffic car. */
   private touch(racer: Racer, traffic: TrafficCar): void {
     const { car } = racer;
-    if (Math.abs(car.s - traffic.s) > 12) return;
+    if (Math.abs(car.s - traffic.s) > 24) return;
     const { speed, vx } = car;
     const hit = this.street.shocked(traffic, null, () => this.street.touch(car, traffic));
     if (!hit) return;
@@ -327,7 +327,7 @@ export class Simulation implements SimState {
     for (let i = 0; i < racers.length; i++) {
       for (let j = i + 1; j < racers.length; j++) {
         const pair = [racers[i]!, racers[j]!] as const;
-        if (Math.abs(pair[0].car.s - pair[1].car.s) > 8) continue;
+        if (Math.abs(pair[0].car.s - pair[1].car.s) > 24) continue;
         const before = pair.map(({ car }) => [car.speed, car.vx] as const);
         const hit = this.street.touch(pair[0].car, pair[1].car);
         if (!hit) continue;
