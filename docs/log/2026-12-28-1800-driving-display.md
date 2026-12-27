@@ -10,4 +10,6 @@
 
 **Checked:** typecheck clean, 15 UI tests. One browser session with races in the city at night and on snow, 1600x900 and 900x1600, without page errors. After it the plate moved down by 1.5 % of the height in portrait.
 
-**Not seen:** the moment to change gear, "Sage" in the garage, `hud=speed`, and the name "Tessark 31", which comes with #182. By length it fits: the lists were laid out with longer names.
+A second session on the newest main: "Tessark 31" fits in the garage, the setup and the results; the gear change turns frame and line green; the paint list fills two rows. The loading bar and the outline of the next route fill in green as well, because red-orange is for danger only. "Bone white" went, being nearly the factory white.
+
+**Not seen:** `hud=speed`, and the outline of the next route in green.
