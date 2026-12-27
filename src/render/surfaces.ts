@@ -22,6 +22,8 @@ import { WAVE_RANGE } from './waves';
 
 /** Used by the code in this file only, so they are not part of SharedUniforms. */
 export interface RoadUniforms {
+  /** Sky light along the edges of vehicles; black where the map is bright enough without. */
+  readonly uCarRim: IUniform<Color>;
   readonly uWaves: IUniform<Texture | null>;
   readonly uReflectionDepth: IUniform<Texture | null>;
   readonly uReflectionInverse: IUniform<Matrix4>;
@@ -247,6 +249,7 @@ float nsrNoise(vec2 p) {
 
 /** uNight may also be declared by an extension, so this one has its own name. */
 const LIGHT_HEAD = /* glsl */ `
+uniform vec3 uCarRim;
 uniform float uCarNight;
 uniform vec4 uCarPlace[${LIT_VEHICLES}];
 uniform vec4 uCarShine[${LIT_VEHICLES}];
@@ -393,6 +396,14 @@ if (uReflectionStrength > 0.0) {
   outgoingLight = mix(outgoingLight, nsrMirror, nsrFresnel * mix(nsrWet, uWetness, 0.6 * nsrFresnel) * uReflectionStrength);
 }
 `;
+/** Sky light that grazes the paint of vehicles, so that a dark car still has a shape on a dark road. */
+const VEHICLE_RIM = /* glsl */ `
+{
+  float nsrUp = (vec4(normal, 0.0) * viewMatrix).y;
+  float nsrEdge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+  totalEmissiveRadiance += uCarRim * (0.12 + nsrEdge) * smoothstep(-0.4, 0.7, nsrUp);
+}
+`;
 const SURFACE_WET = /* glsl */ `
 diffuseColor.rgb *= mix(1.0, 0.75, uWetness);
 roughnessFactor *= mix(1.0, 0.7, uWetness);
@@ -461,7 +472,8 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms & St
           #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
             totalEmissiveRadiance *= vColor.rgb;
           #endif
-          ${extension?.ownLights ? '' : 'totalEmissiveRadiance *= uEmissiveScale;'}`,
+          ${extension?.ownLights ? '' : 'totalEmissiveRadiance *= uEmissiveScale;'}
+          ${placement === 'vehicle' && lit ? VEHICLE_RIM : ''}`,
         );
         if (lit) fragment = replaceOnce(fragment, 'lights_fragment_end', `$CHUNK\n${VEHICLE_LIGHT}`);
         if (wet === 'road') fragment = replaceOnce(fragment, 'opaque_fragment', `${ROAD_REFLECTION}\n$CHUNK`);

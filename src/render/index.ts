@@ -50,6 +50,8 @@ import { createWaveTexture } from './waves';
 
 export { QUALITY_PRESETS };
 
+/** Light on the edges of a car, as a multiple of the glow of the night sky. */
+const CAR_RIM = 0.9;
 /** How much snow a tyre throws up and presses down. */
 const LOOSE_SNOW: Partial<Record<SurfaceKind, number>> = { packedSnow: 0.75, deepSnow: 1, ice: 0.3 };
 
@@ -96,6 +98,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uWaves: { value: createWaveTexture(new Rng(params.seed).fork('waves')) },
     uReflectionDepth: { value: null },
     uReflectionInverse: { value: new Matrix4() },
+    uCarRim: { value: new Color(0) },
     uCarPlace: { value: vehicleLights.place },
     uCarShine: { value: vehicleLights.shine },
     uCarGround: { value: vehicleLights.ground },
@@ -215,6 +218,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uniforms.uReflectionStrength.value = env.mirrorY === null ? 0 : 1;
     // This glow stands for the city's haze.
     road.uStreetGlow.value.setRGB(0, 0, 0);
+    road.uCarRim.value.copy(env.fog.color).multiplyScalar(env.night * CAR_RIM);
     // Lamps and signs go off by day; a car's own lights do not.
     pool.forEach((light, i) => {
       if (selected[i]?.emitter.kind !== 'vehicle') light.intensity *= env.night;
@@ -299,8 +303,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       if (conditions?.update(ctx.settings, ctx.space.heading)) useEnvironment(conditions.environment);
       // Wheels need to know how wet it is, in the very first frame too.
       applyStage(stage.current);
-      boxes.update(frame, ctx.space);
-      vehicleLights.update(frame, boxes);
+      boxes.update(frame, ctx.space, ctx.camera.position);
+      vehicleLights.update(boxes);
       moveRain(frame);
       moveSplashes(frame);
       moveSpray(frame);
