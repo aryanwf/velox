@@ -8,6 +8,14 @@ Pictures from the game, newest first. Times are Indian time.
 
 With "Adjust resolution" on, a computer whose graphics card cannot keep up now draws a smaller picture step by step until the game runs faster, instead of giving up after one step; measured in a simulation only, not yet on a real slow card.
 
+## The game is now called Velox
+
+27 December 2026, 23:20
+
+![Title screen with the large name Velox over the tail light, above the menu, on a wet city street at night](images/progress/velox.webp)
+
+The title and loading screens, the browser tab and the files you save now say Velox. Your progress stays as it is, and save files made under the old name still load.
+
 ## The frame rate on screen
 
 27 December 2026, 23:16

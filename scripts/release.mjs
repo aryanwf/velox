@@ -5,7 +5,7 @@ import { join, relative } from 'node:path';
 import { build } from 'vite';
 import { licenceFiles } from './licences.mjs';
 
-const out = join('dist-release', 'Neon Street Racer');
+const out = join('dist-release', 'Velox');
 const game = join(out, 'game');
 
 /** Text that only the development build may contain. */
