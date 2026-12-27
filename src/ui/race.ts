@@ -5,7 +5,7 @@ import { assistControls } from './assists';
 import { choice, Tabs, type Control } from './controls';
 import { h } from './dom';
 import { figure, longDistance, ratingText, thousands } from './format';
-import { mapsOf, offersOn, routesOf, type Offer, type Plan } from './routes';
+import { currentTrackId, mapsOf, offersOn, routesOf, type Offer, type Plan } from './routes';
 import { heading, item, type MenuHost, type Screen } from './screens';
 import { TrackMap } from './trackMap';
 
@@ -60,7 +60,11 @@ export function mapsScreen(host: MenuHost, plan: Plan): Screen {
       }
       list.replaceChildren(...lines.values());
     },
-    focus: () => ((plan.map && lines.get(plan.map)) || [...lines.values()][0])?.focus(),
+    focus: () => {
+      const here = [...lines.keys()].find((map) => map.routes.some(([id]) => id === currentTrackId()));
+      const line = lines.get((plan.map ?? here)!) ?? [...lines.values()][0];
+      line?.focus();
+    },
   };
 }
 
@@ -112,7 +116,7 @@ export function eventsScreen(host: MenuHost, plan: Plan): Screen {
       for (const track of routes) tabs.add(track.name, h('nav', { class: 'list events' }, ...offersOn(track, view).map(line)));
       header.replaceChildren(heading(plan.map?.name ?? ''), tabs.bar);
       body.replaceChildren(tabs.body, detail);
-      if (routes.length > 0) tabs.show(Math.max(0, routes.findIndex((t) => t.id === plan.offer?.track.id)));
+      if (routes.length > 0) tabs.show(Math.max(0, routes.findIndex((t) => t.id === (plan.offer?.track.id ?? currentTrackId()))));
     },
     focus: () => tabs.focus(),
     tab: (step) => tabs.step(step),

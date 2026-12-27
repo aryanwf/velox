@@ -1,4 +1,5 @@
 import {
+  MeshDepthMaterial,
   MeshLambertMaterial,
   MeshStandardMaterial,
   type Color,
@@ -23,6 +24,8 @@ export interface RoadUniforms {
   readonly uWaves: IUniform<Texture | null>;
   readonly uReflectionDepth: IUniform<Texture | null>;
   readonly uReflectionInverse: IUniform<Matrix4>;
+  /** Height of the mirror plane as drawn. */
+  readonly uMirrorLevel: IUniform<number>;
   /** VehicleLights.place and .shine. */
   readonly uCarPlace: IUniform<Vector4[]>;
   readonly uCarShine: IUniform<Vector4[]>;
@@ -134,12 +137,24 @@ gl_Position = projectionMatrix * mvPosition;
 `;
 
 /** The normal was worked out for the straight street; this leans and turns it with the road. */
+/** Tells the road shader how far this part of the road leans out of the mirror plane. */
+const VERTEX_LEAN = /* glsl */ `
+vNsrLean = length(nsrSlope);
+`;
+
 const VERTEX_NORMAL = /* glsl */ `
 #ifndef FLAT_SHADED
   vec3 nsrNormal = transpose(mat3(viewMatrix)) * vNormal;
   nsrNormal.xz -= nsrSlope * nsrNormal.y;
   vNormal = mat3(viewMatrix) * nsrTurned(nsrNormal, vNsrTurn);
 #endif
+`;
+
+const VERTEX_SHADOW = /* glsl */ `
+#ifdef USE_SHADOWMAP
+  worldPosition = nsrWorld;
+#endif
+#include <shadowmap_vertex>
 `;
 
 const FRAGMENT_HEAD = /* glsl */ `
@@ -222,6 +237,8 @@ uniform vec4 uCarShine[${LIT_VEHICLES}];
 `;
 
 const ROAD_HEAD = /* glsl */ `
+varying float vNsrLean;
+uniform float uMirrorLevel;
 uniform sampler2D uWaves;
 uniform sampler2D uReflectionDepth;
 uniform mat4 uReflectionInverse;
@@ -275,7 +292,7 @@ roughnessFactor = mix(roughnessFactor * uRoadRoughness, 0.1, uWetness * nsrPuddl
 
 /** Headlight pools ahead of each car and red light behind it, on everything outdoors. */
 const VEHICLE_LIGHT = /* glsl */ `
-if (uCarNight > 0.0) {
+{
   vec3 nsrSum = vec3(0.0);
   for (int i = 0; i < ${LIT_VEHICLES}; i++) {
     vec4 place = uCarPlace[i];
@@ -284,7 +301,7 @@ if (uCarNight > 0.0) {
     if (shine.z + shine.w <= 0.0 || abs(d.x) > 40.0) continue;
     vec2 local = vec2(d.x * place.w - d.y * place.z, d.x * place.z + d.y * place.w);
     float ahead = -local.y - shine.y;
-    if (ahead > 0.0 && ahead < 75.0) {
+    if (uCarNight > 0.0 && ahead > 0.0 && ahead < 75.0) {
       for (int side = -1; side < 2; side += 2) {
         vec3 to = vec3(float(side) * shine.x * 0.72 - local.x, 0.66 - vNsrWorld.y, ahead);
         float spread = to.x / (ahead + 0.4);
@@ -295,7 +312,7 @@ if (uCarNight > 0.0) {
         float facing = max(dot(normal, normalize(mat3(viewMatrix) * l)), 0.0);
         // The road is lit at a very flat angle. Its grain catches more of that than a perfectly smooth plane would.
         float light = shine.z * beam * pow(facing, 0.55) * mix(20000.0, 3000.0, smoothstep(0.05, 0.6, facing)) / (dot(to, to) + 6.0);
-        nsrSum += vec3(1.0, 0.95, 0.86) * light / (1.0 + 0.045 * light) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
+        nsrSum += vec3(1.0, 0.95, 0.86) * uCarNight * light / (1.0 + 0.045 * light) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
       }
     }
     float behind = local.y - shine.y;
@@ -307,7 +324,7 @@ if (uCarNight > 0.0) {
       nsrSum += vec3(1.0, 0.09, 0.03) * shine.w * facing * 26.0 / (dot(l, l) + 0.6) * smoothstep(14.0, 5.0, behind) * smoothstep(-0.4, 0.3, behind);
     }
   }
-  reflectedLight.directDiffuse += nsrSum * uCarNight * BRDF_Lambert(diffuseColor.rgb);
+  reflectedLight.directDiffuse += nsrSum * BRDF_Lambert(diffuseColor.rgb);
 }
 `;
 /**
@@ -315,7 +332,9 @@ if (uCarNight > 0.0) {
  * so reflections stay sharp at the contact point and stretch into vertical streaks for tall, distant lights.
  */
 const ROAD_REFLECTION = /* glsl */ `
-if (uReflectionStrength > 0.0) {
+// The mirror is one level plane. Where the road leans or lies above or below it, the image would be of the wrong place.
+float nsrHold = uReflectionStrength * (1.0 - smoothstep(0.003, 0.015, vNsrLean)) * (1.0 - smoothstep(0.03, 0.12, abs(vNsrWorld.y - uMirrorLevel)));
+if (nsrHold > 0.0) {
   vec3 nsrView = normalize(cameraPosition - vNsrWorld);
   vec2 nsrPos = vNsrStraight.xz;
   vec3 nsrWater = vec3(0.0);
@@ -345,11 +364,14 @@ if (uReflectionStrength > 0.0) {
     + 0.17 * (textureGrad(uReflectionMap, nsrMid - 1.6 * nsrStep, nsrWide, nsrLong).rgb
       + textureGrad(uReflectionMap, nsrMid + 1.6 * nsrStep, nsrWide, nsrLong).rgb);
 
+  // Looking down on it, water mirrors only a few percent. Cars get more, or they would stand on a black hole.
+  nsrMirror *= 1.0 + 1.8 * smoothstep(7.0, 2.0, nsrReach);
+
   float nsrFacing = clamp(dot(nsrView, normalize(vec3(-nsrWater.x, 1.0, -nsrWater.y))), 0.0, 1.0);
-  float nsrFresnel = 0.035 + 0.965 * pow(1.0 - nsrFacing, 3.3);
+  float nsrFresnel = 0.085 + 0.915 * pow(1.0 - nsrFacing, 3.0);
   // The mirror already shows the lamps; their analytic highlight would draw them a second time as a pale round patch.
-  outgoingLight -= totalSpecular * uReflectionStrength;
-  outgoingLight = mix(outgoingLight, nsrMirror, nsrFresnel * mix(nsrWet, uWetness, 0.6 * nsrFresnel) * uReflectionStrength);
+  outgoingLight -= totalSpecular * nsrHold;
+  outgoingLight = mix(outgoingLight, nsrMirror, nsrFresnel * mix(nsrWet, uWetness, 0.6 * nsrFresnel) * nsrHold);
 }
 `;
 const SURFACE_WET = /* glsl */ `
@@ -375,26 +397,44 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms & St
     Object.assign(shader.uniforms, uniforms);
     const lit = shader.vertexShader.includes('#include <normal_vertex>');
     const code = lit ? VERTEX_BEND + VERTEX_NORMAL : VERTEX_BEND;
-    shader.vertexShader = DEFINES[placement] + VERTEX_HEAD + replaceOnce(shader.vertexShader, 'project_vertex', code);
+    let vertex = replaceOnce(shader.vertexShader, 'project_vertex', code);
+    // Shadows are looked up where the surface is drawn, not where it stands on the straight street.
+    vertex = vertex.replace('#include <shadowmap_vertex>', () => VERTEX_SHADOW);
+    shader.vertexShader = DEFINES[placement] + VERTEX_HEAD + vertex;
   }
 
   function bend<T extends Material>(material: T, placement: Placement = 'road'): T {
     material.onBeforeCompile = (shader) => placeVertex(shader, placement);
     material.customProgramCacheKey = () => `nsr-bend-${placement}`;
+    material.userData['placement'] = placement;
     return material;
   }
 
   return {
     bend,
 
+    depth(extension, placement = 'road', params = {}) {
+      const material = new MeshDepthMaterial(params);
+      material.onBeforeCompile = (shader) => {
+        extension?.patch(shader);
+        placeVertex(shader, placement);
+      };
+      material.customProgramCacheKey = () => `nsr-depth-${placement}-${extension?.key ?? ''}`;
+      return material;
+    },
+
     standard(params, wet: WetKind = 'surface', extension, placement = 'road') {
       const material = new MeshStandardMaterial(params);
+      material.userData['placement'] = placement;
       material.onBeforeCompile = (shader) => {
         extension?.patch(shader);
         placeVertex(shader, placement);
         Object.assign(shader.uniforms, road);
         shader.uniforms['uCarNight'] = uniforms.uNight;
         const lit = wet !== 'none';
+        if (wet === 'road') {
+          shader.vertexShader = `varying float vNsrLean;\n${shader.vertexShader.replace('vNsrWorld = nsrWorld.xyz;', (code) => code + VERTEX_LEAN)}`;
+        }
         let fragment = FRAGMENT_HEAD + (lit ? LIGHT_HEAD : '') + (wet === 'road' ? ROAD_HEAD : '') + shader.fragmentShader;
         const wetCode = wet === 'road' ? ROAD_WET : wet === 'surface' ? SURFACE_WET : '';
         fragment = replaceOnce(fragment, 'roughnessmap_fragment', `$CHUNK\n${wetCode}`);
@@ -405,13 +445,13 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms & St
           #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
             totalEmissiveRadiance *= vColor.rgb;
           #endif
-          totalEmissiveRadiance *= uEmissiveScale;`,
+          ${extension?.ownLights ? '' : 'totalEmissiveRadiance *= uEmissiveScale;'}`,
         );
         if (lit) fragment = replaceOnce(fragment, 'lights_fragment_end', `$CHUNK\n${VEHICLE_LIGHT}`);
         if (wet === 'road') fragment = replaceOnce(fragment, 'opaque_fragment', `${ROAD_REFLECTION}\n$CHUNK`);
         shader.fragmentShader = fragment;
       };
-      material.customProgramCacheKey = () => `nsr-${wet}-${placement}-${extension?.key ?? ''}`;
+      material.customProgramCacheKey = () => `nsr-${wet}-${placement}-${extension?.key ?? ''}${extension?.ownLights ? '-own' : ''}`;
       return material;
     },
 
