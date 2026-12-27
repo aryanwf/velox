@@ -1,5 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 import { TUNNEL } from './districts';
+import { orreryGeometry } from './orrery';
 
 /** Material layers, stored in `kit.x`. */
 export const LAYER_OF = {
@@ -55,6 +56,7 @@ export type KitName =
   | 'tunnelSection'
   | 'tunnelPortal'
   | 'laneSignal'
+  | 'orrery'
   | 'exitDoor'
   | 'conveyor'
   | 'pipeRack'
@@ -110,8 +112,13 @@ const IRON = paint(METAL, 0.05, 0.055, 0.058);
 const BLACK = paint(METAL, 0.018, 0.02, 0.022);
 const STEEL = paint(METAL, 0.17, 0.18, 0.18);
 const PALE = paint(METAL, 0.32, 0.32, 0.3);
-const GREEN = paint(METAL, 0.075, 0.105, 0.09);
-const DARK_GREEN = paint(METAL, 0.035, 0.075, 0.055);
+/** Street furniture is enamelled in navy and oxblood. */
+const NAVY = paint(METAL, 0.045, 0.07, 0.105);
+const OXBLOOD = paint(METAL, 0.095, 0.035, 0.03);
+/** Street light: a cold white. Warm light is left to windows and shops. */
+const PEARL: Vec = [0.8, 0.9, 1];
+const COPPER = paint(METAL, 0.12, 0.052, 0.03);
+const VERDIGRIS = paint(METAL, 0.06, 0.15, 0.13);
 const GLASS = paint(METAL, 0.025, 0.035, 0.04);
 const RUST = paint(LAYER_OF.rust, 0.2, 0.095, 0.045);
 const CONCRETE = paint(LAYER_OF.concrete, 0.24, 0.235, 0.22);
@@ -524,82 +531,83 @@ function roofHut(b: Builder): void {
   b.box(-1.5, 0, -1.3, 1.5, 3.3, 1.3, wall, 'xXzZ');
   b.box(-1.62, 3.3, -1.42, 1.62, 3.5, 1.42, CONCRETE);
   b.box(-0.95, 0, 1.3, 0.15, 2.25, 1.36, IRON, 'xXyYZ');
-  b.panel('Z', 1.375, -0.86, 0.12, 0.06, 2.16, GREEN);
+  b.panel('Z', 1.375, -0.86, 0.12, 0.06, 2.16, NAVY);
   b.box(0.55, 1.7, 1.3, 1.15, 2.2, 1.38, STEEL, 'xXyYZ');
   b.box(-1.05, 0, 1.36, 0.25, 0.12, 1.7, CONCRETE, 'xXYZ');
 }
 
 function lamp(b: Builder): void {
-  const pole = paint(METAL, 0.04, 0.045, 0.047);
   const [hx, hy] = LAMP_HEAD;
-  b.bevelBox(-0.19, 0, -0.19, 0.19, 1.05, 0.19, 0.06, pole);
-  b.panel('x', -0.205, -0.11, 0.3, 0.11, 0.8, IRON);
-  b.tube([0, 1.04, 0], [0, 2.7, 0], 0.13, 0.115, 8, pole);
-  b.tube([0, 2.7, 0], [0, 2.95, 0], 0.145, 0.145, 8, pole, 'ab');
-  b.tube([0, 2.95, 0], [0, 8.4, 0], 0.1, 0.06, 8, pole, 'b');
-  b.bar([0, 8.22, 0], [hx + 0.65, hy + 0.09, 0], 0.07, 0.08, pole);
-  b.bar([0, 7.75, 0], [-0.6, 8.27, 0], 0.03, 0.03, pole);
-  b.bevelBox(hx - 0.76, hy + 0.045, -0.15, hx + 0.76, hy + 0.13, 0.15, 0.035, pole, true);
-  b.box(hx - 0.75, hy, -0.14, hx + 0.75, hy + 0.045, 0.14, light(1, 0.82, 0.55, 9), 'xXyzZ');
+  b.bevelBox(-0.19, 0, -0.19, 0.19, 0.9, 0.19, 0.06, COPPER);
+  b.tube([0, 0.9, 0], [0, 6.6, 0], 0.115, 0.075, 8, COPPER);
+  b.tube([0, 1.2, 0], [0, 1.36, 0], 0.145, 0.145, 6, VERDIGRIS, 'ab');
+  // The neck swings out in one curve and carries a ring of light.
+  const neck = Array.from({ length: 6 }, (_, i) => {
+    const a = (i / 5) * Math.PI * 0.5;
+    return new Vector3((hx + 0.62) * (1 - Math.cos(a)), 6.55 + (hy + 0.12 - 6.55) * Math.sin(a), 0);
+  });
+  b.sweep(neck, 0.06, 4, COPPER);
+  b.bar([hx + 0.62, hy + 0.12, 0], [hx - 0.62, hy + 0.12, 0], 0.06, 0.05, COPPER);
+  b.ring([hx, hy + 0.09, 0], [0, 1, 0], 0.36, 0.66, 0, 10, COPPER);
+  b.tube([hx, hy, 0], [hx, hy + 0.09, 0], 0.66, 0.66, 10, COPPER);
+  b.ring([hx, hy, 0], [0, -1, 0], 0.36, 0.66, 0, 10, light(...PEARL, 9));
 }
 
+/** Kerb post: a slim copper stem with a band of light under a wide cap. */
 function bollard(b: Builder): void {
-  const amber = light(1, 0.55, 0.16, 5);
-  b.tube([0, 0, 0], [0, 0.63, 0], 0.1, 0.1, 8, STEEL);
-  b.tube([0, 0.63, 0], [0, 0.72, 0], 0.1, 0.1, 8, amber);
-  b.tube([0, 0.72, 0], [0, 0.75, 0], 0.1, 0.075, 8, amber, 'b');
+  b.tube([0, 0, 0], [0, 0.62, 0], 0.095, 0.07, 6, COPPER);
+  b.tube([0, 0.62, 0], [0, 0.72, 0], 0.075, 0.075, 6, light(...PEARL, 4));
+  b.tube([0, 0.72, 0], [0, 0.8, 0], 0.16, 0.04, 6, VERDIGRIS, 'b');
 }
 
-function walker(b: Builder, x: number, y: number, z: number, size: number): void {
-  const mint = light(0.25, 1, 0.68, 3);
-  const s = (x0: number, y0: number, x1: number, y1: number, w: number): void => {
-    b.stroke(x + x0 * size, y + y0 * size, x + x1 * size, y + y1 * size, w * size, z, mint);
-  };
-  b.disc([x + 0.04 * size, y + 0.38 * size, z], [0, 0, 1], 0.12 * size, 6, mint);
-  s(0.03, 0.23, -0.03, -0.08, 0.21);
-  s(0.05, 0.21, 0.25, 0, 0.09);
-  s(-0.02, 0.21, -0.24, 0.07, 0.09);
-  s(0.01, -0.04, 0.15, -0.24, 0.12);
-  s(0.15, -0.2, 0.14, -0.48, 0.11);
-  s(-0.06, -0.04, -0.1, -0.28, 0.12);
-  s(-0.08, -0.24, -0.27, -0.44, 0.11);
+type Moon = 'ring' | 'half' | 'full';
+/**
+ * The three lanes from left to right: slow, middle, fast. A hollow, a half and a full moon in three colours,
+ * so that they can be told apart by shape alone and by colour alone.
+ */
+const LANE_MOONS: readonly (readonly [number, Moon, Paint])[] = [
+  [-4, 'ring', light(0.24, 0.45, 1, 3.4)],
+  [0, 'half', light(1, 0.9, 0.74, 1.9)],
+  [4, 'full', light(1, 0.5, 0.04, 2.2)],
+];
+
+/** A lit moon on a dark disc, facing +Z. */
+function moon(b: Builder, x: number, y: number, z: number, radius: number, phase: Moon, m: Paint): void {
+  const r = radius * 0.8;
+  if (phase === 'full') b.disc([x, y, z], [0, 0, 1], r, 16, m);
+  else if (phase === 'ring') b.ring([x, y, z], [0, 0, 1], r * 0.7, r, 0, 16, m);
+  else b.face(Array.from({ length: 9 }, (_, i): Vec => [x + Math.cos(Math.PI * (1 + i / 8)) * r, y + Math.sin(Math.PI * (1 + i / 8)) * r, z]), m);
 }
 
+/** A shallow copper arch over the road, with one disc hanging above each lane. */
 function gantry(b: Builder, signals = true): void {
-  const low = 6.55;
-  const high = 7.25;
-  const half = 0.3;
   const reach = 7;
-  const bays = 14;
-  for (const z of [-half, half]) b.bar([-reach, low, z], [reach, low, z], 0.11, 0.13, IRON);
-  b.bar([-reach, high, 0], [reach, high, 0], 0.1, 0.1, IRON);
-  for (let i = 0; i < bays; i++) {
-    const x0 = lerp(-reach, reach, i / bays);
-    const x1 = lerp(-reach, reach, (i + 1) / bays);
-    const up = i % 2 === 0;
-    for (const z of [-half, half]) {
-      b.tube([x0, up ? low : high, up ? z : 0], [x1, up ? high : low, up ? 0 : z], 0.032, 0.032, 3, IRON);
-    }
-    b.tube([x0, low, up ? -half : half], [x1, low, up ? half : -half], 0.025, 0.025, 3, IRON);
+  const rise = (x: number): number => 6.45 + 1.05 * (1 - (x / reach) ** 2);
+  const bays = 8;
+  const curve = (z: number, dy: number): Vector3[] =>
+    Array.from({ length: bays + 1 }, (_, i) => new Vector3(lerp(-reach, reach, i / bays), rise(lerp(-reach, reach, i / bays)) + dy, z));
+  for (const z of [-0.24, 0.24]) b.sweep(curve(z, 0), 0.075, 4, COPPER);
+  b.sweep(curve(0, 0.42), 0.05, 4, VERDIGRIS);
+  for (let i = 0; i <= bays; i++) {
+    const x = lerp(-reach, reach, i / bays);
+    const y = rise(x);
+    b.bar([x, y, -0.24], [x, y, 0.24], 0.05, 0.05, COPPER);
+    for (const z of [-0.24, 0.24]) b.bar([x, y, z], [x, y + 0.42, 0], 0.035, 0.035, COPPER);
   }
   for (const s of [-1, 1]) {
     const x = s * reach;
-    b.box(x - 0.14, 0.15, -0.16, x + 0.14, 7.35, 0.16, IRON, 'xXYzZ');
-    b.box(x - 0.17, low - 0.12, -0.4, x + 0.17, low + 0.1, 0.4, IRON);
-    b.box(x - 0.27, 0.15, -0.3, x + 0.27, 0.24, 0.3, IRON, 'xXYzZ');
-    b.bar([x, 5.95, 0], [x - s * 0.65, low, 0], 0.07, 0.07, IRON);
+    b.tube([x, 0.15, 0], [x, 6.95, 0], 0.17, 0.11, 8, COPPER, 'b');
+    b.tube([x, 0.15, 0], [x, 0.55, 0], 0.27, 0.2, 8, VERDIGRIS, 'b');
+    b.bar([x, 5.9, 0], [x - s * 1.1, rise(x - s * 1.1), 0], 0.07, 0.07, COPPER);
   }
-  for (const x of signals ? [-4, 0, 4] : []) {
-    const [y0, y1, w] = [6.02, 7.02, 0.47];
-    const [back, front] = [0.38, 0.62];
-    b.box(x - w, y0, back, x + w, y1, front, BLACK);
-    b.border('Z', front + 0.012, [x - w, y0, x + w, y1], [x - w + 0.05, y0 + 0.05, x + w - 0.05, y1 - 0.05], IRON);
-    b.sheet([[x - w, y1, front], [x + w, y1, front], [x + w, y1 - 0.03, front + 0.24], [x - w, y1 - 0.03, front + 0.24]], IRON);
-    for (const s of [-1, 1]) {
-      b.bar([x + s * 0.3, low - 0.35, back - 0.03], [x + s * 0.3, high + 0.02, back - 0.03], 0.05, 0.06, IRON);
-      b.bar([x + s * 0.3, high, 0], [x + s * 0.3, high, back], 0.05, 0.05, IRON);
-    }
-    walker(b, x, (y0 + y1) / 2, front + 0.03, 0.82);
+  if (!signals) return;
+  for (const [x, phase, m] of LANE_MOONS) {
+    const [y, r] = [6.2, 0.62];
+    b.bar([x, y + r - 0.04, 0.3], [x, rise(x), 0.2], 0.06, 0.05, COPPER);
+    b.tube([x, y, 0.22], [x, y, 0.36], r, r, 16, COPPER);
+    b.disc([x, y, 0.36], [0, 0, 1], r, 16, BLACK);
+    b.disc([x, y, 0.22], [0, 0, -1], r, 16, IRON);
+    moon(b, x, y, 0.372, r, phase, m);
   }
 }
 
@@ -623,7 +631,7 @@ function footbridge(b: Builder): void {
       b.box(x0, y0, Math.min(s * from, s * to), x1, y1, Math.max(s * from, s * to), m, sides + f);
     };
     slab(-w, 9, w, 9.5, 1.42, 1.7, IRON, s > 0 ? 'xXyYz' : 'xXyYZ');
-    slab(-w, 9.53, w, 9.6, face, 1.66, light(1, 0.74, 0.42, 5), 'yY');
+    slab(-w, 9.53, w, 9.6, face, 1.66, light(...PEARL, 5), 'yY');
     slab(-w, sill - 0.12, w, sill, face, 1.66, CONCRETE, 'yY');
     slab(-w, lintel - 0.42, w, lintel - 0.36, face, 1.6, IRON, 'yY');
     for (let i = 0; i < bays; i++) {
@@ -657,18 +665,18 @@ function cables(b: Builder): void {
 
 function bin(b: Builder): void {
   b.tube([0, 0, 0], [0, 0.08, 0], 0.2, 0.2, 10, BLACK);
-  b.tube([0, 0.08, 0], [0, 0.82, 0], 0.23, 0.27, 10, GREEN);
+  b.tube([0, 0.08, 0], [0, 0.82, 0], 0.23, 0.27, 10, NAVY);
   b.tube([0, 0.82, 0], [0, 0.88, 0], 0.29, 0.29, 10, STEEL);
-  b.tube([0, 0.88, 0], [0, 1.02, 0], 0.29, 0, 10, GREEN);
+  b.tube([0, 0.88, 0], [0, 1.02, 0], 0.29, 0, 10, NAVY);
   for (const f of ['x', 'X'] as const) b.panel(f, f === 'x' ? -0.272 : 0.272, -0.08, 0.64, 0.08, 0.76, BLACK);
 }
 
 function cabinet(b: Builder): void {
   b.box(-0.21, 0, -0.46, 0.21, 0.1, 0.46, CONCRETE, 'xXzZ');
-  b.bevelBox(-0.23, 0.1, -0.5, 0.23, 1.3, 0.5, 0.04, GREEN);
+  b.bevelBox(-0.23, 0.1, -0.5, 0.23, 1.3, 0.5, 0.04, NAVY);
   for (const s of [-1, 1]) {
     const z = s * 0.235;
-    b.box(-0.25, 0.17, z - 0.215, -0.23, 1.2, z + 0.215, GREEN, 'xyYzZ');
+    b.box(-0.25, 0.17, z - 0.215, -0.23, 1.2, z + 0.215, NAVY, 'xyYzZ');
     for (const y of [0.98, 1.04, 1.1]) b.panel('x', -0.264, z - 0.14, y - 0.015, z + 0.14, y + 0.015, BLACK);
   }
   b.box(-0.28, 0.62, 0.05, -0.25, 0.78, 0.08, STEEL, 'xyYzZ');
@@ -696,8 +704,8 @@ function newsbox(b: Builder): void {
 
 function dumpster(b: Builder): void {
   const rim = 1.05;
-  b.taper(0, [-0.42, -0.8, 0.42, 0.8], rim, [-0.52, -0.87, 0.52, 0.87], DARK_GREEN, 'xXzZ');
-  b.box(-0.56, rim, -0.9, 0.56, rim + 0.07, 0.9, DARK_GREEN, 'xXzZ');
+  b.taper(0, [-0.42, -0.8, 0.42, 0.8], rim, [-0.52, -0.87, 0.52, 0.87], OXBLOOD, 'xXzZ');
+  b.box(-0.56, rim, -0.9, 0.56, rim + 0.07, 0.9, OXBLOOD, 'xXzZ');
   const lid = paint(METAL, 0.03, 0.035, 0.035);
   for (const s of [-1, 1]) {
     const z0 = s < 0 ? -0.89 : 0.015;
@@ -710,7 +718,7 @@ function dumpster(b: Builder): void {
     b.face([[x1, y, z0], [x0, y, z0], [x0, y + h, z0], [x1, y + h + 0.16, z0]], lid);
     b.box(-0.22, 0.62, s < 0 ? -0.98 : 0.8, 0.22, 0.76, s < 0 ? -0.8 : 0.98, IRON, s < 0 ? 'xXYz' : 'xXYZ');
   }
-  b.box(-0.55, 0.12, -0.05, -0.42, rim, 0.05, DARK_GREEN, 'xzZ');
+  b.box(-0.55, 0.12, -0.05, -0.42, rim, 0.05, OXBLOOD, 'xzZ');
 }
 
 function barrier(b: Builder): void {
@@ -735,28 +743,20 @@ function barrier(b: Builder): void {
   b.box(0.7, y1, -0.05, 0.88, y1 + 0.19, 0.05, light(1, 0.5, 0.12, 4), 'xXYzZ');
 }
 
+/** A round poster column with a lit drum and a copper dome. */
 function adPanel(b: Builder): void {
-  const [w, y0, y1, d] = [0.6, 0.35, 2.25, 0.12];
-  const inner: Rect = [-w + 0.06, y0 + 0.07, w - 0.06, y1 - 0.07];
-  const white = light(1, 0.97, 0.9, 2.6);
-  const ink = paint(METAL, 0.05, 0.055, 0.06);
-  const tint = paint(METAL, 0.3, 0.12, 0.06);
-  b.box(-w, y0, -d, w, y1, d, IRON, 'xXyY');
-  b.box(-0.55, 0, -0.2, 0.55, 0.06, 0.2, IRON, 'xXYzZ');
-  for (const x of [-0.4, 0.4]) b.box(x - 0.05, 0.06, -0.06, x + 0.05, y0, 0.06, IRON, 'xXzZ');
+  const glass = light(1, 0.88, 0.7, 0.9);
+  const [ink, red, blue] = [paint(METAL, 0.05, 0.055, 0.06), paint(METAL, 0.34, 0.05, 0.03), paint(METAL, 0.04, 0.09, 0.26)];
+  b.tube([0, 0, 0], [0, 0.42, 0], 0.62, 0.55, 12, IRON, 'b');
+  b.tube([0, 0.42, 0], [0, 2.3, 0], 0.5, 0.5, 12, glass);
+  b.tube([0, 2.3, 0], [0, 2.44, 0], 0.62, 0.62, 12, VERDIGRIS, 'a');
+  b.tube([0, 2.44, 0], [0, 2.86, 0], 0.62, 0.12, 12, COPPER, 'b');
+  // Posters: a disc or a wave under a line of print, on the sides that face the traffic.
   for (const s of [-1, 1]) {
     const f = s > 0 ? 'Z' : 'z';
-    const at = s * (d - 0.04);
-    b.border(f, s * d, [-w, y0, w, y1], inner, IRON);
-    b.niche(inner[0], inner[1], Math.min(at, s * d), inner[2], inner[3], Math.max(at, s * d), IRON, 'xXyY');
-    b.panel(f, at, ...inner, white);
-    const ad = (x0: number, v0: number, x1: number, v1: number, m: Paint): void => {
-      b.panel(f, at + s * 0.015, x0, v0, x1, v1, m);
-    };
-    ad(-0.38, 1.15, 0.12, 1.85, tint);
-    ad(0.2, 1.38, 0.38, 1.85, ink);
-    ad(-0.38, 0.86, 0.38, 0.94, ink);
-    ad(-0.38, 0.66, 0.05, 0.72, ink);
+    b.disc([0, 1.62, s * 0.51], [0, 0, s], 0.27, 12, s > 0 ? red : blue);
+    b.panel(f, s * 0.51, -0.28, 1.02, 0.28, 1.12, ink);
+    b.panel(f, s * 0.51, -0.28, 0.82, 0.08, 0.89, ink);
   }
 }
 
@@ -765,7 +765,7 @@ function shelter(b: Builder): void {
   const back = 0.68;
   b.box(-0.75, 2.5, -w, 0.75, 2.6, w, IRON);
   b.box(-0.78, 2.44, -w, -0.75, 2.66, w, STEEL, 'xXyYzZ');
-  b.box(-0.6, 2.45, -1.75, -0.5, 2.5, 1.75, light(1, 0.8, 0.52, 4), 'xXyzZ');
+  b.box(-0.6, 2.45, -1.75, -0.5, 2.5, 1.75, light(...PEARL, 4), 'xXyzZ');
   for (const z of [-w + 0.06, w - 0.06]) {
     b.box(-0.68, 0, z - 0.04, -0.6, 2.5, z + 0.04, IRON, 'xXzZ');
     b.sheet([[-0.1, 0.25, z], [back, 0.25, z], [back, 2.3, z], [-0.1, 2.3, z]], GLASS);
@@ -788,8 +788,8 @@ function kiosk(b: Builder): void {
   const open = 1;
   const deep = -0.3;
   b.box(-x - 0.03, 0, -z - 0.03, x + 0.03, 0.12, z + 0.03, IRON, 'xXYzZ');
-  b.box(-x, 0.12, -z, x, top, z, GREEN, 'XzZ');
-  b.border('x', -x, [-z, 0.12, z, top], [-open, y0, open, y1], GREEN);
+  b.box(-x, 0.12, -z, x, top, z, NAVY, 'XzZ');
+  b.border('x', -x, [-z, 0.12, z, top], [-open, y0, open, y1], NAVY);
   b.niche(-x, y0, -open, deep, y1, open, light(1, 0.66, 0.34, 0.4), 'yYzZ');
   b.panel('x', deep, -open, y0, open, y1, light(1, 0.72, 0.4, 1.5));
   b.box(-1.15, y0 - 0.05, -1.05, -x, y0 + 0.01, 1.05, STEEL, 'xyYzZ');
@@ -820,7 +820,7 @@ function kiosk(b: Builder): void {
   for (const s of [-z, z]) b.sheet([[out, low, s], [-x, low, s], [-x, high, s]], cloth);
   b.box(-1, top, -1.2, 1, 2.35, 1.2, IRON);
   b.box(-0.8, 2.35, -0.95, -0.55, 2.7, 0.95, PALE, 'xXYzZ');
-  for (const s of [-1, 1]) b.panel(s > 0 ? 'Z' : 'z', s * (z + 0.015), -0.6, 0.5, 0.6, 1.9, DARK_GREEN);
+  for (const s of [-1, 1]) b.panel(s > 0 ? 'Z' : 'z', s * (z + 0.015), -0.6, 0.5, 0.6, 1.9, OXBLOOD);
 }
 
 function treePlanter(b: Builder): void {
@@ -861,7 +861,7 @@ function treePlanter(b: Builder): void {
 const MODULE = 4;
 
 function guardRail(b: Builder): void {
-  const reflector = light(1, 0.62, 0.2, 1.6);
+  const reflector = light(...PEARL, 1.6);
   for (const y of [0.98, 0.62]) b.bar([0, y, -MODULE / 2], [0, y, MODULE / 2], 0.05, 0.07, STEEL);
   b.box(-0.05, 0, -0.04, 0.05, 1.06, 0.04, STEEL, 'xXYzZ');
   b.box(-0.04, 0.72, 0.042, 0.04, 0.88, 0.05, reflector, 'xZ');
@@ -919,13 +919,13 @@ function pipeBridge(b: Builder): void {
   for (let i = 0; i <= 5; i++) b.bar([-w + i * (w / 2.5), y, -0.7], [-w + i * (w / 2.5), y, 0.7], 0.1, 0.12, IRON);
 }
 
-/** A sagging cable with small warm bulbs. */
+/** A sagging cable with small bulbs. */
 function lightString(b: Builder): void {
   const at = (t: number): Vector3 => new Vector3(-10 + 20 * t, -1.1 * 4 * t * (1 - t), 0);
   b.sweep(Array.from({ length: 13 }, (_, i) => at(i / 12)), 0.02, 3, BLACK);
   for (let i = 1; i < 12; i++) {
     const p = at(i / 12);
-    b.box(p.x - 0.07, p.y - 0.2, -0.07, p.x + 0.07, p.y - 0.04, 0.07, light(1, 0.7, 0.38, 6), 'xXyzZ');
+    b.box(p.x - 0.07, p.y - 0.2, -0.07, p.x + 0.07, p.y - 0.04, 0.07, light(...PEARL, 6), 'xXyzZ');
   }
 }
 
@@ -937,7 +937,7 @@ function tunnelSection(b: Builder): void {
   const tile = paint(LAYER_OF.stone, 0.3, 0.31, 0.29);
   const band = paint(METAL, 0.3, 0.14, 0.03);
   const dark = paint(LAYER_OF.concrete, 0.1, 0.1, 0.1);
-  const cream = light(1, 0.86, 0.62, 7);
+  const pearl = light(...PEARL, 7);
   for (const s of [-1, 1]) {
     // Points run so that every face looks into the tunnel.
     const strip = (x0: number, y0: number, x1: number, y1: number, m: Paint, z0 = -h, z1 = h): void => {
@@ -968,12 +968,12 @@ function tunnelSection(b: Builder): void {
     b.face(s > 0 ? top : top.reverse(), PANELS);
     // Lamp, cable tray, pipe and a marker light above the walkway.
     b.box(s * lampX - 0.2, lampY, -1.7, s * lampX + 0.2, crown, 1.7, IRON, 'xXzZ');
-    b.box(s * lampX - 0.15, lampY - 0.03, -1.6, s * lampX + 0.15, lampY, 1.6, cream, 'xXyzZ');
+    b.box(s * lampX - 0.15, lampY - 0.03, -1.6, s * lampX + 0.15, lampY, 1.6, pearl, 'xXyzZ');
     const tray = [s * (wall - 0.32), s * wall].sort((p, q) => p - q);
     b.box(tray[0], 3.95, -h, tray[1], 4.03, h, STEEL, s > 0 ? 'xyY' : 'XyY');
     b.tube([s * (wall - 0.16), 4.35, -h], [s * (wall - 0.16), 4.35, h], 0.09, 0.09, 6, RUST);
     const x = s * (wall - 0.03);
-    b.box(Math.min(x, s * wall), 0.62, 1.7, Math.max(x, s * wall), 0.74, 2.3, light(1, 0.5, 0.12, 4), s > 0 ? 'xyYzZ' : 'XyYzZ');
+    b.box(Math.min(x, s * wall), 0.62, 1.7, Math.max(x, s * wall), 0.74, 2.3, light(...PEARL, 4), s > 0 ? 'xyYzZ' : 'XyYzZ');
   }
 }
 
@@ -1004,25 +1004,27 @@ function tunnelPortal(b: Builder): void {
     b.box(s * 13 - 0.4, 0, d, s * 13 + 0.4, top, d + 0.5, CONCRETE, 'xXZ');
   }
   b.box(-outer, top - 0.5, d, outer, top, d + 0.6, CONCRETE, 'yYZ');
-  b.box(-wall, crown + 0.35, d, wall, crown + 0.47, d + 0.08, light(1, 0.6, 0.24, 5), 'yYZ');
+  b.box(-wall, crown + 0.35, d, wall, crown + 0.47, d + 0.08, light(...PEARL, 5), 'yYZ');
 }
 
 /** Green arrows over the lanes. */
+/** The same moons over the lanes of a tunnel. */
 function laneSignal(b: Builder): void {
-  const mint = light(0.25, 1, 0.68, 3);
-  for (const x of [-4, 0, 4]) {
-    b.box(x - 0.4, 5.75, -0.1, x + 0.4, 6.55, 0.1, BLACK);
-    b.stroke(x, 6.42, x, 6.0, 0.09, 0.12, mint);
-    b.stroke(x - 0.2, 6.12, x + 0.02, 5.88, 0.09, 0.12, mint);
-    b.stroke(x - 0.02, 5.88, x + 0.2, 6.12, 0.09, 0.12, mint);
+  for (const [x, phase, m] of LANE_MOONS) {
+    const [y, r] = [6.05, 0.46];
+    b.tube([x, y, -0.06], [x, y, 0.1], r, r, 14, COPPER);
+    b.disc([x, y, 0.1], [0, 0, 1], r, 14, BLACK);
+    b.disc([x, y, -0.06], [0, 0, -1], r, 14, IRON);
+    b.box(x - 0.04, y + r - 0.02, -0.04, x + 0.04, 6.7, 0.04, IRON, 'xXzZ');
+    moon(b, x, y, 0.112, r, phase, m);
   }
 }
 
-/** Way out of the tunnel, on a wall facing +X: a green door in a pale surround under a lit sign. */
+/** Way out of the tunnel, on a wall facing +X: a door in a pale surround under a lit sign. */
 function exitDoor(b: Builder): void {
   const surround = paint(LAYER_OF.panels, 0.34, 0.36, 0.33);
-  const green = paint(METAL, 0.02, 0.16, 0.09);
-  const mint = light(0.25, 1, 0.68, 3);
+  const green = paint(METAL, 0.03, 0.11, 0.12);
+  const mint = light(0.5, 0.95, 0.9, 3);
   for (const s of [-1, 1]) b.box(0, 0.12, s * 1.5 - 0.45, 0.14, 3, s * 1.5 + 0.45, surround, 'XYzZ');
   b.box(0, 2.45, -1.05, 0.14, 3, 1.05, surround, 'XYy');
   b.box(0, 0.12, -1.05, 0.05, 2.45, 1.05, green, 'X');
@@ -1030,8 +1032,13 @@ function exitDoor(b: Builder): void {
   b.box(0.14, 2.52, -1.05, 0.17, 2.6, 1.05, mint, 'XYyzZ');
   // Sticks out from the wall, so that drivers can read it.
   b.box(0.1, 3.02, -0.07, 1, 3.78, 0.07, green, 'XYyzZ');
-  b.border('Z', 0.08, [0.1, 3.02, 1, 3.78], [0.15, 3.07, 0.95, 3.73], mint);
-  walker(b, 0.55, 3.4, 0.085, 0.62);
+  // An open arch and an arrow into it.
+  const arch = Array.from({ length: 9 }, (_, i) => [0.72 + Math.cos((i / 8) * Math.PI) * 0.17, 3.45 + Math.sin((i / 8) * Math.PI) * 0.2] as const);
+  for (const [i, [x, y]] of arch.slice(1).entries()) b.stroke(arch[i]![0], arch[i]![1], x, y, 0.05, 0.085, mint);
+  for (const x of [0.55, 0.89]) b.stroke(x, 3.12, x, 3.45, 0.05, 0.085, mint);
+  b.stroke(0.18, 3.36, 0.44, 3.36, 0.06, 0.085, mint);
+  b.stroke(0.34, 3.5, 0.47, 3.35, 0.06, 0.086, mint);
+  b.stroke(0.34, 3.22, 0.47, 3.37, 0.06, 0.086, mint);
 }
 
 /** Emergency telephone and extinguisher in an orange cabinet, on a wall facing +X. */
@@ -1062,7 +1069,7 @@ function parapet(b: Builder): void {
   b.box(0.24, -1.8, -half, 1, 0.02, half, CONCRETE, 'XYy');
   b.bar([0.05, 1.18, -half], [0.05, 1.18, half], 0.09, 0.11, STEEL);
   b.box(0.01, 0.8, -0.05, 0.09, 1.18, 0.05, STEEL, 'xXzZ');
-  b.box(-0.21, 0.5, -0.08, -0.13, 0.62, 0.08, light(1, 0.5, 0.12, 3), 'xYyzZ');
+  b.box(-0.21, 0.5, -0.08, -0.13, 0.62, 0.08, light(...PEARL, 3), 'xYyzZ');
 }
 
 function noiseWall(b: Builder): void {
@@ -1310,7 +1317,7 @@ function startGantry(b: Builder): void {
     b.box(x - 0.4, low - 0.02, 0.45, x + 0.4, low + 0.32, 0.6, BLACK);
     b.disc([x, low + 0.15, 0.615], [0, 0, 1], 0.12, 10, light(0.2, 1, 0.45, 5));
   }
-  b.box(-reach, low - 0.05, -0.1, reach, low - 0.01, 0.1, light(1, 0.86, 0.62, 5), 'yzZ');
+  b.box(-reach, low - 0.05, -0.1, reach, low - 0.01, 0.1, light(...PEARL, 5), 'yzZ');
 }
 
 /** Chequered line across the road, painted on. */
@@ -1355,7 +1362,7 @@ function grandstand(b: Builder): void {
   b.face([[-0.6, top + 0.5, half], [-0.6, top + 0.5, -half], [back + 0.2, top, -half], [back + 0.2, top, half]].reverse() as unknown as Vec[], IRON);
   b.face([[-0.6, top + 0.52, half], [-0.6, top + 0.52, -half], [back + 0.2, top + 0.02, -half], [back + 0.2, top + 0.02, half]] as unknown as Vec[], IRON);
   b.bar([back, top - 1.6, -half + 0.2], [0.2, top + 0.4, -half + 0.2], 0.1, 0.14, STEEL);
-  b.box(-0.5, top + 0.36, -half + 0.4, -0.35, top + 0.46, half - 0.4, light(1, 0.88, 0.68, 5), 'xXyzZ');
+  b.box(-0.5, top + 0.36, -half + 0.4, -0.35, top + 0.46, half - 0.4, light(...PEARL, 5), 'xXyzZ');
 }
 
 /** People in the seats of one stand, simple enough for hundreds: a coat, a head and sometimes a raised arm. */
@@ -1381,7 +1388,8 @@ function crowd(b: Builder): void {
 }
 
 /** Builds every part once; share the geometries between all instances. Axes and origins are per part. */
-export function createKit(): Kit {
+/** `fine` is false on low quality, where the largest parts get fewer sides. */
+export function createKit(fine = true): Kit {
   const make = (draw: (b: Builder) => void): BufferGeometry => {
     const builder = new Builder();
     draw(builder);
@@ -1434,6 +1442,7 @@ export function createKit(): Kit {
     tunnelSection: make(tunnelSection),
     tunnelPortal: make(tunnelPortal),
     laneSignal: make(laneSignal),
+    orrery: orreryGeometry(fine),
     exitDoor: make(exitDoor),
     conveyor: make(conveyor),
     pipeRack: make(pipeRack),

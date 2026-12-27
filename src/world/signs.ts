@@ -48,102 +48,89 @@ function arc(g: CanvasRenderingContext2D, x: number, y: number, r: number, from:
   g.stroke();
 }
 
+/** Trades of a port and a foundry. */
 function icon(g: CanvasRenderingContext2D, i: number, rng: Rng): void {
   switch (i % 8) {
-    case 0: // crescent
+    case 0: // half moon
+      arc(g, 0, 0, 38, 0, 2);
       g.beginPath();
-      g.arc(0, 0, 40, 0.35 * Math.PI, 1.65 * Math.PI);
-      g.arc(22, 0, 30, 1.45 * Math.PI, 0.55 * Math.PI, true);
+      g.arc(0, 0, 32, 0, Math.PI);
       g.fill();
       break;
-    case 1: // spiral
-      g.beginPath();
-      for (let a = 0; a < 5 * Math.PI; a += 0.2) g.lineTo(Math.cos(a) * a * 2.7, Math.sin(a) * a * 2.7);
-      g.stroke();
-      break;
-    case 2: // rings
-      g.lineWidth = 8;
-      for (const r of [12, 26, 41]) arc(g, 0, 0, r, 0, 2);
-      break;
-    case 3: // open ring with a dot
-      arc(g, 0, 0, 38, 0.2, 1.7);
-      g.beginPath();
-      g.arc(0, 0, 13, 0, 7);
-      g.fill();
-      break;
-    case 4: // steps
-      line(g, -40, 30, -14, 30, -14, 4, 12, 4, 12, -24, 40, -24);
-      break;
-    case 5: // eye
-      arc(g, 0, 22, 44, 1.2, 1.8);
-      arc(g, 0, -22, 44, 0.2, 0.8);
-      g.beginPath();
-      g.arc(0, 0, 11, 0, 7);
-      g.fill();
-      break;
-    case 6: // drop
-      g.beginPath();
-      g.arc(0, 12, 28, -0.15 * Math.PI, 1.15 * Math.PI);
-      g.lineTo(0, -42);
-      g.closePath();
-      g.stroke();
-      break;
-    default: { // rays
-      const n = 5 + rng.int(4);
-      for (let k = 0; k < n; k++) {
-        const a = (k / n) * Math.PI * 2;
-        line(g, Math.cos(a) * 16, Math.sin(a) * 16, Math.cos(a) * 41, Math.sin(a) * 41);
+    case 1: // three waves
+      for (const y of [-26, 0, 26]) {
+        arc(g, -20, y, 20, 1, 2);
+        arc(g, 20, y, 20, 0, 1);
       }
-    }
+      break;
+    case 2: // cogwheel
+      arc(g, 0, 0, 24, 0, 2);
+      for (let k = 0; k < 8; k++) line(g, Math.cos((k * Math.PI) / 4) * 28, Math.sin((k * Math.PI) / 4) * 28, Math.cos((k * Math.PI) / 4) * 42, Math.sin((k * Math.PI) / 4) * 42);
+      break;
+    case 3: // bell
+      arc(g, 0, -4, 28, 1, 2);
+      line(g, -28, -4, -34, 24, 34, 24, 28, -4);
+      dot(g, 0, 38, 8);
+      break;
+    case 4: // key
+      arc(g, 0, -24, 17, 0, 2);
+      line(g, 0, -7, 0, 42);
+      line(g, 0, 22, 20, 22);
+      line(g, 0, 40, 20, 40);
+      break;
+    case 5: // fish
+      arc(g, -8, 22, 38, 1.22, 1.78);
+      arc(g, -8, -22, 38, 0.22, 0.78);
+      line(g, 18, 0, 42, -20, 42, 20, 18, 0);
+      break;
+    case 6: // globe on its orbit
+      g.beginPath();
+      g.ellipse(0, 0, 44, 16, -0.5, 0, 7);
+      g.stroke();
+      dot(g, 0, 0, 14);
+      dot(g, 34, -26, 9);
+      break;
+    default: // flame of a lamp, leaning either way
+      g.scale(rng.chance(0.5) ? 1 : -1, 1);
+      arc(g, 0, 10, 28, -0.1, 1.1);
+      line(g, 26, 2, 4, -42, -8, -14, -20, -24, -27, 2);
   }
 }
 
+function dot(g: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  g.beginPath();
+  g.arc(x, y, r, 0, 7);
+  g.fill();
+}
+
+/** Letters are one or two bows, open to different sides, with dots that change their sound. */
 function letter(g: CanvasRenderingContext2D, rng: Rng): void {
-  const flip = rng.chance(0.5) ? -1 : 1;
-  g.scale(flip, 1);
-  const x = rng.pick([-24, -14, 0]);
-  switch (rng.int(5)) {
-    case 0:
-      line(g, x, -40, x, 38);
+  const turn = rng.int(4) * 0.5;
+  switch (rng.int(6)) {
+    case 0: // one wide bow
+      arc(g, 0, 0, 34, turn, turn + 1.25);
       break;
-    case 1:
-      line(g, x, -40, x, 20);
-      arc(g, x + 18, 20, 18, 0.4, 1);
+    case 1: // two bows back to back
+      arc(g, -30, 0, 27, 1.5, 2.5);
+      arc(g, 30, 0, 27, 0.5, 1.5);
       break;
-    case 2:
-      line(g, -30, -36, 28, -36, 28, 6);
+    case 2: // a wave
+      arc(g, 0, -19, 19, 0.5, 2);
+      arc(g, 0, 19, 19, 1.5, 3);
       break;
-    case 3:
-      arc(g, 0, 8, 28, 0.9, 2.1);
+    case 3: // a bow on a line
+      arc(g, 0, 4, 28, 1, 2);
+      line(g, -38, 34, 38, 34);
       break;
-    default:
-      line(g, -30, 34, 0, -36, 24, 10);
+    case 4: // two bows on top of each other
+      arc(g, 0, -6, 24, 1, 2);
+      arc(g, 0, 30, 24, 1, 2);
+      break;
+    default: // a ring with a tail
+      arc(g, 0, -12, 23, 0, 2);
+      arc(g, 23, 12, 23, 0.5, 1);
   }
-  const extra = 1 + rng.int(2);
-  for (let i = 0; i < extra; i++) {
-    const y = rng.pick([-22, -4, 14, 32]);
-    switch (rng.int(6)) {
-      case 0:
-        line(g, -30, y, 30, y);
-        break;
-      case 1:
-        line(g, x, y, 32, y - 14);
-        break;
-      case 2:
-        arc(g, 20, 20, 14, 0, 2);
-        break;
-      case 3:
-        line(g, 28, y - 12, 28, 38, 10, 38);
-        break;
-      case 4:
-        arc(g, 10, -16, 20, 1, 1.9);
-        break;
-      default:
-        g.beginPath();
-        g.arc(28, y * 0.8, 8, 0, 7);
-        g.fill();
-    }
-  }
+  for (const [x, y] of rng.pick([[[0, 0]], [[34, -34]], [[-34, -34], [34, -34]], [[0, 40]], [[-34, 36]], []] as const)) dot(g, x, y, 9);
 }
 
 const FRAGMENT = /* glsl */ `
@@ -160,20 +147,36 @@ float signBox(vec2 p, vec2 h, float r) {
   return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r;
 }
 
-/** An abstract advertising picture: a warm sky, a sun, ridges and one tall figure. */
-vec3 signPicture(vec2 uv, float seed) {
-  vec3 c = mix(vec3(1.0, 0.42, 0.12), vec3(0.42, 0.09, 0.05), smoothstep(0.1, 1.0, uv.y));
-  vec2 sun = uv - vec2(0.3 + 0.4 * cityHash(vec2(seed, 1.0)), 0.62);
-  c = mix(c, vec3(1.0, 0.8, 0.45), smoothstep(0.2, 0.19, length(sun * vec2(1.0, 1.25))));
-  for (int i = 0; i < 3; i++) {
-    float k = float(i);
-    float ridge = 0.42 - 0.13 * k + 0.16 * cityNoise(vec2(uv.x * (3.0 + k * 2.0) + seed, k));
-    c = mix(c, vec3(0.5, 0.13, 0.05) / (1.0 + k * 1.4), smoothstep(0.006, -0.006, uv.y - ridge));
+/** The outline of a sign: negative inside. h: half its size. */
+float signOutline(vec2 p, vec2 h, float shape) {
+  float side = min(h.x, h.y);
+  if (shape < 0.5) return signBox(p, h, side * 0.12);
+  if (shape < 1.5) return signBox(p, h, side);
+  if (shape < 2.5) return p.y > h.y - h.x ? length(p - vec2(0.0, h.y - h.x)) - h.x : signBox(p, h, 0.0);
+  if (shape < 3.5) {
+    float count = max(1.0, floor(max(h.x, h.y) / side + 0.5));
+    float pitch = 2.0 * max(h.x, h.y) / count;
+    vec2 q = h.y > h.x ? p : p.yx;
+    q.y = (fract((q.y + max(h.x, h.y)) / pitch) - 0.5) * pitch;
+    return length(q) - min(side, pitch * 0.5);
   }
-  float x = abs(uv.x - 0.62 + 0.03 * sin(uv.y * 9.0));
-  float body = smoothstep(0.006, -0.006, x - 0.1 * smoothstep(0.78, 0.3, uv.y) - 0.02) * step(uv.y, 0.7);
-  body = max(body, smoothstep(0.075, 0.07, length((uv - vec2(0.62, 0.74)) * vec2(1.0, 0.85))));
-  return mix(c, vec3(0.03, 0.02, 0.03), body);
+  return max(signBox(p, h, 0.0), (h.x - abs(p.x)) * 0.62 - (p.y + h.y) * 0.78);
+}
+
+/** A picture for a wall: a bright disc over dark water, with rings around it and its light on the waves. */
+vec3 signPicture(vec2 uv, float seed) {
+  vec3 disc = cityHash(vec2(seed, 3.0)) < 0.5 ? vec3(1.0, 0.16, 0.07) : vec3(1.0, 0.55, 0.08);
+  vec2 at = (uv - vec2(0.5 + 0.16 * (cityHash(vec2(seed, 1.0)) - 0.5), 0.63)) * vec2(1.0, 1.3);
+  float r = length(at);
+  vec3 c = mix(vec3(0.03, 0.09, 0.26), vec3(0.09, 0.26, 0.42), smoothstep(0.35, 1.0, uv.y));
+  c += vec3(0.1, 0.2, 0.34) * smoothstep(0.012, 0.004, abs(fract(r * 7.0) - 0.5) / 7.0) * step(0.24, r) * smoothstep(0.7, 0.3, r);
+  c = mix(c, disc, smoothstep(0.215, 0.205, r));
+  if (uv.y < 0.36) {
+    float wave = cityNoise(vec2(uv.x * 7.0 + seed, uv.y * 42.0));
+    float path = smoothstep(0.24, 0.02, abs(at.x) + 0.2 * (wave - 0.5));
+    c = mix(vec3(0.012, 0.035, 0.09), disc * 0.9, path * step(0.45, wave));
+  }
+  return c;
 }
 
 vec3 signAlbedo;
@@ -188,6 +191,7 @@ void signFace() {
   vec2 p = vec2(across * width, vSignPos.y * height);
   float build = vSign.y;
   float seed = vSign.x;
+  float shape = vSign.z;
   float power = vSignColor.a;
   vec3 tint = vSignColor.rgb;
   float px = max(fwidth(p.x), fwidth(p.y));
@@ -195,6 +199,8 @@ void signFace() {
   signEmissive = vec3(0.0);
   bool face = abs(n.y) < 0.5 && width > 0.45;
   if (!face) {
+    // Only a board has straight sides to show.
+    if (shape > 0.5) discard;
     signAlbedo = build < 0.5 ? tint * 0.25 : vec3(0.03);
     return;
   }
@@ -218,8 +224,8 @@ void signFace() {
   float cross_ = tall ? p.x : p.y;
   float shortSide = min(width, height);
   float longSide = max(width, height);
-  float margin = shortSide * 0.16;
-  float count = max(1.0, floor((longSide - 2.0 * margin) / (shortSide * 0.78)));
+  float margin = shortSide * (shape < 0.5 ? 0.16 : shape > 2.5 && shape < 3.5 ? 0.0 : 0.36);
+  float count = shape > 2.5 && shape < 3.5 ? max(1.0, floor(longSide / shortSide + 0.5)) : max(1.0, floor((longSide - 2.0 * margin) / (shortSide * 0.78)));
   float pitch = (longSide - 2.0 * margin) / count;
   float at = (along - margin) / pitch;
   float index = floor(at);
@@ -229,17 +235,19 @@ void signFace() {
   vec2 uvPixel = vec2(px) / pitch * ${(1 / CELLS).toFixed(4)};
   if (index >= 0.0 && index < count && abs(local.y) < 0.5) {
     vec4 k = cityHash4(vec2(index + 1.0, seed));
-    vec2 cellUv = tall ? vec2(local.y, -local.x) : vec2(local.x, local.y);
+    vec2 cellUv = (tall ? vec2(local.y, -local.x) : vec2(local.x, local.y)) * (shape > 2.5 && shape < 3.5 ? 1.5 : 1.0);
+    if (max(abs(cellUv.x), abs(cellUv.y)) > 0.5) cellUv = vec2(0.5);
     float id = index < 0.5 ? floor(k.x * ${ICONS}.0) : ${ICONS}.0 + floor(k.x * ${CELLS * CELLS - ICONS}.0);
     vec2 cell = vec2(mod(id, ${CELLS}.0), ${CELLS - 1}.0 - floor(id / ${CELLS}.0));
     vec2 uv = (cell + 0.5 + cellUv * 0.98) / ${CELLS}.0;
     ink = textureGrad(uGlyphs, uv, vec2(uvPixel.x, 0.0), vec2(0.0, uvPixel.y)).r;
     ink = smoothstep(0.3, 0.6, ink);
-    // A thin rule under the icon.
   }
-  if (tall && count > 3.0) ink = max(ink, smoothstep(px, 0.0, abs(at - 1.0) * pitch - 0.02) * step(abs(cross_), shortSide * 0.3));
+  // A thin rule under the icon.
+  if (tall && count > 3.0 && shape < 2.5) ink = max(ink, smoothstep(px, 0.0, abs(at - 1.0) * pitch - 0.02) * step(abs(cross_), shortSide * 0.3));
 
-  float border = signBox(p, h, shortSide * 0.06);
+  float border = signOutline(p, h, shape);
+  if (border > 0.0) discard;
   float dirt = 0.82 + 0.18 * cityNoise(p * 2.3 + seed) - 0.12 * cityNoise(vec2(p.x * 9.0 + seed, p.y * 0.6));
   // One sign in ten has a bad ballast and stutters in bursts. Another one in ten is partly dead.
   float bad = step(0.9, cityHash(vec2(seed, 5.0)));
