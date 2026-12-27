@@ -3,6 +3,7 @@ import { createAudio } from './audio';
 import { assistLevels } from './car/aids';
 import { updateChaseCamera } from './chaseCamera';
 import { Input } from './controls';
+import { createFinishLine } from './finishLine';
 import { createSession } from './session';
 import { Simulation } from './simulation';
 import { createSparks } from './sparks';
@@ -24,6 +25,7 @@ export function createGame(ctx: GameContext): GameModule {
     weather.puddle = ctx.uniforms.uWetness.value * ctx.wetness.puddleAt(sim.player.x, sim.player.s);
     return weather;
   });
+  const placeFinish = createFinishLine(ctx);
   const updateSparks = createSparks(ctx);
   const session = createSession(ctx, sim);
 
@@ -60,11 +62,12 @@ export function createGame(ctx: GameContext): GameModule {
       road.wet = stage.current >= 3 ? 1 : 0;
       sim.assists = assistLevels(ctx.preferences.assists);
       sim.step(dt, input.controls, params.autodrive, still);
-      session.step();
+      session.step(dt);
     },
     update(frame) {
       input.poll();
       updateChaseCamera(ctx, frame, sim.camera, comfort());
+      placeFinish(session.finish);
       updateSparks(frame);
       updateAudio(frame);
       if (sim.mode === 'playing') {
