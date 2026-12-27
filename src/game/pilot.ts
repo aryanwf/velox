@@ -9,14 +9,10 @@ import { laneWidth, nearestLane, type Lanes } from './lanes';
 /** The plan looks this many steps of this many seconds ahead. */
 const STEPS = 20;
 const STEP = 0.3;
-/** Steps a lane change takes on asphalt, and at most; both lanes have to be free for that long. */
+/** Steps a lane change takes; both lanes have to be free for that long. */
 const CHANGE = 4;
-const SLOWEST_CHANGE = 9;
 /** Steps that must be free to keep a speed. */
 const SOON = 13;
-/** On snow: seconds of its own sideways movement it allows for, and the share of an error it corrects at once. */
-const SNOW_LEAD = 0.4;
-const SNOW_CORRECTION = 0.3;
 /** Simulation steps between two plans. */
 const REPLAN = 10;
 /** Metres between the quick line and the lines beside it. */
@@ -80,14 +76,12 @@ export class Pilot {
   grip = 11.5;
   private speed = 0;
   private wait = 0;
-  /** Steps a lane change takes with this grip. */
-  private change = CHANGE;
   private rng = new Rng(1);
   /** Seconds left of not paying attention. */
   private dreaming = 0;
   private pace = 0;
   /** Bit per lane and step: taken by someone else. */
-  private readonly taken = new Uint8Array(STEPS + SLOWEST_CHANGE + 1);
+  private readonly taken = new Uint8Array(STEPS + CHANGE + 1);
 
   constructor(
     public style: PilotStyle,
@@ -109,9 +103,6 @@ export class Pilot {
   drive(self: Body, others: readonly Obstacle[]): Controls {
     const { style, route } = this;
     const lanes = this.lanesAt(self.s);
-    this.change = Math.min(SLOWEST_CHANGE, Math.round(CHANGE / Math.sqrt(this.grip / 11.5)));
-    // How hard it can brake, with a little kept for steering.
-    const stop = Math.min(7, this.grip * 0.7);
     this.goal = Math.min(this.goal, lanes.length - 1);
     this.dreaming = Math.max(0, this.dreaming - SIM_DT);
     const { line } = route;
@@ -138,18 +129,16 @@ export class Pilot {
     // Last resort: something is right in front and the plan did not see it coming.
     for (const o of others) {
       const gap = o.s - self.s - o.halfLength - self.halfLength;
-      if (o === self || o.s < self.s || gap > (stop < 7 ? 160 : 90)) continue;
+      if (o === self || o.s < self.s || gap > 90) continue;
       if (Math.abs(o.x + o.vx * 0.3 - self.x - self.vx * 0.3) > o.halfWidth + self.halfWidth + 0.15) continue;
       const closing = self.speed - o.speed;
-      if (closing > 0 && (closing * closing) / (2 * Math.max(0.5, gap - 2)) > stop) wanted = Math.min(wanted, o.speed - 2);
+      if (closing > 0 && (closing * closing) / (2 * Math.max(0.5, gap - 2)) > 7) wanted = Math.min(wanted, o.speed - 2);
       else if (gap < 5) wanted = Math.min(wanted, o.speed);
     }
 
     const c = this.controls;
     const ahead = self.s + self.speed * (route.closed ? 0.2 : 0.12);
-    // On snow a car answers late: it looks further ahead and corrects gently, or it swings wider with every correction.
-    const calm = clamp((9.5 - this.grip) / 4, 0, 1);
-    const off = (alone ? line!.offset(ahead) : this.goalAt(ahead)) - self.x - self.vx * calm * SNOW_LEAD;
+    const off = (alone ? line!.offset(ahead) : this.goalAt(ahead)) - self.x;
     // Sideways speed from which it can still stop in the lane.
     const sure = Math.sqrt(this.grip / 11.5);
     c.across = Math.sign(off) * Math.min((route.closed ? 3 : 6) * sure, Math.abs(off) * (route.closed ? 1.4 : 1.7) * sure * sure, Math.sqrt(0.5 * this.grip * sure * Math.abs(off)));
@@ -160,7 +149,6 @@ export class Pilot {
       c.curve = line.curvature(ahead) - line.track.curvature(ahead);
       if (alone) this.goal = nearestLane(lanes, self.x);
     }
-    if (calm > 0) c.across = self.vx + (c.across - self.vx) * (1 - calm * (1 - SNOW_CORRECTION));
     c.throttle = clamp((wanted - self.speed) * 0.4 + 0.5, 0, 1);
     c.brake = clamp((self.speed - wanted - 1) * 0.3, 0, 1);
     return c;
@@ -203,12 +191,12 @@ export class Pilot {
     const here = nearestLane(lanes, self.x);
     const free = (step: number, lane: number) => (taken[Math.min(step, STEPS)]! & (1 << lane)) === 0;
     /** Cost to be settled in a lane at a step, and the first lane the way there went to. */
-    const cost = Array.from({ length: STEPS + this.change + 1 }, () => lanes.map(() => Infinity));
-    const first = Array.from({ length: STEPS + this.change + 1 }, () => lanes.map(() => here));
+    const cost = Array.from({ length: STEPS + CHANGE + 1 }, () => lanes.map(() => Infinity));
+    const first = Array.from({ length: STEPS + CHANGE + 1 }, () => lanes.map(() => here));
     const moving = this.goal !== here || Math.abs(self.x - lanes[here]!) > 0.8;
     if (moving) {
       // Halfway between two lanes: finishing the change or going back both take a moment.
-      const toGoal = clamp(Math.ceil((Math.abs(self.x - lanes[this.goal]!) / laneWidth(lanes)) * this.change), 1, this.change);
+      const toGoal = clamp(Math.ceil((Math.abs(self.x - lanes[this.goal]!) / laneWidth(lanes)) * CHANGE), 1, CHANGE);
       cost[toGoal]![this.goal] = 0;
       first[toGoal]![this.goal] = this.goal;
       if (here !== this.goal) {
@@ -230,7 +218,7 @@ export class Pilot {
           goal = first[step]![lane]!;
         }
         const reach = (to: number, at: number, price: number) => {
-          if (at > STEPS + this.change || price >= cost[at]![to]!) return;
+          if (at > STEPS + CHANGE || price >= cost[at]![to]!) return;
           cost[at]![to] = price;
           first[at]![to] = step === 0 && !moving ? to : first[step]![lane]!;
         };
@@ -238,9 +226,9 @@ export class Pilot {
         for (const to of [lane - 1, lane + 1]) {
           if (to < 0 || to >= lanes.length) continue;
           let open = true;
-          for (let k = 0; k <= this.change && open; k++) open = free(step + k, to) && (k > this.change - 2 || free(step + k, lane));
+          for (let k = 0; k <= CHANGE && open; k++) open = free(step + k, to) && (k > CHANGE - 2 || free(step + k, lane));
           // Later changes cost a little less, so that it does not swerve before it has to.
-          if (open) reach(to, step + this.change, paid + 1 - step * 0.004);
+          if (open) reach(to, step + CHANGE, paid + 1 - step * 0.004);
         }
       }
     }
@@ -271,7 +259,7 @@ export class Pilot {
           if (Math.abs(x - lanes[lane]!) < wide + 0.25 || (drift !== 0 && Math.abs(o.x + drift - lanes[lane]!) < wide)) taken[step]! |= 1 << lane;
         }
       }
-      v += clamp(speed - v, -Math.min(8, this.grip * 0.8) * STEP, Math.min(4.5, this.grip * 0.45) * STEP);
+      v += clamp(speed - v, -8 * STEP, 4.5 * STEP);
       s += v * STEP;
     }
   }

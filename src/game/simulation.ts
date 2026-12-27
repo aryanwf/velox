@@ -19,9 +19,6 @@ import type { TrafficCar } from './trafficCar';
 import { TUNING } from './tuning';
 
 const CRUISE = 56;
-/** Metres ahead at which the grip of the road is read. */
-const HERE = [0] as const;
-const ICE_AHEAD = [0, 12, 25, 40] as const;
 const NEAR_MISS_GAP = 1.1;
 /** Metres between the edge of the road and the middle of an opponent's car on its line. */
 const RACE_CLEARANCE = 2.2;
@@ -106,7 +103,7 @@ export class Simulation implements SimState {
     this.lanes = lanesOf(road.track);
     this.corners = cornerSpeeds(road.track);
     const route: Route = { lanes: this.lanes, speed: this.corners };
-    this.me = new Racer(this.player, new Pilot({ pace: CRUISE, caution: 0.65, skill: road.track?.map === 'snow' ? 0.38 : 0.62 }, route), this.lanes);
+    this.me = new Racer(this.player, new Pilot({ pace: CRUISE, caution: 0.65, skill: road.track?.map === 'snow' ? 0.45 : 0.62 }, route), this.lanes);
     this.street = new Traffic(bus, road.track, (s) => this.corners(s, this.roadGrip * 0.45));
     this.reset(seed);
   }
@@ -203,19 +200,10 @@ export class Simulation implements SimState {
 
   /** Sideways acceleration that the tyres can hold on this road, m/s². */
   private measureGrip(): void {
-    // On snow the worst of what comes next counts, because ice is seen before it is reached.
-    const read = (x: number, s: number) => {
-      let friction = Infinity;
-      for (const ahead of this.road.track?.map === 'snow' ? ICE_AHEAD : HERE) {
-        this.road.under(ahead === 0 ? 0 : x, s + ahead, 30, this.patch);
-        mixGround(this.patch, this.dynamics.compound, this.ground);
-        friction = Math.min(friction, this.ground.friction);
-      }
-      return friction * 11.5;
-    };
-    this.roadGrip = read(this.player.x, this.player.s);
-    // Everywhere else the road is the same for all.
-    for (const { pilot, car } of this.racers) pilot.grip = this.road.track?.map === 'snow' ? read(car.x, car.s) : this.roadGrip;
+    this.road.under(0, this.player.s, 30, this.patch);
+    mixGround(this.patch, this.dynamics.compound, this.ground);
+    this.roadGrip = this.ground.friction * 11.5;
+    for (const { pilot } of this.racers) pilot.grip = this.roadGrip;
   }
 
   private updateFeel(dt: number): void {

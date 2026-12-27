@@ -8,7 +8,7 @@ import { Simulation } from '../../src/game/simulation';
 import { TrackSurface } from '../../src/game/surface';
 import { SnowField } from '../../src/world/snow/field';
 
-/** Values found by trying, over several seeds. Before them the car swung from side to side until it hit the edge. */
+/** Without the racing line it used to swing from side to side on snow, wider every time, until it hit the edge. */
 it('drives the whole snow stage on its own without a crash', () => {
   const track = loadTrack('whitepine');
   track.relief = new SnowField(track, new Rng(1).fork('snow-field')).relief;
