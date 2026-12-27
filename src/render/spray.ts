@@ -105,7 +105,7 @@ uniform float uGroundY[${MAX_VEHICLES}];
         vLight = min(sky, vec3(2.5)) * 0.9 + vec3(0.1, 0.105, 0.1) + tail * (hero ? 0.35 : 0.55);
 
         // White and rough, snow scatters everything that falls on it.
-        vLight = mix(vLight, min(sky, vec3(6.0)) * 0.95 + vec3(0.03, 0.034, 0.04) + tail * 0.4, powder);
+        vLight = mix(vLight, min(sky, vec3(3.0)) * 0.34 + vec3(0.03, 0.034, 0.04) + tail * 0.3, powder);
         // Mist is thin, but lit from all sides and from behind.
         if (mist) vLight *= mix(2.1, 1.0, powder);
         float water = uWet[id] * mix(pace * pace, min(1.0, 1.4 * pace), powder);
