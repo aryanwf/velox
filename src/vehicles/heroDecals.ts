@@ -4,7 +4,7 @@ import layout from './heroDecals.json';
 
 type Cell = keyof typeof layout.cells;
 
-/** Every number gets a plate of its own. */
+/** Every number has a plate of its own. */
 const plate = (number: string): string => `KV ${number.padStart(2, '0')}${10 + ((Number(number) * 37 + 23) % 90)}`;
 
 /**
