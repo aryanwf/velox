@@ -1,4 +1,4 @@
-import { CanvasTexture, Color, InstancedMesh, Matrix4, PlaneGeometry, SRGBColorSpace, type Material } from 'three';
+import { Color, InstancedMesh, Matrix4, PlaneGeometry, type Material } from 'three';
 import type { Track } from '../../core/track';
 import { lerpState, type GameContext, type SimState } from '../../core/types';
 import { LAYER } from '../../core/stages';
@@ -64,33 +64,4 @@ export function createFlashes(ctx: GameContext, track: Track, cameras: readonly 
     lamps.instanceMatrix.needsUpdate = true;
     lamps.instanceColor!.needsUpdate = true;
   };
-}
-
-/** Plate that announces a camera: a white camera on blue. */
-export function cameraPlate(): CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const g = canvas.getContext('2d')!;
-  g.fillStyle = '#0d4a94';
-  g.fillRect(0, 0, 256, 256);
-  g.strokeStyle = g.fillStyle = '#f3f6f8';
-  g.lineWidth = 8;
-  g.beginPath();
-  g.roundRect(12, 12, 232, 232, 20);
-  g.stroke();
-  g.beginPath();
-  g.roundRect(46, 92, 126, 84, 12);
-  g.fill();
-  g.beginPath();
-  for (const [x, y] of [[182, 120], [216, 96], [216, 172], [182, 148]] as const) g.lineTo(x, y);
-  g.fill();
-  g.fillRect(74, 72, 44, 20);
-  g.fillStyle = '#0d4a94';
-  g.beginPath();
-  g.arc(109, 134, 24, 0, Math.PI * 2);
-  g.fill();
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
 }

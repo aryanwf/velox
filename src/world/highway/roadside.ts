@@ -9,21 +9,24 @@ import type { Track } from '../../core/track';
 import type { GameContext, ParkedVehicle, SurfaceExtension } from '../../core/types';
 import { around, bindHighway, lightCode, NOISE, withoutPool, type HighwayUniforms } from './glsl';
 import { LapProps, type Prop } from './lapProps';
-import { CAMERA, cameraPlate } from './cameras';
+import { CAMERA } from './cameras';
 import type { Ground } from './ground';
 import { LapStrip } from './lapStrip';
 import { DECK_TOP, levelled, onRamp, railOpen, SERVICE_HALF, sheet, slipGeometry, type Junction } from './ramps';
-import { FORECOURT_GLOW, forecourt, forecourtSurface, parkAtServices, placeServices, pylonFace, servicesAt } from './service';
+import { FORECOURT_GLOW, forecourt, forecourtSurface, parkAtServices, placeServices, servicesAt } from './service';
 import { Oncoming } from './oncoming';
 import {
   bridgeTower, inTunnel, onRiver, portalBoxes, RIVER, TOWERS, TUBE_GLOW, TUBE_SURFACE, tubes, TUNNEL, tunnelLid, tunnelTube, valleyGeometry, valleyPlace,
 } from './landmarks';
 import { LAMP, VIEW, type CrossSection } from './section';
-import { signAtlas, SIGN_GRID, SIGN_SIZE, SIGNS } from './signs';
+import { cameraPlate, servicesBoard, signAtlas, SIGN_COLORS, SIGN_GRID, SIGN_SIZE, SIGNS } from './signs';
 import { groundHeight, type GroundAt } from './terrain';
 
 const STEEL = 0x5d6468;
 const DARK = 0x23282b;
+const HEATHER = Number.parseInt(SIGN_COLORS.heather.slice(1), 16);
+/** Painted steel of the sign arches. */
+const SLATE = 0x4a4152;
 const CONCRETE = 0x8b8a84;
 const SNOW = 0xc3ccd8;
 /** Clearance under a bridge, metres. */
@@ -112,34 +115,43 @@ const post = (bottom: number, top: number, height: number, x: number, y: number,
   paint(new CylinderGeometry(top, bottom, height, sides).translate(x, y + height / 2, z), hex);
 const merge = (parts: BufferGeometry[]) => mergeGeometries(parts)!;
 
-/** Arms reach out by `arms` metres, negative to the left. */
+/** Mast whose arms rise towards the lamps like wings. They reach out by `arms` metres, negative to the left. */
 function lampPost(arms: readonly number[]): BufferGeometry {
-  const parts = [post(0.14, 0.075, LAMP.height + 0.75, 0, -0.6, 0, STEEL), box(0.34, 0.9, 0.34, 0, 0.2, 0, STEEL)];
+  const parts = [post(0.15, 0.06, LAMP.height - 0.7, 0, -0.6, 0, STEEL), post(0.24, 0.17, 1.3, 0, -0.5, 0, DARK, 6)];
   for (const arm of arms) {
-    parts.push(box(Math.abs(arm), 0.09, 0.09, arm / 2, LAMP.height + 0.12, 0, STEEL));
-    parts.push(box(0.95, 0.12, 0.36, arm - Math.sign(arm) * 0.2, LAMP.height + 0.1, 0, DARK));
+    const side = Math.sign(arm);
+    const reach = Math.abs(arm) - 0.55;
+    // Two straight pieces, the outer one flatter, end in a long thin lamp.
+    const pieces = [[0, -1.5, reach * 0.45, -0.45], [reach * 0.45, -0.45, reach, 0.1]] as const;
+    for (const [x0, y0, x1, y1] of pieces) {
+      const piece = new BoxGeometry(Math.hypot(x1 - x0, y1 - y0) + 0.05, 0.1, 0.12).rotateZ(side * Math.atan2(y1 - y0, x1 - x0));
+      parts.push(paint(piece.translate((side * (x0 + x1)) / 2, LAMP.height + (y0 + y1) / 2, 0), STEEL));
+    }
+    parts.push(box(1.5, 0.07, 0.24, arm - side * 0.1, LAMP.height + 0.1, 0, DARK));
   }
   return merge(parts);
 }
 
-/** From the median to the outer verge over one carriageway, with a truss. x = 0 is its middle. */
+/** A shallow arch from the median to the outer verge, over one carriageway. x = 0 is its middle; signs hang in front of it. */
 function gantry(width: number): BufferGeometry {
   const parts: BufferGeometry[] = [];
   const half = width / 2;
-  for (const side of [-1, 1]) {
-    parts.push(box(0.42, 8.6, 0.42, side * half, 3.7, 0, STEEL), box(1.1, 0.5, 1.1, side * half, 0.1, 0, CONCRETE));
+  const height = (x: number) => 9.1 - 2 * (x / half) ** 2;
+  const steps = 14;
+  for (let i = 0; i < steps; i++) {
+    const [x0, x1] = [-half + (width * i) / steps, -half + (width * (i + 1)) / steps];
+    const [y0, y1] = [height(x0), height(x1)];
+    const turn = Math.atan2(y1 - y0, x1 - x0);
+    const long = Math.hypot(x1 - x0, y1 - y0) + 0.06;
+    const at = [(x0 + x1) / 2, (y0 + y1) / 2] as const;
+    parts.push(paint(new BoxGeometry(long, 0.42, 0.5).rotateZ(turn).translate(at[0], at[1], 0), SLATE));
+    parts.push(paint(new BoxGeometry(long, 0.05, 0.54).rotateZ(turn).translate(at[0], at[1] + 0.23, 0), SNOW));
   }
-  for (const y of [6.7, 7.9]) for (const z of [-0.45, 0.45]) parts.push(box(width, 0.14, 0.14, 0, y, z, STEEL));
-  const bays = Math.round(width / 1.6);
-  const bay = width / bays;
-  for (let i = 0; i <= bays; i++) {
-    const x = -half + bay * i;
-    for (const z of [-0.45, 0.45]) parts.push(box(0.07, 1.2, 0.07, x, 7.3, z, STEEL));
-    if (i === bays) break;
-    const brace = new BoxGeometry(0.06, Math.hypot(bay, 1.2), 0.06).rotateZ((i % 2 ? 1 : -1) * Math.atan2(bay, 1.2));
-    parts.push(paint(brace.translate(x + bay / 2, 7.3, 0.45), STEEL));
-  }
-  parts.push(box(width, 0.05, 0.8, 0, 6.6, 0, DARK), box(width, 0.08, 0.95, 0, 8.02, 0, SNOW));
+  // The legs widen towards the ground.
+  for (const side of [-1, 1]) parts.push(post(0.42, 0.24, 7.9, side * half, -0.6, 0, SLATE, 6), post(0.62, 0.55, 0.9, side * half, -0.5, 0, CONCRETE, 6));
+  // A tie that carries the panels.
+  parts.push(box(width - 0.4, 0.12, 0.12, 0, 6.72, 0.02, SLATE));
+  for (const x of [-0.6, -0.2, 0.2, 0.6]) parts.push(box(0.07, height(x * half) - 6.72, 0.07, x * half, (height(x * half) + 6.72) / 2, 0.02, SLATE));
   return merge(parts);
 }
 
@@ -207,7 +219,7 @@ function canopy(): BufferGeometry {
 }
 function canopyLight(): BufferGeometry {
   const { width, length, height } = CANOPY;
-  const parts = [box(width + 0.06, 0.28, length + 0.06, 0, height + 0.3, 0, 0xff6a12)];
+  const parts = [box(width + 0.06, 0.28, length + 0.06, 0, height + 0.3, 0, HEATHER)];
   for (const x of [-4.5, 0, 4.5]) for (const z of [-12, -4, 4, 12]) parts.push(box(1.1, 0.05, 1.1, x, height - 0.02, z, 0xffffff));
   return merge(parts);
 }
@@ -219,7 +231,7 @@ function shop(): BufferGeometry {
   ]);
 }
 function shopLight(): BufferGeometry {
-  const parts = [box(0.08, 0.5, 33, -7.75, 4.95, 0, 0xff6a12)];
+  const parts = [box(0.08, 0.5, 33, -7.75, 4.95, 0, HEATHER)];
   for (let z = -15; z <= 15; z += 2.5) parts.push(box(0.08, 2.9, 2.25, -6.55, 1.75, z, z > 6 ? 0x9a5a24 : 0xb58a52));
   for (let z = -12; z <= 12; z += 6) parts.push(box(2.6, 1.1, 0.08, -2 + (z % 4), 2.6, 17.05, 0x7a5a34));
   return merge(parts);
@@ -240,9 +252,9 @@ function cameraGantry(edge: number, lanes: readonly number[]): BufferGeometry {
   parts.push(paint(stay, STEEL));
   for (const lane of lanes) {
     const x = at(lane);
-    // The back, which the driver sees coming, is yellow; the lens looks after the car.
+    // The back, which the driver sees coming, has the colour of the exit signs; the lens looks after the car.
     parts.push(
-      box(0.5, 0.42, 0.8, x, CAMERA.housing, 0, 0xc9ced0), box(0.52, 0.44, 0.1, x, CAMERA.housing, 0.42, 0xe0a010),
+      box(0.5, 0.42, 0.8, x, CAMERA.housing, 0, 0xc9ced0), box(0.52, 0.44, 0.1, x, CAMERA.housing, 0.42, 0xe8b98a),
       box(0.56, 0.05, 1, x, CAMERA.housing + 0.24, -0.04, 0x2a2f33), box(0.1, 0.3, 0.1, x, CAMERA.housing + 0.33, 0, STEEL),
       box(0.22, 0.22, 0.06, x - 0.08, CAMERA.housing, -0.42, 0x0a0c0e),
     );
@@ -318,7 +330,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     lights.push({ s: s - 0.1, x: track.edge(s, 1) + 1.15, y: 0.98, scale: 0.2, color: reflector });
   }
   props('rail-posts', 380, box(0.1, 1, 0.14, 0, 0.25, 0, STEEL), solid, railPosts);
-  props('markers', 700, merge([box(0.12, 1.1, 0.1, 0, 0.5, 0, 0xc9ccca), box(0.125, 0.2, 0.105, 0, 0.92, 0, 0x101214)]), solid, markers);
+  props('markers', 700, merge([box(0.12, 1.1, 0.1, 0, 0.5, 0, 0xc9ccca), box(0.125, 0.2, 0.105, 0, 0.92, 0, 0x8a5f9a)]), solid, markers);
 
   // W-beam rails: a zigzag from the bottom up, as distance towards the road and height.
   const beam = [[0, 0.42], [0.07, 0.47], [0.07, 0.53], [0, 0.58], [0.07, 0.63], [0.07, 0.69], [0, 0.74]] as const;
@@ -454,7 +466,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     const shining = surfaces.standard({ color: 0, emissive: 0xffffff, emissiveIntensity: 1.6, vertexColors: true }, 'none', undefined, 'rigid');
     props('services-canopy-light', VIEW.ahead, canopyLight(), shining, placed.canopy, LAYER.DETAIL);
     props('services-shop-light', VIEW.ahead, shopLight(), shining, placed.shop, LAYER.DETAIL);
-    const face = pylonFace();
+    const face = servicesBoard();
     const pylon = surfaces.standard({ map: face, emissiveMap: face, emissive: 0xffffff, emissiveIntensity: 0.9, side: DoubleSide }, 'none', undefined, 'rigid');
     props('services-pylon', VIEW.ahead, new PlaneGeometry(3.2, 12.8).translate(0, 8, 0), pylon, placed.pylon, LAYER.DETAIL);
     props('services-lamps', VIEW.ahead, post(0.12, 0.08, 10.2, 0, -0.3, 0, STEEL), solid, placed.lampPosts);
