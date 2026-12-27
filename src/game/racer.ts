@@ -52,6 +52,8 @@ export function createRivalState(id: number, { name, kind, config }: RivalOption
 /** One racing car and its driver's fate: the player, an opponent or the police. All of them obey the same physics. */
 export class Racer {
   readonly car: Car;
+  /** Seconds it has not got anywhere. */
+  still = 0;
   /** Seconds until the driver can act again after a hard hit. */
   private stunned = 0;
   /** 0..1 share of the slipstream it is in. */
