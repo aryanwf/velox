@@ -1,4 +1,4 @@
-# Vehicles: handover (updated 27 Dec, 13:35)
+# Vehicles: handover (updated 27 Dec, 16:00)
 
 Owner of `src/vehicles/`, `tools/blender/`, `tests/vehicles/`. A second agent, the traffic builder, works on `tools/blender/traffic/`, `traffic*.ts` and `assets/traffic/`.
 
@@ -7,14 +7,13 @@ Owner of `src/vehicles/`, `tools/blender/`, `tests/vehicles/`. A second agent, t
 **Branches and worktrees** (`C:\Users\xd\dev\neon-street-racer-…`)
 | Worktree | Branch | State |
 |---|---|---|
-| `muscle` | `feat/live-cockpits` | PR #194, measured, ready to merge. `feat/cockpits` is its forerunner and can go |
-| traffic builder | `feat/hatch-shape` | new body for the rally hatch; last export runs, then the PR to the first reviewer. When it and #194 are both on main: `CABINS.hatch.outside` in `cockpit.ts` becomes `[0.868, 0.988, -0.431]` |
-| `damage` | `feat/visible-damage`, then `feat/loose-parts` | traffic builder: works; adapt to the new Tessark, hatch and coupe, and measure the first frame with rivals (4.9 s without, 12.5 s with, before the loop in the cracks was taken out) |
-| `saloon` | `feat/hyper` | hypercar, exported; comes last. Merge main; Gameplay settled its physics in #177; needs its row in `CABINS` (there already) and `perModel` |
-| `vehicles` | `feat/rally-dress` | stickers for hatch and saloon. The hatch takes its part along; what remains is the saloon's part and one export of the saloon |
-| `rivals`, `tessark`, `traffic`, `police`, `lorry` | | merged; free |
+| `hatch` | `feat/hatch-shape` | PR #201: new body for the rally hatch |
+| `damage` | `feat/car-damage`, then `feat/loose-parts` | traffic builder: rebuilt on main; pictures on the new bodies and the time of the first frame with rivals are still to come, then the PR |
+| `vehicles` | `feat/saloon-stickers` | stickers on the rally saloon, on top of the hatch; export waits in lane 1 |
+| `saloon` | `feat/hyper` | hypercar, exported and up to date with main; comes last |
+| `rivals`, `tessark`, `muscle`, `traffic`, `police`, `lorry` | | merged; free |
 
-**Next, in order:** hatch PR; one comparison of rear and side views of Tessark and hatch with the supplied footage; damage and loose parts; hypercar; stickers on the saloon.
+**Next, in order:** visible damage, loose parts, stickers on the saloon, hypercar. #186 (cars on demand) is open and touches the same files.
 
 **Building a car:** `blender --background --factory-startup --python tools/blender/h7.py -- [--views chase,front34,side,cockpit] [--export]`, the same with `hatch.py`. Previews go to `%TEMP%\opencode\<car>`, the GLB to `src/vehicles/assets/`. Shared: `carlib.py` (panels, GPU check, masks, lighter copies, export), `road.py` (wheels, arches, brakes, cockpit). A new car needs its script, a decals JSON, an entry in `BUILT_MODELS`, `TYRES` in `rivals.ts`, points in `PLAYER_ATTACH` and an entry in `cars.ts`. `rally.py` with `shell.py` is the best one to copy. Cycles runs on the GPU only (`require_gpu`), by the user's order.
 
@@ -24,7 +23,7 @@ Owner of `src/vehicles/`, `tools/blender/`, `tests/vehicles/`. A second agent, t
 
 **Shaders:** `heroMaterial.ts` holds the paint. Zones come from the second UV set, wear masks from the third. Rivals use the same code rewritten by `fromFleet()`, with a row per car in a texture. No `discard` in shared paint: it cost 1 ms.
 
-**Original work only:** no mention of other games, outside pictures or real makes, in code, logs, commits or PRs, and no invented company names either: several turned out to exist. Lettering uses plain words. The supplied pictures are not to be opened again; the lead allows one comparison of rear and side views at the very end. Don't call a car an original design before that. Never force-push a branch with an open PR.
+**Original work only:** no mention of other games, outside pictures or real makes, in code, logs, commits or PRs, and no invented company names either: several turned out to exist. Lettering uses plain words.  Never force-push a branch with an open PR.
 
 **Traps:** look at a picture before describing it. Check that a push arrived; reviewers commit to our branches. After `stepTo`, draw counts include six probe faces. Physics roll, pitch and travel are relative to the road plane (`stance.ts`).
 
