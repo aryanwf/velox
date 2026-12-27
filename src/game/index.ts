@@ -1,4 +1,4 @@
-import { CAMERA_VIEWS, savePreferences } from '../core/preferences';
+import { CAMERA_VIEWS, savePreferences, type CameraView } from '../core/preferences';
 import { roadCondition } from '../core/roadCondition';
 import type { GameContext, GameModule } from '../core/types';
 import { createAudio } from './audio';
@@ -8,6 +8,7 @@ import { Input } from './controls';
 import { createFinishLine } from './finishLine';
 import { LookAround } from './lookAround';
 import { createSession } from './session';
+import { placeRoadside } from './roadside';
 import { PhotoCamera, savePicture } from './photo';
 import { Simulation } from './simulation';
 import { createSparks } from './sparks';
@@ -69,6 +70,7 @@ export function createGame(ctx: GameContext): GameModule {
     ui: session,
     step(dt, still) {
       sim.assists = assistLevels(ctx.preferences.assists);
+      if (!still && session.replaying(dt)) return input.read();
       if (!still && !scripted && session.rewinding(input.holds('rewind'))) return input.read();
       sim.step(dt, input.controls, params.autodrive, still);
       input.read();
@@ -77,7 +79,10 @@ export function createGame(ctx: GameContext): GameModule {
     update(frame) {
       input.poll();
       const playing = sim.mode === 'playing' && !scripted;
-      if (input.took('camera') && playing) {
+      const { replay } = session.view;
+      const pressed = input.took('camera');
+      if (pressed && replay) session.actions.nextReplayCamera!();
+      if (pressed && playing) {
         const { preferences } = ctx;
         preferences.cameraView = CAMERA_VIEWS[(CAMERA_VIEWS.indexOf(preferences.cameraView) + 1) % CAMERA_VIEWS.length]!;
         savePreferences(preferences);
@@ -89,11 +94,13 @@ export function createGame(ctx: GameContext): GameModule {
       }
       photo.active = session.view.photo === true;
       // Behind the menus the car is always seen from outside.
-      const view = playing || sim.mode === 'paused' ? ctx.preferences.cameraView : 'chase';
+      const watched = replay && replay.camera !== 'roadside' ? (replay.camera as CameraView) : 'chase';
+      const view = playing || sim.mode === 'paused' ? ctx.preferences.cameraView : watched;
       if (photo.active) {
         photo.place(ctx, frame, looking.yaw, looking.lift);
         if (session.shot()) savePicture(canvas);
-      } else updateCamera(ctx, frame, sim.camera, comfort(), { view, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
+      } else if (replay?.camera === 'roadside') placeRoadside(ctx, frame);
+      else updateCamera(ctx, frame, sim.camera, comfort(), { view, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
       placeFinish(session.finish);
       updateSparks(frame);
       updateAudio(frame);

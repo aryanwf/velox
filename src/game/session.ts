@@ -1,7 +1,8 @@
 import { isWet, roadCondition, type RoadCondition } from '../core/roadCondition';
 import type { MapId } from '../core/track';
 import type { GameContext } from '../core/types';
-import type { Assists } from '../core/preferences';
+import { SIM_DT } from '../core/config';
+import { CAMERA_VIEWS, type Assists } from '../core/preferences';
 import { TRACKS } from '../core/tracks';
 import { PHOTO_RANGE, type EventInfo, type Figure, type GameUi, type MapMarker, type RaceSetup, type ResultsView, type SessionView, type UiView, type PhotoSettings } from '../core/ui';
 import { bonusOf, gainOf, lockOf, mostHelp, reward } from './career/career';
@@ -10,6 +11,7 @@ import { createDashboard } from './dashboard';
 import { DIFFICULTIES, EVENTS, MODES, TRACK_INFOS } from './events';
 import type { Mutable, Outcome, Rules } from './modes/rules';
 import { validGhost, type GhostStore } from './modes/timeTrial';
+import { Recording, Replay } from './replay';
 import { Rewind } from './rewind';
 import { loadSave, storeSave } from './save';
 import { saveFiles } from './saveFile';
@@ -17,6 +19,8 @@ import { COMBO_SECONDS, type Simulation } from './simulation';
 
 const FREE_RUN = MODES[0].id;
 const STANDARD = 'steady';
+/** Those beside the road first, then the ones of the player. */
+export const REPLAY_CAMERAS = ['roadside', ...CAMERA_VIEWS] as const;
 
 const PHOTO_START: PhotoSettings = { distance: 6, lens: 38, tilt: 0 };
 
@@ -27,6 +31,8 @@ export interface Session extends GameUi {
   rewinding(wanted: boolean): boolean;
   /** Distance of the finish line of the running mode. */
   readonly finish: number | null;
+  /** Call before each simulation step. True while the last run is shown again instead. */
+  replaying(dt: number): boolean;
   /** The camera of photo mode, as the interface has set it. */
   readonly photoCamera: { -readonly [K in keyof PhotoSettings]: PhotoSettings[K] };
   /** Whether the player has asked for a picture since the last call. */
@@ -115,12 +121,18 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     get reputation() {
       return save.reputation;
     },
+    get replay() {
+      return replay.active ? { now: replay.now, of: recording.seconds, camera: REPLAY_CAMERAS[replayCamera]! } : null;
+    },
   } satisfies UiView;
 
   const dashboard = createDashboard(() => sim.dynamics);
   const trackInfo = TRACK_INFOS.find((t) => t.id === track.id) ?? null;
   const markers: Mutable<MapMarker>[] = [];
   const rewind = new Rewind(sim);
+  const recording = new Recording(sim);
+  const replay = new Replay(sim, recording);
+  let replayCamera = 0;
   /** When the player last crashed or spun, in simulation time. */
   let troubled = -Infinity;
   /** Rewinds used in this run, and how many are allowed; null is as many as wanted. */
@@ -160,6 +172,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
 
   const begin = (next: Run) => {
     run = next;
+    replay.stop();
     rewind.clear();
     rewind.rules = ctx.preferences.assists.rewind === 'on' ? (next.rules.memory ?? null) : null;
     troubled = -Infinity;
@@ -170,6 +183,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     // First the road: the grid and the opponents' speeds are worked out for its grip.
     surface = surfaceOf(track.map, prepareRoad());
     next.rules.start(sim, { track, seed: ctx.params.seed, level: next.level });
+    recording.clear();
     sim.mode = 'playing';
     help = null;
     topSpeed = bestCombo = 0;
@@ -246,6 +260,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       place: outcome.place,
       headline: { ...outcome.headline, record },
       rewinds,
+      replay: recording.seconds > 0,
       figures: [...outcome.figures, ...every.filter((f) => !known.has(f.label))],
       rewards: paid,
       nextDifficulty: next,
@@ -260,6 +275,11 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
 
   const session: Session = {
     view,
+    replaying(dt) {
+      if (!replay.active) return false;
+      replay.step(dt);
+      return true;
+    },
     get finish() {
       return view.session && run ? run.rules.finish : null;
     },
@@ -274,7 +294,9 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       if (sim.mode !== 'playing' || !session || !rewind.rules) return false;
       const before = rewind.active;
       const left = allowed === null ? null : allowed - rewinds;
+      const { time } = sim;
       const running = rewind.step(wanted && (before || left !== 0));
+      if (before && running) recording.cut(Math.round((time - sim.time) / SIM_DT));
       if (!before && rewind.active) rewinds++;
       if (left === 0 && running) {
         session.rewind = null;
@@ -294,7 +316,10 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       const outcome = run.rules.step(sim, dt);
       show();
       if (outcome) end(outcome);
-      else if (!view.session.grid) rewind.record();
+      else if (!view.session.grid) {
+        rewind.record();
+        recording.record();
+      }
     },
     actions: {
       start,
@@ -303,6 +328,14 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         if (!view.session?.grid) return;
         view.session.grid = null;
         run!.rules.launch?.();
+      },
+      replay(on) {
+        if (!on || !view.results) return replay.stop();
+        replayCamera = 0;
+        replay.start();
+      },
+      nextReplayCamera() {
+        replayCamera = (replayCamera + 1) % REPLAY_CAMERAS.length;
       },
       restart() {
         if (!run) return start(FREE_RUN);
@@ -337,6 +370,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         if (view.session && run) end(run.rules.stop(sim), true);
       },
       quit() {
+        replay.stop();
         view.session = view.results = null;
         sim.reset(ctx.params.seed);
         sim.mode = 'menu';
