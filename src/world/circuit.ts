@@ -41,10 +41,16 @@ const within = (track: Track, s: number, from: number, to: number) => {
 
 const outer = (c: Corner): Side => (c.angle > 0 ? -1 : 1);
 
+/** Corners that can matter to a chunk: braking boards stand up to 150 m before one. */
+function nearCorners(track: Track, place: number): readonly Corner[] {
+  const middle = (place + 0.5) * CHUNK_LENGTH;
+  return racingCorners(track).filter((c) => within(track, middle, c.from - 200, c.to + 100));
+}
+
 export function raceZones(track: Track | undefined, place: number): RaceZones {
   if (!track) return NO_RACE;
-  const corners = racingCorners(track);
-  if (corners.length === 0) return NO_RACE;
+  if (racingCorners(track).length === 0) return NO_RACE;
+  const corners = nearCorners(track, place);
   const at = (z: number) => place * CHUNK_LENGTH - z;
   const middle = (place + 0.5) * CHUNK_LENGTH;
   const straight = !corners.some((c) => within(track, middle, c.from - 48, c.to + 56));
@@ -66,8 +72,8 @@ export function planRace(
   person: (rng: Rng, x: number, z: number, yaw: number) => void,
 ): void {
   if (!track) return;
-  const corners = racingCorners(track);
-  if (corners.length === 0) return;
+  if (racingCorners(track).length === 0) return;
+  const corners = nearCorners(track, place);
   const start = place * CHUNK_LENGTH;
   const kerb = ROAD.halfWidth;
   const y = ROAD.kerbHeight;

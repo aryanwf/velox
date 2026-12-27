@@ -33,7 +33,7 @@ const TILE = 512;
 export const MAX_RIVALS = COLUMNS * ROWS;
 
 /** Metres: the middle version up to here, the far one beyond. */
-const NEAR = 28;
+const NEAR = 20;
 
 /** Meshes of the model that move with a wheel; the rest is one piece. */
 const WHEEL = /^(rims|tyres|disc|caliper)_(?:stock_)?([FR])$/;

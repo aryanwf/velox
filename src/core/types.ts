@@ -3,6 +3,8 @@ import type {
   IUniform,
   Material,
   Matrix4,
+  MeshDepthMaterial,
+  MeshDepthMaterialParameters,
   MeshStandardMaterial,
   MeshStandardMaterialParameters,
   Object3D,
@@ -109,8 +111,6 @@ export interface PlayerState extends VehicleState {
   reversing?: boolean;
   /** 0..1, flame at the exhausts: overrun pops, gear changes, boost. */
   exhaustFlame?: number;
-  /** How far the pods lean into a turn, radians, + leans right. Follows `steer` when absent. */
-  podTilt?: number;
   /** 0 intact .. 1 wrecked, lasting. Drives scratches, dents and loose parts. */
   damage: number;
 }
@@ -264,6 +264,11 @@ export interface SharedUniforms {
   readonly uWetness: IUniform<number>;
   /** Tileable, sampled with world xz / PUDDLE_TILE. */
   readonly uPuddleMap: IUniform<Texture | null>;
+  /**
+   * Where tyres went, for every car: red is the depth pressed into snow, green the place across the tyre, blue rubber,
+   * alpha water pushed aside. Read it through nsrTracks() in a standard surface.
+   */
+  readonly uTyreTracks: IUniform<Texture | null>;
   readonly uReflectionMap: IUniform<Texture | null>;
   readonly uReflectionMatrix: IUniform<Matrix4>;
   /** 0 below stage 3. */
@@ -293,6 +298,8 @@ export type WetKind =
 export interface SurfaceExtension {
   /** Unique per variant of the code; materials with the same key share a program. */
   readonly key: string;
+  /** The material's emissive parts are a vehicle's own lights: they shine by day as well. Street lamps and signs do not. */
+  readonly ownLights?: boolean;
   patch(shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms' | 'vertexShader' | 'fragmentShader'>): void;
 }
 
@@ -313,6 +320,8 @@ export interface SurfaceFactory {
   standard(params: MeshStandardMaterialParameters, wet?: WetKind, extension?: SurfaceExtension, placement?: Placement): MeshStandardMaterial;
   /** Stage 0: plain diffuse colour, no textures. */
   flat(color: number | Color, options?: { map?: Texture; vertexColors?: boolean }, placement?: Placement): Material;
+  /** Depth of a shadow caster. It must be placed, and changed by the extension, exactly like its visible material. */
+  depth(extension?: SurfaceExtension, placement?: Placement, params?: MeshDepthMaterialParameters): MeshDepthMaterial;
   /** Adds the road bend to any other built-in three.js material. Required for everything placed along the street. */
   bend<T extends Material>(material: T, placement?: Placement): T;
 }
@@ -374,7 +383,7 @@ export interface WorldModule {
   dispose?(): void;
 }
 
-/** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero, ground traffic and the flyers in the sky. */
+/** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero and traffic. */
 export interface VehiclesModule {
   readonly hero: Object3D;
   /** The config now shown. Change it with applyConfig, not in place. */

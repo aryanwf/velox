@@ -1,12 +1,10 @@
 import { lerpState, type GameContext, type ParkedVehicle, type VehiclesModule } from '../core/types';
 import { defaultVehicleConfig, parseVehicleConfig, VEHICLE_MODELS } from '../core/vehicleConfig';
-import { createFlyers } from './flyers';
 import { createGarage } from './garage';
 import { CAR_MODELS } from './carModels';
 import { createHero } from './hero';
 import { createRivals } from './rivals';
 import { createTraffic } from './traffic';
-import { createTrafficMaterials } from './trafficMaterial';
 
 const MAX_TRAFFIC = 64;
 
@@ -15,9 +13,7 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
   const updateRivals = createRivals(ctx, CAR_MODELS.h7);
   const hero = createHero(ctx);
   ctx.scene.add(hero.group);
-  const trafficMaterials = createTrafficMaterials(ctx);
-  const updateTraffic = createTraffic(ctx, trafficMaterials, MAX_TRAFFIC);
-  const updateFlyers = ctx.track.map === 'city' ? createFlyers(ctx, trafficMaterials) : null;
+  const updateTraffic = createTraffic(ctx, MAX_TRAFFIC);
 
   const garage = createGarage(ctx, hero.studio, hero.carInverse);
   // For screenshots: ?garage=yaw,pitch,distance&car=hatch&parts=rims:mesh,tyres:rally&snow=0.8
@@ -52,7 +48,6 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
       hero.update(player, x, ctx.space.toZ(s), yaw, s, frame.time);
       updateTraffic(frame, parked);
       updateRivals(frame);
-      updateFlyers?.(frame);
       garage.pose(hero.group);
     },
   };
