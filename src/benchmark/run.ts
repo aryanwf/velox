@@ -6,7 +6,7 @@ import { CardTimer, type TimerExtension } from './cardTimer';
 import { compareRun } from './compareRun';
 import { DIFFICULTY, keepCarry, sceneAddress, SCENES, startAddress, type Carry } from './plan';
 import { browserName, type Machine, type Measured, type SceneResult } from './report';
-import { padPresses, resultScreen, runningBox } from './screen';
+import { failedBox, padPresses, resultScreen, runningBox } from './screen';
 import { leave, page, VERSION, type BenchmarkPage } from './setup';
 import { averageFps, fasterThanRefresh, lowFps, mean, percentile, spread } from './stats';
 
@@ -217,4 +217,14 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
   requestAnimationFrame(tick);
 }
 
-export const benchmark: Benchmark | null = page && { size: [page.options.width, page.options.height, 1], run: (host) => (page!.options.compare ? void compareRun(page!, host) : run(page!, host)) };
+function comparison(of: BenchmarkPage, host: BenchmarkHost): void {
+  compareRun(of, host).catch((error: unknown) => {
+    console.error(error);
+    failedBox(leave);
+    // Stills the sound of the engine.
+    host.game.ui.actions.pause();
+    host.drawFrame();
+  });
+}
+
+export const benchmark: Benchmark | null = page && { size: [page.options.width, page.options.height, 1], run: (host) => (page!.options.compare ? comparison(page!, host) : run(page!, host)) };

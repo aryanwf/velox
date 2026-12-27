@@ -133,3 +133,8 @@
 .benchmark-viewer p span {
   white-space: nowrap;
 }
+
+.benchmark-running small {
+  display: block;
+  color: var(--text-soft);
+}

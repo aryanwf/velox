@@ -2,16 +2,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BenchmarkHost } from '../../src/benchmark/run';
 import { FixedClock } from '../../src/core/loop';
 
-const shown = vi.hoisted(() => ({ kept: [] as string[] }));
+const shown = vi.hoisted(() => ({ kept: [] as string[], compare: false, failed: 0 }));
 vi.mock('../../src/benchmark/screen', () => ({
   padPresses: () => () => [],
   runningBox: () => ({ show() {}, remove() {} }),
   resultScreen: vi.fn(),
+  failedBox: () => shown.failed++,
 }));
 vi.mock('../../src/benchmark/setup', () => ({
   VERSION: 'abc',
   leave: vi.fn(),
-  page: { options: { quality: 'high', width: 1920, height: 1080, warmup: 0.2, seconds: 0.5, compare: false, settle: 0, trials: [] }, carry: { results: [], machine: null, restarted: false } },
+  page: { options: { quality: 'high', width: 1920, height: 1080, warmup: 0.2, seconds: 0.5, get compare() { return shown.compare; }, settle: 0, trials: [] }, carry: { results: [], machine: null, restarted: false } },
 }));
 
 afterEach(() => vi.unstubAllGlobals());
@@ -69,6 +70,25 @@ describe('a scene of the benchmark', () => {
     const result = await drive((game, frame) => frame === 25 && (game.sim.mode = 'paused'));
     expect(result.problem).toContain('not a normal result');
     expect(result.frames).toBe(25);
+  });
+
+  it('says so on screen when a comparison throws', async () => {
+    shown.compare = true;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {} });
+    vi.stubGlobal('location', { pathname: '/' });
+    vi.stubGlobal('navigator', { userAgent: 'test' });
+    const host = {
+      canvas: { style: {}, getContext: () => { throw new Error('gone'); } },
+      game: { ui: { actions: { pause() {} } } },
+      drawFrame() {},
+    } as unknown as BenchmarkHost;
+    vi.resetModules();
+    const { benchmark } = await import('../../src/benchmark/run');
+    benchmark!.run(host);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(shown.failed).toBe(1);
+    shown.compare = false;
   });
 
   it('is marked when the race is left', async () => {

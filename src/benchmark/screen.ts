@@ -31,10 +31,11 @@ export interface RunningBox {
   remove(): void;
 }
 
-export function runningBox(stop: () => void): RunningBox {
+export function runningBox(stop: () => void, note = ''): RunningBox {
   const text = h('p', { role: 'status' });
   const bar = h('progress', { max: '1', value: '0' });
-  const el = h('div', { class: 'benchmark-running' }, text, bar, button('Stop (Esc)', stop));
+  const words = note ? h('div', {}, text, h('small', {}, note)) : text;
+  const el = h('div', { class: 'benchmark-running' }, words, bar, button('Stop (Esc)', stop));
   document.body.append(el);
   return {
     show(label, share) {
@@ -43,6 +44,19 @@ export function runningBox(stop: () => void): RunningBox {
     },
     remove: () => el.remove(),
   };
+}
+
+/** Takes the place of the running box when the run has thrown, so that it does not sit there for good. */
+export function failedBox(back: () => void): void {
+  document.querySelector('.benchmark-running')?.remove();
+  runningBox(back, 'There is no result. Press Stop to go back to the game.').show('Something went wrong and the run stopped.', 0);
+  const presses = padPresses();
+  presses();
+  const poll = () => {
+    if (presses().some((pressed) => pressed === 1 || pressed === 9)) back();
+    else requestAnimationFrame(poll);
+  };
+  requestAnimationFrame(poll);
 }
 
 export interface ResultActions {
