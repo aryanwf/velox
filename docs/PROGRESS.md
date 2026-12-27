@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Drift mode
+
+27 December 2026, 23:10, waiting for review
+
+![White sports car sliding through a wet city corner at night, with 223 drift points and the word Good top right](images/progress/drift-mode.webp)
+
+Three new events score your slides: Copperyard drift, Market Loop drift and Frozen Lake drift. Turn into a bend and pull the handbrake. Angle, speed and closeness to the walls earn points, linked slides multiply them, and two seconds of clean driving bank them. Touching anything, spinning or resetting the car loses what is not banked. Nobody has played it yet, and the target scores come from a simulated driver. The picture was taken on the server, which has no graphics card.
+
 ## The game is online
 
 27 December 2026, 22:40
