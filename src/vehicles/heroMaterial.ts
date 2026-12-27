@@ -23,7 +23,7 @@ const FINISH: Record<PaintFinish, [number, number, number, number]> = {
 const FIXED: Partial<Record<Zone, [color: number, ...surface: [number, number, number, number]]>> = {
   metal: [0x35383b, 0.45, 0.85, 0, 0],
   steel: [0x5e5f5e, 0.36, 1, 0, 0],
-  rubber: [0x232527, 0.7, 0, 0, 0],
+  rubber: [0x232527, 0.62, 0, 0.12, 0],
   rust: [0x5a2c14, 0.9, 0.2, 0, 0],
   interior: [0x1c1a18, 0.8, 0, 0, 0],
   plate: [0xb4bba8, 0.5, 0, 0.2, 0],
@@ -118,6 +118,13 @@ vec3 studioReflection(vec3 dir, float rough) {
     float side = smoothstep(0.55 + edge, 0.55 - edge * 0.3, abs(abs(hit.x) - 2.6)) * smoothstep(3.5 + edge, 3.5 - edge, abs(hit.y));
     float ends = smoothstep(0.25 + edge, 0.25 - edge * 0.2, abs(abs(hit.y) - 4.5)) * smoothstep(2.0 + edge, 2.0 - edge, abs(hit.x));
     seen += vec3(1.0, 0.95, 0.87) * (side * 11.0 + ends * 7.0) / (1.0 + rough * 2.0);
+  }
+  // Two long, low boxes beside the car: they draw one clean line along the flanks.
+  if (abs(dir.x) > 0.02) {
+    vec2 hit = vec2(dir.y, dir.z) * (6.4 / abs(dir.x)) + vec2(0.6, 0.0);
+    float edge = soft_ * 3.0;
+    float box = smoothstep(0.42 + edge, 0.42 - edge * 0.4, abs(hit.x - 2.3)) * smoothstep(5.0 + edge, 5.0 - edge, abs(hit.y));
+    seen += vec3(0.86, 0.94, 1.0) * box * 8.0 / (1.0 + rough * 2.0);
   }
   // Cool strip along the walls.
   seen += vec3(0.35, 0.75, 1.0) * 0.35 * exp(-pow((dir.y - 0.05) / (0.02 + rough * 0.3), 2.0)) / (1.0 + rough * 5.0);
@@ -258,7 +265,7 @@ if (painted) {
   // Sun-bleached and stained in broad patches.
   carBase *= mix(1.0, 0.74 + 0.42 * big, carWear);
   // Edges chip first: undercoat, then metal.
-  float chipAt = masks.g * (0.65 + 0.75 * fine) * smoothstep(0.36, 0.58, carNoise(vCar * 4.0 + 20.0)) + 0.16 * smoothstep(0.62, 0.85, big);
+  float chipAt = masks.g * (0.65 + 0.75 * fine) * smoothstep(0.60, 0.74, carNoise(vCar * 3.2 + 20.0)) + 0.16 * smoothstep(0.62, 0.85, big);
   float chip = smoothstep(1.00 - carWear * 0.80, 1.08 - carWear * 0.80, chipAt);
   float spot = smoothstep(0.80 - 0.10 * carWear, 0.84 - 0.10 * carWear, fine) * smoothstep(0.45, 0.7, big) * carWear;
   chip = max(chip, spot);
@@ -278,7 +285,7 @@ if (painted) {
 float low = smoothstep(0.62, 0.15, vPlace.y) * (zone == ${ZONES.indexOf('rim')} || zone == ${ZONES.indexOf('disc')} || zone == ${ZONES.indexOf('caliper')} ? 0.45 : 1.0);
 float runs = carNoise(vec3(vCar.x * 26.0, vCar.y * 1.6, vCar.z * 26.0)) * (1.0 - abs(vCarNormal.y));
 float seam = smoothstep(0.12, 0.55, masks.b);
-float dirt = seam * (0.35 + 0.45 * fine) + (low * 0.55 + 0.30 * runs * smoothstep(1.05, 0.55, vPlace.y)) * smoothstep(0.30, 0.65, big + 0.25 * fine)
+float dirt = seam * 0.5 + (low * 0.55 + 0.30 * runs * smoothstep(1.05, 0.55, vPlace.y)) * smoothstep(0.30, 0.65, big + 0.25 * fine)
   + 0.42 * smoothstep(0.46, 0.72, big) * (0.5 + 0.8 * fine);
 dirt = clamp(dirt * (0.18 + carWear * 0.95), 0.0, 0.92) * (zone >= ${FIRST_LIGHT} && zone < ${FIRST_LIGHT + 5} ? 0.0 : 1.0);
 carBase = mix(carBase, vec3(0.030, 0.023, 0.016), dirt);
@@ -300,7 +307,7 @@ diffuseColor.rgb = carBase;
 /** Sheet metal is never flat: shallow oil-canning, plus dings that grow with damage. */
 const FRAGMENT_DENTS = /* glsl */ `#include <normal_fragment_maps>
 {
-  float height = carNoise(vCar * 4.2) * 0.0016 + carNoise(vCar * 17.0) * 0.00045 * carWear
+  float height = carNoise(vCar * 4.2) * 0.0005 + carNoise(vCar * 17.0) * 0.0002 * carWear
     + smoothstep(0.55, 0.8, carNoise(vCar * 6.5 + 50.0)) * 0.018 * uDamage;
   vec3 px = dFdx(-vViewPosition);
   vec3 py = dFdy(-vViewPosition);
@@ -344,7 +351,7 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   vec3 f0 = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor);
   reflectedLight.indirectSpecular += base * (f0 + (1.0 - f0) * grazing * (1.0 - roughnessFactor)) * open_ * (1.0 - 0.5 * roughnessFactor);
   vec3 lacquer = streetReflection(vNsrStraight, mirrored, 0.02 + 0.10 * (1.0 - coat), uNight);
-  reflectedLight.indirectSpecular += lacquer * coat * (0.05 + 0.16 * uWetness * (1.0 - uStudio) + 0.87 * grazing) * open_;
+  reflectedLight.indirectSpecular += lacquer * coat * (mix(0.05 + 0.16 * uWetness, 0.10, uStudio) + 0.87 * grazing) * open_;
   // Wet rubber catches the street on its shoulders, which keeps the tyres apart from the shade they stand in.
   if (zone == 6) {
     float shoulder = pow(1.0 - abs(dot(smoothNormal, toEye)), 2.0);
@@ -354,11 +361,17 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   vec3 around = streetReflection(vNsrStraight, normalize(worldNormal + vec3(0.0, 0.25, 0.0)), 1.0, uNight);
   reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * mix(mix(0.10, 0.35, smoothstep(0.15, 0.85, vPlace.y)) * (zone == 6 ? 5.0 : 1.0), 0.25, uStudio);
   // Soft key from above and behind, as if the street behind the camera lit the car.
-  float key = pow(clamp(dot(worldNormal, vec3(0.10, 0.93, 0.35)) * 0.72 + 0.28, 0.0, 1.0), 1.7) * smoothstep(0.10, 0.92, vPlace.y);
+  float key = pow(clamp(dot(worldNormal, vec3(0.10, 0.93, 0.35)) * 0.72 + 0.28, 0.0, 1.0), 1.7) * smoothstep(-0.35, 0.92, vPlace.y);
   if (uStudio > 0.5) reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * roomLight(vPlace, worldNormal) * mix(ao, 1.0, 0.15);
   // Spill of the car's own lights on the panels around them.
   vec2 toBar = vec2(max(abs(vPlace.x) - 0.85, 0.0), length(vec2(vPlace.y - 0.79, vPlace.z - 2.27)));
   reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[8] * uZoneLight[0] * 0.055 * exp(-dot(toBar, toBar) * 90.0);
+  // What the wet road throws back up: without it tyres and valance are a black hole behind the lamps.
+  vec3 bounce = vec3(0.95, 0.80, 0.58) * (0.10 + 0.06 * uWetness) * (0.65 - 0.35 * worldNormal.y) * smoothstep(0.75, 0.05, vPlace.y);
+  vec3 toLamp = vec3(clamp(vPlace.x, -0.8, 0.8), 0.76, 2.36) - vPlace;
+  float lampAt = dot(toLamp, toLamp) + 0.06;
+  bounce += uZoneColor[8] * uZoneLight[0] * 0.022 * max(dot(worldNormal, toLamp) / sqrt(lampAt) + 0.35, 0.0) / lampAt * smoothstep(0.6, 1.4, vPlace.z);
+  reflectedLight.directDiffuse += diffuseColor.rgb * bounce * mix(0.4, 1.0, ao) * uNight * (1.0 - uStudio);
   // Underglow, if the owner fitted any.
   reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[10] * 1.2 * smoothstep(0.45, 0.05, vPlace.y) * (0.6 - 0.4 * worldNormal.y);
   reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * vec3(1.0, 0.95, 0.84) * key * ao * 0.52 * uNight * (1.0 - uStudio);
