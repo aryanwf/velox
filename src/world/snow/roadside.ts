@@ -122,7 +122,7 @@ const SHADOWS = 60;
 
 export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUniforms, nodes: ReadonlyMap<string, BufferGeometry>): (playerS: number) => void {
   const props = planProps(ctx, field);
-  const material = ctx.surfaces.standard({ roughness: 1 }, 'none', EXTENSION(sun), 'rigid');
+  const material = ctx.surfaces.standard({ roughness: 1 }, 'surface', EXTENSION(sun), 'rigid');
   const depth = ctx.surfaces.depth(undefined, 'rigid');
   const batches = new Map<string, { near: Batch; far: Batch | null; shade: Batch }>();
   const counts = new Map<string, number>();

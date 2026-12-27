@@ -73,7 +73,7 @@ export function treeMaterials(ctx: GameContext, glow: IUniform<Color>, { texture
   const shared = { map: textures.branchesAlbedo, alphaTest: ALPHA_CUT, side: DoubleSide } as const;
   const material = ctx.surfaces.standard(
     { ...shared, normalMap: textures.branchesNormal, alphaToCoverage: ctx.quality.msaa > 0 },
-    'none', extension, 'rigid',
+    'surface', extension, 'rigid',
   );
   const depth = ctx.surfaces.depth(
     { key: 'conifer', patch: (shader) => void (Object.assign(shader.uniforms, ctx.uniforms), (shader.vertexShader = wind(shader.vertexShader))) },
@@ -126,7 +126,7 @@ export function impostorMaterials(ctx: GameContext, glow: IUniform<Color>, { tex
   const uniforms = { uCells: { value: cells }, uSizes: { value: sizes }, uClearing: clearing, uSunDirection: sun ?? { value: new Vector3(0, 1, 0) } };
   const material = ctx.surfaces.standard(
     { map: textures.impostorsAlbedo, alphaTest: ALPHA_CUT, side: FrontSide, alphaToCoverage: ctx.quality.msaa > 0 },
-    'none',
+    'surface',
     {
       key: 'conifer-impostor',
       patch(shader) {

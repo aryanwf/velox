@@ -37,7 +37,7 @@ export const MAP_OFFERS: readonly MapOffer[] = [
     shipped: true,
     routes: [['whitepine', 'Down through the forest, across the frozen lake and up the other side.']],
     weathers: [],
-    times: [],
+    times: ['dusk', 'night'],
   },
   {
     id: 'highway',

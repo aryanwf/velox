@@ -79,6 +79,10 @@ export interface SkyUniforms {
   readonly uSunLight: IUniform<Color>;
   readonly uAir: IUniform<Color>;
   readonly uAirSun: IUniform<Color>;
+  /** Light from the whole sky, on the mountains. */
+  readonly uSkyLight: IUniform<Color>;
+  /** 0 evening .. 1 night with stars and a moon in place of the sun. */
+  readonly uDark: IUniform<number>;
 }
 
 const SKY_GLSL = /* glsl */ `
@@ -114,7 +118,21 @@ void main() {
 const DOME_FRAGMENT = /* glsl */ `
 ${SKY_GLSL}
 uniform vec3 uSunLight;
+uniform float uDark;
 varying vec3 vDirection;
+
+/** Stars stay with the sky as the road turns, so they are measured from the moon. */
+float stars(vec3 d, float turn) {
+  vec2 at = vec2((atan(d.x, -d.z) / 6.2831853 - turn) * 260.0, asin(clamp(d.y, 0.0, 1.0)) * 85.0);
+  vec2 id = floor(at);
+  vec3 p = fract(vec3(id.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yzx + 33.33);
+  float pick = fract((p.x + p.y) * p.z);
+  vec2 off = fract(at) - 0.5 - 0.6 * (vec2(fract(pick * 71.3), fract(pick * 31.7)) - 0.5);
+  float size = fract(pick * 913.0);
+  return step(0.78, pick) * exp(-dot(off, off) * mix(260.0, 60.0, size * size)) * mix(0.15, 1.0, size * size);
+}
+
 void main() {
   vec3 d = normalize(vDirection);
   float sunTurn = atan(uSun.x, -uSun.z) / 6.2831853;
@@ -123,9 +141,18 @@ void main() {
   float bright = max(c.r, max(c.g, c.b));
   float held = bright < 0.45 ? bright : 0.45 + 0.75 * (1.0 - exp((0.45 - bright) / 1.1));
   c *= held / max(bright, 0.001) * vec3(0.94, 0.98, 1.08);
+  if (uDark > 0.0) {
+    // The same clouds, lit by the moon, with stars in the gaps.
+    float cloud = smoothstep(0.25, 0.9, held);
+    vec3 night = vec3(0.010, 0.017, 0.040) + vec3(0.030, 0.042, 0.070) * cloud;
+    night += vec3(0.85, 0.92, 1.0) * stars(d, sunTurn) * (1.0 - cloud) * smoothstep(0.03, 0.25, d.y);
+    c = mix(c, night, uDark);
+  }
   c = mix(airColor(d), c, smoothstep(-0.01, 0.12, d.y));
   float near_ = max(dot(d, uSun), 0.0);
-  c += uSunLight * (0.9 * pow(near_, 2600.0) + 0.04 * pow(near_, 160.0) + 0.006 * pow(near_, 14.0));
+  // The moon is a disc with an edge, the sun only a glare.
+  c += uDark * vec3(1.9, 2.0, 2.1) * smoothstep(0.99985, 0.99991, near_);
+  c += uSunLight * (0.9 * (1.0 - uDark) * pow(near_, 2600.0) + 0.04 * pow(near_, 160.0) + 0.006 * pow(near_, 14.0));
   gl_FragColor = vec4(c, 1.0);
 }
 `;
@@ -224,6 +251,7 @@ const MOUNTAIN_FRAGMENT = /* glsl */ `
 ${SKY_GLSL}
 uniform vec3 uSunLight;
 uniform sampler2D uSnowNoise;
+uniform vec3 uSkyLight;
 varying vec3 vPlace;
 varying vec3 vUp;
 varying vec3 vMap;
@@ -247,11 +275,11 @@ void main() {
   // Low light skims the summits: the feet are already in the shade of the valley.
   float reach = smoothstep(0.05, 0.42, vMap.y);
   float glow = pow(clamp(dot(up, uSun) * 0.5 + 0.5, 0.0, 1.0), 2.0) * snow * 0.22;
-  vec3 light = uSunLight * (lit + glow) * reach * 0.3183 + vec3(0.30, 0.36, 0.50) * (0.55 + 0.45 * up.y);
+  vec3 light = uSunLight * (lit + glow) * reach * 0.3183 + uSkyLight * (0.55 + 0.45 * up.y);
   color *= light;
   // A dark band of forest at the foot.
   float trees = smoothstep(0.34, 0.12, vMap.y + (n1.r - 0.5) * 0.22 + (n3.r - 0.5) * 0.06) * smoothstep(0.75, 0.4, steep);
-  color = mix(color, vec3(0.040, 0.055, 0.060) + 0.05 * n3.g * light, trees * 0.8);
+  color = mix(color, vec3(0.13, 0.15, 0.12) * uSkyLight + 0.05 * n3.g * light, trees * 0.8);
   vec3 d = normalize(vPlace);
   float air = mix(0.88, 0.30, smoothstep(0.02, 0.62, vMap.y)) * mix(0.8, 1.05, smoothstep(3.0, 6.5, length(vMap.xz)));
   gl_FragColor = vec4(mix(color, airColor(d), clamp(air, 0.0, 0.96)), 1.0);
@@ -267,6 +295,8 @@ export function createSky(ctx: GameContext, texture: Texture, noise: IUniform<Te
     uSunLight: { value: new Color() },
     uAir: { value: new Color() },
     uAirSun: { value: new Color() },
+    uSkyLight: { value: new Color() },
+    uDark: { value: 0 },
   };
   const sky = new Mesh(
     new SphereGeometry(1, 48, 32),

@@ -277,7 +277,7 @@ export function createGround(ctx: GameContext, field: SnowField, sun: SunUniform
         .replace('#include <opaque_fragment>', `${FRAGMENT_MIRROR}\n#include <opaque_fragment>`);
     },
   };
-  const material = ctx.surfaces.standard({ roughness: 1 }, 'none', look, 'road');
+  const material = ctx.surfaces.standard({ roughness: 1 }, 'surface', look, 'road');
   const mesh = new Mesh(sheet(ctx.quality.drawDistance + 60, [[40, 0.5], [112, 1], [240, 2], [400, 4], [Infinity, 8]]), material);
   mesh.name = 'snow-ground';
   mesh.frustumCulled = false;
