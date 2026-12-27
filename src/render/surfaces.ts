@@ -1,4 +1,5 @@
 import {
+  MeshDepthMaterial,
   MeshLambertMaterial,
   MeshStandardMaterial,
   type Color,
@@ -140,6 +141,13 @@ const VERTEX_NORMAL = /* glsl */ `
   nsrNormal.xz -= nsrSlope * nsrNormal.y;
   vNormal = mat3(viewMatrix) * nsrTurned(nsrNormal, vNsrTurn);
 #endif
+`;
+
+const VERTEX_SHADOW = /* glsl */ `
+#ifdef USE_SHADOWMAP
+  worldPosition = nsrWorld;
+#endif
+#include <shadowmap_vertex>
 `;
 
 const FRAGMENT_HEAD = /* glsl */ `
@@ -375,20 +383,35 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms & St
     Object.assign(shader.uniforms, uniforms);
     const lit = shader.vertexShader.includes('#include <normal_vertex>');
     const code = lit ? VERTEX_BEND + VERTEX_NORMAL : VERTEX_BEND;
-    shader.vertexShader = DEFINES[placement] + VERTEX_HEAD + replaceOnce(shader.vertexShader, 'project_vertex', code);
+    let vertex = replaceOnce(shader.vertexShader, 'project_vertex', code);
+    // Shadows are looked up where the surface is drawn, not where it stands on the straight street.
+    vertex = vertex.replace('#include <shadowmap_vertex>', () => VERTEX_SHADOW);
+    shader.vertexShader = DEFINES[placement] + VERTEX_HEAD + vertex;
   }
 
   function bend<T extends Material>(material: T, placement: Placement = 'road'): T {
     material.onBeforeCompile = (shader) => placeVertex(shader, placement);
     material.customProgramCacheKey = () => `nsr-bend-${placement}`;
+    material.userData['placement'] = placement;
     return material;
   }
 
   return {
     bend,
 
+    depth(extension, placement = 'road', params = {}) {
+      const material = new MeshDepthMaterial(params);
+      material.onBeforeCompile = (shader) => {
+        extension?.patch(shader);
+        placeVertex(shader, placement);
+      };
+      material.customProgramCacheKey = () => `nsr-depth-${placement}-${extension?.key ?? ''}`;
+      return material;
+    },
+
     standard(params, wet: WetKind = 'surface', extension, placement = 'road') {
       const material = new MeshStandardMaterial(params);
+      material.userData['placement'] = placement;
       material.onBeforeCompile = (shader) => {
         extension?.patch(shader);
         placeVertex(shader, placement);
