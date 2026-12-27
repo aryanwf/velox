@@ -48,6 +48,8 @@ interface Seat {
   readonly slot: number;
   /** Counts the joins: the grid of the first race, and who is host. */
   readonly order: number;
+  /** Which welcome gave the seat its connection. */
+  link: number;
   /** Empty once the player has left for good. */
   token: string;
   name: string;
@@ -82,6 +84,7 @@ export interface RoomRecord {
   /** Join numbers in the last finish order. */
   last: number[];
   joins: number;
+  links: number;
   /** Room time of the last change in the lobby or the results. */
   activity: number;
   emptySince: number | null;
@@ -94,6 +97,8 @@ export interface RoomRecord {
 
 export interface Attachment extends Usage {
   slot: number | null;
+  /** Seat.link when the seat was given to this connection. */
+  link: number;
   /** On the host's clock: a room that nobody has made has no other that lasts. */
   opened: number;
   tokens: number;
@@ -149,6 +154,8 @@ export class Room {
     this.epoch = record?.created ?? null;
     for (const [id, attachment] of attached) {
       const peer = structuredClone(attachment);
+      // A socket that was replaced, or whose seat is now somebody else's, has none.
+      if (peer.slot !== null && record?.seats.find((seat) => seat.slot === peer.slot)?.link !== peer.link) peer.slot = null;
       this.peers.set(id, peer);
       // An attachment that was last written before this race began is of no use.
       const racing = record?.phase === 'race' && peer.check !== null && peer.check.time >= record.start - ROOM.countdown;
@@ -190,7 +197,7 @@ export class Room {
 
   connect(id: string, now: number): Output {
     return this.handle(now, (t) => {
-      const peer: Attachment = { slot: null, opened: now, tokens: ROOM.burst, at: t, check: null, messages: 0, connections: 1 };
+      const peer: Attachment = { slot: null, link: 0, opened: now, tokens: ROOM.burst, at: t, check: null, messages: 0, connections: 1 };
       this.peers.set(id, peer);
       if (this.closed) this.refuse(id, 'closed');
       else if (this.peers.size > ROOM.connections) this.refuse(id, 'full');
@@ -437,7 +444,7 @@ export class Room {
     if (this.record) return this.refuse(id, 'taken');
     this.record = {
       version: 1, created: this.epoch!, seed: 1 + (this.random() % 1_000_000), settings: message.settings, phase: 'lobby',
-      start: 0, firstFinish: null, seats: [], results: null, last: [], joins: 0, activity: t, emptySince: null,
+      start: 0, firstFinish: null, seats: [], results: null, last: [], joins: 0, links: 0, activity: t, emptySince: null,
       usage: { messages: 0, connections: 0 }, budget: ROOM.changes, spent: t,
     };
     this.sit(id, peer, message.name, message.car, t);
@@ -448,7 +455,7 @@ export class Room {
     let slot = 0;
     while (room.seats.some((s) => s.slot === slot)) slot++;
     const token = Array.from({ length: 4 }, () => (this.random() >>> 0).toString(16).padStart(8, '0')).join('');
-    const seat: Seat = { slot, order: room.joins++, token, name, car, ready: false, online: true, away: null, grid: room.seats.length, finish: null, out: null, last: null };
+    const seat: Seat = { slot, link: 0, order: room.joins++, token, name, car, ready: false, online: true, away: null, grid: room.seats.length, finish: null, out: null, last: null };
     room.seats.push(seat);
     room.activity = t;
     this.checks.delete(slot);
@@ -472,6 +479,7 @@ export class Room {
 
   private welcome(id: string, peer: Attachment, seat: Seat, t: number): void {
     peer.slot = seat.slot;
+    peer.link = seat.link = ++this.record!.links;
     this.record!.emptySince = null;
     const check = this.checkOf(seat);
     const you = check && check.time >= 0 ? { s: check.s, x: check.x, time: check.time } : null;

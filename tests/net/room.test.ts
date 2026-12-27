@@ -711,6 +711,25 @@ describe('Keeping the room cheap', () => {
     expect(host.view('a').players.map((p) => p.online)).toEqual([true, false]);
   });
 
+  it('gives a seat only to the socket that was given it last, whatever old attachments say', () => {
+    const host = new Host();
+    host.create('a');
+    host.join('b');
+    const old = { a: host.room.attachment('a')!, b: host.room.attachment('b')! };
+    // b leaves and c takes the slot; a comes back on another socket.
+    host.send('b', { t: 'leave' });
+    host.join('c');
+    host.connect('a2');
+    host.send('a2', { t: 'resume', v: PROTOCOL_VERSION, token: host.token('a') });
+    const attached = [['a', old.a], ['b', old.b], ['a2', host.room.attachment('a2')!], ['c', host.room.attachment('c')!]] as const;
+    host.room = new Room({ random: random(2), record: host.room.save(), attached });
+    host.send('b', { t: 'ready', ready: true });
+    expect(host.error('b')).toBeDefined();
+    expect(host.view('c').players.map((p) => p.ready)).toEqual([false, false]);
+    host.drop('a2');
+    expect(host.view('c').players.map((p) => p.online)).toEqual([false, true]);
+  });
+
   it('is restored after a restart that lost its connections', () => {
     const host = started();
     host.wait(ROOM.countdown);
