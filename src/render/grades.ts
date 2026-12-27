@@ -19,5 +19,7 @@ export const GRADES: Readonly<Record<GradeName, Grade>> = {
   dusk: { shadows: [0.84, 0.94, 1.2], highlights: [1.07, 0.98, 0.88], split: [0.15, 0.75], saturation: [0.85, 1.05], tone: [0.012, 0.35, 0.6, 0.6] },
   day: { shadows: [0.95, 0.985, 1.08], highlights: [1.02, 0.995, 0.97], split: [0.15, 0.8], saturation: [1, 1.1], tone: [0.008, 0.3, 0.3, 0.35] },
   // By the Snow team: low sun on snow, with blue shade that keeps its detail.
-  goldenHour: { shadows: [0.985, 0.985, 1.03], highlights: [1.02, 0.995, 0.965], split: [0.12, 0.7], saturation: [0.8, 1.08], tone: [0, 0.45, 0.3, 1] },
+  goldenHour: { shadows: [0.9, 0.965, 1.1], highlights: [1.03, 0.995, 0.95], split: [0.12, 0.7], saturation: [1.1, 1.1], tone: [0, 0.45, 0.3, 1] },
+  // Low sun on snow: the shade stays almost neutral, because snow is blue enough by itself.
+  snowEvening: { shadows: [0.985, 0.985, 1.03], highlights: [1.02, 0.995, 0.965], split: [0.12, 0.7], saturation: [0.8, 1.08], tone: [0, 0.45, 0.3, 1] },
 };

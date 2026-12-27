@@ -44,7 +44,7 @@ interface Hour {
 const EVENING: Hour = {
   turn: 0.36, height: 0.17, light: [1, 0.71, 0.48], power: 6.6, shafts: 0.05, glow: [1, 0.72, 0.52],
   sky: 1.2, skyLight: [0.3, 0.36, 0.5], air: [0.36, 0.4, 0.5], airSun: [0.6, 0.52, 0.5], density: 0.0006,
-  exposure: 0.55, grade: 'goldenHour', night: 0, cloud: 0, snowfall: 0,
+  exposure: 0.55, grade: 'snowEvening', night: 0, cloud: 0, snowfall: 0,
 };
 
 /** Clear and cold. The moon stands high enough to light the road between the trees. */

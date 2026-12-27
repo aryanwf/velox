@@ -7,7 +7,7 @@
 - `src/world/snow/field.ts`: shape of the snow, once in TypeScript and once in GLSL. **Change both together.** `relief` is what tyres feel.
 - `ground.ts` snow shader, `sky.ts` sky and mountains, `index.ts` the three tables of light (`EVENING`, `NIGHT`, `SNOWFALL`), `light.ts` glow, sparkle and the share of car light, `roadside.ts` props, `stopArea.ts` service vans and lamps.
 - `src/world/shared/`: `Batch` and conifers. `tools/blender/snow/`: models. `scripts/snow/`: textures, sky, pictures.
-- Render parts (`mapShadows.ts`, grades, mirror) belong to Graphics. `goldenHour` in `grades.ts` was tuned by us.
+- Render parts (`mapShadows.ts`, grades, mirror) belong to Graphics. Our grade in `grades.ts` is `snowEvening`; `goldenHour` belongs to the city's evening.
 
 ## Pictures and checks
 - `node scripts/snow/look.mjs --at 40,1500 --query "weather=night"`; `drive.mjs` drives the whole stage; `rally.mjs` goes through the menus into the race.
