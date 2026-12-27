@@ -194,6 +194,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
 
     setEnvironment(next) {
       environment = next;
+      if (pipeline) pipeline.haze = next?.haze ?? null;
     },
 
     resize(width, height) {
