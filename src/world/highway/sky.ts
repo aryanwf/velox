@@ -95,7 +95,10 @@ export function createSky(ctx: GameContext): HighwaySky {
           vec2 pane = vec2(fract(bearing * 190.0) * 5.0, slope * 420.0);
           float shown = step(slope, roof);
           float lit = step(0.62, hwHash(floor(pane) + block * 7.0)) * step(0.25, fract(pane.x)) * step(0.35, fract(pane.y)) * step(slope, roof - 0.003);
-          vec3 tone = mix(uHorizon * 0.55, uHorizon * 0.9, uDaylight) + vec3(1.0, 0.72, 0.42) * lit * 0.55 * (1.0 - uDaylight);
+          // Walls catch the light of the streets: a little brighter than the sky behind them, most of all near the ground.
+          float foot = 1.0 - clamp(slope / roof, 0.0, 1.0);
+          vec3 wall = uHorizon * vec3(1.1, 0.98, 1.0) * mix(1.25, 1.75, foot) * (0.86 + 0.28 * hwHash(vec2(block, 9.0)));
+          vec3 tone = mix(wall, uHorizon * 0.9, uDaylight) + vec3(1.0, 0.72, 0.42) * lit * 0.45 * (1.0 - uDaylight);
           color = mix(color, tone, shown);
         }
         for (int i = 0; i < 2; i++) {
