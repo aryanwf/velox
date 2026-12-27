@@ -286,7 +286,7 @@ def build_tail(part):
         box(f"tailcore{side}", (.090, .052, .008), (side * .672, .796, tail(.672) + .016), "rubber", rot=(0, turn, 0), edge=.010, segments=3)
         box(f"amber{side}", (.110, .058, .024), (side * .510, .832, tail(.510) + .004), "amber", rot=(0, turn, 0), edge=.012, segments=3)
         box(f"white{side}", (.110, .058, .024), (side * .510, .762, tail(.510) + .004), "reverse", rot=(0, turn, 0), edge=.012, segments=3)
-        box(f"reflector{side}", (.120, .026, .010), (side * .640, .545, tail(.64) + .078), "tail", part, rot=(0, turn, 0), edge=.004)
+        box(f"reflector{side}", (.120, .026, .010), (side * .640, .545, tail(.64) + .060), "tail", part, rot=(0, turn, 0), edge=.004)
         for k in range(2):
             box(f"diffuser{side}{k}", (.008, .110, .20), (side * (.12 + k * .19), .300, 2.12), "trim", part, edge=.002, segments=1, taper=(1, .75))
     box("numberboard", (.340, .130, .006), (0, .800, tail(0) + .028), "plate", edge=.002)
@@ -350,8 +350,8 @@ def build_details(solid):
     for side in (-1, 1):
         for k in range(6):
             z = -1.60 + k * .046
-            box(f"louvre{side}{k}", (.170, .006, .032), (side * .45, on_hood(side * .45, z) + .006, z), "trim", "hood_stock", rot=(.42, 0, side * .03), edge=.002, segments=1)
-        box(f"louvrebed{side}", (.186, .003, .29), (side * .45, on_hood(side * .45, -1.485) + .001, -1.485), "rubber", "hood_stock", rot=(.13, 0, side * .03), edge=0)
+            box(f"louvre{side}{k}", (.170, .006, .032), (side * .45, on_hood(side * .45, z) + .003, z), "trim", "hood_stock", rot=(-.02, 0, side * .05), edge=.002, segments=1)
+        box(f"louvrebed{side}", (.186, .003, .29), (side * .45, on_hood(side * .45, -1.485) + .001, -1.485), "rubber", "hood_stock", rot=(-.13, 0, side * .05), edge=0)
         for z in (-1.98, -.90):
             lathe(f"pin{side}{z}", [(.017, -.004), (.017, .004), (.008, .006), (.006, .015), (0, .016)], (side * .47, on_hood(side * .47, z), z), "steel", "hood_stock", segments=14)
         # Mirror on a short arm, body coloured, with an indicator line.
@@ -381,7 +381,6 @@ def build_details(solid):
             box(f"wingvent{side}{k}", (.012, .014, .100), (side * (SHELL.side_x(y, -.93) + .001), y, -.925 + k * .012), "rubber", edge=.004)
         for a in (FRONT, REAR):
             box(f"inner{side}{a['z']}", (.03, .50, .76), (side * .485, .44, a["z"]), "rubber", edge=0)
-    box("fuelflap", (.006, .150, .150), (SHELL.side_x(.80, 1.70) + .002, .790, 1.70), "primary", rot=(0, .06, .15), edge=.003)
     box("floor", (1.46, .03, 1.86), (0, .175, -.02), "trim", edge=.008)
     box("floorF", (.96, .24, 1.20), (0, .36, -1.36), "rubber", edge=.02)
     box("floorR", (.96, .30, 1.20), (0, .42, 1.42), "rubber", edge=.02)
