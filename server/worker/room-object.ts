@@ -11,6 +11,8 @@ import type { Env } from './env';
 
 /** Units a room gathers before it tells the ledger: about 2,000 messages. */
 const REPORT_UNITS = 100;
+/** Rows a room may have written that the ledger could not be told of: past that it ends, as nothing else would stop it. */
+const MOST_OWED_ROWS = 1000;
 
 /** What is stored: the record, and what was used and is not yet reported, which sleep must not lose. */
 interface Stored {
@@ -213,7 +215,7 @@ export class RoomObject extends DurableObject<Env> {
     await this.report(tally, true);
   }
 
-  /** Reports to the ledger now and then, and ends the room when the day's budget is used up. */
+  /** Reports to the ledger now and then, and ends the room when the day's budget is used up or cannot be kept. */
   private async tally(): Promise<void> {
     if (!this.made) return;
     const { messages, connections } = this.room.unreported();
@@ -223,7 +225,8 @@ export class RoomObject extends DurableObject<Env> {
     const usage = this.take(room.takeUsage());
     for (const id of this.sockets.keys()) this.keep(id);
     this.store();
-    if ((await this.report(usage, false)) && this.room === room) await this.apply(room.shutdown('limit', Date.now()));
+    const stop = (await this.report(usage, false)) || this.owed.rows >= MOST_OWED_ROWS;
+    if (stop && this.room === room) await this.apply(room.shutdown('limit', Date.now()));
   }
 
   /** Joins the room's counts to the host's own, which start again. */
