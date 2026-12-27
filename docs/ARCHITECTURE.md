@@ -322,7 +322,7 @@ Stored rows are limited per day, so the room changes its record and deadline onl
 - The Worker `nsr-rooms` (`worker/`) hosts one `Room` per room code in a Durable Object, with WebSocket Hibernation. It has no public address. A code without a room stores nothing, not even an alarm.
 - A second object keeps the daily budget (`budget.ts`): it grants new rooms, and rooms report what they used every 100 units or so (about 2,000 messages) and on closing. Every row written counts as a unit too. Past 40,000 request units a day (UTC) no room opens, past 60,000 running rooms end with `limit`; 10 rooms at once, 300 a day. These, the allowed origins and the state rate are vars in `wrangler.jsonc`.
 - The website passes `/room/<code>` on to it (`pages/`, one Pages Function, bound in production only). `public/_routes.json` keeps every other path a static file, which costs nothing and works when the day's requests are used up.
-- It has its own dependencies and typecheck: `npm ci`, `npm run typecheck` and `npm run test:live` in `server/` (the last drives players against `wrangler dev` on this machine, and needs the game's `npm ci` as well).
+- It has its own dependencies and typecheck: after the game's `npm ci`, run `npm ci`, `npm run typecheck` and `npm run test:live` in `server/` (the last drives players against `wrangler dev` on this machine).
 
 **Whoever uses a `RoomLink`** (`src/net/link.ts`) creates or joins with it and uses its `session`, which is a new one after each return over a lost line; `problem` says why it is over (`UNREACHABLE` is the text for never having got in). The server's address is `ROOM_SERVER` in `socket.ts`; for development set `VITE_ROOM_SERVER=ws://127.0.0.1:8787/room/` and run `npm run dev` in `server/`.
 
