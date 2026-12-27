@@ -1,5 +1,6 @@
-import { Color, DynamicDrawUsage, InstancedBufferAttribute, type IUniform } from 'three';
+import { DynamicDrawUsage, InstancedBufferAttribute, type IUniform } from 'three';
 import type { FrameInfo, GameContext } from '../core/types';
+import { shutterAt } from './motionBlur';
 import { quadGeometry, type Particles } from './particles';
 import { ROAD_GLSL } from './surfaces';
 
@@ -18,7 +19,7 @@ const REACH = 120;
  * Each is written once, when it flies off, and then follows a path that depends on the time of the simulation alone. So
  * they stand still in the pause and in photo mode, and come back in a replay with the contacts that it reports again.
  */
-export function createSparks(ctx: GameContext, particles: Particles, uShutter: IUniform<number>): (frame: FrameInfo) => void {
+export function createSparks(ctx: GameContext, particles: Particles): (frame: FrameInfo) => void {
   const count = COUNT[ctx.quality.name];
   const { bus } = ctx;
   let rng = ctx.rng.fork('sparks');
@@ -34,6 +35,7 @@ export function createSparks(ctx: GameContext, particles: Particles, uShutter: I
   geometry.instanceCount = 0;
   const { uPath, uPathZ } = ctx.uniforms;
   const uNow: IUniform<number> = { value: 0 };
+  const uShutter: IUniform<number> = { value: 0 };
   particles.add('sparks', 3, geometry, {
     uniforms: { uPath, uPathZ, uNow, uShutter },
     vertexShader: /* glsl */ `
@@ -162,6 +164,7 @@ export function createSparks(ctx: GameContext, particles: Particles, uShutter: I
   return (frame) => {
     sim = frame.sim;
     uNow.value = sim.time;
+    uShutter.value = shutterAt(frame, ctx.settings.motionBlur);
     // Nothing is drawn while none glows. Time also runs backwards, when a replay starts or the player rewinds.
     const age = sim.time - latest;
     geometry.instanceCount = age >= 0 && age < LIFE ? count : 0;

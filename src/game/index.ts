@@ -12,7 +12,6 @@ import { roomAtNose } from './noseRoom';
 import { placeRoadside } from './roadside';
 import { PhotoCamera, savePicture } from './photo';
 import { Simulation } from './simulation';
-import { createSparks } from './sparks';
 import { TrackSurface } from './surface';
 import { createTunePanel } from './tunePanel';
 
@@ -35,7 +34,6 @@ export function createGame(ctx: GameContext): GameModule {
     return weather;
   }, () => session.view.replay?.paused === false);
   const placeFinish = createFinishLine(ctx);
-  const updateSparks = createSparks(ctx);
   const session = createSession(ctx, sim, setRoad);
 
   // Pausing and starting are up to the menus in src/ui/.
@@ -108,7 +106,6 @@ export function createGame(ctx: GameContext): GameModule {
         updateCamera(ctx, frame, sim.camera, comfort(), { view, retreat, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
       }
       placeFinish(session.finish);
-      updateSparks(frame);
       updateAudio(frame);
       if (sim.mode === 'playing') {
         const { wheels, damageFlash, brake, throttle } = sim.player;

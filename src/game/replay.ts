@@ -156,6 +156,8 @@ export class Replay {
     const dt = this.paused ? 0 : real * this.speed;
     const before = this.now;
     this.now = (this.now + dt) % this.recording.seconds;
+    // What depends on the time of the run, such as sparks, moves and stands still with it.
+    this.sim.time = this.now;
     if (this.now > before) this.recording.between(before, this.now).forEach(this.touched);
     this.recording.show(this.now);
     const { camera, player } = this.sim;
