@@ -35,6 +35,8 @@ export class LapStrip {
     plan: StripPlan,
     material: Material,
     layer: number,
+    /** Whether it throws a shadow. The ground never does. */
+    shadow = true,
   ) {
     const { step, columns } = plan;
     this.step = step;
@@ -101,8 +103,8 @@ export class LapStrip {
     this.mesh = new Mesh(geometry, material);
     this.mesh.frustumCulled = false;
     this.mesh.layers.set(layer);
-    // The ground takes shadows and throws none.
-    this.mesh.receiveShadow = layer === LAYER.GROUND;
+    // Render leaves a mesh alone that has chosen: this one takes shadows and throws none.
+    this.mesh.receiveShadow = layer === LAYER.GROUND || !shadow;
     parent.add(this.mesh);
   }
 

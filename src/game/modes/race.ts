@@ -1,7 +1,10 @@
+import { finishLine } from '../../core/finishLine';
 import { Rng } from '../../core/rng';
 import type { Track } from '../../core/track';
 import type { Entrant } from '../../core/ui';
-import { defaultVehicleConfig, type HexColor, type VehicleConfig } from '../../core/vehicleConfig';
+import { defaultVehicleConfig, type HexColor, type VehicleConfig, type VehicleModelId } from '../../core/vehicleConfig';
+import { carOf } from '../car/cars';
+import { fit, type Fitted } from '../career/upgrades';
 import type { PilotStyle } from '../pilot';
 import type { Simulation } from '../simulation';
 import { LapCounter, TOP_PACE } from './laps';
@@ -10,6 +13,8 @@ import type { Outcome, Rules } from './rules';
 const COUNTDOWN = 3;
 /** Whoever is still driving this long after the winner is not classified, seconds. */
 const TIME_LIMIT = 120;
+/** Metres between two cars that have stopped after the finish. */
+const PARKING = 9;
 
 export interface RaceFormat {
   /** Laps of a circuit, or metres of a sprint. */
@@ -17,6 +22,10 @@ export interface RaceFormat {
   readonly metres?: number;
   readonly opponents: number;
   readonly traffic: number;
+  /** What the opponents' cars have fitted. */
+  readonly kit?: Fitted;
+  /** Their cars, from the front of the grid, starting over when there are more drivers. The H7 by default. */
+  readonly cars?: readonly VehicleModelId[];
 }
 
 interface Driver {
@@ -41,10 +50,9 @@ const DRIVERS: readonly Driver[] = [
   { name: 'Noor Haddad', number: '17', color: '#e2731d', glow: '#ffe08a', talent: -0.04, caution: 0.6, slips: 1.6 },
   { name: 'Pike Moreau', number: '52', color: '#5a3b7a', glow: '#c79bff', talent: -0.06, caution: 1, slips: 0.9 },
 ];
-const CAR = 'H7';
 
-function look({ number, color, glow }: Driver): VehicleConfig {
-  const config = defaultVehicleConfig();
+function look({ number, color, glow }: Driver, model: VehicleModelId): VehicleConfig {
+  const config = defaultVehicleConfig(model);
   config.paint.primary = { color, finish: 'gloss' };
   config.paint.secondary = { color, finish: 'gloss' };
   config.livery = 'stripes';
@@ -57,6 +65,7 @@ function look({ number, color, glow }: Driver): VehicleConfig {
 /** Progress of one car, the player being entry 0. */
 interface Entry {
   readonly name: string;
+  readonly car: string;
   readonly player: boolean;
   s: number;
   readonly counter: LapCounter;
@@ -79,8 +88,11 @@ export function race(format: RaceFormat): Rules {
   let green = 0;
 
   const circuit = format.laps !== undefined;
+  /** After a sprint everybody stops one behind the other, before the road ends. A circuit goes on. */
+  const parking = (place: number) => (circuit ? null : { line: distance, stop: Math.min(distance + 400, track.closed ? Infinity : track.length - 20) - place * PARKING });
+  const models = format.cars ?? ['h7'];
   const order = () => [...entries].sort((a, b) => (a.finished ?? Infinity) - (b.finished ?? Infinity) || b.s - a.s);
-  const table = (): Entrant[] => order().map((e, i) => ({ place: i + 1, name: e.name, car: CAR, rating: null, player: e.player }));
+  const table = (): Entrant[] => order().map((e, i) => ({ place: i + 1, name: e.name, car: e.car, rating: null, player: e.player }));
   const me = () => entries[0]!;
   const placeNow = () => ({ now: order().indexOf(me()) + 1, of: entries.length });
 
@@ -94,7 +106,7 @@ export function race(format: RaceFormat): Rules {
     const limit = (winner.finished ?? time) + TIME_LIMIT;
     const standings = order().map((e, i) => {
       const at = seconds(e);
-      return { place: i + 1, name: e.name, car: CAR, rating: null, player: e.player, seconds: at !== null && at < limit ? at : null, bestLap: circuit ? e.bestLap : null };
+      return { place: i + 1, name: e.name, car: e.car, rating: null, player: e.player, seconds: at !== null && at < limit ? at : null, bestLap: circuit ? e.bestLap : null };
     });
     return {
       title: !done ? 'Retired' : entries.length === 1 ? 'Stage complete' : place.now === 1 ? 'You win' : place.now <= 3 ? 'On the podium' : 'Race finished',
@@ -133,7 +145,7 @@ export function race(format: RaceFormat): Rules {
   };
 
   return {
-    least: (on) => (circuit ? format.laps! * on.length : Math.min(format.metres!, on.length - 150)) / TOP_PACE,
+    least: (on) => (circuit ? format.laps! * on.length : Math.min(format.metres!, finishLine(on))) / TOP_PACE,
     best: { label: 'Best race time', unit: 'seconds', better: 'lower' },
     get finish() {
       // Circuits have a gantry of their own.
@@ -141,7 +153,7 @@ export function race(format: RaceFormat): Rules {
     },
     start(sim, { track: on, seed, level }) {
       track = on;
-      distance = circuit ? format.laps! * track.length : Math.min(format.metres!, track.closed ? Infinity : track.length - 150);
+      distance = circuit ? format.laps! * track.length : Math.min(format.metres!, track.closed ? Infinity : finishLine(track));
       countdown = null;
       green = 0;
       sector = null;
@@ -153,13 +165,18 @@ export function race(format: RaceFormat): Rules {
       const last = track.gridSlot(field.length);
       sim.reset(seed, { ...last, speed: 0, traffic: format.traffic });
       sim.held = true;
-      entries = [{ name: 'You', player: true, s: last.s, counter: new LapCounter(track), lapStart: 0, bestLap: null, lastLap: null, finished: null }];
+      sim.me.pilot.finish = parking(0);
+      entries = [{ name: 'You', car: sim.dynamics.spec.name, player: true, s: last.s, counter: new LapCounter(track), lapStart: 0, bestLap: null, lastLap: null, finished: null }];
       field.forEach((driver, i) => {
         const slot = track.gridSlot(i);
         const form = rng.range(-0.015, 0.015);
         const style: PilotStyle = { pace: 95, caution: driver.caution, skill: 0.6 + 0.2 * level + driver.talent + form, slips: driver.slips * (1.5 - level), seed: seed * 31 + i };
-        sim.addRival({ name: driver.name, kind: 'racer', style, config: look(driver) }, slot.s, slot.x, 0);
-        entries.push({ name: driver.name, player: false, s: slot.s, counter: new LapCounter(track), lapStart: 0, bestLap: null, lastLap: null, finished: null });
+        const { model, name: car, spec: stock } = carOf(models[i % models.length]!);
+        const { spec } = fit(stock, format.kit ?? {});
+        const { pilot } = sim.addRival({ name: driver.name, kind: 'racer', style, spec, config: look(driver, model) }, slot.s, slot.x, 0).racer;
+        pilot.reaction = rng.range(0.1, 0.6);
+        pilot.finish = parking(i + 1);
+        entries.push({ name: driver.name, car, player: false, s: slot.s, counter: new LapCounter(track), lapStart: 0, bestLap: null, lastLap: null, finished: null });
       });
     },
     entrants: () => (countdown === null ? table() : []),
