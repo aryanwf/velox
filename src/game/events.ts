@@ -38,7 +38,7 @@ export interface EventDef {
 }
 
 /** Credits per minute for the first place, by step of the career. Close together, so that no event is the one to repeat. */
-const PAY = [330, 390, 450, 500] as const;
+const PAY = [825, 975, 1125, 1250] as const;
 const pay = (minutes: number, step: 0 | 1 | 2 | 3) => ({ minutes, reward: Math.round((minutes * PAY[step]) / 10) * 10 });
 
 /** Modes that can be started without an event. */
