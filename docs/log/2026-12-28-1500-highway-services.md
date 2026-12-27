@@ -1,7 +1,5 @@
 # 2026-12-28 15:00: real vehicles at the services
 
-![Services by night, dusk and day, and the oncoming traffic with lorries](images/2026-12-28-highway-services.webp)
-
 - Cars, lorries, trucks and coaches from Vehicles stand in the bays and at the pumps, with one patrol car near the way in. They use the list of parked vehicles, as the city does (`parkAtServices` in `service.ts`). It is filled only while the services are in view, 1.5 km ahead at most.
 - **Trailers** stand and drive straight behind their tractors, on the far carriageway too (#154).
 - **Less detail far off to the side:** Vehicles picked the detail of parked ones by the distance along the road only, so whole rows 60 m away got the full model in passing. The sideways distance now counts from 20 m on. Nothing changes at the kerbs of the city.

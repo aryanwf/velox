@@ -196,7 +196,7 @@ export interface VehicleSpec {
   readonly height: number;
   /** Ground clearance under the body. */
   readonly hoverHeight: number;
-  /** @deprecated Use `wheels`. Kept until the physics has moved over; the #07 still has the hovercar's positions here. */
+  /** @deprecated Use `wheels`. Kept until the physics has moved over; the first car still has the hovercar's positions here. */
   readonly pods: readonly Vec3[];
   /** @deprecated Use the exhaust attach points. */
   readonly thrusters: readonly Vec3[];
