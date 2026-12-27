@@ -27,6 +27,8 @@ export interface Block {
   readonly variant: string;
   /** Milliseconds per frame, see trimmedMean. Null where the card gave no times. */
   readonly card: number | null;
+  /** Frames that the card gave a time for. */
+  readonly cardFrames: number;
   readonly cpu: number;
   /** Milliseconds between the measured frames. */
   readonly intervals: readonly number[];
@@ -57,6 +59,8 @@ export interface Comparison {
   readonly rows: readonly Row[];
   /** Whether every block ended at the same place on the road. */
   readonly sameRoad: boolean;
+  /** Some card time is from less than half of the frames of its block. */
+  readonly thin: boolean;
 }
 
 /** The mean without the slowest hundredth. Not the median: some options do their work in every second frame only. */
@@ -84,7 +88,11 @@ export function compare(blocks: readonly Block[]): Comparison | null {
       frames: pair.map((block) => median(block.intervals)),
     });
   }
-  return { rows, sameRoad: blocks.every((block) => Math.abs(block.s - blocks[0]!.s) < 0.01) };
+  return {
+    rows,
+    sameRoad: blocks.every((block) => Math.abs(block.s - blocks[0]!.s) < 0.01),
+    thin: blocks.some((block) => block.card !== null && block.cardFrames < block.intervals.length / 2),
+  };
 }
 
 /** A difference no larger than this never counts. */
@@ -128,6 +136,7 @@ export function sceneNotes(result: SceneResult, refresh: number | null): string[
   const found = result.comparison;
   if (!found) return out;
   if (!found.sameRoad) out.push('the blocks did not end at the same place on the road, so they cannot be compared');
+  if (found.thin) out.push('some card times are from less than half of the frames');
   const waiting = tied(found, refresh);
   if (waiting.length > 0) out.push(`frames were tied to the ${refresh} Hz screen (${waiting.join(', ')}): fps and 1% low say nothing there, go by card and processor time`);
   return out;
@@ -135,7 +144,7 @@ export function sceneNotes(result: SceneResult, refresh: number | null): string[
 
 export const EXPLANATION = 'In brackets: the difference to today. ~ means within noise: no larger than what the two runs of today, or of that variant, differ by. noise: how far the two runs of today lie apart.';
 export const CLOCK_NOTE = 'On a lightly loaded card the clock may drop, which can make savings look smaller.';
-export const NO_CARD = 'This browser offers no card timer: go by processor time and fps.';
+export const NO_CARD = 'No card times: this browser offers no card timer, or it gave none. Go by processor time and fps.';
 
 export const optionsText = (): string => `Variants: ${TRIALS.map(({ name, about }) => `${name} = ${about}`).join('; ')}; all = all of them.`;
 

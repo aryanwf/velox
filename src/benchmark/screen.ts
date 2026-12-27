@@ -113,7 +113,7 @@ export function resultScreen(machine: Machine, options: Options, { results, star
   const compare = viewer && button('Compare pictures', () => viewer.open());
   const table = options.compare ? comparisonTable(machine, results) : measurementTable(machine, results);
   const intro = options.compare
-    ? 'Press Copy result and paste it into the chat. Then look at the pictures. Card and processor time: the mean per frame without the slowest hundredth.'
+    ? `Press Copy result and paste it into the chat.${viewer ? ' Then press Compare pictures.' : ''} Card and processor time: the mean per frame without the slowest hundredth.`
     : 'Press Copy result and paste it into the chat. Times are the middle one and the one that 95 % of frames stay under.';
   const buttons = [copy, ...(compare ? [compare] : []), button('Run again', actions.again), button('Back to the game', actions.back)];
   const el = h('section', { class: 'benchmark-result', 'aria-label': 'Benchmark result' },
@@ -139,8 +139,8 @@ export function resultScreen(machine: Machine, options: Options, { results, star
   const scroll = (by: number) => el.scrollBy({ top: by * el.clientHeight * 0.3 });
   hearKeys((e) => {
     if (viewer?.shown) {
-      // Space would otherwise press whichever button has the focus.
-      if (viewer.key(e.code)) e.preventDefault();
+      // The browser's own shortcuts stay. Space would otherwise press whichever button has the focus.
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && viewer.key(e.code)) e.preventDefault();
     } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') move(e.code === 'ArrowLeft' ? -1 : 1);
     else if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && document.activeElement !== text) scroll(e.code === 'ArrowUp' ? -1 : 1);
     else return;

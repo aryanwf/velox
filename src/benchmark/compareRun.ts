@@ -155,7 +155,7 @@ export async function compareRun({ options, carry }: BenchmarkPage, host: Benchm
     const times = timer?.totals() ?? [];
     timer?.dispose();
     timer = null;
-    return { variant: variant.name, card: times.length > 0 ? trimmedMean(times) : null, cpu: trimmedMean(cpu), intervals, s: game.sim.player.s };
+    return { variant: variant.name, card: times.length > 0 ? trimmedMean(times) : null, cardFrames: times.length, cpu: trimmedMean(cpu), intervals, s: game.sim.player.s };
   };
 
   let perBlock = options.settle + options.seconds + 1.5;

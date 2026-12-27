@@ -15,7 +15,7 @@ const blocks = (card: (variant: string, second: boolean) => number | null, frame
   return BLOCKS.map(({ name }) => {
     const second = driven.has(name);
     driven.add(name);
-    return { variant: name, card: card(name, second), cpu: 5, intervals: Array.from({ length: 100 }, () => frame), s: 312.5 };
+    return { variant: name, card: card(name, second), cardFrames: 100, cpu: 5, intervals: Array.from({ length: 100 }, () => frame), s: 312.5 };
   });
 };
 
@@ -91,7 +91,12 @@ describe('the text of a comparison', () => {
   it('says that there is no card timer', () => {
     const text = comparisonText(machine, options, [scene('city', compare(blocks(() => null)))], false, true);
     expect(text).toMatch(/\ntoday +- +5\.00/);
-    expect(text).toContain('no card timer');
+    expect(text).toContain('offers no card timer');
+  });
+
+  it('says when the card timed few of the frames', () => {
+    const few = blocks(() => 8).map((block) => ({ ...block, cardFrames: 30 }));
+    expect(comparisonText(machine, options, [scene('city', compare(few))], false, true)).toContain('less than half of the frames');
   });
 
   it('says when the frames waited for the screen', () => {
