@@ -1,6 +1,6 @@
 import type { VehicleSpec } from '../../core/types';
 import type { VehicleModelId } from '../../core/vehicleConfig';
-import { PLAYER_SPECS } from '../../core/vehicleSpecs';
+import { PLAYER_SPECS, TRAFFIC_SPECS } from '../../core/vehicleSpecs';
 import type { CarSpec } from './spec';
 
 /** Sizes and weight come from the shared spec, so that physics, hit box and model agree. */
@@ -133,6 +133,30 @@ export const HYPER: CarSpec = {
   drive: { ...H7.drive, front: 0.25 },
   brakes: { torque: 9200, bias: 0.59, handbrake: 2700, fade: 0.25 },
   aero: { drag: 0.36, frontLift: 0.42, rearLift: 0.62 },
+};
+
+/** Patrol saloon: long, heavy, all four wheels driven by about 310 kW, and brakes to match. Not for sale. */
+export const PATROL_CAR: CarSpec = {
+  ...measures('Patrol car', TRAFFIC_SPECS.find((v) => v.name === 'police')!),
+  yawInertia: 3200,
+  rollInertia: 720,
+  pitchInertia: 3100,
+  wheelInertia: 1.5,
+  tyres: { front: 1.2, rear: 1.22, snow: 'winter', loadLoss: 0.09, peakAngle: 0.14, peakRatio: 0.115, relaxation: 0.36, rolling: 0.013 },
+  engine: {
+    torque: [[600, 290], [1500, 420], [2200, 510], [3200, 555], [4500, 570], [5300, 555], [6000, 490], [6600, 350]],
+    idle: 750,
+    redline: 6200,
+    inertia: 0.24,
+    braking: 105,
+    clutch: 1150,
+  },
+  gears: { ratios: [3.3, 2.2, 1.6, 1.25, 1.0, 0.8], reverse: 3.2, final: 3.4, shift: 0.13 },
+  drive: { front: 0.4, lock: 0.35, coastLock: 0.2, preload: 60 },
+  brakes: { torque: 9800, bias: 0.62, handbrake: 2800, fade: 0.25 },
+  suspension: { frontHz: 1.7, rearHz: 1.75, damping: 0.55, frontBar: 24000, rearBar: 17000, travel: 0.11 },
+  aero: { drag: 0.5, frontLift: 0.08, rearLift: 0.14 },
+  lock: 0.6,
 };
 
 export interface PlayableCar {

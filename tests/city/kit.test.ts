@@ -7,6 +7,7 @@ import { createKit, kitTriangles, LAMP_HEAD, type KitName } from '../../src/worl
 const LIMITS: Record<KitName, number> = {
   box: 12,
   strip: 68,
+  beam: 68,
   lightStrip: 48,
   pipe: 16,
   pipeBracket: 60,

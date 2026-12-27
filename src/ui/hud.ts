@@ -304,7 +304,8 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     const far = session?.lap ? null : session?.distance;
     const toCamera = session?.modeId === 'trap' && far?.of != null ? far.of : 0;
     hidden.camera.set(toCamera === 0);
-    if (toCamera < cameraAt) camerasPassed = 0;
+    // Back before a camera: a new run, or a rewind, which never reaches past more than one.
+    if (toCamera < cameraAt) camerasPassed = toCamera > 0 && sim.time > 1 ? Math.max(0, camerasPassed - 1) : 0;
     else if (toCamera > cameraAt && cameraAt > 0) announce(`Camera ${++camerasPassed}`, `${speedValue(sim.player.speed, preferences.units)} ${speedUnit(preferences.units)}`);
     cameraAt = toCamera;
     if (toCamera > 0) camera.set(Math.max(0, Math.ceil((toCamera - far!.now) / 100)));

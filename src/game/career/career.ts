@@ -22,7 +22,7 @@ export function bonusOf(difficultyId: string | null, assists: Assists): number {
   const level = DIFFICULTIES.find((d) => d.id === difficultyId)?.level ?? 0.5;
   const help =
     (assists.abs === 'off' ? 0.05 : 0) + (assists.traction === 'off' ? 0.05 : 0) + (assists.stability === 'off' ? 0.05 : 0) +
-    (assists.steering === 'simulation' ? 0.15 : assists.steering === 'normal' ? 0.05 : 0) + (assists.gearbox === 'automatic' ? 0 : 0.05);
+    (assists.steering === 'simulation' ? 0.15 : assists.steering === 'normal' ? 0.05 : 0) + (assists.gearbox === 'automatic' ? 0 : 0.05) + (assists.rewind === 'off' ? 0.05 : 0);
   return Math.round((0.5 * level + help) * 100) / 100;
 }
 
