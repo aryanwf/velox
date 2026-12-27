@@ -9,7 +9,8 @@ const FREE = 1e6;
 
 /**
  * Fastest speed at every point of a track from which all bends ahead can still be taken. Worked out once: the square of
- * that speed is proportional to the grip, so one profile serves every car, driver and surface.
+ * that speed is proportional to the grip, so one profile serves every car, driver and surface. It is
+ * for the middle of the road; racers use the racing line.
  */
 export function cornerSpeeds(track?: Track): (s: number, grip: number) => number {
   if (!track) return () => Infinity;

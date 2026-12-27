@@ -79,6 +79,8 @@ export class Aids {
   private angle = 0;
   private cut = 1;
   private slideTime = 0;
+  /** The brake has been let go since the car came to a stop. */
+  private mayReverse = false;
   private readonly release: Wheels = [1, 1, 1, 1];
   private readonly held = { up: false, down: false };
   private readonly order: Order = { angle: 0, steer: 0, throttle: 0, brake: 0, brakes: [0, 0, 0, 0], gear: null };
@@ -109,8 +111,10 @@ export class Aids {
     if (up) return gear + 1;
     if (down && (gear > 1 || u < 3)) return gear - 1;
     if (!automatic) return null;
-    // Holding the brake at a standstill backs up; the throttle goes forward again.
-    if (gear > 0 && u < 0.6 && input.brake > 0.5 && input.throttle < 0.1) return -1;
+    // The brake stops the car and holds it. Pressed again at a standstill it backs up; the throttle goes forward again.
+    if (Math.abs(u) > 1) this.mayReverse = false;
+    else if (input.brake < 0.1) this.mayReverse = true;
+    if (gear > 0 && this.mayReverse && u < 0.6 && input.brake > 0.5 && input.throttle < 0.1) return -1;
     if (gear < 1 && u > -1.5 && input.throttle > 0.1) return 1;
     return null;
   }
