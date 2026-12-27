@@ -5,14 +5,19 @@ import { LAYER } from '../../core/stages';
 import type { GameContext, SurfaceExtension } from '../../core/types';
 import { Batch, type Placed } from '../shared/batch';
 import type { SnowField } from './field';
+import { planHarbour } from './harbour';
 import { SNOW_LIGHT_GLSL, softenCarLight, type SunUniforms } from './light';
 
-interface Prop extends Placed {
+export interface Prop extends Placed {
   /** Node in the model files; those that have levels end in _0 and _1. */
   readonly node: string;
 }
 
 const WHITE = new Color(1, 1, 1);
+/** Metres ahead at which things are still drawn; the lighthouse is seen from afar. */
+const REACH = 420;
+const FAR: Readonly<Record<string, number>> = { lighthouse: 820, gate_start: 640, gate_finish: 640 };
+const FARTHEST = Math.max(...Object.values(FAR));
 const JACKETS = [0xb3261e, 0x1f4e8c, 0xd98a1f, 0x2d6b4a, 0x5b3a7a, 0x20242b, 0xc7c2b6, 0x8c2f55, 0x3a7f8f].map((c) => new Color(c));
 const PEOPLE = ['watching', 'filming', 'cheering', 'pockets', 'waving', 'folded', 'mug', 'peering'];
 const BOULDER_KINDS = [['a', 0.1], ['b', 0.17], ['c', 0.2], ['d', 0.28], ['e', 0.25]] as const;
@@ -31,15 +36,35 @@ function planProps(ctx: GameContext, field: SnowField): Prop[] {
   const onLake = (s: number) => field.profile(s).lake > 0.02;
 
   for (let s = -40, i = 0; s < end + 120; s += 22, i++) {
-    if (!onLake(s)) put('marker_pole', s, i % 2 ? 1 : -1, 1.5, 0);
-    else put('marker_pole', s, i % 2 ? 1 : -1, 0.4, 0);
+    if (!onLake(s)) put('marker_post', s, i % 2 ? 1 : -1, 1.5, 0);
+    else put('marker_post', s, i % 2 ? 1 : -1, 0.4, 0);
   }
 
+  /** Spectators: a few at a rope with a fire, the others on timber stands behind them. */
   const crowd = (s: number, side: number, count: number, rng: Rng, out = 9.2) => {
-    for (let k = -1; k * 4 < count * 0.8 + 4; k++) put(rng.chance(0.6) ? 'mesh_barrier' : 'course_tape', s + k * 4, side, out - 1.3, Math.PI / 2);
-    for (let i = 0; i < count; i++) {
-      const at = s - 2 + i * 0.85 + rng.range(-0.3, 0.3);
-      put(`${rng.pick(PEOPLE)}`, at, side, out + rng.range(0, 1) ** 2 * 3, side * -(Math.PI / 2) + side * rng.range(0.2, 1), rng.range(0.94, 1.06), rng.pick(JACKETS), 0.12);
+    const towards = side * -(Math.PI / 2);
+    const person = (at: number, metres: number, up: number, turn: number) => {
+      const x = side * (track.halfWidth(Math.min(end - 1, Math.max(0, at))) + metres);
+      props.push({ node: rng.pick(PEOPLE), s: at, x, y: field.height(at, x) + up, yaw: towards + turn, scale: rng.range(0.94, 1.06), tint: rng.pick(JACKETS) });
+    };
+    const stands = Math.max(1, Math.round(count / 9));
+    const long = stands * 7.4;
+    for (let k = 0; k * 4 < long + 4; k++) put('rope_rail', s - 4 + k * 4, side, out - 1.3, Math.PI / 2);
+    for (let k = 0; k < stands; k++) {
+      const at = s + k * 7.4;
+      const x = side * (track.halfWidth(Math.min(end - 1, Math.max(0, at))) + out + 2.4);
+      const y = field.height(at, x);
+      props.push({ node: 'stand', s: at, x, y, yaw: towards, scale: 1, tint: WHITE });
+      for (let i = 0; i < 6; i++) {
+        const step = rng.int(3);
+        const along = -2.5 + i + rng.range(-0.25, 0.25);
+        props.push({ node: rng.pick(PEOPLE), s: at + along, x: x + side * (-0.8 + step * 0.85), y: y + 0.4 + step * 0.45, yaw: towards + rng.range(-0.4, 0.4), scale: rng.range(0.94, 1.06), tint: rng.pick(JACKETS) });
+      }
+    }
+    put('fire_basket', s - 5.2, side, out + 0.6, 0);
+    for (let i = 0; i < count - stands * 6; i++) {
+      const angle = i * 1.9;
+      person(s - 5.2 + 1.3 * Math.cos(angle), out + 0.6 + 1.3 * Math.sin(angle), -0.08, rng.range(-1.4, 1.4));
     }
   };
 
@@ -51,7 +76,7 @@ function planProps(ctx: GameContext, field: SnowField): Prop[] {
     put(`arrow_${way}_${level}`, corner.from - 34, -outside, 2.6, 0);
     for (let s = corner.from + 8; s < corner.apex + 16; s += 13) put(`arrow_${way}_${level}`, s, outside, 3.2, outside * -0.35, 1.1);
     if (level > 1) {
-      for (let i = 0; i < 4; i++) put(rng.chance(0.5) ? 'tyre_stack' : 'straw_bale', corner.apex - 5 + i * 1.6, -outside, 0.9, rng.range(-0.4, 0.4) + Math.PI / 2);
+      for (let i = 0; i < 4; i++) put('straw_bale', corner.apex - 5 + i * 1.6, -outside, 0.9, rng.range(-0.4, 0.4) + Math.PI / 2);
       crowd(corner.apex + rng.range(2, 14), outside, 6 + rng.int(9), rng);
     }
     if (n % 2 === 0) {
@@ -61,11 +86,11 @@ function planProps(ctx: GameContext, field: SnowField): Prop[] {
   });
 
   const gate = ctx.rng.fork('gates');
-  for (const [node, s] of [['arch_start', 2], ['arch_finish', finish]] as const) {
+  for (const [node, s] of [['gate_start', 2], ['gate_finish', finish]] as const) {
     props.push({ node, s, x: 0, y: 0, yaw: 0, scale: 1, tint: WHITE });
     crowd(s + 7, 1, 18, gate, 8.4);
     crowd(s + 5, -1, 14, gate, 8.4);
-    put('timing_hut', s - 6, 1, 9.5, -1.2);
+    put('lodge', s - 6, 1, 9.5, -1.2);
     put('snowmobile', s - 11, -1, 9.5, 2.1);
   }
 
@@ -77,7 +102,7 @@ function planProps(ctx: GameContext, field: SnowField): Prop[] {
   for (let s = finish + 60; s < end - 176; s += 4) put('course_tape', s, 1, 8, Math.PI / 2);
   for (const side of [-1, 1]) {
     for (let s = end - 156; s < end - 14; s += 7) put('straw_bale', s, side, 1.4, Math.PI / 2 + stop.range(-0.15, 0.15));
-    put('timing_hut', end - 150, side, 11, side * -1.5);
+    put('lodge', end - 150, side, 11, side * -1.5);
     put('snowmobile', end - 141, side, 9.5, stop.range(0, 6));
     // Mechanics between their vans.
     for (let i = 0; i < 9; i++) put(stop.pick(PEOPLE), end - 134 + i * 13 + stop.range(-2, 2), side, stop.range(7.6, 9), side * -(Math.PI / 2) + stop.range(-0.9, 0.9), stop.range(0.94, 1.06), stop.pick(JACKETS), 0.02);
@@ -90,13 +115,32 @@ function planProps(ctx: GameContext, field: SnowField): Prop[] {
     for (let d = 0; d < length; d += 4) if (!onLake(s + d) && s + d < finish - 20) put('fence', s + d, side, 8.4, Math.PI / 2, 1, WHITE, 0.15);
   }
 
+  // Groves of bare birches, where the spruces leave room, and timber waiting to be fetched.
+  const groves = ctx.rng.fork('groves');
+  for (let s = -60; s < end + 380; s += groves.range(9, 24)) {
+    const side = groves.chance(0.5) ? 1 : -1;
+    const count = 4 + groves.int(8);
+    const middle = groves.range(2, 15);
+    for (let i = 0; i < count; i++) {
+      const at = s + groves.range(-9, 9);
+      const [out, node, yaw, scale] = [middle + groves.range(-7, 9), groves.chance(0.6) ? 'birch_a' : 'birch_b', groves.range(0, 6.28), groves.range(0.75, 1.2)] as const;
+      const p = field.profile(at);
+      const x = side * (p.half + p.shore + track.runoff + 1.4 + Math.max(0, out));
+      if (Math.abs(x) > p.room[x < 0 ? 0 : 1] - 3 || (p.apron > 0.05 && Math.abs(x) < p.half + 21)) continue;
+      props.push({ node, s: at, x, y: field.height(at, x) - 0.1, yaw, scale, tint: WHITE });
+    }
+  }
+  for (let s = 230; s < finish - 60; s += groves.range(240, 420)) if (!onLake(s)) put('log_stack', s, groves.chance(0.5) ? 1 : -1, 10.5, Math.PI / 2 + groves.range(-0.2, 0.2), 1, WHITE, 0.2);
+
+  props.push(...planHarbour(ctx));
+
   const rocks = ctx.rng.fork('boulders');
-  for (let s = -80; s < end + 500; s += 2.3) {
+  for (let s = -80; s < end + 500; s += 3.4) {
     const [present, side, out, pick, yaw, size] = [rocks.next(), rocks.next(), rocks.next(), rocks.next(), rocks.next(), rocks.next()] as const;
     const p = field.profile(s);
     // They lie in fields, with bare stretches between.
     const field_ = field.forest(s * 1.7 + 900, side * 40);
-    if (present > 0.22 + 0.6 * field_) continue;
+    if (present > 0.06 + 0.3 * field_) continue;
     let left = pick;
     const kind = BOULDER_KINDS.find(([, share]) => (left -= share) <= 0) ?? BOULDER_KINDS[4];
     const metres = 7.4 + 26 * out * out + p.shore;
@@ -107,9 +151,24 @@ function planProps(ctx: GameContext, field: SnowField): Prop[] {
   return props.sort((a, b) => a.s - b.s);
 }
 
-const EXTENSION = (sun: SunUniforms): SurfaceExtension => ({
-  key: 'snow-prop',
+/** Course boards and markers: they throw headlights back, and stand out by themselves in falling snow. */
+const SIGNS = /^(arrow_|marker_post)/;
+
+/** Added after emissivemap_fragment. Low beams end below the boards, so without this they would be dark at night. */
+const SIGN_LIGHT = /* glsl */ `
+  float signFar = length(vViewPosition);
+  totalEmissiveRadiance += vPaint * (1.0 - vKind.y) * (uCarNight * 0.85 * smoothstep(190.0, 25.0, signFar) + (1.0 - uCarNight) * uSignDay);
+`;
+
+const EXTENSION = (sun: SunUniforms, signDay: number | null): SurfaceExtension => ({
+  key: signDay === null ? 'snow-prop' : 'snow-sign',
+  // render would switch the light of the signs off by day.
+  ownLights: signDay !== null,
   patch(shader) {
+    if (signDay !== null) {
+      shader.uniforms['uSignDay'] = { value: signDay };
+      shader.fragmentShader = 'uniform float uSignDay;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${SIGN_LIGHT}`);
+    }
     Object.assign(shader.uniforms, sun);
     shader.vertexShader = /* glsl */ `
       attribute vec3 color;
@@ -136,9 +195,10 @@ const REFILL = 8;
 const SIMPLER = 24;
 const SHADOWS = 60;
 
-export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUniforms, nodes: ReadonlyMap<string, BufferGeometry>): (playerS: number) => void {
+export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUniforms, nodes: ReadonlyMap<string, BufferGeometry>, cloud = 0): (playerS: number) => void {
   const props = planProps(ctx, field);
-  const material = ctx.surfaces.standard({ roughness: 1 }, 'surface', EXTENSION(sun), 'rigid');
+  const plain = ctx.surfaces.standard({ roughness: 1 }, 'surface', EXTENSION(sun, null), 'rigid');
+  const signs = ctx.surfaces.standard({ roughness: 1 }, 'surface', EXTENSION(sun, 0.06 + 0.2 * cloud), 'rigid');
   const depth = ctx.surfaces.depth(undefined, 'rigid');
   const batches = new Map<string, { near: Batch; far: Batch | null; shade: Batch }>();
   const counts = new Map<string, number>();
@@ -150,7 +210,8 @@ export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUnifo
       continue;
     }
     const coarse = nodes.get(`${node}_1`);
-    const room = Math.min(count, 220);
+    const material = SIGNS.test(node) ? signs : plain;
+    const room = Math.min(count, 260);
     batches.set(node, {
       near: new Batch(ctx, fine, material, room, LAYER.DETAIL),
       far: coarse ? new Batch(ctx, coarse, material, room, LAYER.DETAIL) : null,
@@ -169,7 +230,8 @@ export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUnifo
     for (const prop of props) {
       const ahead = prop.s - playerS;
       if (ahead < -40) continue;
-      if (ahead > 420) break;
+      if (ahead > FARTHEST) break;
+      if (ahead > (FAR[prop.node] ?? REACH)) continue;
       const batch = batches.get(prop.node);
       if (!batch) continue;
       const z = ctx.space.toZ(prop.s);

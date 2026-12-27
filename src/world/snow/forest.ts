@@ -4,7 +4,7 @@ import { TREES, type Tree, type TreeName } from '../shared/conifers';
 import type { SnowField } from './field';
 
 /** Share of each kind in the thick of the forest. */
-const MIX: Readonly<Record<string, number>> = { spruce_tall: 0.27, spruce_mid: 0.29, spruce_slim: 0.22, fir_wide: 0.12, young: 0.08, snag: 0.02 };
+const MIX: Readonly<Record<string, number>> = { spruce_tall: 0.14, spruce_mid: 0.3, spruce_slim: 0.1, fir_wide: 0.26, young: 0.18, snag: 0.02 };
 /** The forest of the whole route: dense, with clearings, and open to the lake. */
 export function planTrees(ctx: GameContext, field: SnowField): Tree[] {
   const rng = ctx.rng.fork('forest');
