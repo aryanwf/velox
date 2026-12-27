@@ -4,7 +4,7 @@ Pictures from the game, newest first. Times are Indian time.
 
 ## A one-click speed test
 
-27 December 2026, 23:50, waiting for review
+27 December 2026, 23:50
 
 ![Result screen of the Velox benchmark: a table with frames per second and times for City, Snow and Motorway, and the same as text to copy](images/progress/benchmark.webp)
 
