@@ -84,7 +84,8 @@ function title() {
   const host = { view: { modes: [] }, has: () => true, preferences: {} } as unknown as MenuHost;
   const el = titleScreen(host, () => null, () => null, () => {}).el as unknown as Fake;
   const items = el.all.filter((e) => e.tag === 'button' && !e.hidden);
-  items.forEach((item, i) => (item.rect = { left: 80, top: 500 + i * 70, width: 300, height: 60 }));
+  // A line with a note under it is wider than the others, and so nearer to the corner.
+  items.forEach((item, i) => (item.rect = { left: 80, top: 500 + i * 70, width: i === 1 ? 600 : 300, height: 60 }));
   const link = el.all.find((e) => e.getAttribute('href') === 'licences.txt')!;
   link.rect = { left: 1650, top: 1040, width: 200, height: 20 };
   const pages = new Navigator({ scope: () => el as unknown as HTMLElement, back() {}, tab() {}, pause: () => false, pausePad: () => false, capture: () => false }, () => {});

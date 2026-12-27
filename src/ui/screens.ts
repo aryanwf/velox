@@ -94,9 +94,9 @@ export function titleScreen(host: MenuHost, ask: () => string | null, first: () 
   if (host.has('garage')) list.append(item('Garage', () => host.show('garage')));
   if (host.has('settings')) list.append(item('Settings', () => host.show('settings')));
   const el = h('section', { class: 'screen title', 'aria-label': 'Title' }, h('header', {}, h('h1', {}, 'Velox'), tailLight()), h('div', {}, best, list));
+  el.append(h('a', { class: 'credits-link', href: 'licences.txt', target: '_blank', rel: 'noopener', 'data-corner': '' }, 'Credits and licences'));
   // Outside the list and after it, so that it is not highlighted by itself; Up from the first line reaches it.
   if (warning) el.append(warning.el);
-  el.append(h('a', { class: 'credits-link', href: 'licences.txt', target: '_blank', rel: 'noopener' }, 'Credits and licences'));
   return {
     el,
     open() {
