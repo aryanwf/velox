@@ -6,6 +6,7 @@ import type { GameContext, SurfaceExtension } from '../../core/types';
 import { Batch, type Placed } from '../shared/batch';
 import type { SnowField } from './field';
 import { planHarbour } from './harbour';
+import { landmarkExtension } from './landmark';
 import { SNOW_LIGHT_GLSL, softenCarLight, type SunUniforms } from './light';
 
 export interface Prop extends Placed {
@@ -195,10 +196,11 @@ const REFILL = 8;
 const SIMPLER = 24;
 const SHADOWS = 60;
 
-export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUniforms, nodes: ReadonlyMap<string, BufferGeometry>, cloud = 0): (playerS: number) => void {
+export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUniforms, nodes: ReadonlyMap<string, BufferGeometry>, { cloud = 0, night = 0 } = {}): (playerS: number) => void {
   const props = planProps(ctx, field);
   const plain = ctx.surfaces.standard({ roughness: 1 }, 'surface', EXTENSION(sun, null), 'rigid');
   const signs = ctx.surfaces.standard({ roughness: 1 }, 'surface', EXTENSION(sun, 0.06 + 0.2 * cloud), 'rigid');
+  const landmark = ctx.surfaces.standard({ roughness: 1 }, 'surface', landmarkExtension(EXTENSION(sun, null), 1.25 + 0.6 * night), 'rigid');
   const depth = ctx.surfaces.depth(undefined, 'rigid');
   const batches = new Map<string, { near: Batch; far: Batch | null; shade: Batch }>();
   const counts = new Map<string, number>();
@@ -210,7 +212,7 @@ export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUnifo
       continue;
     }
     const coarse = nodes.get(`${node}_1`);
-    const material = SIGNS.test(node) ? signs : plain;
+    const material = SIGNS.test(node) ? signs : node === 'lighthouse' ? landmark : plain;
     const room = Math.min(count, 260);
     batches.set(node, {
       near: new Batch(ctx, fine, material, room, LAYER.DETAIL),

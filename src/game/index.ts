@@ -4,6 +4,7 @@ import type { GameContext, GameModule } from '../core/types';
 import { createAudio } from './audio';
 import { assistLevels } from './car/aids';
 import { NOSE, updateCamera } from './chaseCamera';
+import { FollowingRoom, tooLong } from './followRoom';
 import { Input } from './controls';
 import { createFinishLine } from './finishLine';
 import { LookAround } from './lookAround';
@@ -28,6 +29,7 @@ export function createGame(ctx: GameContext): GameModule {
   if (held > 0) sim.heldSpeed = held / 3.6;
   const scripted = params.autodrive || params.t !== null;
   if (scripted) sim.mode = 'playing';
+  else sim.opponentsLine(ctx.track);
   const weather = { rain: 0, puddle: 0 };
   const updateAudio = createAudio(ctx, () => ctx.preferences.volume, () => {
     weather.rain = ctx.uniforms.uRain.value;
@@ -41,6 +43,9 @@ export function createGame(ctx: GameContext): GameModule {
   // Pausing and starting are up to the menus in src/ui/.
   const input = new Input(window, ctx.preferences);
   const looking = new LookAround(window);
+  const following = new FollowingRoom();
+  /** Where the car was in the last frame. */
+  let followed = 0;
   const photo = new PhotoCamera(window, session.photoCamera);
   const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 
@@ -98,14 +103,18 @@ export function createGame(ctx: GameContext): GameModule {
       const watched = replay && replay.camera !== 'roadside' ? (replay.camera as CameraView) : 'chase';
       const view = playing || sim.mode === 'paused' ? ctx.preferences.cameraView : watched;
       if (photo.active) {
-        photo.place(ctx, frame, looking.yaw, looking.lift);
+        photo.place(ctx, frame, looking.yaw, looking.lift, sim.dynamics, sim.obstacles);
         if (session.shot()) savePicture(canvas);
-      } else if (replay?.camera === 'roadside') placeRoadside(ctx, frame);
+      } else if (replay?.camera === 'roadside') placeRoadside(ctx, frame, session.passes);
       else {
         const { dynamics } = sim;
         // The camera sits just in front of the nose, and would end up inside the car that is being pushed.
         const retreat = view === 'bumper' ? roomAtNose(ctx.track, dynamics, sim.everybody, dynamics.halfLength + NOSE) : 0;
-        updateCamera(ctx, frame, sim.camera, comfort(), { view, retreat, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
+        // Put somewhere else, as by a restart: nothing to come back from calmly.
+        if (Math.abs(dynamics.s - followed) > 30) following.reset();
+        followed = dynamics.s;
+        const room = (turn: number, arm: number, height: number) => following.update(frame.dt, tooLong(ctx.track, dynamics, sim.obstacles, turn, arm, height));
+        updateCamera(ctx, frame, sim.camera, comfort(), { view, retreat, room, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
       }
       placeFinish(session.finish);
       updateSparks(frame);

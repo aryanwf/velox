@@ -1,5 +1,6 @@
 import type { GameEvents } from '../core/events';
 import type { PlayerState, TrafficCarState, VehicleState } from '../core/types';
+import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { Snapshot } from './rewind';
 import type { Simulation } from './simulation';
 
@@ -19,7 +20,7 @@ const SMOOTH = ['s', 'x', 'yaw', 'roll', 'pitch', 'bob', 'speed', 'steer', 'thro
 const PLAIN = ['gear', 'type', 'variant', 'indicator'] as const;
 const WHEEL = ['steer', 'spin', 'travel', 'camber', 'slip', 'load', 'brakeHeat'] as const;
 
-const sizeOf = (car: Car) => SMOOTH.length + PLAIN.length + (car.wheels?.length ?? 0) * WHEEL.length;
+const sizeOf = (car: Car) => SMOOTH.length + PLAIN.length + (car.hits?.length ?? 0) + (car.wheels?.length ?? 0) * WHEEL.length;
 
 /** Where everybody was during a run, for watching it again. Nothing is simulated a second time. */
 export class Recording {
@@ -67,6 +68,7 @@ export class Recording {
       const values = car as unknown as Numbers;
       for (const key of SMOOTH) frame[at++] = values[key] ?? 0;
       for (const key of PLAIN) frame[at++] = values[key] ?? 0;
+      for (const value of car.hits ?? []) frame[at++] = value;
       for (const wheel of car.wheels ?? []) for (const key of WHEEL) frame[at++] = wheel[key];
     }
     this.frames.push(frame);
@@ -87,6 +89,20 @@ export class Recording {
     this.steps = Math.max(0, this.steps - steps);
     this.frames.length = Math.min(this.frames.length, Math.ceil(this.steps / EVERY));
     this.hits = this.hits.filter(({ step }) => step < this.steps);
+  }
+
+  /** Whether anybody drives through a place at any time, with `room` metres to spare. `apart` gives the distance along the road. */
+  passes(s: number, x: number, room: number, apart: (a: number, b: number) => number): boolean {
+    let start = 2;
+    return this.cars.some((car) => {
+      const at = start;
+      start += sizeOf(car);
+      // Rivals carry a traffic type as well, but not its size.
+      const spec = 'kind' in car || car === (this.sim.player as Car) ? null : TRAFFIC_SPECS[car.type ?? 0];
+      const [long, wide] = spec ? [spec.length / 2, spec.width / 2] : [2.6, 1.05];
+      // Up to four metres are driven between two frames.
+      return this.frames.some((frame) => Math.abs(frame[at + 1]! - x) < wide + room && Math.abs(apart(frame[at]!, s)) < long + room + 2.5);
+    });
   }
 
   /** Puts everybody where they were at a time of the recording. */
@@ -110,6 +126,7 @@ export class Recording {
       };
       for (const key of SMOOTH) read(key, values, mix);
       for (const key of PLAIN) read(key, values, 0);
+      car.hits?.forEach((_, i, hits) => read(String(i), hits as unknown as Numbers, mix));
       for (const wheel of car.wheels ?? []) for (const key of WHEEL) read(key, wheel as unknown as Numbers, mix);
       const jumped = Math.abs(car.s - s) > JUMP;
       Object.assign(car, { prevS: jumped ? car.s : s, prevX: jumped ? car.x : x, prevYaw: jumped ? car.yaw : yaw });
