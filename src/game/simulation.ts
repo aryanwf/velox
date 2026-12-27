@@ -4,7 +4,7 @@ import type { Track } from '../core/track';
 import type { GameMode, PlayerState, SimState, SpeedFeel, VehicleState } from '../core/types';
 import { HERO_SPEC } from '../core/vehicleSpecs';
 import { neutral, type Controls } from './controls';
-import { collide, hitBarriers, type Contact } from './contact';
+import { hitBarriers, type Contact } from './contact';
 import { DEFAULT_ASSISTS, type AssistLevels } from './car/aids';
 import { Car, type Surface } from './car/car';
 import { mixGround, type Patch } from './car/ground';
@@ -268,7 +268,7 @@ export class Simulation implements SimState {
   private touch(car: TrafficCar): boolean {
     const body = this.dynamics;
     const { speed, vx } = body;
-    const hit = this.street.shocked(car, null, () => collide(body, car));
+    const hit = this.street.shocked(car, null, () => this.street.touch(body, car));
     if (!hit) return false;
     this.felt(hit, Math.hypot(body.speed - speed, body.vx - vx));
     return true;

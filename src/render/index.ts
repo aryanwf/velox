@@ -84,6 +84,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uWaves: { value: createWaveTexture(new Rng(params.seed).fork('waves')) },
     uReflectionDepth: { value: null },
     uReflectionInverse: { value: new Matrix4() },
+    uMirrorLevel: { value: 0 },
     uCarPlace: { value: vehicleLights.place },
     uCarShine: { value: vehicleLights.shine },
     uStreetA: { value: null },
