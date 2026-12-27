@@ -196,7 +196,8 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
         loose += ground.snow / 4;
       }
       snow[i] = loose;
-      wet[i] = Math.max(water, loose);
+      // Ice has nothing to give; loose snow has its own clumps and plume in snowSpray.ts.
+      wet[i] = Math.max(water, loose > 0.5 ? loose * 0.35 : 0);
     };
     boxes.states.forEach((car, i) => {
       if (car) under(i, car.x, car.s);
