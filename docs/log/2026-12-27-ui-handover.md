@@ -14,7 +14,7 @@ UI owns `src/ui/`. Everything it shows comes from `UiView` and `UiActions` in `s
 - A feature stays hidden until its flag in `SHIPPED` is on, or its field in the contract is there.
 - The panel of the garage ends at 44 % of the width in 16:9. `reach()` keeps the camera far enough away for the car to fit beside it.
 - The list of cars has two short lines per car. The summary stands with the figures, so seven cars need no longer texts.
-- `strengthOf()` in `src/game/career/garage.ts` works out what a car is for from its stock figures. A new car needs no text for it; studded tyres always say "Best on snow".
+- The strength of a car ("Best on snow") is in `STRENGTHS` in `src/game/car/cars.ts`. A new car should get one; without it the line stays empty.
 
 **Waiting for others**
 - `ResultsView.nextDifficulty` comes with Gameplay's #160 (`feat/balance`). Until then the line after a win does not appear. That branch adds the same field to the contract; keep one of the two.

@@ -170,7 +170,7 @@ export function resultsScreen(host: MenuHost): Screen {
       ...(placed ? [h('p', { class: 'note' }, r.title)] : []),
       heading(r.place && placed ? `${ordinal(r.place.now)} of ${r.place.of}` : r.title),
       // A trial without a finished lap has no time to show.
-      ...(r.headline.unit === 'seconds' && r.headline.value <= 0 ? [] : [h('p', { class: 'headline' }, h('small', {}, r.headline.label), h('span', {}, r.headline.unit === 'seconds' ? lapTime(r.headline.value) : figure(r.headline, units)), ...(r.headline.record ? [h('b', {}, 'New best')] : []), ...(r.rewinds ? [h('small', {}, `With rewind, not a best ${r.headline.unit === 'seconds' ? 'time' : r.headline.unit === 'points' ? 'score' : 'result'}`)] : []))]),
+      ...(r.headline.unit === 'seconds' && r.headline.value <= 0 ? [] : [h('p', { class: 'headline' }, h('small', {}, r.headline.label), h('span', {}, r.headline.unit === 'seconds' ? lapTime(r.headline.value) : figure(r.headline, units)), ...(r.headline.record ? [h('b', {}, 'New best')] : []), ...(r.rewinds ? [h('em', {}, `With rewind, not a best ${r.headline.unit === 'seconds' ? 'time' : r.headline.unit === 'points' ? 'score' : 'result'}`)] : []))]),
       ...order(r),
       h('dl', {}, ...rows),
     );

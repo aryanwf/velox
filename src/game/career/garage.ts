@@ -1,7 +1,6 @@
 import type { CarOffer, CarStat, GarageView, PartOffer, TuningGroup, UiActions, UpgradeTrack } from '../../core/ui';
 import { defaultVehicleConfig, PART_CATALOG, PART_SLOTS, type VehicleConfig, type VehicleModelId } from '../../core/vehicleConfig';
-import { carOf, CARS, H7 } from '../car/cars';
-import type { CarSpec } from '../car/spec';
+import { carOf, CARS, H7, STRENGTHS } from '../car/cars';
 import { parseCar, storeSave, type Save } from '../save';
 import { measure, measureAhead, type Build, type Figures } from './performance';
 import { build, fit, lockOf, rangeOf, TUNING_GROUPS, TUNING_ITEMS, UPGRADES, type Fitted } from './upgrades';
@@ -20,19 +19,6 @@ export const statsOf = (f: Figures): CarStat[] => [
   { label: 'Cornering', value: share(f.cornering, 0.6, 1.7), text: `${f.cornering.toFixed(2)} g` },
   { label: 'Braking', value: 1 - share(f.braking, 20, 50), text: `${Math.round(f.braking)} m` },
 ];
-
-/** In the order of `statsOf`. */
-const STRENGTHS = ['High top speed', 'Straight lines', 'Fast bends', 'Short stops'] as const;
-
-/** What a car is for: the figure in which it stands out most among these cars. All in the order of `statsOf`, higher is better. */
-export function strengthOf(car: readonly number[], all: readonly (readonly number[])[]): string {
-  const lead = car.map((value, i) => {
-    const others = all.map((c) => c[i]!);
-    const [low, high] = [Math.min(...others), Math.max(...others)];
-    return high > low ? (value - low) / (high - low) : 0;
-  });
-  return STRENGTHS[lead.indexOf(Math.max(...lead))]!;
-}
 
 type GarageActions = Required<Pick<UiActions, 'saveConfig' | 'buyCar' | 'buyPart' | 'fitUpgrade' | 'tune' | 'resetTuning' | 'selectCar'>>;
 
@@ -76,10 +62,7 @@ export function createGarage(save: Save, changed: (car: Build) => void): Garage 
   /** The cars the garage is about to show: this one, the others, and this one with every other kit. */
   function* soon(): Generator<Build> {
     yield current();
-    for (const { model, spec } of CARS) {
-      yield buildOf(model);
-      yield fit(spec, {});
-    }
+    for (const { model } of CARS) yield buildOf(model);
     for (const { id, kits } of UPGRADES) for (const kit of kits) yield build(base(), { ...car().fitted, [id]: kit.id }, car().tuning);
   }
   const prepare = () => measureAhead(soon(), STOCK);
@@ -122,19 +105,10 @@ export function createGarage(save: Save, changed: (car: Build) => void): Garage 
     PART_SLOTS.flatMap((slot) => PART_CATALOG[slot].map(({ id }, i) => ({ slot, id, price: i === 0 || defaultVehicleConfig(save.model).parts[slot] === id || save.parts.includes(`${slot}:${id}`) ? null : PART_PRICE })));
   let parts = listParts();
 
-  /** As they leave the shop, so that kits do not change what a car is for. */
-  const stockStats = (spec: CarSpec) => statsOf(figures(fit(spec, {}))).map((s) => s.value);
-  const onSnow = (spec: CarSpec) => spec.tyres.snow === 'studded';
-
   const cars = CARS.filter((c) => c.modelled).map(({ model, name, summary, price }): CarOffer => ({
-    model, name, summary,
+    model, name, summary, strength: STRENGTHS[model],
     get price() {
       return save.cars[model] ? null : price;
-    },
-    get strength() {
-      const { spec } = carOf(model);
-      if (onSnow(spec)) return 'Best on snow';
-      return strengthOf(stockStats(spec), CARS.filter((c) => c.modelled && !onSnow(c.spec)).map((c) => stockStats(c.spec)));
     },
     get stats() {
       return statsOf(figures(buildOf(model)));

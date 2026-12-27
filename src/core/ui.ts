@@ -223,8 +223,8 @@ export interface CarOffer {
   readonly model: VehicleModelId;
   readonly name: string;
   readonly summary: string;
-  /** What it does best among the cars on offer, in two or three words. */
-  readonly strength?: string;
+  /** What it is for, in two or three words. */
+  readonly strength?: string | undefined;
   readonly stats: readonly CarStat[];
   readonly rating?: number | null;
   /** Null once owned. */

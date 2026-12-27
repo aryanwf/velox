@@ -149,4 +149,13 @@ export const CARS: readonly PlayableCar[] = [
   { model: 'rally', name: RALLY.name, summary: 'Four doors, four driven wheels and a big turbo. Quick on every road, quickest on a loose one.', price: 14000, modelled: true, spec: RALLY },
 ];
 
+/** What each car is for, in two or three words for the list in the garage. */
+export const STRENGTHS: Readonly<Partial<Record<VehicleModelId, string>>> = {
+  h7: 'Fast bends',
+  hatch: 'Best on snow',
+  muscle: 'Straight lines',
+  rally: 'Every kind of road',
+  gt: 'Long roads',
+};
+
 export const carOf = (model: VehicleModelId): PlayableCar => CARS.find((c) => c.model === model && c.modelled) ?? CARS[0]!;

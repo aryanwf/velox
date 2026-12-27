@@ -4,7 +4,7 @@ import type { RaceSetup, SHIPPED, TrackInfo } from '../core/ui';
 import { assistControls } from './assists';
 import { choice, Tabs, type Control } from './controls';
 import { h } from './dom';
-import { figure, longDistance, ratingText, rewindsText, thousands } from './format';
+import { figure, longDistance, ratingText, thousands } from './format';
 import { currentCondition, currentMap, currentTime, currentTrackId, mapsOf, type Offer, offersOn, pick, type Plan, routesOf } from './routes';
 import { heading, item, type MenuHost, type Screen } from './screens';
 import { TrackMap } from './trackMap';
@@ -191,7 +191,7 @@ export function setupScreen(host: MenuHost, vehicles: VehiclesModule, plan: Plan
       // A car that cannot be changed here is part of the heading, not of the choices.
       const only = cars.length <= 1 && car ? (garage.rating == null ? car.name : `${car.name}, ${ratingText(garage.rating)}`) : '';
       where.textContent = [`${map?.name ?? ''}, ${offer?.track.name ?? ''}`, only].filter(Boolean).join('. ');
-      const controls = [
+      const controls: Control[] = [
         ...conditions(),
         ...(cars.length > 1 && actions.selectCar
           ? [choice('Car', cars.map((c) => [c.model, c.rating == null ? c.name : `${c.name}, ${ratingText(c.rating)}`] as const), () => garage.config.model, (model) => {
@@ -203,13 +203,11 @@ export function setupScreen(host: MenuHost, vehicles: VehiclesModule, plan: Plan
         ...(difficulties.length > 0
           ? [choice('Opponents', difficulties.map((d) => [d.id, d.name] as const), () => plan.difficultyId ?? '', (id) => {
               plan.difficultyId = id;
+              controls.forEach((c) => c.refresh());
               sum();
-            }, 'How hard they drive.', undefined, () => {
-              const level = difficulties.find((d) => d.id === plan.difficultyId);
-              return level ? [level.summary, ...(shipped.rewind && level.rewinds !== undefined ? [`${rewindsText(level.rewinds)}.`] : [])].join(' ') : '';
-            })]
+            }, 'How hard they drive.', undefined, () => difficulties.find((d) => d.id === plan.difficultyId)?.summary ?? '')]
           : []),
-        ...assistControls(host, shipped, sum),
+        ...assistControls(host, shipped, sum, () => difficulties.find((d) => d.id === plan.difficultyId)?.rewinds),
       ];
       page.replaceChildren(...controls.map((c) => c.el));
       sum();
