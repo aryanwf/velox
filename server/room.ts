@@ -24,6 +24,8 @@ export const ROOM = {
   idle: 600_000,
   lifetime: 7_200_000,
   afterWinner: 120_000,
+  /** The most by which a finish time may lie before the arrival of the state that shows it, ms. */
+  backdate: 2500,
   /** A race ends at the latest when everybody at this speed, m/s, would have finished, within these times. */
   slowest: 15,
   shortest: 180_000,
@@ -506,7 +508,8 @@ export class Room {
     if (seat.finish !== null || seat.out !== null || s < line || time < room.start) return;
     // The moment of crossing, between the two states on either side of the line.
     const crossed = fromTime >= room.start && fromS < line ? fromTime + ((line - fromS) / (s - fromS)) * (time - fromTime) : time;
-    seat.finish = Math.round(crossed - room.start);
+    // An older sample could say anything that was possible: states may arrive up to CHECKS.stale late.
+    seat.finish = Math.round(Math.max(crossed, t - ROOM.backdate) - room.start);
     room.firstFinish ??= t;
     this.tell();
   }

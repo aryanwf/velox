@@ -316,6 +316,20 @@ describe('Race in the room', () => {
     expect(host.view().results!.map((r) => r.name)).toEqual(['b', 'a']);
   });
 
+  it('takes no finish time from long before it arrived', () => {
+    const host = started();
+    host.wait(ROOM.countdown);
+    const start = host.t;
+    const grid = track.gridSlot(0);
+    // Every state arrives nine seconds after the time it claims.
+    host.now += 9000;
+    for (let ms = 100; host.view().players[0]!.finish === null; ms += 100) {
+      host.now += 100;
+      host.state('a', { s: grid.s + ms / 10, speed: 100, time: start + ms });
+    }
+    expect(host.view().players[0]!.finish).toBeGreaterThanOrEqual(host.t - start - ROOM.backdate);
+  });
+
   it('ends two minutes after the winner', () => {
     const host = started();
     host.race({ a: 100 });
