@@ -96,6 +96,9 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
   const rewind = new Rewind(sim);
   /** When the player last crashed or spun, in simulation time. */
   let troubled = -Infinity;
+  /** Rewinds used in this run, and how many are allowed; null is as many as wanted. */
+  let rewinds = 0;
+  let allowed: number | null = null;
   let run: Run | null = null;
   let last: RaceSetup | null = null;
   /** The most help of each aid since the start signal: switching aids off before the line pays nothing. */
@@ -133,6 +136,10 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     rewind.clear();
     rewind.rules = ctx.preferences.assists.rewind === 'on' ? (next.rules.memory ?? null) : null;
     troubled = -Infinity;
+    rewinds = 0;
+    // Without opponents there is no level to choose, and the standard one applies.
+    const level = next.event && next.event.opponents > 0 ? next.level : DIFFICULTIES.find((d) => d.id === STANDARD)!.level;
+    allowed = next.event ? DIFFICULTIES.find((d) => d.level === level)!.rewinds : null;
     // First the road: the grid and the opponents' speeds are worked out for its grip.
     surface = surfaceOf(track.map, prepareRoad());
     next.rules.start(sim, { track, seed: ctx.params.seed, level: next.level });
@@ -167,7 +174,8 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     const { id, modeId, rules } = run!;
     const { value } = outcome.headline;
     const old = save.bests[id + surface];
-    const record = outcome.counts && value > 0 && (old === undefined || (rules.best.better === 'higher' ? value > old : value < old));
+    // Going back makes a run easier, not worth less; but its result is not compared with those driven in one go.
+    const record = rewinds === 0 && outcome.counts && value > 0 && (old === undefined || (rules.best.better === 'higher' ? value > old : value < old));
     if (record) {
       save.bests[id + surface] = value;
       const info = [...modes, ...events].find((m) => m.id === id);
@@ -175,6 +183,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       storeSave(save);
     }
     const every: Figure[] = [
+      ...(rewinds > 0 ? [{ label: 'Rewinds, so not a best result', value: rewinds, unit: 'count' } as const] : []),
       { label: 'Distance', value: Math.max(0, sim.player.s), unit: 'metres' },
       { label: 'Time', value: sim.time, unit: 'seconds' },
       { label: 'Top speed', value: topSpeed, unit: 'speed' },
@@ -183,7 +192,9 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       { label: 'Crashes', value: sim.crashes, unit: 'count' },
     ];
     const def = run!.event ? EVENTS.find((e) => e.id === id) : undefined;
-    const paid = def ? reward(save, def, outcome, record, sim.nearMisses, bonusOf(last?.difficultyId ?? null, help ?? ctx.preferences.assists)) : [];
+    // What counts is whether it was used. Modes that cannot go back pay nothing for that.
+    const aids: Assists = { ...(help ?? ctx.preferences.assists), rewind: rules.memory && rewinds === 0 ? 'off' : 'on' };
+    const paid = def ? reward(save, def, outcome, record, sim.nearMisses, bonusOf(last?.difficultyId ?? null, aids)) : [];
     if (paid.length > 0) {
       storeSave(save);
       // More reputation opens more events.
@@ -215,9 +226,16 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     rewinding(wanted) {
       const { session } = view;
       if (sim.mode !== 'playing' || !session || !rewind.rules) return false;
-      const running = rewind.step(wanted);
+      const before = rewind.active;
+      const left = allowed === null ? null : allowed - rewinds;
+      const running = rewind.step(wanted && (before || left !== 0));
+      if (!before && rewind.active) rewinds++;
+      if (left === 0 && running) {
+        session.rewind = null;
+        return false;
+      }
       if (sim.player.damageFlash > 0.3 || Math.abs(sim.player.yaw) > 1.5) troubled = sim.time;
-      session.rewind = { left: null, suggested: running && sim.time - troubled < 2.5 && rewind.available > 2, active: !running };
+      session.rewind = { left: allowed === null ? null : allowed - rewinds, suggested: running && sim.time - troubled < 2.5 && rewind.available > 2, active: !running };
       return !running;
     },
     step(dt) {
@@ -259,7 +277,11 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         sim.reset(ctx.params.seed);
         sim.mode = 'menu';
       },
-      bonus: ({ eventId, difficultyId }) => (eventId === null ? null : bonusOf(difficultyId, ctx.preferences.assists)),
+      bonus({ eventId, difficultyId }) {
+        const def = EVENTS.find((e) => e.id === eventId);
+        const { assists } = ctx.preferences;
+        return def ? bonusOf(difficultyId, def.rules(ghosts).memory ? assists : { ...assists, rewind: 'on' }) : null;
+      },
       ...garage.actions,
     },
   };
