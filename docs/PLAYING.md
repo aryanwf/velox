@@ -22,8 +22,11 @@ More: [latest progress](PROGRESS.md) · [how it is built](ARCHITECTURE.md) · [t
 | Rewind | Backspace | Y |
 | Put the car back on the road | R | X |
 | Pause | Escape or P | Menu |
+| Show frame rate | I | |
 
 Everything can be changed in the settings. The car shifts gears itself unless you choose otherwise, and driving aids can be switched off one by one.
+
+The frame rate can stand in the top corner: off (as at first), short, or long with the drawn resolution and the graphics chip. Press I to step through them, or choose under Settings, Graphics.
 
 ## What there is
 

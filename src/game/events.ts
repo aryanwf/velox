@@ -1,6 +1,7 @@
 import { loadTrack, TRACKS } from '../core/tracks';
 import type { Difficulty, TrackInfo } from '../core/ui';
 import type { Fitted } from './career/upgrades';
+import { drift } from './modes/drift';
 import { freeRun } from './modes/freeRun';
 import { race, type RaceFormat } from './modes/race';
 import { pursuit } from './modes/pursuit';
@@ -60,6 +61,12 @@ const trial = (trackId: string, name: string, par: number, minutes: number): Eve
   modeId: 'trial', trackId, laps: 3, opponents: 0, rules: timeTrial, ...pay(minutes, 0), reputation: 0, par, parLower: true,
 });
 
+/** `par` is a little under what a simulated driver reaches that slides the bends with the standard driving aids. */
+const slide = (id: string, trackId: string, name: string, summary: string, laps: number | null, par: number, minutes: number): EventDef => ({
+  id, name, summary, modeId: 'drift', trackId, laps, opponents: 0, ...pay(minutes, 0), reputation: 0, par,
+  rules: () => drift(laps === null ? {} : { laps }),
+});
+
 const ALL: readonly EventDef[] = [
   {
     id: 'lantern-cup', name: 'Market Cup', summary: 'Three laps of flowing bends and one hard stop, on closed roads.',
@@ -78,6 +85,9 @@ const ALL: readonly EventDef[] = [
     rules: () => race({ laps: 4, opponents: 5, traffic: 0 }),
   },
   trial('copperyard', 'Copperyard time trial', 62, 3.2),
+  slide('copperyard-drift', 'copperyard', 'Copperyard drift', 'Two laps of street corners for points. Pull the handbrake into a bend to slide; walls pay more, touching them loses the combo.', 2, 4000, 2.4),
+  slide('lantern-mile-drift', 'lantern-mile', 'Market Loop drift', 'Two laps of long bends for points: angle, speed and closeness to the walls. Link slides to multiply them.', 2, 12000, 2.5),
+  slide('whitepine-drift', 'whitepine', 'Frozen Lake drift', 'The whole snow road for points. It slides easily, so keep it out of the banks.', null, 6000, 2.8),
   {
     id: 'ringway-grand', name: 'Ringway Grand', summary: 'Two long laps over the elevated road and through the tunnel, flat out for most of it.',
     modeId: 'race', trackId: 'ringway', laps: 2, opponents: 5, ...pay(4.3, 1), reputation: 100, limit: LIMIT_CLUB,

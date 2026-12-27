@@ -1,0 +1,20 @@
+/* In the margin above the display and the menus: everything else in this corner starts further down. */
+.frame-rate {
+  position: absolute;
+  z-index: 2;
+  top: calc(3 * var(--u));
+  right: calc(3 * var(--u));
+  max-width: 80vw;
+  padding: calc(2 * var(--u)) calc(8 * var(--u));
+  background: var(--panel);
+  font-size: calc(14 * var(--u));
+  line-height: 1.25;
+  text-align: right;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.frame-rate div { overflow: hidden; text-overflow: ellipsis; }
+/* Cells of their own width, so that nothing moves when a number changes. */
+.frame-rate b { display: inline-block; width: 2em; font-weight: 700; text-align: right; }
+.frame-rate .frame-ms { width: 3em; margin-left: 0.6em; }
+.frame-rate span { margin-left: 0.9em; }

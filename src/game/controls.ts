@@ -60,7 +60,8 @@ export class Input {
       for (const tap of VIEW_TAPS) if (!e.repeat && this.preferences.keys[tap].includes(e.code)) this.viewTapped.add(tap);
       if (target?.closest?.('button')) return;
       const action = this.action(e.code);
-      if (action) e.preventDefault();
+      // The frame rate key belongs to the UI, and with Ctrl it stays the browser's.
+      if (action && action !== 'frameRate') e.preventDefault();
       if (e.repeat) return;
       this.usingPad = false;
       this.down.add(e.code);
