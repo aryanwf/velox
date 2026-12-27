@@ -28,7 +28,7 @@ const SNOW_BUILDS = 1000;
 export const snowAfter = (metres: number): number => SNOW_AT_START + (SNOW_FULL - SNOW_AT_START) * Math.min(1, Math.max(0, metres) / SNOW_BUILDS);
 
 /** How far from the middle the tail lamps begin; 0 for one light from side to side. */
-const TAIL_FROM: Readonly<Record<BuiltModel, number>> = { h7: 0.46, hatch: 0.5, muscle: 0.55, rally: 0.45, gt: 0 };
+const TAIL_FROM: Readonly<Record<BuiltModel, number>> = { h7: 0.46, hatch: 0.5, muscle: 0.55, rally: 0.45, gt: 0, hyper: 0.12 };
 /** For uTail in heroMaterial.ts: outer edge, height and place of the tail lamps, and their inner edge. */
 export const tailOf = (id: BuiltModel): [number, number, number, number] => {
   const [x, y, z] = PLAYER_ATTACH[id].tail_R;
