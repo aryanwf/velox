@@ -637,11 +637,15 @@ def flatten(objects):
 
 
 def split_lights(objects):
-    """(everything else, lamps): so that decimation cannot eat the light signature."""
+    """
+    (everything else, lamps, headlamps): so that decimation cannot eat the light signature. Headlamps are thin strips of
+    few triangles, and all that shows of a car far away at night. Either of the last two may be None.
+    """
     lamps = {MAT['tail'], MAT['brake'], MAT['amber'], MAT['siren_red'], MAT['siren_blue']}
     pos, nor, mat = flatten(objects)
+    lamp, head = np.isin(mat, list(lamps)), mat == MAT['white']
     out = []
-    for keep in (~np.isin(mat, list(lamps)), np.isin(mat, list(lamps))):
+    for keep in (~(lamp | head), lamp, head):
         p = pos[keep]
         out.append(to_object(p, np.arange(len(p)).reshape(-1, 3), mat[keep][::3], nor[keep]) if len(p) else None)
     return out
