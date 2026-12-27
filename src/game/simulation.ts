@@ -11,6 +11,7 @@ import { H7 } from './car/cars';
 import { enginePower, type CarSpec } from './car/spec';
 import type { Body, Contact } from './contact';
 import type { Controls } from './controls';
+import type { Obstacle } from './armRoom';
 import { cornerSpeeds } from './cornerSpeeds';
 import { lanesOf, type Lanes } from './lanes';
 import { linesBeside, Pilot, type Route } from './pilot';
@@ -119,6 +120,11 @@ export class Simulation implements SimState {
   /** Every car on the road that can be touched. */
   get everybody(): readonly Body[] {
     return [...this.racers.map((r) => r.car), ...this.traffic];
+  }
+
+  /** The same, with their heights, for cameras. Racing cars are all about as low as each other. */
+  get obstacles(): readonly Obstacle[] {
+    return [...this.racers.map((r) => ({ body: r.car, height: 1.6 })), ...this.traffic.map((car) => ({ body: car, height: car.spec.height }))];
   }
 
   get dynamics(): Car {
