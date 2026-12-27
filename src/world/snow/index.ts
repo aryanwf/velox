@@ -102,7 +102,7 @@ export function createWorld(ctx: GameContext): WorldModule {
   const movers = [
     createGround(ctx, field, sun, groundTextures),
     createConifers(ctx, conifers, planTrees(ctx, field), { glow: sun.uGlowColor, shadows: { reach: 230, sun: sun.uSunDirection } }),
-    createRoadside(ctx, field, sun, roadside),
+    createRoadside(ctx, field, sun, roadside, hour.cloud),
   ];
   const lights = createStopLights(ctx, field, hour.night);
   const beacon = createBeacon(ctx, hour.night);

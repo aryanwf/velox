@@ -151,9 +151,24 @@ function planProps(ctx: GameContext, field: SnowField): Prop[] {
   return props.sort((a, b) => a.s - b.s);
 }
 
-const EXTENSION = (sun: SunUniforms): SurfaceExtension => ({
-  key: 'snow-prop',
+/** Course boards and markers: they throw headlights back, and stand out by themselves in falling snow. */
+const SIGNS = /^(arrow_|marker_post)/;
+
+/** Added after emissivemap_fragment. Low beams end below the boards, so without this they would be dark at night. */
+const SIGN_LIGHT = /* glsl */ `
+  float signFar = length(vViewPosition);
+  totalEmissiveRadiance += vPaint * (1.0 - vKind.y) * (uCarNight * 0.85 * smoothstep(190.0, 25.0, signFar) + (1.0 - uCarNight) * uSignDay);
+`;
+
+const EXTENSION = (sun: SunUniforms, signDay: number | null): SurfaceExtension => ({
+  key: signDay === null ? 'snow-prop' : 'snow-sign',
+  // render would switch the light of the signs off by day.
+  ownLights: signDay !== null,
   patch(shader) {
+    if (signDay !== null) {
+      shader.uniforms['uSignDay'] = { value: signDay };
+      shader.fragmentShader = 'uniform float uSignDay;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${SIGN_LIGHT}`);
+    }
     Object.assign(shader.uniforms, sun);
     shader.vertexShader = /* glsl */ `
       attribute vec3 color;
@@ -180,9 +195,10 @@ const REFILL = 8;
 const SIMPLER = 24;
 const SHADOWS = 60;
 
-export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUniforms, nodes: ReadonlyMap<string, BufferGeometry>): (playerS: number) => void {
+export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUniforms, nodes: ReadonlyMap<string, BufferGeometry>, cloud = 0): (playerS: number) => void {
   const props = planProps(ctx, field);
-  const material = ctx.surfaces.standard({ roughness: 1 }, 'surface', EXTENSION(sun), 'rigid');
+  const plain = ctx.surfaces.standard({ roughness: 1 }, 'surface', EXTENSION(sun, null), 'rigid');
+  const signs = ctx.surfaces.standard({ roughness: 1 }, 'surface', EXTENSION(sun, 0.06 + 0.2 * cloud), 'rigid');
   const depth = ctx.surfaces.depth(undefined, 'rigid');
   const batches = new Map<string, { near: Batch; far: Batch | null; shade: Batch }>();
   const counts = new Map<string, number>();
@@ -194,6 +210,7 @@ export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUnifo
       continue;
     }
     const coarse = nodes.get(`${node}_1`);
+    const material = SIGNS.test(node) ? signs : plain;
     const room = Math.min(count, 260);
     batches.set(node, {
       near: new Batch(ctx, fine, material, room, LAYER.DETAIL),
