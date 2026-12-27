@@ -152,7 +152,8 @@ if (uStudio < 0.5 && distance(eye, uSeat) < 0.35) {
     bool outside = abs(vPlace.x) > 0.6 && abs(vPlace.z - uMirrorOut.z) < 0.06;
     if (inside || outside) {
       vec3 middle = inside ? vec3(0.0, uMirrorIn) : vec3(sign(vPlace.x) * uMirrorOut.x, uMirrorOut.yz);
-      vec3 off = normalize(vPlace - eye) - normalize(middle - eye);
+      // Measured flat across the glass: angles would bend the horizon.
+      vec2 off = (vPlace.xy - middle.xy) / distance(middle, eye);
       behind = normalize(vec3(off.x * 2.0 + (inside ? 0.0 : sign(vPlace.x) * 0.16), off.y * 2.0 + 0.03, 1.0));
     }
   }
@@ -164,8 +165,14 @@ if (uStudio < 0.5 && distance(eye, uSeat) < 0.35) {
 export const COCKPIT_MIRRORS = /* glsl */ `
 if (behind.z > 0.0) {
   reflectedLight.directDiffuse = reflectedLight.directSpecular = reflectedLight.indirectDiffuse = reflectedLight.indirectSpecular = vec3(0.0);
-  vec4 street = nsrStreet(nsrStraighten(behind), 0.0);
-  totalEmissiveRadiance = mix(vec3(0.02), street.rgb * 0.8, street.a);
+  // Below the horizon lies the road. It throws the street back upside down: blurred, stretched towards the viewer,
+  // strongest at a flat angle, and far better when it is wet. One look at the street serves both halves.
+  float down = smoothstep(0.004, -0.022, behind.y);
+  vec3 toStreet = nsrStraighten(normalize(vec3(behind.x, mix(behind.y, -behind.y * 0.55 + 0.012, down), behind.z)));
+  vec4 street = nsrStreet(toStreet, 0.30 * down * smoothstep(0.0, -0.10, behind.y) + 0.06 * down);
+  float flatness = exp(min(behind.y, 0.0) * 7.0);
+  vec3 asphalt = vec3(0.016, 0.018, 0.022) + street.rgb * mix(0.05, 0.16 + 0.42 * flatness, uWetness);
+  totalEmissiveRadiance = mix(vec3(0.02), mix(street.rgb * 0.8, asphalt * 0.8, down), street.a);
 }
 `;
 
