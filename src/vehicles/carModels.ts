@@ -11,9 +11,10 @@ import hatchUrl from './assets/hatch.glb?url';
 import muscleUrl from './assets/muscle.glb?url';
 import rallyUrl from './assets/rally.glb?url';
 import gtUrl from './assets/gt.glb?url';
+import hyperUrl from './assets/hyper.glb?url';
 
 /** Cars that have a model so far. The others are drawn as the H7. */
-export const BUILT_MODELS = ['h7', 'hatch', 'muscle', 'rally', 'gt'] as const;
+export const BUILT_MODELS = ['h7', 'hatch', 'muscle', 'rally', 'gt', 'hyper'] as const;
 export type BuiltModel = (typeof BUILT_MODELS)[number];
 export const builtModel = (id: VehicleModelId): BuiltModel => BUILT_MODELS.find((built) => built === id) ?? 'h7';
 /** One of something for every car that has a model. */
@@ -28,7 +29,7 @@ const SNOW_BUILDS = 1000;
 export const snowAfter = (metres: number): number => SNOW_AT_START + (SNOW_FULL - SNOW_AT_START) * Math.min(1, Math.max(0, metres) / SNOW_BUILDS);
 
 /** How far from the middle the tail lamps begin; 0 for one light from side to side. */
-const TAIL_FROM: Readonly<Record<BuiltModel, number>> = { h7: 0.46, hatch: 0.5, muscle: 0.55, rally: 0.45, gt: 0 };
+const TAIL_FROM: Readonly<Record<BuiltModel, number>> = { h7: 0.46, hatch: 0.5, muscle: 0.55, rally: 0.45, gt: 0, hyper: 0.12 };
 /** For uTail in heroMaterial.ts: outer edge, height and place of the tail lamps, and their inner edge. */
 export const tailOf = (id: BuiltModel): [number, number, number, number] => {
   const [x, y, z] = PLAYER_ATTACH[id].tail_R;
@@ -45,8 +46,8 @@ export function flapSwing(speed: number, time: number, seed: number): number {
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const load = async (url: string): Promise<Object3D> => (await loader.loadAsync(url)).scene;
 // Loaded before createVehicles runs, so a frozen screenshot never misses a car.
-const [h7, hatch, muscle, rally, gt] = await Promise.all([load(h7Url), load(hatchUrl), load(muscleUrl), load(rallyUrl), load(gtUrl)]);
-export const CAR_MODELS: Readonly<Record<BuiltModel, Object3D>> = { h7, hatch, muscle, rally, gt };
+const [h7, hatch, muscle, rally, gt, hyper] = await Promise.all([load(h7Url), load(hatchUrl), load(muscleUrl), load(rallyUrl), load(gtUrl), load(hyperUrl)]);
+export const CAR_MODELS: Readonly<Record<BuiltModel, Object3D>> = { h7, hatch, muscle, rally, gt, hyper };
 
 /** One corner: the hub steers and rides up and down, the spinner turns, the caliper does not. */
 interface Corner {

@@ -90,7 +90,7 @@ export class Tyre {
       return;
     }
     // A tyre under more load grips a little less for each newton.
-    const most = friction * load * (1 - spec.loadLoss * (load / rest - 1));
+    const most = friction * load * Math.max(0.3, 1 - spec.loadLoss * (load / rest - 1));
     this.limit = most;
     const share = gripCurve(Math.max(1e-6, this.rho), ground.shape) / Math.max(1e-6, this.rho);
     this.forward = most * share * x;
