@@ -47,6 +47,7 @@ uniform vec3 uGlow;
 uniform vec3 uGlowHigh;
 /** Colour of the haze towards the sun, and where the sun is. All zero without one. */
 uniform vec3 uGlowSun;
+uniform vec2 uGlowShape;
 uniform vec3 uSunDirection;
 /** Slow, tileable noise; borrowed from the puddles. */
 uniform sampler2D uNoise;
@@ -85,7 +86,7 @@ void main() {
   haze *= 0.3 * bank(dir, min(end, 22.0)) + 0.4 * bank(dir, min(end, 55.0)) + 0.3 * bank(dir, min(end, 110.0));
   float through = exp(-haze);
   vec3 glow = mix(uGlow, uGlowHigh, smoothstep(0.02, 0.26, dir.y));
-  if (uGlowSun.r > 0.0) glow = mix(glow, uGlowSun, pow(max(dot(dir, uSunDirection), 0.0), 5.0));
+  if (uGlowSun.r > 0.0) glow = mix(glow, uGlowSun, uGlowShape.x * pow(max(dot(dir, uSunDirection), 0.0), uGlowShape.y));
   vec3 light = glow * (1.0 - through);
 
   for (int i = 0; i < ${MAX_LIGHTS}; i++) {
@@ -203,6 +204,7 @@ export class Volumetrics {
       uGlowHigh: { value: new Color(0.05, 0.065, 0.07) },
       uGlowSun: { value: new Color(0, 0, 0) },
       uSunDirection: { value: new Vector3() },
+      uGlowShape: { value: new Vector2(1, 5) },
     },
   });
   private readonly composite = new ShaderMaterial({
@@ -268,6 +270,8 @@ export class Volumetrics {
       (u['uGlowHigh']!.value as Color).copy(map.fog.color);
       (u['uGlowSun']!.value as Color).copy(map.fog.sunColor);
       (u['uSunDirection']!.value as Vector3).copy(map.sun.direction);
+      // Strength and sharpness. By day the glow leaves the mountains their shape; the moon keeps its own.
+      (u['uGlowShape']!.value as Vector2).set(0.8 + 0.2 * map.night, 6 - map.night);
       (this.composite.uniforms['uShaftColor']!.value as Color).copy(map.sun.color).multiplyScalar(map.sun.intensity);
     }
     // A map without haze of its own gets its fog drawn here, where it can take the colour of the sun.
