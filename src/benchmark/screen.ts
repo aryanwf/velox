@@ -141,7 +141,9 @@ export function resultScreen(machine: Machine, options: Options, { results, star
     if (viewer?.shown) {
       // The browser's own shortcuts stay. Space would otherwise press whichever button has the focus.
       if (!e.ctrlKey && !e.metaKey && !e.altKey && viewer.key(e.code)) e.preventDefault();
-    } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') move(e.code === 'ArrowLeft' ? -1 : 1);
+      return;
+    }
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') move(e.code === 'ArrowLeft' ? -1 : 1);
     else if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && document.activeElement !== text) scroll(e.code === 'ArrowUp' ? -1 : 1);
     else return;
     e.preventDefault();
