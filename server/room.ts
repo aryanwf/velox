@@ -30,9 +30,9 @@ export const ROOM = {
   slowest: 15,
   shortest: 180_000,
   longest: 2_700_000,
-  /** Messages a second that one connection may keep up, and at once. */
+  /** Messages a second that one connection may keep up, and at once: a line that stalled for a minute. */
   rate: 30,
-  burst: 120,
+  burst: 1500,
   /** Changes to who sits where and how, which are stored: so many a minute for the whole room. */
   changes: 30,
   connections: 16,

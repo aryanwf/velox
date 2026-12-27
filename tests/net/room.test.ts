@@ -302,6 +302,22 @@ describe('Race in the room', () => {
     expect(results[1]!.time).toBeCloseTo(((track.length + 8) / 80) * 1000, -1);
   });
 
+  it.each([[10, 7], [20, 7], [10, 60], [20, 60]])('takes all that a stalled line delivers at once: %i states a second, %i s', (rate, seconds) => {
+    const host = started();
+    host.wait(ROOM.countdown);
+    const start = host.t;
+    const grid = track.gridSlot(0);
+    host.now += seconds * 1000;
+    for (let i = 1; i <= rate * seconds; i++) {
+      host.state('a', { time: start + (i * 1000) / rate, s: grid.s + (i * 10) / rate, speed: 10 });
+      if (i % (5 * rate) === 0) host.send('a', { t: 'ping', at: i });
+    }
+    expect(host.error('a')).toBeUndefined();
+    expect(host.view().players[0]!.out).toBeNull();
+    // The newest of them has reached the other player.
+    expect(host.relayed('b').length).toBeGreaterThanOrEqual(rate * Math.min(seconds, 9));
+  });
+
   it('lets the sample decide and not the arrival', () => {
     const host = started();
     const line = track.length;
