@@ -1,5 +1,5 @@
 import type { Preferences } from '../core/preferences';
-import type { ModeInfo, ResultsView, UiActions, UiView } from '../core/ui';
+import type { Figure, ModeInfo, ResultsView, UiActions, UiView } from '../core/ui';
 import { h, Ticks } from './dom';
 import { delta, figure, lapTime, ordinal } from './format';
 
@@ -133,11 +133,15 @@ export function resultsScreen(host: MenuHost): Screen {
   };
   const fill = (r: ResultsView) => {
     const { units } = host.preferences;
-    const rows = [...r.figures, ...r.rewards].map((f) => h('div', {}, h('dt', {}, f.label), h('dd', {}, figure(f, units))));
-    if (r.rewards.length > 1) {
-      const value = r.rewards.reduce((sum, f) => sum + f.value, 0);
+    const row = (f: Figure) => h('div', {}, h('dt', {}, f.label), h('dd', {}, figure(f, units)));
+    const rows = [...r.figures, ...r.rewards.filter((f) => f.unit === 'credits')].map(row);
+    const paid = r.rewards.filter((f) => f.unit === 'credits');
+    if (paid.length > 1) {
+      const value = paid.reduce((sum, f) => sum + f.value, 0);
       rows.push(h('div', { class: 'total' }, h('dt', {}, 'Total'), h('dd', {}, figure({ label: '', value, unit: 'credits' }, units))));
     }
+    // Reputation comes with the credits but is not part of their sum.
+    rows.push(...r.rewards.filter((f) => f.unit !== 'credits').map(row));
     // Whoever did not finish has no place worth a headline.
     const out = r.standings?.find((c) => c.player)?.seconds === null;
     const placed = r.place !== null && !out;

@@ -85,7 +85,7 @@ export function eventsScreen(host: MenuHost, plan: Plan): Screen {
         ...(event?.laps != null ? [['Laps', String(event.laps)] as const] : []),
         ...(event && event.opponents > 0 ? [['Opponents', String(event.opponents)] as const] : []),
         ...(event?.ratingLimit != null ? [['Cars up to', ratingText(event.ratingLimit)] as const] : []),
-        ...(event?.reward != null ? [['First prize', `${thousands(event.reward)} cr`] as const] : []),
+        ...(event?.reward != null ? [[event.opponents > 0 ? 'First prize' : 'Prize', `${thousands(event.reward)} cr`] as const] : []),
         ...(best ? [[best.label, figure(best, units)] as const] : []),
       ]),
     );
@@ -119,6 +119,8 @@ export function eventsScreen(host: MenuHost, plan: Plan): Screen {
   };
 }
 
+const raced = (offer: Offer | null) => (offer?.event?.opponents ?? 0) > 0;
+
 /** Conditions, car, opponents and driving aids for what was chosen. */
 export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED, begin: Go): Screen {
   const { view, actions } = host;
@@ -147,7 +149,7 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
       ? `This event is for cars up to ${ratingText(limit)}. Yours is ${ratingText(rating)}.`
       : bonus !== null && bonus > 0
         ? plan.offer?.event?.reward != null
-          ? `First prize ${thousands(plan.offer.event.reward * (1 + bonus))} cr (+${Math.round(bonus * 100)} %)`
+          ? `${raced(plan.offer) ? 'First prize' : 'Prize'} ${thousands(plan.offer.event.reward * (1 + bonus))} cr (+${Math.round(bonus * 100)} %)`
           : `These settings pay ${Math.round(bonus * 100)} % extra`
         : '';
     note.toggleAttribute('data-bad', tooFast);
@@ -169,10 +171,9 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
     open() {
       const { garage } = view;
       const { offer, map } = plan;
-      const raced = (offer?.event?.opponents ?? 0) > 0;
-      const difficulties = raced ? (view.difficulties ?? []) : [];
+      const difficulties = raced(offer) ? (view.difficulties ?? []) : [];
       title.textContent = offer?.event?.name ?? offer?.mode?.name ?? '';
-      go.firstElementChild!.textContent = raced ? 'To the grid' : 'Start';
+      go.firstElementChild!.textContent = raced(offer) ? 'To the grid' : 'Start';
       plan.difficultyId = difficulties.find((d) => d.id === plan.difficultyId)?.id ?? difficulties.find((d) => d.standard)?.id ?? difficulties[0]?.id ?? null;
       const car = garage.cars.find((c) => c.model === garage.config.model);
       const cars = garage.cars.filter((c) => c.price === null);
