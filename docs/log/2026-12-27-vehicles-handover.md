@@ -23,7 +23,7 @@ Owner of `src/vehicles/`, `tools/blender/`, `tests/vehicles/`. A second agent, t
 
 **Shaders:** `heroMaterial.ts` holds the paint. Zones come from the second UV set, wear masks from the third. Rivals use the same code rewritten by `fromFleet()`, with a row per car in a texture. No `discard` in shared paint: it cost 1 ms.
 
-**Original work only:** no mention of other games, outside pictures or real makes, in code, logs, commits or PRs, and no invented company names either: several turned out to exist. Lettering uses plain words.  Never force-push a branch with an open PR.
+**Our own designs only.** Lettering uses plain words, and no invented company names: several turned out to exist. Never force-push a branch with an open PR.
 
 **Traps:** look at a picture before describing it. Check that a push arrived; reviewers commit to our branches. After `stepTo`, draw counts include six probe faces. Physics roll, pitch and travel are relative to the road plane (`stance.ts`).
 
