@@ -12,6 +12,8 @@ const MODELS = 500;
 /** The most of them at once. Vehicles draws no more than this either. */
 const MAX_MODELS = 64;
 const HEAVY = 5000;
+/** Metres behind the player to which they are kept, for the view back. */
+const BEHIND = 95;
 
 type Share = readonly [number, number, number, number];
 /** How common each type is, by lane from the median outwards. */
@@ -104,7 +106,7 @@ export class Oncoming {
   /** Places everyone in view, and the nearest ones into `beams` from index `used`. Returns how many beams are used then. */
   update(time: number, playerS: number, toZ: (s: number) => number, beams: Vector4[], used: number): number {
     const { c, bodies, trucks, lamps, matrix, vehicles, spare } = this;
-    const from = playerS - 14;
+    const from = playerS - BEHIND;
     let cars = 0;
     let heavy = 0;
     let lights = 0;
@@ -116,7 +118,7 @@ export class Oncoming {
       const s = from + ahead;
       const z = toZ(s);
       const x = c.farInner - (car.lane + 0.5) * c.laneWidth + car.wander;
-      if (ahead < MODELS && vehicles.length < MAX_MODELS) {
+      if (ahead < BEHIND + MODELS && vehicles.length < MAX_MODELS) {
         vehicles.push(Object.assign(spare[vehicles.length]!, { s, x, type: car.type, variant: car.variant }));
       } else {
         const mesh = spec.mass > HEAVY ? trucks : bodies;
@@ -135,7 +137,8 @@ export class Oncoming {
           lamps.setColorAt(lights++, car.lamp);
         }
       }
-      if (ahead < 200 && used < beams.length) beams[used++]!.set(x, z, 0, -1);
+      // The few beams are for those that the player is about to meet.
+      if (s > playerS - 14 && s < playerS + 186 && used < beams.length) beams[used++]!.set(x, z, 0, -1);
     }
     for (const [mesh, count] of [[bodies, cars], [trucks, heavy], [lamps, lights]] as const) {
       mesh.count = count;

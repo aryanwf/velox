@@ -19,8 +19,8 @@ export const MAX_ONCOMING = 64;
 const PARKED_SAG = 0.7;
 /** Half the distance over which two levels of detail fade into each other. */
 const BLEND = 2;
-/** Even the longest vehicle has left the view of the chase camera when its middle is this far back. */
-const BEHIND = 16;
+/** Traffic further behind than this is not drawn. The player can look back, so it reaches as far as the simulation keeps it. */
+const BEHIND = 95;
 
 const CARS = [0x0b0c0e, 0x16191d, 0x3a3f44, 0x6d7276, 0x8f9394, 0xb9bab4, 0x12233a, 0x1d3a52, 0x5a1512, 0x2a3329, 0x4a3b2c];
 /** Paint by type; anything else picks from CARS. */
@@ -210,7 +210,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       dress(type, variant, 0);
       look.brake = look.signal = look.siren = 0;
       look.lights = look.head = 1;
-      showStraight(type, x, 0, space.toZ(s), yaw, distanceFrom(player, s), -BLEND);
+      showStraight(type, x, 0, space.toZ(s), yaw, Math.abs(s - player), -BLEND);
     }
     for (const type of drawn) for (const fleet of type.all) fleet.end();
     wheels.end();
