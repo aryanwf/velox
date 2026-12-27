@@ -33,7 +33,7 @@ class Fake extends EventTarget {
   append(...children: unknown[]) {
     this.children.push(...children.filter((c) => c instanceof Fake));
   }
-  get lastElementChild() {
+  get lastElementChild(): Fake | null {
     return this.children.at(-1) ?? null;
   }
   get all(): Fake[] {
