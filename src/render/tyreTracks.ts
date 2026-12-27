@@ -30,6 +30,8 @@ export function copyRows(renderer: WebGLRenderer): SendRows {
   const region = new Box2();
   const at = new Vector2();
   return (source, target, first, rows) => {
+    // Not on the card, as on a map whose road shows no tracks: whatever first draws with it sends all of it.
+    if (!renderer.properties.has(target)) return;
     region.min.set(0, first);
     region.max.set(source.image.width, first + rows);
     renderer.copyTextureToTexture(source, target, region, at.set(0, first));
