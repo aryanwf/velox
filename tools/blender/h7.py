@@ -65,6 +65,16 @@ def at_z(table, z):
     return table[-1]
 
 
+def top_at(x, z):
+    """Height of the body's upper surface, from the middle out to the haunch."""
+    x = abs(x)
+    line = [(at_z(xs, z), at_z(ys, z)) for xs, ys in COLS[:5]]
+    for (x0, y0), (x1, y1) in zip(line, line[1:]):
+        if x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / max(1e-6, x1 - x0)
+    return line[-1][1]
+
+
 def body_ids(i, j):
     if 4 <= i <= 9 and j <= 1:
         return None  # cabin
@@ -126,7 +136,7 @@ def build_body():
 
 # ---------- cabin ----------
 
-ROOF = [(-1.10, .800), (-1.01, .842), (-.28, 1.112), (-.18, 1.138), (.12, 1.168), (.42, 1.150), (.56, 1.120), (1.14, .952), (1.38, .858)]
+ROOF = [(-1.10, .800), (-1.01, .842), (-.28, 1.112), (-.18, 1.138), (.12, 1.168), (.42, 1.150), (.56, 1.120), (1.12, .958), (1.292, .880)]
 
 
 def roof_y(z):
@@ -148,6 +158,14 @@ def build_cabin():
         wrap = .16 if i < 2 else .08 if i == 2 else .03 if i == 3 else 0
         x1 = x2[i] - .046
         rows.append([(0, y, z), (x1 * .52, y - drop[i] * .12, z + wrap * .22), (x1, y - drop[i] * .55, z + wrap * .8), (x2[i], y - drop[i], z + wrap), (x3[i], y3[i], z + wrap * 1.1), (x4[i], y4[i], z + wrap * 1.1)])
+    for i in range(4, len(ROOF)):
+        # Behind the doors: stand clear of the haunch, then dive into it steeply, so that the joint is one clean line.
+        z = ROOF[i][0]
+        inner, outer = rows[i][4], rows[i][5]
+        rows[i][4] = (inner[0], top_at(inner[0], z) + .016, inner[2])
+        rows[i][5] = (inner[0] + .010, top_at(inner[0] + .010, z) - .050, outer[2])
+    end = 1.292
+    rows[-1] = [(x, top_at(x, end) - (.0005 if k < 4 else .030), end) for k, (x, _, _) in enumerate(rows[-1])]
 
     def ids(i, j):
         if i == 1 and j <= 1:
@@ -185,6 +203,14 @@ def build_cabin():
     for side in (-1, 1):
         # Seal along the side glass, and a thin bright line at its foot.
         strip(f"seal{side}", [(side * (x + .006), y + .004, z) for x, y, z in ((.598, .808, -.62), (.594, .808, -.25), (.597, .818, .10), (.603, .846, .38))], (0, 1, 0), .010, "trim", depth=.007, depth_dir=(side, 0, 0))
+    # A dark seal in the joint between cabin and haunch.
+    for side in (-1, 1):
+        points = []
+        for k in range(15):
+            z = .50 + k * .056
+            x = .604 + (.566 - .604) * max(0, (z - .56) / .73)
+            points.append((side * (x + .013), top_at(x + .013, z) + .0015, z))
+        strip(f"cabinseal{side}", points, (1, 0, 0), .007, "rubber", depth=.004, depth_dir=(0, 1, 0))
     # Behind the glass: a shelf, and the engine's plenum under it.
     box("shelf", (1.02, .02, .60), (0, .800, 1.02), "interior", edge=.004)
     for side in (-1, 1):
@@ -239,28 +265,53 @@ def tail_reach(y):
     return SHELL.side_x(y, 2.20) - .001 if y > .375 else .904 - (.375 - y) * .85
 
 
+LAMP_IN, LAMP_OUT, LAMP_TOP = .436, .875, .752
+
+
+def lamp_low(x):
+    """Lower edge of the upper arm: it closes to a point towards the middle of the car."""
+    t = min(1, max(0, (x - LAMP_IN) / (.741 - LAMP_IN)))
+    return .745 - .055 * t ** .85
+
+
+def lamp_in(y):
+    """Inner edge of the arm that turns down: it leans outwards and gets narrower."""
+    t = min(1, max(0, (.690 - y) / .155))
+    return .741 + .066 * t ** 1.3
+
+
 def build_tail(part):
-    shares = (0, .25, .47, .80, .945, 1)
-    rows = ((.818, 0), (.806, .012), (.752, .026), (.690, .036), (.600, .052), (.535, .066), (.512, .052), (.345, .046), (.322, .062), (.225, .015))
+    shares = (0, .25, .471, .66, .80, .945, 1)
+    #        height, outwards, outwards inside the recess
+    rows = ((.818, 0, 0), (.806, .012, .012), (.752, .026, .026), (.690, .034, .034), (.676, .044, .044), (.660, .048, .026),
+            (.578, .058, .032), (.558, .064, .060), (.535, .066, .066), (.512, .052, .052), (.345, .046, .046), (.322, .062, .062), (.225, .015, .015))
+    # The shut line of the lid rises from the middle to the point of each lamp.
+    shut = {0: .700, 1: .708, 2: .745, 3: lamp_low(.66 * .926), 4: .690, 5: .690, 6: .690}
     grid = []
-    for y, out in rows:
+    for i, (y, out, recess) in enumerate(rows):
         row = []
-        for share in shares:
+        for j, share in enumerate(shares):
+            h = shut[j] if i == 3 else y - (.014 - (.752 - shut[j]) * .22 if i == 4 and j <= 2 else 0) if i != 4 or j > 2 else shut[j] - .016
             x = share * tail_reach(y)
-            row.append((x, tail_y(x, y), tail_z(x) + out * (1 - share ** 5)))
+            if j == 4 and 3 <= i <= 8:
+                x = lamp_in(y)
+            o = recess if j <= 2 else (out + recess) / 2 if j == 3 else out
+            row.append((x, tail_y(x, h), tail_z(x) + o * (1 - (x / tail_reach(y)) ** 5)))
         grid.append(row)
 
     def ids(i, j):
-        if i == 2 and j in (2, 3):
+        if i == 2 and j in (2, 3, 4):
             return "lens"  # upper arm of the lamp
-        if i in (3, 4) and j == 3:
+        if 3 <= i <= 7 and j == 4:
             return "lens"  # the arm that turns down
-        if i == 6 and j <= 3:
+        if i == 9 and j <= 4:
             return None  # open grille
-        if i >= 8:
+        if i >= 11:
             return "lower"
-        return "lid" if i <= 1 else "shell"
-    panels, _ = cage(grid, ids, crease_rows={1: .5, 2: .85, 3: .85, 5: .6, 6: .85, 7: .85, 8: .8}, crease_cols={2: lambda i: .8 if i < 4 else .3, 3: lambda i: .85 if i < 6 else .3, 4: .85}, level=2)
+        return "lid" if i <= 2 else "shell"
+    panels, _ = cage(grid, ids, level=3,
+                     crease_rows={1: .45, 2: lambda j: .3 if j < 2 else .9, 3: lambda j: .95 if j < 2 else .55, 4: .55, 5: lambda j: .7 if j < 3 else .2, 6: lambda j: .7 if j < 3 else .2, 7: .45, 8: .5, 9: .85, 10: .85, 11: .8},
+                     crease_cols={3: lambda i: .5 if 4 <= i <= 6 else 0, 4: lambda i: .45 if i < 8 else .85, 5: lambda i: .9})
     # A clear cover over both arms, flush with the metal around it.
     lens = panels["lens"]
     c.flip_to(lens, (0, 0, 1))
@@ -268,7 +319,7 @@ def build_tail(part):
     c.new_object("taillens", lens, "mirror", part="glass")
     for key, zone, where in (("lid", "primary", "body"), ("shell", "primary", part), ("lower", "trim", part)):
         c.flip_to(panels[key], (0, 0, 1))
-        panel("tail" + key, panels[key], zone, where, gap=.0010, thick=.045, edge=.003)
+        panel("tail" + key, panels[key], zone, where, gap=.0018 if key == "lid" else .0010, thick=.055, edge=.003)
 
     wide = [k * .84 / 14 for k in range(-14, 15)]
     strip("grillebed", [(x, .428, tail_z(x) - .045) for x in wide], (0, 1, 0), .22, "rubber", part, depth=.010, depth_dir=(0, 0, 1))
@@ -278,27 +329,41 @@ def build_tail(part):
     for side in (-1, 1):
         def at(x, y, dz=0.0):
             return (side * x, tail_y(x, y), tail_z(x) + dz)
-        arm = [.455 + k * .038 for k in range(11)]
-        strip(f"lampbed{side}", [at(x, .721, -.020) for x in arm], (0, 1, 0), .100, "rubber", depth=.010, depth_dir=(0, 0, 1))
-        box(f"lampbed2{side}", (.15, .22, .010), at(.800, .615, -.022), "rubber", rot=(0, side * .32, 0), edge=0)
-        # One continuous lens: along the top, round the corner, down. Thick at the outside, thin towards the middle.
-        path = [(.462, .722), (.54, .722), (.62, .722), (.70, .722), (.760, .721), (.793, .714), (.806, .696), (.808, .660), (.806, .610), (.802, .556)]
-        for name, zone, lift, wide_ in (("glass", "tail", .006, 1.0), ("core", "rubber", .026, .22)):
+        # Housing: black, deep, stepped towards the lens.
+        arm = [LAMP_IN - .02 + k * .042 for k in range(12)]
+        strip(f"lampbed{side}", [at(x, .720, -.040) for x in arm], (0, 1, 0), .120, "rubber", depth=.010, depth_dir=(0, 0, 1))
+        box(f"lampbed2{side}", (.20, .27, .010), at(.812, .622, -.042), "rubber", rot=(0, side * .33, 0), edge=0)
+
+        # The light keeps to the middle of the opening: a point inside, full width at the corner, narrower again below.
+        path = []
+        for x in (.468, .520, .580, .640, .695, .738):
+            low = lamp_low(x)
+            path.append((x, (LAMP_TOP + low) / 2 + .001, (LAMP_TOP - low) * .29))
+        path += [(.778, .7135, .0180), (.8045, .694, .0185)]
+        for y in (.664, .632, .600, .572, .552):
+            inner = lamp_in(y)
+            path.append(((inner + LAMP_OUT) / 2 + .001, y, (LAMP_OUT - inner) * .27))
+
+        def ribbon(name, zone, scale, lift, deep, shift=0.0, first=0):
             rows_ = []
-            for n, (x, y) in enumerate(path):
-                (xa, ya), (xb, yb) = path[max(0, n - 1)], path[min(len(path) - 1, n + 1)]
+            points = path[first:]
+            for n, (x, y, w) in enumerate(points):
+                (xa, ya, _), (xb, yb, _) = points[max(0, n - 1)], points[min(len(points) - 1, n + 1)]
                 dx, dy = xb - xa, yb - ya
                 d = math.hypot(dx, dy)
-                w = (.010 + .012 * min(1, n / 6)) * wide_
-                nx, ny = -dy / d * w, dx / d * w
-                rows_.append([at(x + nx, y + ny, lift - .024), at(x + nx, y + ny, lift), at(x - nx, y - ny, lift), at(x - nx, y - ny, lift - .024)])
-            panels, _ = cage(rows_, lambda i, j: "lens", crease_cols={0: 1, 1: .8, 2: .8, 3: 1}, level=2, mirror=False)
+                nx, ny = -dy / d, dx / d
+                mx, my = x - nx * w * shift, y - ny * w * shift
+                h = w * scale
+                rows_.append([at(mx + nx * h, my + ny * h, lift - deep), at(mx + nx * h * .8, my + ny * h * .8, lift), at(mx - nx * h * .8, my - ny * h * .8, lift), at(mx - nx * h, my - ny * h, lift - deep)])
+            panels, _ = cage(rows_, lambda i, j: "lens", crease_cols={0: 1, 1: .6, 2: .6, 3: 1}, level=2, mirror=False)
             c.flip_to(panels["lens"], (0, 0, 1))
-            c.new_object(f"lamp{name}{side}", panels["lens"], zone)
-        for k in range(3):
-            x = .700 + k * .030
-            box(f"amber{side}{k}", (.018, .022, .010), at(x, .688, -.004), "amber", rot=(0, side * .22, 0), edge=.003, segments=2)
-        box(f"white{side}", (.075, .016, .010), at(.590, .688, -.004), "reverse", rot=(0, side * .16, 0), edge=.003, segments=2)
+            c.new_object(f"{name}{side}", panels["lens"], zone)
+        ribbon("lampframe", "trim", 1.55, -.010, .024)
+        ribbon("lampglass", "tail", 1.0, .002, .020)
+        ribbon("lampcore", "rubber", .17, .004, .010)
+        # The indicator: a thin second line inside the arm that turns down.
+        ribbon("lampamber", "amber", .16, -.004, .012, shift=1.42, first=7)
+        box(f"white{side}", (.075, .014, .008), (side * .50, .285, tail_z(.50) + .050), "reverse", part, rot=(0, side * .14, 0), edge=.003, segments=2)
         # One large pipe on each side, in the grille.
         road.tailpipe(f"pipe{side}", side * .515, .428, tail_z(.515) + .086, .064, part, zone="mirror")
         lathe(f"pipesurround{side}", [(.086, -.06), (.086, -.004), (.079, .004), (.071, -.004), (.071, -.06)], (side * .515, .428, tail_z(.515) + .036), "steel", part, axis="z", segments=40)
@@ -328,7 +393,7 @@ def build_wing(part):
     rows = []
     for x, h in ((0, .062), (.28, .062), (.52, .058), (.70, .042), (.80, .020), (.84, .006)):
         y, z = SHELL.end_height(1, x) - .003, tail_z(x)
-        rows.append([(x, y + .010, z - .330), (x, y + .006 + h * .30, z - .180), (x, y + h * .82, z - .045), (x, y + h, z + .016), (x, y + h * .84, z + .022), (x, y - .012, z - .004)])
+        rows.append([(x, top_at(x, z - .300) - .012, z - .300), (x, top_at(x, z - .200) + .002 + h * .10, z - .200), (x, y + .008 + h * .52, z - .090), (x, y + h, z + .012), (x, y + h * .84, z + .020), (x, y - .012, z - .004)])
     panels, _ = cage(rows, lambda i, j: "lip", crease_cols={3: .85, 4: .8, 0: 1, 5: 1}, level=2)
     c.flip_to(panels["lip"], (0, 1, 0))
     panel("decklip", panels["lip"], "primary", part, gap=0, thick=.010, edge=.002)

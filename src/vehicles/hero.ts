@@ -54,7 +54,7 @@ export function createHero(ctx: GameContext): Hero {
     attach = PLAYER_ATTACH[id];
     for (const [key, { group: body }] of Object.entries(cars)) body.visible = key === id;
     materials.apply(config);
-    materials.uniforms.uTail.value.set(...tailOf(attach));
+    materials.uniforms.uTail.value.set(...tailOf(id));
     cockpit.choose(id, attach.cockpit);
     atlas.draw(config);
     wash.color.set(config.lights);
@@ -99,8 +99,9 @@ export function createHero(ctx: GameContext): Hero {
       // A pure function of the distance since the start, so a stepped frame looks like a live one.
       if (snowSince === null || s < snowSince) snowSince = s;
       uSnow.value = snowFixed ?? (ctx.track.map === 'snow' ? snowAfter(s - snowSince) : 0);
-      wash.intensity = 9 * player.brake;
-      wash.position.set(x, group.position.y + attach.tail_R[1], z + attach.tail_R[2] + 0.85);
+      // For cars close behind. Render lights the road itself, and nearer or stronger it would dye the car's own tail.
+      wash.intensity = 2.5 * player.brake;
+      wash.position.set(x, group.position.y + attach.tail_R[1], z + attach.tail_R[2] + 2);
     },
   };
 }
