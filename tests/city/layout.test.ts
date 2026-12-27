@@ -3,6 +3,7 @@ import { CHUNK_LENGTH, ROAD } from '../../src/core/config';
 import { Rng } from '../../src/core/rng';
 import { loadTrack } from '../../src/core/tracks';
 import { CYCLE_CHUNKS, districtAt, findStretch } from '../../src/world/districts';
+import { straightWall, wallFitter } from '../../src/world/wall';
 import { ChunkPlan, planChunk } from '../../src/world/layout';
 
 const plan = (index: number, density = 1) => planChunk(new ChunkPlan(), index, new Rng(1).fork('chunk', index), density);
@@ -87,6 +88,28 @@ describe('planChunk', () => {
         if (list) for (const r of rows(list)) expect(Math.abs(r[12]!), name).toBeGreaterThan(ROAD.halfWidth + 0.4);
       }
     }
+  });
+
+  it('spaces windows in drawn metres on both sides of a tight bend', () => {
+    const track = loadTrack('proving');
+    const corner = track.corners.find((c) => c.radius < 20)!;
+    const place = Math.floor(corner.apex / CHUNK_LENGTH);
+    const fit = wallFitter(track, place);
+    const z = place * CHUNK_LENGTH - corner.apex;
+    const inside = Math.sign(corner.angle);
+    const [near, far] = [fit(inside, 10, z, 12), fit(-inside, 10, z, 12)];
+    expect(near.real).toBeLessThan(8);
+    expect(far.real).toBeGreaterThan(16);
+    for (const wall of [near, far, fit(1, 10, z - 14, 16), straightWall(1, 10, z, 12)]) {
+      let last = wall.at(0);
+      for (let i = 1; i <= 10; i++) {
+        const next = wall.at((i / 10) * wall.real);
+        expect(next).toBeGreaterThan(last);
+        last = next;
+      }
+    }
+    expect(far.at(0)).toBeCloseTo(z - 6, 5);
+    expect(far.at(far.real)).toBeCloseTo(z + 6, 5);
   });
 
   it('is fast enough to run while driving', () => {

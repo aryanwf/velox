@@ -1,4 +1,5 @@
 import { ROAD } from '../core/config';
+import type { Relative, Track } from '../core/track';
 
 /** Bollards and lamp posts stand just behind the kerb, where a track does not say otherwise. */
 export const BARRIER = ROAD.halfWidth + 0.45;
@@ -120,7 +121,55 @@ function contactPoint(a: Body, b: Body): [s: number, x: number] {
   return n > 0 ? [s / n, x / n] : [(a.s + b.s) / 2, (a.x + b.x) / 2];
 }
 
-/** Two boxes: separates them and exchanges momentum with bounce and friction at the contact point. */
+const SEEN: Relative = { ahead: 0, right: 0, turn: 0 };
+
+/**
+ * Contact between two cars on a track, where they really are. Along the centre line a metre is longer or shorter than
+ * a metre driven, by a fifth in a tight bend, so both are moved into the straight frame of `a` and back.
+ */
+export function collideOn(track: Track, a: Body, b: Body): Contact | null {
+  const far = a.halfLength + b.halfLength + 1.5;
+  let along = Math.abs(a.s - b.s);
+  if (track.closed) along = Math.abs(along - Math.round(along / track.length) * track.length);
+  // On the inside of the tightest bend a metre driven is at most two along the centre line.
+  if (along > 2 * far) return null;
+  const { ahead, right, turn } = track.relative(a, b, SEEN);
+  if (Math.abs(ahead) > far || Math.abs(right) > far) return null;
+  const sin = Math.sin(turn);
+  const cos = Math.cos(turn);
+  const frame = (body: Body, s: number, x: number, yaw: number, speed: number, vx: number): Body => ({
+    s, x, yaw, speed, vx,
+    yawRate: body.yawRate,
+    mass: body.mass,
+    inertia: body.inertia,
+    halfLength: body.halfLength,
+    halfWidth: body.halfWidth,
+    // Given in the body's own directions, which are the same in both frames.
+    knock: body.knock ? (forward, sideways) => body.knock!(forward, sideways) : undefined,
+  });
+  const localA = frame(a, 0, 0, a.yaw, a.speed, a.vx);
+  const localB = frame(b, ahead, right, b.yaw - turn, b.speed * cos - b.vx * sin, b.speed * sin + b.vx * cos);
+  const hit = collide(localA, localB);
+  if (!hit) return null;
+  const progress = track.progress(a.s, a.x);
+  const from = a.s;
+  const side = a.x;
+  a.s += localA.s * progress;
+  a.x += localA.x;
+  a.speed = localA.speed;
+  a.vx = localA.vx;
+  a.yawRate = localA.yawRate;
+  const movedS = localB.s - ahead;
+  const movedX = localB.x - right;
+  b.s += (movedS * cos + movedX * sin) * track.progress(b.s, b.x);
+  b.x += movedX * cos - movedS * sin;
+  b.speed = localB.speed * cos + localB.vx * sin;
+  b.vx = localB.vx * cos - localB.speed * sin;
+  b.yawRate = localB.yawRate;
+  return { ...hit, s: from + hit.s * progress, x: side + hit.x };
+}
+
+/** Two boxes on a straight road: separates them and exchanges momentum with bounce and friction at the contact point. */
 export function collide(a: Body, b: Body): Contact | null {
   const far = a.halfLength + b.halfLength + 1.5;
   if (Math.abs(a.s - b.s) > far || Math.abs(a.x - b.x) > far) return null;

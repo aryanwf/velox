@@ -2,7 +2,7 @@ import type { EventBus } from '../core/events';
 import type { Rng } from '../core/rng';
 import type { Track } from '../core/track';
 import { TRAFFIC_SPECS, TRAFFIC_WEIGHTS } from '../core/vehicleSpecs';
-import { collide, hitBarriers, type Body } from './contact';
+import { collide, collideOn, hitBarriers, type Body, type Contact } from './contact';
 import { lanesOf, type Lanes } from './lanes';
 import { TrafficCar } from './trafficCar';
 
@@ -156,11 +156,17 @@ export class Traffic {
       if (wall) this.bus.emit('game:contact', { ...wall, player: false });
       for (let j = i + 1; j < cars.length; j++) {
         const b = cars[j]!;
-        if (Math.abs(a.s - b.s) > 12) continue;
-        const hit = this.shocked(a, b, () => collide(a, b));
+        // A cheap look first: twice the length of a bus, because the inside of a bend is shorter.
+        if (Math.abs(a.s - b.s) > 24) continue;
+        const hit = this.shocked(a, b, () => this.touch(a, b));
         if (hit) this.bus.emit('game:contact', { ...hit, player: false });
       }
     }
+  }
+
+  /** Contact where the cars really are, on this track. */
+  touch(a: Body, b: Body): Contact | null {
+    return this.track ? collideOn(this.track, a, b) : collide(a, b);
   }
 
   /** Runs a contact and lets the drivers feel the change in speed it caused. */

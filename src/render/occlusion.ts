@@ -17,6 +17,7 @@ uniform vec2 uSize;
 /** Pixels that one metre covers at a distance of one metre. */
 uniform float uScale;
 uniform int uCount;
+uniform float uWetness;
 uniform vec4 uPlace[${MAX_VEHICLES}];
 uniform vec4 uBox[${MAX_VEHICLES}];
 uniform vec4 uWheels[${MAX_VEHICLES}];
@@ -60,6 +61,8 @@ void main() {
   }
   // The road only: a tyre shaded as well would vanish into its own shadow.
   if (p.y < 0.04) {
+    // Water keeps mirroring in the shade; only the light on the asphalt is lost.
+    float shade = mix(1.0, 0.4, uWetness);
     for (int i = 0; i < ${MAX_VEHICLES}; i++) {
       if (i >= uCount) break;
       vec2 d = p.xz - uPlace[i].xy;
@@ -69,12 +72,12 @@ void main() {
       if (edge > 1.0) continue;
       // The lower the car, the darker and sharper its shade.
       float gap = uWheels[i].w;
-      open_ *= 1.0 - mix(0.78, 0.62, smoothstep(0.1, 0.35, gap)) * smoothstep(0.25 + gap, -0.5, edge);
+      open_ *= 1.0 - shade * mix(0.78, 0.62, smoothstep(0.1, 0.35, gap)) * smoothstep(0.25 + gap, -0.5, edge);
       // Where a tyre meets the road there is no light at all.
       vec2 tyre = vec2(local.x - uWheels[i].x, 0.0);
       float along = d.x * uPlace[i].z + d.y * uPlace[i].w;
       tyre.y = min(abs(along - uWheels[i].y), abs(along - uWheels[i].z));
-      open_ *= 1.0 - 0.8 * exp(-dot(tyre * vec2(5.5, 4.0), tyre * vec2(5.5, 4.0)));
+      open_ *= 1.0 - mix(0.8, 0.6, uWetness) * exp(-dot(tyre * vec2(5.5, 4.0), tyre * vec2(5.5, 4.0)));
     }
   }
   gl_FragColor = vec4(open_, dist, 0.0, 1.0);
@@ -127,6 +130,7 @@ export class Occlusion {
         uSize: { value: this.size },
         uScale: { value: 1 },
         uCount: { value: 0 },
+        uWetness: ctx.uniforms.uWetness,
         uPlace: { value: boxes.place },
         uBox: { value: boxes.size },
         uWheels: { value: boxes.wheels },

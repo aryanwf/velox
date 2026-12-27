@@ -70,7 +70,7 @@ const vehicles = createVehicles(ctx);
 vehicles.setParked(world.parked);
 const game = createGame(ctx);
 const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences);
-const clock = new FixedClock((dt) => game.step(dt));
+const clock = new FixedClock((dt) => game.step(dt, vehicles.garage.active));
 
 let frozen = params.t !== null;
 let dirty = true;
