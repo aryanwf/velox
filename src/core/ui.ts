@@ -364,7 +364,7 @@ export const SHIPPED = {
   clutch: false,
   cameraViews: true,
   lookBack: true,
-  rewind: false,
+  rewind: true,
   steeringResponse: true,
   pedalDeadzones: true,
   vibration: true,

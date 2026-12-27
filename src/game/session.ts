@@ -6,6 +6,7 @@ import { createDashboard } from './dashboard';
 import { DIFFICULTIES, EVENTS, MODES, TRACK_INFOS } from './events';
 import type { Mutable, Outcome, Rules } from './modes/rules';
 import { validGhost, type GhostStore } from './modes/timeTrial';
+import { Rewind } from './rewind';
 import { loadSave, storeSave } from './save';
 import { COMBO_SECONDS, type Simulation } from './simulation';
 
@@ -15,6 +16,8 @@ const STANDARD = 'steady';
 export interface Session extends GameUi {
   /** After each simulation step. */
   step(dt: number): void;
+  /** Call before each simulation step with whether the player holds the key. True while the past is shown instead. */
+  rewinding(wanted: boolean): boolean;
   /** Distance of the finish line of the running mode. */
   readonly finish: number | null;
 }
@@ -62,6 +65,9 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
   const dashboard = createDashboard(() => sim.dynamics);
   const trackInfo = TRACK_INFOS.find((t) => t.id === track.id) ?? null;
   const markers: Mutable<MapMarker>[] = [];
+  const rewind = new Rewind(sim);
+  /** When the player last crashed or spun, in simulation time. */
+  let troubled = -Infinity;
   let run: Run | null = null;
   let last: RaceSetup | null = null;
   let topSpeed = 0;
@@ -94,6 +100,9 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
 
   const begin = (next: Run) => {
     run = next;
+    rewind.clear();
+    rewind.rules = ctx.preferences.assists.rewind === 'on' ? (next.rules.memory ?? null) : null;
+    troubled = -Infinity;
     next.rules.start(sim, { track, seed: ctx.params.seed, level: next.level });
     sim.mode = 'playing';
     topSpeed = bestCombo = 0;
@@ -170,8 +179,17 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     get finish() {
       return view.session && run ? run.rules.finish : null;
     },
+    rewinding(wanted) {
+      const { session } = view;
+      if (sim.mode !== 'playing' || !session || !rewind.rules) return false;
+      const running = rewind.step(wanted);
+      if (sim.player.damageFlash > 0.3 || Math.abs(sim.player.yaw) > 1.5) troubled = sim.time;
+      session.rewind = { left: null, suggested: running && sim.time - troubled < 2.5 && rewind.available > 2, active: !running };
+      return !running;
+    },
     step(dt) {
       if (sim.mode !== 'playing' || !view.session || !run) return;
+      if (!view.session.grid) rewind.record();
       topSpeed = Math.max(topSpeed, sim.player.speed);
       bestCombo = Math.max(bestCombo, sim.combo);
       const outcome = run.rules.step(sim, dt);

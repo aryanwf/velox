@@ -168,6 +168,14 @@ export function race(format: RaceFormat): Rules {
         entries.push({ name: driver.name, player: false, s: slot.s, lapStart: 0, bestLap: null, lastLap: null, finished: null });
       });
     },
+    memory: {
+      save: () => structuredClone({ entries, sector, bestSectors, sectors, countdown, green }),
+      load(memory) {
+        ({ entries, sector, bestSectors, sectors, countdown, green } = structuredClone(memory) as {
+          entries: Entry[]; sector: typeof sector; bestSectors: number[]; sectors: number[]; countdown: number | null; green: number;
+        });
+      },
+    },
     entrants: () => (countdown === null ? table() : []),
     launch() {
       countdown = COUNTDOWN;
