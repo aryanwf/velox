@@ -53,6 +53,8 @@ export function layOut({ points, closed }: TrackShape, count: number): { path: s
 /** A track seen from above, with the start line. Used in the HUD and on the event screen. */
 export class TrackMap {
   readonly el = svg('svg', { class: 'track-map', viewBox: `0 0 ${SIZE} ${SIZE}` }) as SVGSVGElement;
+  /** A dark edge, for snow and lit signs behind the line. */
+  private readonly edge = svg('path', { class: 'edge' });
   private readonly road = svg('path', { class: 'road' });
   private readonly start = svg('path', { class: 'start' });
   private readonly dots = svg('g', {});
@@ -63,7 +65,7 @@ export class TrackMap {
   /** `tight` crops the picture to the outline, so that it lines up with the text around it. */
   constructor(private readonly tight = false) {
     if (tight) this.el.setAttribute('preserveAspectRatio', 'xMinYMid meet');
-    this.el.append(this.road, this.start, this.dots);
+    this.el.append(this.edge, this.road, this.start, this.dots);
   }
 
   show(track: TrackInfo): void {
@@ -71,6 +73,7 @@ export class TrackMap {
     this.shown = track;
     const { path, at } = layOut(track.shape, PLACES);
     this.places = at.map(([x, y]) => `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
+    this.edge.setAttribute('d', path);
     this.road.setAttribute('d', path);
     if (this.tight) {
       const xs = at.map((p) => p[0]);
@@ -90,7 +93,8 @@ export class TrackMap {
   mark(markers: readonly MapMarker[]): void {
     while (this.markers.length < markers.length) {
       const el = svg('circle', { r: '3' });
-      this.dots.append(el);
+      // Below the player, who may be there already.
+      this.dots.prepend(el);
       this.markers.push({ el, kind: '', at: -1 });
     }
     for (let i = 0; i < this.markers.length; i++) {
