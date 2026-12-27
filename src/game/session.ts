@@ -12,6 +12,7 @@ import type { Mutable, Outcome, Rules } from './modes/rules';
 import { validGhost, type GhostStore } from './modes/timeTrial';
 import { Rewind } from './rewind';
 import { loadSave, storeSave } from './save';
+import { saveFiles } from './saveFile';
 import { COMBO_SECONDS, type Simulation } from './simulation';
 
 const FREE_RUN = MODES[0].id;
@@ -307,6 +308,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         return def ? bonusOf(def.opponents > 0 ? difficultyId : null, def.rules(ghosts).memory ? assists : { ...assists, rewind: 'on' }) : null;
       },
       ...garage.actions,
+      ...saveFiles(save, ctx.preferences),
     },
   };
 
