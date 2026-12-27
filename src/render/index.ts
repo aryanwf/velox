@@ -26,6 +26,7 @@ import type { SurfaceKind, SurfaceSample } from '../core/track';
 import type { FrameInfo, GameContext, RenderModule, SharedUniforms } from '../core/types';
 import type { WetnessField } from '../core/wetness';
 import { CityConditions } from './conditions';
+import { useDrawOrder } from './drawOrder';
 import type { GroundSampler } from './ground';
 import { selectFaded, type PooledLight } from './lightPool';
 import { STAGE_LOOKS } from './looks';
@@ -63,6 +64,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   const quality = QUALITY_PRESETS[params.quality];
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.info.autoReset = false;
+  useDrawOrder(renderer);
   const gl = renderer.getContext();
   const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
   const gpu = String(gl.getParameter(debugInfo ? debugInfo.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
@@ -276,6 +278,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       ctx = context;
       uniforms.uPath.value = new DataTexture(ctx.space.path, PATH_SAMPLES, 2, RGBAFormat, FloatType);
       ctx.scene.fog = fog;
+      // render() does it once per frame; three.js would go through every object again for each pass.
+      ctx.scene.matrixWorldAutoUpdate = false;
       ctx.scene.add(hemi, sun, ...pool);
       const particles = new Particles(uniforms.uResolution);
       pipeline = new Pipeline(renderer, ctx, road, boxes, particles);
