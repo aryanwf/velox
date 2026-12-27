@@ -12,6 +12,8 @@ import { timeTrial, type GhostStore } from './modes/timeTrial';
 /** Highest ratings for the events of each step: a little above what the opponents have. */
 const LIMIT_STOCK = 540;
 const LIMIT_CLUB = 600;
+/** Whoever could enter with a tuned car before has to stay welcome. */
+const LIMIT_SPORT = 680;
 
 export interface EventDef {
   readonly id: string;
@@ -108,7 +110,7 @@ const ALL: readonly EventDef[] = [
   },
   {
     id: 'varnmoor-sprint', name: 'Ring road sprint', summary: 'Ten kilometres of motorway in the rush hour, as fast as the car goes.',
-    modeId: 'race', trackId: 'varnmoor', laps: null, opponents: 5, ...pay(4, 2), reputation: 100, limit: LIMIT_CLUB,
+    modeId: 'race', trackId: 'varnmoor', laps: null, opponents: 5, ...pay(4, 2), reputation: 100, limit: LIMIT_SPORT,
     rules: () => race({ metres: 10_000, opponents: 5, traffic: 26 }),
   },
   {
