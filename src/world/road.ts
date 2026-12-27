@@ -3,7 +3,7 @@ import { ROAD } from '../core/config';
 import { LINE_STEP } from '../core/racingLine';
 import type { Track } from '../core/track';
 import type { SurfaceExtension } from '../core/types';
-import { around, bindZones, CITY_NOISE, LAMP_LIGHT } from './glsl';
+import { around, bindZones, CITY_DRY, CITY_NOISE, LAMP_LIGHT } from './glsl';
 import { DASH } from './layout';
 import { layRubber } from './rubber';
 import { ASPHALT_TILE_METRES, ROAD_MASK_TILE_METRES, type SurfaceTextures } from './surfaceTextures';
@@ -46,6 +46,22 @@ float roadGrain = 1.0 - smoothstep(0.004, 0.03, roadPixel);
 vec2 roadSlope = (roadDetail.rg * 2.0 - 1.0) * (1.0 - 0.6 * roadPatch) * mix(0.15, 0.55, roadGrain);
 roadRough = max(roadRough, 0.45);
 
+// Dry asphalt is pale grey: polished where the wheels run, dusty between them and at the kerb.
+float roadDry = ${CITY_DRY};
+if (roadDry > 0.0) {
+  float laneX = abs(roadAt.x - clamp(floor(roadAt.x / ${f(ROAD.laneWidth)} + 0.5), -1.0, 1.0) * ${f(ROAD.laneWidth)});
+  float wheelPath = exp(-(laneX - 0.85) * (laneX - 0.85) * 7.0) * (0.7 + 0.6 * cityNoise(vec2(roadAt.x * 1.5, mod(roadAt.y, 1024.0) * 0.0625)));
+  float dust = smoothstep(${f(ROAD.halfWidth - 1.1)}, ${f(ROAD.halfWidth - 0.1)}, abs(roadAt.x) + 0.5 * roadStains - 0.25);
+  dust = max(dust, 0.35 * smoothstep(1.2, 2.0, laneX) * roadStains);
+  // Where puddles dried up they leave a pale rim.
+  float dried = texture2D(uPuddleMap, roadAt / 32.0).r;
+  float rim = smoothstep(0.05, 0.14, dried) * smoothstep(0.3, 0.16, dried);
+  vec3 pale = roadColor * vec3(3.5, 3.4, 3.3) * (1.0 - 0.28 * wheelPath);
+  pale = mix(pale, vec3(0.17, 0.155, 0.13), 0.5 * dust + 0.09 * rim);
+  roadColor = mix(roadColor, pale, roadDry);
+  roadRough = mix(roadRough, clamp(roadRough + 0.18 - 0.14 * wheelPath + 0.1 * dust, 0.6, 1.0), roadDry);
+}
+
 // The racing line: two darker, smoother bands of rubber, and skid marks where cars brake.
 vec3 raceLine = texture2D(uRaceLine, vec2((uRaceAt.x - roadAt.y) * uRaceAt.y, 0.5)).rgb;
 float raceX = roadAt.x - (raceLine.r * 2.0 - 1.0) * ${f(ROAD.halfWidth)};
@@ -67,7 +83,10 @@ for (int i = 0; i < 3; i++) {
 }
 skidMarks *= raceLine.b * (0.55 + 0.45 * cityNoise(vec2(roadAt.x * 30.0, roadAt.y * 0.5)));
 float raceRubber = clamp(max(raceBand * 0.75, skidMarks * 0.85), 0.0, 0.9);
-roadColor = mix(roadColor, vec3(0.007, 0.007, 0.008), raceRubber);
+// Crumbs of rubber lie beside the line until rain washes them off.
+float marbles = roadDry * raceLine.g * exp(-(abs(raceX) - 1.9) * (abs(raceX) - 1.9) * 4.0) * step(0.8, cityHash(floor(vec2(roadAt.x, mod(roadAt.y, 1024.0)) * 28.0))) * roadGrain;
+raceRubber = max(raceRubber, 0.75 * marbles);
+roadColor = mix(roadColor, mix(vec3(0.007, 0.007, 0.008), vec3(0.016), roadDry), raceRubber);
 roadRough = mix(roadRough, 0.42, raceRubber * 0.7);
 roadSlope *= 1.0 - 0.5 * raceRubber;
 
@@ -92,7 +111,7 @@ float arrow = step(0.0, arrowAt) * step(arrowAt, 5.4) * smoothstep(arrowHalf + a
 paintLeft *= 1.0 - 0.6 * raceRubber;
 float whitePaint = max(max(dash, edgeLine) * paintLeft, arrow * paintLeft * 0.7);
 float yellowPaint = yellowLine * paintLeft;
-float paintDirt = 0.65 + 6.0 * dot(roadFine, vec3(0.333));
+float paintDirt = (0.65 + 6.0 * dot(roadFine, vec3(0.333))) * (1.0 + 0.45 * roadDry);
 roadColor = mix(roadColor, vec3(0.34, 0.34, 0.32) * paintDirt, whitePaint);
 roadColor = mix(roadColor, vec3(0.32, 0.19, 0.03) * paintDirt, yellowPaint);
 roadRough = mix(roadRough, 0.6, max(whitePaint, yellowPaint));
