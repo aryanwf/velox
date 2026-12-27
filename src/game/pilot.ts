@@ -78,7 +78,8 @@ export class Pilot {
     }
 
     const c = this.controls;
-    const off = lanes[this.goal]! - self.x;
+    // The plan may already count on a lane that opens a little further on.
+    const off = lanes[Math.min(this.goal, lanes.length - 1)]! - self.x;
     // Sideways speed from which it can still stop in the lane.
     const sure = Math.sqrt(this.grip / 11.5);
     c.across = Math.sign(off) * Math.min(6 * sure, Math.abs(off) * 1.7 * sure * sure, Math.sqrt(0.5 * this.grip * sure * Math.abs(off)));
@@ -111,6 +112,8 @@ export class Pilot {
   /** Fewest lane changes that keep the car clear for the longest time at a given speed. */
   private plan(self: Body, others: readonly Obstacle[], speed: number): Plan {
     const lanes = this.lanesAt(self.s + 20);
+    // The lane it is heading for may end before there.
+    this.goal = Math.min(this.goal, lanes.length - 1);
     this.predict(self, others, speed);
     const { taken } = this;
     const here = nearestLane(lanes, self.x);
