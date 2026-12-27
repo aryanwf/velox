@@ -43,7 +43,7 @@ export const MAP_OFFERS: readonly MapOffer[] = [
     summary: 'Packed snow, ice and trees that do not move.',
     shipped: true,
     routes: [['whitepine', 'Down through the forest, across the frozen lake and up the other side.']],
-    conditions: [{ id: 'evening', name: 'Evening sun' }, { id: 'night', name: 'Clear night' }],
+    conditions: [{ id: 'evening', name: 'Evening sun' }, { id: 'night', name: 'Clear night' }, { id: 'snowfall', name: 'Snowfall' }],
   },
   {
     id: 'highway',
