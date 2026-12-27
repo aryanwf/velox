@@ -18,16 +18,19 @@ interface Played {
 /** A sequencer on a band that only writes down what it is told, and a clock. */
 function setup(resume: Position | null = null) {
   const played: Played[] = [];
-  const decks: { id: MusicTrackId; closed: boolean; fades: { level: number; at: number }[]; ramps: { layer: string; level: number; at: number }[] }[] = [];
+  const decks: { id: MusicTrackId; closed: boolean; closedAt: number; fades: { level: number; at: number; seconds: number }[]; ramps: { layer: string; level: number; at: number }[] }[] = [];
   const sequencer = new Sequencer({
     deck(track) {
-      const deck = { id: track.id, closed: false, fades: [] as { level: number; at: number }[], ramps: [] as { layer: string; level: number; at: number }[] };
+      const deck = { id: track.id, closed: false, closedAt: 0, fades: [] as { level: number; at: number; seconds: number }[], ramps: [] as { layer: string; level: number; at: number }[] };
       const index = decks.push(deck) - 1;
       return {
         play: (note, at) => played.push({ deck: index, note, at, when: clock.time }),
         layer: (i, level, at) => deck.ramps.push({ layer: LAYERS[i]!, level, at }),
-        fade: (level, at) => deck.fades.push({ level, at }),
-        close: () => (deck.closed = true),
+        fade: (level, at, seconds) => deck.fades.push({ level, at, seconds }),
+        close: () => {
+          deck.closed = true;
+          deck.closedAt = clock.time;
+        },
       };
     },
   }, TRACKS, resume);
@@ -166,7 +169,7 @@ describe('the sequencer', () => {
     expect(fade.level).toBe(0);
     expect(stepOf(fade.at, origin) % 4).toBeCloseTo(0, 6);
     expect(decks[1]!.id).toBe('searchlight');
-    expect(decks[1]!.fades[0]).toEqual({ level: 1, at: fade.at });
+    expect(decks[1]!.fades[0]).toMatchObject({ level: 1, at: fade.at });
     expect(Math.min(...played.filter((p) => p.deck === 1).map((p) => p.at))).toBeCloseTo(fade.at, 6);
     clock.run(10);
     // The old one played on while it faded, and no longer.
@@ -185,6 +188,33 @@ describe('the sequencer', () => {
       clock.run(0.2);
     }
     expect(decks.filter((d) => !d.closed).length).toBeLessThanOrEqual(3);
+  });
+
+  it('fades a track out quickly before freeing it, when skips come faster than the fades', () => {
+    const { decks, clock } = setup();
+    clock.run(3);
+    const ids: MusicTrackId[] = ['searchlight', 'hoarfrost', 'warm-bay', 'fourth-lane'];
+    for (let i = 0; i < 3; i++) {
+      clock.want = ids[i]!;
+      clock.run(0.2);
+    }
+    const cut = decks[0]!.fades.at(-1)!;
+    expect(cut.level).toBe(0);
+    expect(cut.seconds).toBeGreaterThan(0.01);
+    expect(cut.seconds).toBeLessThan(0.1);
+    expect(decks[0]!.closedAt - cut.at).toBeGreaterThan(cut.seconds);
+    // A skip in every frame still leaves only a few.
+    for (let i = 0; i < 100; i++) {
+      clock.want = ids[i % ids.length]!;
+      clock.frame();
+      expect(decks.filter((d) => !d.closed).length).toBeLessThanOrEqual(7);
+    }
+    // And while the clock stands.
+    for (let i = 0; i < 100; i++) {
+      clock.want = ids[i % ids.length]!;
+      clock.frame(0);
+    }
+    expect(decks.filter((d) => !d.closed).length).toBeLessThanOrEqual(7);
   });
 
   it('asks for another track at the end, and starts it where the old one stops', () => {

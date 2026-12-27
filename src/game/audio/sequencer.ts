@@ -12,8 +12,13 @@ export const AHEAD = 1;
 const SOON = 0.08;
 /** Seconds after its last note before a track that has left is freed, for its echoes to die. */
 const TAIL = 4;
-/** Tracks that may fade out at once; a player who skips again and again loses the oldest. */
+/** Tracks that may fade out at once; a player who skips again and again has the oldest cut short. */
 const LEAVING = 2;
+/** Seconds of the fade that cuts one short without a click, and until it is freed. */
+const CUT = 0.04;
+const CUT_FREE = 0.1;
+/** Never more than this, even if the clock stands still. */
+const MOST_LEAVING = 6;
 const BEAT = 4;
 
 /** One track being played: a volume of its own for the whole of it and for each layer. */
@@ -48,6 +53,8 @@ interface Playing {
   readonly until: number[];
   /** No notes from this time on. */
   end: number;
+  /** When a track that was cut short is freed; the others stay until their echoes have died. */
+  cut: number;
 }
 
 export class Sequencer {
@@ -89,7 +96,7 @@ export class Sequencer {
     for (let i = this.leaving.length - 1; i >= 0; i--) {
       const old = this.leaving[i]!;
       if (!silent) this.fill(old, time, Math.min(time + AHEAD, old.end));
-      if (time > old.end + TAIL) {
+      if (time > Math.min(old.cut, old.end + TAIL)) {
         old.deck.close();
         this.leaving.splice(i, 1);
       }
@@ -112,7 +119,7 @@ export class Sequencer {
     deck.fade(1, at, fadeSteps * track.step);
     levels.forEach((level, i) => deck.layer(i, level, at, 0));
     return {
-      track, deck, origin: at - step * track.step, next: step, end: Infinity,
+      track, deck, origin: at - step * track.step, next: step, end: Infinity, cut: Infinity,
       levels: [...levels], until: levels.map((level) => (level > 0 ? Infinity : 0)),
     };
   }
@@ -124,8 +131,18 @@ export class Sequencer {
     old.deck.fade(0, at, seconds);
     old.end = played ? at : at + seconds;
     this.leaving.push(old);
-    while (this.leaving.length > LEAVING) this.leaving.shift()!.deck.close();
+    this.crowd();
     this.current = this.open(id, at, 0, levels, BEAT);
+  }
+
+  private crowd(): void {
+    for (const old of this.leaving.filter((p) => p.cut === Infinity).slice(0, -LEAVING)) {
+      // A moment ahead: the clock has moved on by the time this takes effect.
+      old.deck.fade(0, this.time + 0.01, CUT);
+      old.end = Math.min(old.end, this.time);
+      old.cut = this.time + CUT_FREE;
+    }
+    while (this.leaving.length > MOST_LEAVING) this.leaving.shift()!.deck.close();
   }
 
   /** Follows a change of the wanted layers, on the next beat. */
