@@ -96,9 +96,9 @@ export function createGame(ctx: GameContext): GameModule {
       const watched = replay && replay.camera !== 'roadside' ? (replay.camera as CameraView) : 'chase';
       const view = playing || sim.mode === 'paused' ? ctx.preferences.cameraView : watched;
       if (photo.active) {
-        photo.place(ctx, frame, looking.yaw, looking.lift);
+        photo.place(ctx, frame, looking.yaw, looking.lift, sim.dynamics, sim.obstacles);
         if (session.shot()) savePicture(canvas);
-      } else if (replay?.camera === 'roadside') placeRoadside(ctx, frame);
+      } else if (replay?.camera === 'roadside') placeRoadside(ctx, frame, session.passes);
       else {
         const { dynamics } = sim;
         // The camera sits just in front of the nose, and would end up inside the car that is being pushed.
