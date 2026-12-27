@@ -36,6 +36,7 @@ import { BASE_SCALE, FULL_PIXELS, QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
 import { createSky, type CitySky } from './sky';
 import { createSnowfall } from './snowfall';
+import { SnowSpray } from './snowSpray';
 import { StreetProbe } from './streetProbe';
 import { StageManager } from './stageManager';
 import { ResolutionGovernor } from './resolution';
@@ -133,6 +134,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   let moveSpray: (frame: FrameInfo) => void = () => {};
   let moveSmoke: (frame: FrameInfo) => void = () => {};
   let tracks: TyreTracks | null = null;
+  let snowSpray: SnowSpray | null = null;
   const underWheel: SurfaceSample = { height: 0, normal: [0, 1, 0], wet: 0, water: 0, curvature: 0, kind: 'asphalt' };
   const ground: GroundSampler = (s, x, out) => {
     const { kind } = ctx!.track.surface(s, x, underWheel);
@@ -249,6 +251,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     if (next.light) ctx!.scene.remove(hemi);
     shadows = new MapShadows(renderer, ctx!, next);
     pipeline!.setShadows(shadows);
+    snowSpray?.useSun(shadows.uniforms);
     // Every shader changes with the kind of sun: build them all now rather than one by one while driving.
     warm = false;
   }
@@ -280,6 +283,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveSplashes = createSplashes(ctx, particles);
       moveSpray = createSpray(ctx, particles, boxes, road, ground);
       moveSmoke = createTyreSmoke(ctx, particles, boxes, road, ground);
+      snowSpray = new SnowSpray(ctx, particles, boxes, road, ground);
       tracks = new TyreTracks(ctx, ground);
       moveSnow = createSnowfall(ctx, particles, road);
       sky = createSky(ctx);
@@ -328,6 +332,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveRain(frame);
       moveSplashes(frame);
       moveSpray(frame);
+      snowSpray?.update(environment);
       moveSmoke(frame);
       const falling = environment?.precipitation;
       moveSnow(frame, falling?.kind === 'snow' ? falling.amount : 0);
