@@ -160,6 +160,10 @@ export function mockView(real: UiView): UiView {
         more('pursuit', 'Pursuit', 'Stay ahead of the police for as long as you can.'),
       ];
     },
+    get photo() {
+      return real.photo ?? false;
+    },
+    ...(real.photoCamera ? { photoCamera: real.photoCamera } : {}),
     events,
     tracks,
     difficulties: [
