@@ -29,6 +29,7 @@ import { Occlusion } from './occlusion';
 import { FULLSCREEN_VERTEX, OUTPUT_FRAGMENT } from './postShaders';
 import type { Particles } from './particles';
 import { timed } from './passTimes';
+import type { StandIns } from './standIns';
 import { UPSCALE_FRAGMENT } from './upscale';
 import type { VehicleBoxes } from './vehicleBoxes';
 import { Volumetrics } from './volumetrics';
@@ -119,6 +120,7 @@ export class Pipeline {
     private readonly road: RoadUniforms,
     boxes: VehicleBoxes,
     private readonly particles: Particles,
+    private readonly standIns: StandIns,
   ) {
     this.sceneTarget = new WebGLRenderTarget(1, 1, {
       type: HalfFloatType,
@@ -207,7 +209,13 @@ export class Pipeline {
     this.sceneTarget.scissorTest = true;
     this.sceneTarget.scissor.set(0, 0, 1, 1);
     renderer.setRenderTarget(this.sceneTarget);
-    withAllShown(scene, () => renderer.render(scene, camera));
+    withAllShown(scene, () => {
+      renderer.render(scene, camera);
+      if (!this.standIns.apply()) return;
+      renderer.render(scene, camera);
+      this.standIns.restore();
+      this.standIns.sent = true;
+    });
     camera.layers.mask = mask;
     this.particles.warm(renderer, camera, this.postTarget);
     this.motionBlur.warm(this.postTarget, this.blurTarget);
@@ -322,7 +330,9 @@ export class Pipeline {
     uniforms.uReflectionStrength.value = 0;
     uniforms.uReflectionMap.value = null;
     this.road.uReflectionDepth.value = null;
+    this.standIns.apply();
     this.renderer.render(scene, mirror);
+    this.standIns.restore();
     uniforms.uReflectionStrength.value = strength;
     uniforms.uReflectionMap.value = this.mirrorTarget.texture;
     this.road.uReflectionDepth.value = this.mirrorTarget.depthTexture;
