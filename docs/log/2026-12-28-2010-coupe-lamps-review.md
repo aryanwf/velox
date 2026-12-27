@@ -3,6 +3,8 @@
 Independent agent review, by reading, by comparing the old and the new model file, and from the author's picture. Typecheck and the vehicle tests pass on main with the new rear of the Tessark.
 
 - Only the body changed, at all three distances. Parts, wheels, glass, lettering and size are the same.
-- **The band** now ends 20 cm below the middle of the tail lamps. On the coupe that takes away the piece under the bumper. On the Tessark the lamps sit at 0.70 m, so it ends at 0.50 m, exactly where it did.
+- **The band** now ends 20 cm below the middle of the tail lamps. On the coupe that takes away the piece under the bumper. On the Tessark it now ends at 0.53 m instead of 0.50 m, which leaves the lip above the grille in the body colour.
 
-**Not tried:** the changed end of the band and the lamps on the road.
+**Seen afterwards** in the showroom, both cars: the band ends cleanly at the lip of the Tessark, and the piece under the bumper of the coupe is gone. A short piece above the bumper remains.
+
+**Not tried:** the lamps on the road.

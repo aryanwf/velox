@@ -28,5 +28,5 @@ export function openSession(trackId: string, weather: Weather = 'rain') {
       session.step(SIM_DT);
     }
   };
-  return { sim, session, drive, preferences, settings };
+  return { sim, session, bus, drive, preferences, settings };
 }
