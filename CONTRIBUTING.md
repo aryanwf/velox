@@ -18,6 +18,13 @@ npm run shot -- --t 12 --bench 1
 npm run play
 ```
 
+## Commits
+
+- Every commit message and PR title follows [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): summary`, for example `feat(career): raise the starting credits`. Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `chore`, `style`, `ci`, `revert`.
+- Split big work into several commits, one step each, that build on their own where possible: logic, interface, tests and docs apart. Never one big commit at the end.
+- Everything reaches `main` through a PR, docs and small fixes included, and only as a merge commit: `gh pr merge <n> --merge --subject "<PR title> (#<n>)"`.
+- Do not skip the `commit-msg` and `pre-push` hooks where a clone has them. No force-push on shared branches, no history rewrite, no `git stash`.
+
 ## Worktrees
 
 Each team works in its own worktree, so branches do not disturb each other:
