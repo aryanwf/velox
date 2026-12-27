@@ -84,8 +84,10 @@ export function createTyreSmoke(
         float wisp = texture2D(uPuddleMap, vCorner * 0.1 + vWisp).r * 0.6 + texture2D(uPuddleMap, vCorner * 0.27 - vWisp).r * 0.4;
         // Thin at the rim, or a few puffs on their own look like discs.
         float rim = max(1.0 - r, 0.0);
-        float shape = 1.4 * rim * rim * smoothstep(0.0, 0.8, wisp + 0.3 * rim);
-        gl_FragColor = vec4(vLight, min(1.1 * shape * vAlpha, 0.8) * softness(0.4));
+        float shape = 1.4 * rim * rim * smoothstep(0.22, 0.75, wisp + 0.25 * rim);
+        // Billows: light from above on the thick parts, shade between them. Many thin puffs, never one solid wall.
+        float billow = clamp(0.62 + 0.55 * wisp + 0.22 * vCorner.y, 0.4, 1.25);
+        gl_FragColor = vec4(vLight * billow, min(0.42 * shape * vAlpha, 0.3) * softness(0.6));
       }
     `,
   });
