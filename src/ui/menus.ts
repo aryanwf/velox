@@ -130,7 +130,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
   });
   screens.set('maps', mapsScreen(host, plan));
   screens.set('events', eventsScreen(host, plan));
-  screens.set('setup', setupScreen(host, plan, shipped, go));
+  screens.set('setup', setupScreen(host, vehicles, plan, shipped, go));
   screens.set('grid', gridScreen(host));
   if (vehicles.garage) screens.set('garage', garageScreen(host, vehicles, ctx.camera, shipped, calm));
   screens.set('settings', settingsScreen(host, shipped));

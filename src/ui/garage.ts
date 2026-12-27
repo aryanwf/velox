@@ -171,9 +171,14 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
         else if (!actions.buyCar(car.model)) return;
         build();
       }, car.summary);
-      const facts = [car.rating == null ? '' : ratingText(car.rating), car.price === null ? 'yours' : `${thousands(car.price)} cr`].filter(Boolean);
-      el.append(h('small', {}, facts.join(', ')));
-      el.addEventListener('focus', () => vehicles.applyConfig(car.model === draft.model ? draft : defaultVehicleConfig(car.model)));
+      const missing = car.price === null || view.garage.credits === null ? 0 : car.price - view.garage.credits;
+      const cost = car.price === null ? 'yours' : `${thousands(car.price)} cr${missing > 0 ? `, ${thousands(missing)} more than you have` : ''}`;
+      el.append(h('small', {}, [car.rating == null ? '' : ratingText(car.rating), cost].filter(Boolean).join(', ')));
+      if (missing > 0) el.setAttribute('aria-disabled', 'true');
+      el.addEventListener('focus', () => {
+        vehicles.applyConfig(car.model === draft.model ? draft : defaultVehicleConfig(car.model));
+        stats.show(car.rating ?? null, car.stats, null);
+      });
       return { el, refresh() {} };
     });
   }

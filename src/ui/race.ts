@@ -1,4 +1,5 @@
 import type { MapOffer } from '../core/maps';
+import type { VehiclesModule } from '../core/types';
 import type { RaceSetup, SHIPPED, TrackInfo } from '../core/ui';
 import { assistControls } from './assists';
 import { choice, Tabs, type Control } from './controls';
@@ -122,7 +123,7 @@ export function eventsScreen(host: MenuHost, plan: Plan): Screen {
 const raced = (offer: Offer | null) => (offer?.event?.opponents ?? 0) > 0;
 
 /** Conditions, car, opponents and driving aids for what was chosen. */
-export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED, begin: Go): Screen {
+export function setupScreen(host: MenuHost, vehicles: VehiclesModule, plan: Plan, shipped: typeof SHIPPED, begin: Go): Screen {
   const { view, actions } = host;
   const title = heading('');
   const where = h('p', { class: 'where' });
@@ -185,6 +186,7 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
         ...(cars.length > 1 && actions.selectCar
           ? [choice('Car', cars.map((c) => [c.model, c.rating == null ? c.name : `${c.name}, ${ratingText(c.rating)}`] as const), () => garage.config.model, (model) => {
               actions.selectCar!(model);
+              vehicles.applyConfig(view.garage.config);
               sum();
             })]
           : []),
