@@ -43,8 +43,8 @@ export function chipKind(renderer: string): ChipKind {
   const name = chipName(renderer);
   if (/nvidia|geforce|quadro/i.test(name)) return 'separate';
   if (/intel/i.test(name)) {
-    // A card of this make has a letter and a number, such as A770 or B580; the built-in "Arc" has none.
-    if (/arc(\(tm\))? (pro )?[ab]\d{2}|xe max/i.test(name)) return 'separate';
+    // Cards are A310 to A770 and B50 to B580. The built-in "Arc" has no such number, or one such as B390.
+    if (/arc(\(tm\))? (pro )?(a\d{2}|b[5-9]\d)|xe max/i.test(name)) return 'separate';
     return /\bu?hd\b|\biris\b|\barc\b|intel(\(r\))? graphics/i.test(name) ? 'built-in' : 'unknown';
   }
   if (/\bamd\b|\bati\b|radeon/i.test(name)) {

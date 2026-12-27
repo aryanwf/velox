@@ -20,6 +20,7 @@ const NAMES: Readonly<Record<ChipKind, readonly string[]>> = {
     d3d('Intel', 'Intel(R) Arc(TM) Graphics (0x00007D55)'),
     d3d('Intel', 'Intel(R) Arc(TM) 140V GPU (16GB) (0x000064A0)'),
     d3d('Intel', 'Intel(R) Graphics (0x00007D67)'),
+    d3d('Intel', 'Intel(R) Arc(TM) B390 GPU'),
     'ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6)',
     d3d('AMD', 'AMD Radeon(TM) Graphics (0x00001638)'),
     d3d('AMD', 'AMD Radeon(TM) Vega 8 Graphics (0x000015D8)'),
