@@ -231,7 +231,9 @@ export class Simulation implements SimState {
   /** The same for one car on the ground measured last. */
   private gripOf({ tyres }: CarSpec, compound: CompoundId): number {
     mixGround(this.patch, compound, this.ground);
-    return (this.ground.friction * 11.5 * (tyres.front + tyres.rear)) / (H7.tyres.front + H7.tyres.rear);
+    const better = (tyres.front + tyres.rear) / (H7.tyres.front + H7.tyres.rear) - 1;
+    // In a bend only part of what the better tyres could do arrives: the car leans on two of them.
+    return this.ground.friction * 11.5 * (1 + better * (better > 0 ? 0.25 : 1));
   }
 
   private updateFeel(dt: number): void {
