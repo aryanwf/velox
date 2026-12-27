@@ -115,7 +115,7 @@ def roof_y(z):
 def build_cabin():
     x2 = [.665, .655, .545, .537, .532, .530, .532, .560, .585]
     x3 = [.752, .750, .744, .744, .746, .756, .766, .748, .722]
-    base = [.842, .840, .838, .838, .850, .874, .896, .914, .888]
+    base = [.842, .840, .838, .838, .850, .874, .896, .899, .866]
     drop = [.012, .016, .034, .038, .040, .040, .038, .022, .008]
     rows = []
     for i, (z, y) in enumerate(ROOF):
@@ -164,8 +164,8 @@ def build_cabin():
     for x0, x1 in ((-.48, -.02), (.04, .50)):
         pts = [(x0 + (x1 - x0) * t, roof_y(-.56 + .11 * t) + .010 - .012 * abs(x0 + (x1 - x0) * t), -.56 + .11 * t + .11 * ((x0 + (x1 - x0) * t) / .62) ** 2) for t in (0, .33, .66, 1)]
         tube(f"wiper{x0}", pts, .0045, "rubber", sides=6)
-    strip("scuttle", [(x, .887 - .026 * (x / .6) ** 2, -.655 + .10 * (x / .62) ** 2) for x in (-.58, -.40, -.2, 0, .2, .40, .58)], (0, .2, 1), .055, "rubber", depth=.008, depth_dir=(0, 1, 0))
-    prism("fin", [(-.006, 0), (.006, 0), (.002, .045), (-.002, .045)], .10, (0, roof_y(.80) - .002, .74), "trim", rot=(.10, 0, 0), edge=.002)
+    strip("scuttle", [(x, .887 - .026 * (x / .6) ** 2, -.655 + .10 * (x / .62) ** 2) for x in (-.58, -.40, -.2, 0, .2, .40, .58)], (0, .2, 1), .050, "rubber", depth=.004, depth_dir=(0, 1, 0))
+    box("fin", (.030, .034, .120), (0, roof_y(.80) + .010, .80), "trim", rot=(.12, 0, 0), edge=.006, segments=3, taper=(.25, .45))
     box("shelf", (1.20, .02, .60), (0, .870, 1.30), "interior", edge=.004)
 
 
@@ -218,12 +218,13 @@ def build_front(part):
             return low, high, nose(x)
         spots = [.455 + k * .0265 for k in range(7)]
         strip(f"lampbed{side}", [(side * x, sum(at(x)[:2]) / 2, at(x)[2] + .032) for x in spots], (0, 1, 0), .085, "rubber", depth=.010, depth_dir=(0, 0, 1))
-        strip(f"blade{side}", [(side * x, at(x)[1] - .012, at(x)[2] - .012) for x in spots], (0, 1, 0), .009, "head", depth=.020, depth_dir=(0, 0, 1))
-        for k, x in enumerate((.485, .535, .585)):
+        strip(f"blade{side}", [(side * x, at(x)[1] - .012, at(x)[2] + .006) for x in spots], (0, 1, 0), .007, "head", depth=.016, depth_dir=(0, 0, 1))
+        for k, x in enumerate((.500, .553, .606)):
             low, high, z = at(x)
-            r = .0165
-            lathe(f"lens{side}{k}", [(r + .004, .024), (r + .004, -.002), (r, -.004)], (side * x, low + .026, z - .002), CHROME, axis="z", segments=24)
-            lathe(f"lensglass{side}{k}", [(r, .002), (r * .7, -.004), (0, -.007)], (side * x, low + .026, z - .002), "head", axis="z", segments=20)
+            r = .0145
+            lathe(f"lens{side}{k}", [(r + .004, .024), (r + .004, -.002), (r, -.004)], (side * x, low + .023, z + .014), CHROME, axis="z", segments=24)
+            lathe(f"lensglass{side}{k}", [(r, .002), (r * .7, -.004), (0, -.007)], (side * x, low + .023, z + .014), "head", axis="z", segments=20)
+        strip(f"blinker{side}", [(side * x, at(x)[0] + .020, at(x)[2] + .010) for x in (.650, .685, .715)], (0, 1, 0), .012, "amber", depth=.014, depth_dir=(0, 0, 1))
         for k in range(3):
             strip(f"intakefin{side}{k}", [(side * x, .335 + k * .040, nose(x) - .055) for x in (.60, .66, .74)], (0, 1, 0), .006, "trim", part, depth=.040, depth_dir=(0, 0, 1))
         box(f"intakebed{side}", (.20, .22, .02), (side * .665, .384, nose(.665) + .025), "rubber", part, rot=(0, side * -.34, 0), edge=0)
@@ -258,7 +259,7 @@ def build_tail(part):
     for side in (-1, 1):
         ends = [side * (.50 + k * .048) for k in range(7)]
         strip(f"lightlow{side}", [(x, spot(x, .712)[0], spot(x, .712)[1] + .004) for x in ends], (0, 1, 0), .013, "tail", depth=.022, depth_dir=(0, 0, 1))
-        strip(f"lightamber{side}", [(x, spot(x, .7285)[0], spot(x, .7285)[1] + .002) for x in ends[1:]], (0, 1, 0), .008, "amber", depth=.016, depth_dir=(0, 0, 1))
+        strip(f"lightamber{side}", [(x, spot(x, .7285)[0], spot(x, .7285)[1] + .002) for x in ends[1:6]], (0, 1, 0), .008, "amber", depth=.016, depth_dir=(0, 0, 1))
         box(f"white{side}", (.075, .012, .014), (side * .42, spot(.42, .712)[0], spot(.42, .712)[1] + .012), "reverse", edge=.003, segments=1)
         for k, x in enumerate((.50, .61)):
             road.tailpipe(f"pipe{side}{k}", side * x, .305, SHELL.end_z(1, x) + .072, .043, part, zone=CHROME)
@@ -311,13 +312,11 @@ def build_details(solid):
         x = abs(hit[0].x) if hit else SHELL.side_x(y, z)
         box(f"handlebed{side}", (.004, .026, .190), (side * (x + .0005), y, z), "rubber", rot=(0, 0, side * .30), edge=.001, segments=1)
         box(f"handle{side}", (.006, .016, .180), (side * (x + .003), y + .001, z), CHROME, rot=(0, 0, side * .30), edge=.002, segments=2)
-        # Outlet behind the front wheel with a bright spear.
+        # Outlet behind the front wheel.
         hit = c.surface_hit(solid["fender_L" if side < 0 else "fender_R"], 0, -.90, down=(-side, 0, 0), start=(side * 1.4, .600, 0))
         x = abs(hit[0].x) if hit else SHELL.side_x(.60, -.90)
         for k in range(3):
             box(f"gill{side}{k}", (.012, .120 - k * .014, .018), (side * (x + .0005), .590, -.945 + k * .036), "rubber", rot=(.25, 0, side * .08), edge=.004)
-        box(f"spear{side}", (.010, .010, .190), (side * (x + .003), .600, -.880), CHROME, rot=(0, side * .10, 0), edge=.003, segments=2)
-        box(f"repeater{side}", (.008, .016, .060), (side * (SHELL.side_x(.60, -1.93) + .001), .600, -1.93), "amber", rot=(0, side * -.45, 0), edge=.003)
         # Sill blade.
         rows = [[(side * (SHELL.side_x(.26, z) + a), y, z) for a, y in ((-.030, .200), (.004, .186), (.030, .160), (.026, .140), (-.10, .128))] for z in (-.98, -.5, 0, .5, .86)]
         panels, _ = cage(rows, lambda i, j: "sill", crease_cols={1: .6, 2: .7, 3: .85}, level=2, mirror=False)

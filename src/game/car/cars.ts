@@ -106,6 +106,20 @@ export const RALLY: CarSpec = {
   aero: { drag: 0.5, frontLift: 0.16, rearLift: 0.42 },
 };
 
+/** A front engine set far back, rear-wheel drive, about 370 kW: calm at speed, balanced, and quick to forgive. */
+export const GT: CarSpec = {
+  ...H7,
+  ...measures('GT', PLAYER_SPECS.gt),
+  yawInertia: 2550,
+  rollInertia: 560,
+  pitchInertia: 2450,
+  tyres: { ...H7.tyres, front: 1.23, rear: 1.29 },
+  engine: { ...H7.engine, torque: [[600, 300], [1500, 480], [2400, 620], [3500, 650], [4800, 630], [5800, 570], [6600, 500], [7200, 340]], redline: 6900, clutch: 1100 },
+  gears: { ratios: [3.2, 2.2, 1.62, 1.26, 1.0, 0.8], reverse: 3.1, final: 3.35, shift: 0.1 },
+  brakes: { torque: 8200, bias: 0.6, handbrake: 2700, fade: 0.35 },
+  aero: { drag: 0.38, frontLift: 0.2, rearLift: 0.32 },
+};
+
 export interface PlayableCar {
   readonly model: VehicleModelId;
   readonly name: string;
@@ -123,6 +137,7 @@ export const CARS: readonly PlayableCar[] = [
   { model: 'hatch', name: HATCH.name, summary: 'Small, four-wheel drive and turbocharged. Left behind on asphalt, at home on snow and ice.', price: 6000, modelled: true, spec: HATCH },
   { model: 'muscle', name: MUSCLE.name, summary: 'A big V8 and rear-wheel drive. Leaves hard, slides early and needs room to stop.', price: 9000, modelled: true, spec: MUSCLE },
   { model: 'rally', name: RALLY.name, summary: 'Four doors, four driven wheels and a big turbo. Quick on every road, quickest on a loose one.', price: 14000, modelled: true, spec: RALLY },
+  { model: 'gt', name: GT.name, summary: 'A front engine, a long hood and rear-wheel drive. Fast, calm and at home on long roads.', price: 26000, modelled: true, spec: GT },
 ];
 
 export const carOf = (model: VehicleModelId): PlayableCar => CARS.find((c) => c.model === model && c.modelled) ?? CARS[0]!;
