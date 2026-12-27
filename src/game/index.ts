@@ -62,6 +62,7 @@ export function createGame(ctx: GameContext): GameModule {
       road.wet = stage.current >= 3 ? 1 : 0;
       sim.assists = assistLevels(ctx.preferences.assists);
       sim.step(dt, input.controls, params.autodrive, still);
+      input.read();
       if (!still) session.step(dt);
     },
     update(frame) {

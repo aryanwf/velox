@@ -21,16 +21,25 @@ export interface GraphicsSettings {
   timeOfDay: TimeOfDay;
 }
 
+/** Names in `?weather=` that also say the time of day, as offered in maps.ts. */
+const CONDITIONS: Readonly<Record<string, readonly [Weather, TimeOfDay]>> = {
+  dawn: ['clear', 'dawn'],
+  day: ['clear', 'day'],
+  rainyDay: ['rain', 'day'],
+  dusk: ['clear', 'dusk'],
+};
+
 /** Defaults are the look of the reel. URL: blur=0..1, drops=0, dynres=0, weather=, time=. */
 export function parseSettings(search: string): GraphicsSettings {
   const q = new URLSearchParams(search);
+  const [weather, timeOfDay] = CONDITIONS[q.get('weather') ?? ''] ?? [];
   const blur = Number(q.get('blur') || 1);
   return {
     motionBlur: Number.isFinite(blur) ? Math.min(1, Math.max(0, blur)) : 1,
     lensDrops: q.get('drops') !== '0',
     dynamicResolution: q.get('dynres') !== '0',
-    weather: WEATHERS.find((name) => name === q.get('weather')) ?? 'rain',
-    timeOfDay: TIMES_OF_DAY.find((name) => name === q.get('time')) ?? 'night',
+    weather: WEATHERS.find((name) => name === q.get('weather')) ?? weather ?? 'rain',
+    timeOfDay: TIMES_OF_DAY.find((name) => name === q.get('time')) ?? timeOfDay ?? 'night',
   };
 }
 

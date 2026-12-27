@@ -1,4 +1,3 @@
-import type { TimeOfDay, Weather } from './settings';
 import type { MapId } from './track';
 import type { PartSlot, VehicleConfig, VehicleModelId } from './vehicleConfig';
 
@@ -67,11 +66,15 @@ export interface EventInfo {
   /** Credits for first place; null until there is an economy. */
   readonly reward: number | null;
   readonly best: Figure | null;
+  /** Reputation that opens it. */
+  readonly reputation?: number;
   /** Why it cannot be entered yet, as a sentence. Null when it can. */
   readonly locked: string | null;
 }
 
 export interface Difficulty {
+  /** Chosen until the player picks another one. Without it the first is. */
+  readonly standard?: boolean;
   readonly id: string;
   readonly name: string;
   readonly summary: string;
@@ -84,9 +87,8 @@ export interface RaceSetup {
   readonly modeId: string;
   readonly trackId: string;
   readonly difficultyId: string | null;
-  /** Null when the map offers no choice. UI has already put them into ctx.settings. */
-  readonly weather: Weather | null;
-  readonly timeOfDay: TimeOfDay | null;
+  /** Id of a MapOffer.conditions entry, or null when the map offers no choice. The map has loaded with it already. */
+  readonly condition: string | null;
 }
 
 export interface Entrant {
@@ -293,6 +295,8 @@ export interface UiView {
   /** Set from the end of a run until the next one starts or the player quits. */
   readonly results: ResultsView | null;
   readonly garage: GarageView;
+  /** What the player has earned so far. It opens events; null or absent without a career. */
+  readonly reputation?: number | null;
 }
 
 /** Everything UI may ask for. Buying returns false when the rules refuse. */
@@ -351,7 +355,7 @@ export const SHIPPED = {
   livery: true,
   number: true,
   parts: false,
-  models: false,
+  models: true,
   /** Gameplay: driving aids and controls that do something. UI hides the switch and the key until then. */
   abs: true,
   traction: true,

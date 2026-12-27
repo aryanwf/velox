@@ -107,15 +107,19 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
         // White and rough, snow scatters everything that falls on it.
         vLight = mix(vLight, min(sky, vec3(3.0)) * 0.34 + vec3(0.03, 0.034, 0.04) + tail * 0.3, powder);
         // Mist is thin, but lit from all sides and from behind.
-        if (mist) vLight *= mix(2.1, 1.0, powder);
+        if (mist) {
+          vLight *= mix(2.1, 1.0, powder);
+          // Under a lamp many puffs lie over each other: without a limit they glow like one solid cloud.
+          vLight /= 1.0 + 0.75 * max(vLight.r, max(vLight.g, vLight.b));
+        }
         float water = uWet[id] * mix(pace * pace, min(1.0, 1.4 * pace), powder);
         float fade = smoothstep(0.0, 0.1, age) * (1.0 - age);
         float seen = smoothstep(120.0, 45.0, far);
         if (mist) {
-          float radius = 0.16 + age * (hero ? 0.75 : 1.5) * (0.6 + 0.8 * seed) * (1.0 + 0.5 * powder);
+          float radius = 0.16 + age * (hero ? 0.75 : 1.15) * (0.6 + 0.8 * seed) * (1.0 + 0.5 * powder);
           view.xy += vCorner * vec2(radius * 1.25, radius);
           gl_Position = projectionMatrix * view;
-          vAlpha = water * fade * (1.0 - age) * seen * smoothstep(1.2, 3.0, far) * (hero ? 0.65 + 0.6 * uFeel : 1.0) * (1.0 + 0.7 * powder);
+          vAlpha = water * fade * (1.0 - age) * seen * smoothstep(1.2, 3.0, far) * (hero ? 0.65 + 0.6 * uFeel : 0.5) * (1.0 + 0.7 * powder);
         } else {
           // A streak along the path that the camera sees while its shutter is open.
           vec3 drift = turned(kick - vec3(0.0, 9.8 * t, 0.0), place) + vec3(0.0, 0.0, uBox[0].w - box.w);
@@ -151,7 +155,8 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
           float r = dot(vCorner, vCorner);
           // Torn edges and gaps: two scales of the same noise.
           float wisp = texture2D(uPuddleMap, vCorner * 0.11 + vWisp).r * 0.65 + texture2D(uPuddleMap, vCorner * 0.29 - vWisp).r * 0.35;
-          shape = smoothstep(1.0, 0.0, r) * smoothstep(0.12, 0.8, wisp * 0.9 + 0.22 * (1.0 - r)) * softness(0.3);
+          float rim = max(1.0 - r, 0.0);
+          shape = 1.2 * rim * rim * smoothstep(0.12, 0.8, wisp * 0.9 + 0.22 * rim) * softness(0.3);
         } else {
           shape = (1.0 - vCorner.x * vCorner.x) * (1.0 - vCorner.y * vCorner.y) * softness(0.04);
         }
