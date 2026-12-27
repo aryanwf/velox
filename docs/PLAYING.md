@@ -1,5 +1,14 @@
 # Playing
 
+## Start
+
+You need Windows, a graphics card made for games, and a current Chrome.
+
+- **The finished game:** open its folder and double-click `Start game.cmd`. Nothing is installed. `npm run release` makes that folder.
+- **From the source:** with Node 22.12 or newer, run `npm install`, then `npm run dev`, and open the address it prints.
+
+More: [latest progress](PROGRESS.md) · [how it is built](ARCHITECTURE.md) · [tools and commands](DEVELOPMENT.md) · [contributing](../CONTRIBUTING.md) · [credits and licences](CREDITS.md)
+
 ## Controls
 
 | | Keyboard | Gamepad (Xbox names) |
