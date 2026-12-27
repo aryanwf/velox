@@ -150,6 +150,8 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   const materials: RivalMaterials = createRivalMaterials(ctx, fleet, atlas, [COLUMNS, ROWS]);
 
   const fleetOf = (id: BuiltModel) => {
+    // Merged once per level. Each place takes a copy, so that freeing its buffers leaves the others alone.
+    const merged: Record<Level, Record<string, BufferGeometry>> = { mid: pieces(id, models[id], 'mid'), far: pieces(id, models[id], 'far') };
     const batches = {} as Record<Level | 'mirror' | 'ghost' | 'ghostDepth', Record<string, Batch>>;
     for (const [place, level, layer] of [
       ['mid', 'mid', LAYER.DETAIL_NO_REFLECT],
@@ -159,10 +161,10 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
       ['ghost', 'mid', LAYER.DETAIL_NO_REFLECT],
     ] as const) {
       batches[place] = {};
-      for (const [key, geometry] of Object.entries(pieces(id, models[id], level))) {
+      for (const [key, source] of Object.entries(merged[level])) {
         if (place !== 'mid' && place !== 'far' && (key === 'glass' || key === 'decals')) continue;
         const material = place === 'ghost' || place === 'ghostDepth' ? materials[place] : key === 'glass' ? materials.glass : key === 'decals' ? materials.decals : level === 'far' ? materials.light : materials.body;
-        const batch = new Batch(geometry, material, /^(wheel|caliper|flap)/.test(key) ? MAX_RIVALS * 2 : MAX_RIVALS, `rivals-${id}-${place}-${key}`);
+        const batch = new Batch(source.clone(), material, /^(wheel|caliper|flap)/.test(key) ? MAX_RIVALS * 2 : MAX_RIVALS, `rivals-${id}-${place}-${key}`);
         batch.mesh.layers.set(layer);
         if (key === 'glass' || place === 'ghostDepth') batch.mesh.renderOrder = 2;
         else if (place === 'ghost') batch.mesh.renderOrder = 3;
