@@ -32,6 +32,7 @@ PALETTE = {
     'police_blue': (0x1B3F7A, 0.0, 0.30, 0.0, NONE),
     'siren_red': (0x8C0F0A, 0.0, 0.15, 0.0, SIREN_RED),
     'siren_blue': (0x0F2A8C, 0.0, 0.15, 0.0, SIREN_BLUE),
+    'curtain': (0xFFFFFF, 0.48, 0.62, 0.0, NONE),
     'gloss': (0x07080A, 0.0, 0.10, 0.0, NONE),
     'plastic': (0x15171A, 0.0, 0.62, 0.0, NONE),
     'rubber': (0x08090A, 0.0, 0.85, 0.0, NONE),

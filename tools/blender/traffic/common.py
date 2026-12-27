@@ -71,6 +71,8 @@ class Vehicle:
         self.axles = spec['axles']
         # Triangles of the near model without its wheels.
         self.budget = spec.get('budget', 11000)
+        # Where the origin of the model lies along the body, for a tractor that turns with its trailer.
+        self.origin = spec.get('origin', 0.0)
         self.lod = lod
         self.near = lod == 0
         self.level = 2 if self.near else 1
@@ -124,7 +126,8 @@ class Vehicle:
             loose = triangles(small) + (triangles([self.r.object()]) if self.r.faces else 0)
             if self.glass:
                 self.glass = [fit(self.glass, GLASS_TRIANGLES, 'glass')]
-            out = [fit(out, max(4000, self.budget - GLASS_TRIANGLES - loose), 'body')]
+            if out:
+                out = [fit(out, max(4000, self.budget - GLASS_TRIANGLES - loose), 'body')]
             print(f'   small parts: {loose} tris', flush=True)
         out += small
         lower = Matrix.Translation((0, 0, self.clearance)) @ Matrix.Scale(self.stretch, 4, (0, 0, 1)) @ Matrix.Translation((0, 0, -self.floor))
@@ -137,7 +140,11 @@ class Vehicle:
             for y, track, r, w, name in self.axles:
                 for side in (-1, 1):
                     far_wheel(wheels, (side * track / 2, y, r), name, w, r, self.lod, side)
-        return out, [wheels.object()] if wheels.faces else []
+        rolling = [wheels.object()] if wheels.faces else []
+        if self.origin:
+            for ob in out + self.glass + rolling:
+                ob.data.transform(Matrix.Translation((0, -self.origin, 0)))
+        return out, rolling
 
     # ---------- running gear ----------
 
