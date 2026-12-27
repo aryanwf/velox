@@ -49,8 +49,6 @@ function slipOf(wheel: WheelState | undefined): number {
  */
 export class TyreTracks {
   private readonly data = new Uint8Array(ACROSS * ALONG * 4);
-  /** The same bytes, a pixel to a number. */
-  private readonly pixels = new Uint32Array(this.data.buffer);
   private readonly texture: DataTexture;
   /**
    * The same bytes again. Never bound to a material: three.js then takes it for data in memory and copies from there,
@@ -59,6 +57,8 @@ export class TyreTracks {
   private readonly source: DataTexture;
   /** 1 for each row whose bytes changed since it was sent. */
   private readonly changed = new Uint8Array(ALONG);
+  /** 1 for each row that was written since it was wiped. All others are empty, and need no looking at. */
+  private readonly written = new Uint8Array(ALONG);
   /** Last place of each wheel, by car: s and x, four times. */
   private readonly last = new Map<number, Float64Array>();
   private readonly ground: Ground = { snow: 0, water: 0, rubber: 0 };
@@ -117,12 +117,11 @@ export class TyreTracks {
       from = row - ALONG + 1;
     }
     for (let r = from; r <= row; r++) {
-      const o = wrap(r) * ACROSS;
-      let marked = 0;
-      for (let p = o; p < o + ACROSS; p++) marked |= this.pixels[p]!;
-      if (marked === 0) continue;
-      this.pixels.fill(0, o, o + ACROSS);
-      this.changed[wrap(r)] = 1;
+      const row = wrap(r);
+      if (!this.written[row]) continue;
+      this.written[row] = 0;
+      this.data.fill(0, row * ACROSS * 4, (row + 1) * ACROSS * 4);
+      this.changed[row] = 1;
     }
     this.wiped = row;
   }
@@ -131,15 +130,19 @@ export class TyreTracks {
     const less = Math.round((255 * TURNS * dt) / CLOSES);
     if (less <= 0) return;
     this.turn = (this.turn + 1) % TURNS;
+    const { data } = this;
     const stripe = ALONG / TURNS;
     for (let row = this.turn * stripe; row < (this.turn + 1) * stripe; row++) {
+      if (!this.written[row]) continue;
       const end = (row + 1) * ACROSS * 4;
+      let wet = false;
       for (let o = row * ACROSS * 4 + 3; o < end; o += 4) {
-        const water = this.data[o]!;
+        const water = data[o]!;
         if (water === 0) continue;
-        this.data[o] = Math.max(0, water - less);
-        this.changed[row] = 1;
+        data[o] = Math.max(0, water - less);
+        wet = true;
       }
+      if (wet) this.changed[row] = 1;
     }
   }
 
@@ -183,31 +186,32 @@ export class TyreTracks {
       const end = Math.min(ACROSS - 1, Math.ceil((x + half + TRACKS_WIDTH / 2) / PIXEL));
       const row = wrap(r) * ACROSS;
       let changed = false;
+      const { data } = this;
       for (let p = first; p <= end; p++) {
         const u = ((p + 0.5) * PIXEL - TRACKS_WIDTH / 2 - x) / half;
         const tyre = 255 * Math.min(1, Math.max(0, (1.15 - Math.abs(u)) * 4));
         const o = (row + p) * 4;
         const depth = Math.round(tyre * snow);
-        if (depth > 0 && depth >= this.data[o]!) {
+        if (depth > 0 && depth >= data[o]!) {
           const across = Math.round(255 * Math.min(1, Math.max(0, u * 0.5 + 0.5)));
-          if (depth !== this.data[o] || across !== this.data[o + 1]) {
-            this.data[o] = depth;
-            this.data[o + 1] = across;
+          if (depth !== data[o] || across !== data[o + 1]) {
+            data[o] = depth;
+            data[o + 1] = across;
             changed = true;
           }
         }
         const blue = Math.round(tyre * rubber);
-        if (blue > this.data[o + 2]!) {
-          this.data[o + 2] = blue;
+        if (blue > data[o + 2]!) {
+          data[o + 2] = blue;
           changed = true;
         }
         const aside = Math.round(tyre * water);
-        if (aside > this.data[o + 3]!) {
-          this.data[o + 3] = aside;
+        if (aside > data[o + 3]!) {
+          data[o + 3] = aside;
           changed = true;
         }
       }
-      if (changed) this.changed[wrap(r)] = 1;
+      if (changed) this.changed[wrap(r)] = this.written[wrap(r)] = 1;
     }
   }
 }
