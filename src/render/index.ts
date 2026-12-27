@@ -22,8 +22,10 @@ import type { UrlParams } from '../core/params';
 import { Rng } from '../core/rng';
 import { PATH_SAMPLES } from '../core/space';
 import type { Stage } from '../core/stages';
+import type { SurfaceKind, SurfaceSample } from '../core/track';
 import type { FrameInfo, GameContext, RenderModule, SharedUniforms } from '../core/types';
 import type { WetnessField } from '../core/wetness';
+import type { GroundSampler } from './ground';
 import { selectFaded, type PooledLight } from './lightPool';
 import { STAGE_LOOKS, type StageLook } from './looks';
 import { MapShadows } from './mapShadows';
@@ -37,11 +39,16 @@ import { StageManager } from './stageManager';
 import { createSplashes } from './splashes';
 import { createSpray } from './spray';
 import { createSurfaces, type RoadUniforms, type StreetUniforms } from './surfaces';
+import { createTyreSmoke } from './tyreSmoke';
+import { TyreTracks } from './tyreTracks';
 import { VehicleBoxes } from './vehicleBoxes';
 import { VehicleLights } from './vehicleLights';
 import { createWaveTexture } from './waves';
 
 export { QUALITY_PRESETS };
+
+/** How much snow a tyre throws up and presses down. */
+const LOOSE_SNOW: Partial<Record<SurfaceKind, number>> = { packedSnow: 0.75, deepSnow: 1, ice: 0.3 };
 
 export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetness: WetnessField): RenderModule {
   const quality = QUALITY_PRESETS[params.quality];
@@ -71,6 +78,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uRoadRoughness: { value: 1 },
     uWetness: { value: 0 },
     uPuddleMap: { value: puddles },
+    uTyreTracks: { value: null },
     uReflectionMap: { value: null },
     uReflectionMatrix: { value: new Matrix4() },
     uReflectionStrength: { value: 0 },
@@ -85,8 +93,10 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uWaves: { value: createWaveTexture(new Rng(params.seed).fork('waves')) },
     uReflectionDepth: { value: null },
     uReflectionInverse: { value: new Matrix4() },
+    uMirrorLevel: { value: 0 },
     uCarPlace: { value: vehicleLights.place },
     uCarShine: { value: vehicleLights.shine },
+    uCarGround: { value: vehicleLights.ground },
     uStreetA: { value: null },
     uStreetB: { value: null },
     uStreetPosA: { value: new Vector3() },
@@ -113,6 +123,16 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   let moveRain: (frame: FrameInfo) => void = () => {};
   let moveSplashes: (frame: FrameInfo) => void = () => {};
   let moveSpray: (frame: FrameInfo) => void = () => {};
+  let moveSmoke: (frame: FrameInfo) => void = () => {};
+  let tracks: TyreTracks | null = null;
+  const underWheel: SurfaceSample = { height: 0, normal: [0, 1, 0], wet: 0, water: 0, curvature: 0, kind: 'asphalt' };
+  const ground: GroundSampler = (s, x, out) => {
+    const { kind } = ctx!.track.surface(s, x, underWheel);
+    out.snow = LOOSE_SNOW[kind] ?? 0;
+    out.water = out.snow > 0 ? 0 : uniforms.uWetness.value * (0.35 + 0.65 * wetness.puddleAt(x, s));
+    out.rubber = out.snow > 0 ? 0 : kind === 'pavement' ? 0.5 : 1;
+    return out;
+  };
   let probe: StreetProbe | null = null;
   let warm = false;
   let environment: MapEnvironment | null = null;
@@ -142,7 +162,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     ctx!.stageMaterials.apply(target);
   }
 
-  /** A map's own light and air, over the looks of the city. The volumetric pass draws its fog; shafts and snowfall follow. */
+  /** A map's own light and air, over the looks of the city. Snowfall follows. */
   function applyEnvironment(env: MapEnvironment): void {
     const { scene } = ctx!;
     const dome = scene.getObjectByName('sky');
@@ -155,7 +175,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     sun.color.copy(env.sun.color);
     sun.intensity = env.sun.intensity;
     fog.color.copy(env.fog.color);
-    // Without haze of its own, the volumetric pass draws the fog of the map.
+    // Without haze of its own, the volumetric pass draws the map's fog.
     fog.density = env.haze ? env.fog.density : 0;
     uniforms.uNight.value = env.night;
     uniforms.uEmissiveScale.value = env.night;
@@ -163,7 +183,12 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uniforms.uRain.value = env.precipitation.kind === 'rain' ? env.precipitation.amount : 0;
     uniforms.uRipple.value = uniforms.uRain.value > 0 ? 1 : 0;
     uniforms.uReflectionStrength.value = env.mirrorY === null ? 0 : 1;
-    pool.forEach((light) => (light.intensity *= env.night));
+    // This glow stands for the city's haze.
+    road.uStreetGlow.value.setRGB(0, 0, 0);
+    // Lamps and signs go off by day; a car's own lights do not.
+    pool.forEach((light, i) => {
+      if (selected[i]?.emitter.kind !== 'vehicle') light.intensity *= env.night;
+    });
   }
 
   /** Builds the shaders of the look on screen, including those of objects that are still out of sight. */
@@ -191,7 +216,9 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       probe = new StreetProbe(renderer, ctx, road);
       moveRain = createRain(ctx, particles);
       moveSplashes = createSplashes(ctx, particles);
-      moveSpray = createSpray(ctx, particles, boxes);
+      moveSpray = createSpray(ctx, particles, boxes, road, ground);
+      moveSmoke = createTyreSmoke(ctx, particles, boxes, road, ground);
+      tracks = new TyreTracks(ctx, ground);
       setSky = createSky(ctx);
     },
 
@@ -200,9 +227,12 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       if (!next || !ctx || !pipeline) return;
       pipeline.environment = next;
       if (!next.shadows) return;
-      // One sun with shadows for the two plain lights. Before the first frame, so that no shader is built twice.
-      ctx.scene.remove(sun, hemi);
+      // The sun with shadows replaces the plain one, before the first frame, so that no shader is built twice.
+      ctx.scene.remove(sun);
+      // A map with light from its sky needs no hemisphere light.
+      if (next.light) ctx.scene.remove(hemi);
       shadows = new MapShadows(renderer, ctx, next);
+      pipeline.setShadows(shadows);
     },
 
     resize(width, height) {
@@ -225,14 +255,18 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       uniforms.uPathZ.value = ctx.space.pathZ;
       uniforms.uBend.value = ctx.space.curvature / 2;
       uniforms.uBendZ.value = ctx.space.pivotZ;
+      // Wheels need to know how wet it is, in the very first frame too.
+      applyStage(stage.current);
       boxes.update(frame, ctx.space);
       vehicleLights.update(frame, boxes);
       moveRain(frame);
       moveSplashes(frame);
       moveSpray(frame);
-      shadows?.update();
+      moveSmoke(frame);
       ctx.camera.updateMatrixWorld();
+      shadows?.update();
       ctx.scene.updateMatrixWorld();
+      shadows?.render();
 
       selectFaded(ctx.lights, ctx.camera.position, pool.length, candidates, selected);
       pool.forEach((light, i) => {
@@ -252,6 +286,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       const split = stage.wiping ? Math.round(stage.line * width) : width;
       if (stage.current >= 3) {
         applyStage(stage.current);
+        tracks?.update(frame);
         probe?.update(frame);
       }
       if (split > 0) {

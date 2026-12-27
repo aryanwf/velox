@@ -33,25 +33,23 @@ full_speed()
 
 import kit  # noqa: E402
 import output  # noqa: E402
+import wheels as wheels_module  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 
 
-def corners(x, z, y):
-    return [(sx * x, sy * y, z) for sx in (-1, 1) for sy in (-1, 1)]
-
-
-# Same numbers as TRAFFIC_SPECS in src/core/vehicleSpecs.ts.
+# Sizes, axles and tyres as in TRAFFIC_SPECS, src/core/vehicleSpecs.ts; y is forward here, so it is -z there.
+# model: floor and roof height in which the body is drawn (see common.Vehicle).
 SPECS = {
-    'coupe': dict(length=4.6, width=1.9, height=1.45, hover=0.3, pods=corners(0.75, 0.36, 1.6)),
-    'van': dict(length=5.4, width=2.05, height=2.6, hover=0.35, pods=corners(0.8, 0.4, 1.9)),
-    'truck': dict(length=8.5, width=2.5, height=3.6, hover=0.4, pods=corners(1, 0.45, 3.2)),
-    'sedan': dict(length=4.9, width=1.95, height=1.65, hover=0.3, pods=corners(0.76, 0.36, 1.7)),
-    'suv': dict(length=4.8, width=2.0, height=1.95, hover=0.35, pods=corners(0.78, 0.4, 1.6)),
-    'bus': dict(length=11, width=2.55, height=3.5, hover=0.4, pods=corners(1, 0.45, 4)),
+    'coupe': dict(length=4.6, width=1.9, height=1.32, clearance=0.13, model=(0.30, 1.45), axles=((1.4, 1.62, 0.34, 0.245, 'coupe'), (-1.35, 1.60, 0.34, 0.265, 'coupe'))),
+    'van': dict(length=5.4, width=2.05, height=2.45, clearance=0.19, model=(0.35, 2.60), axles=((1.8, 1.74, 0.355, 0.225, 'van'), (-1.6, 1.72, 0.355, 0.225, 'van'))),
+    'truck': dict(length=8.5, width=2.5, height=3.5, clearance=0.30, model=(0.40, 3.60), axles=((3.05, 2.10, 0.48, 0.28, 'heavy'), (-1.95, 1.86, 0.48, 0.58, 'dual'))),
+    'sedan': dict(length=4.9, width=1.95, height=1.48, clearance=0.15, model=(0.30, 1.65), axles=((1.5, 1.64, 0.34, 0.235, 'sedan'), (-1.4, 1.64, 0.34, 0.235, 'sedan'))),
+    'suv': dict(length=4.8, width=2.0, height=1.75, clearance=0.20, model=(0.35, 1.95), axles=((1.44, 1.68, 0.375, 0.255, 'suv'), (-1.4, 1.68, 0.375, 0.255, 'suv'))),
+    'bus': dict(length=11, width=2.55, height=3.2, clearance=0.27, model=(0.40, 3.50), axles=((2.95, 2.14, 0.49, 0.29, 'heavy'), (-2.85, 1.88, 0.49, 0.60, 'dual'))),
 }
-LOD1_TRIANGLES = 4300
-LOD2_TRIANGLES, LOD2_LAMPS = 540, 130
+LOD1_TRIANGLES = 3700
+LOD2_TRIANGLES, LOD2_LAMPS = 420, 110
 
 
 def main():
@@ -61,12 +59,12 @@ def main():
     views = [w for w in option('--views', '').split(',') if w]
     lods = [int(n) for n in option('--lods', '0,1,2' if export else '0').split(',')]
     paint = int(option('--paint', '2f4a60'), 16)
-    names = [a for a in args if a in SPECS or a == 'flyers'] or [*SPECS, 'flyers']
+    names = [a for a in args if a in SPECS or a == 'wheels'] or [*SPECS, 'wheels']
     close = float(option('--close', '1'))
     for name in names:
         kit.reset()
         module = importlib.import_module(name)
-        if name == 'flyers':
+        if name == 'wheels':
             meshes = module.build()
         else:
             meshes = {}
@@ -74,13 +72,13 @@ def main():
                 start = time.time()
                 spec = dict(SPECS[name], name=name)
                 vehicle = module.build(spec, lod)
-                objects = vehicle.objects()
+                objects, wheels = vehicle.objects()
                 if lod == 1:
                     rest, lamps = kit.split_lights(objects)
-                    objects = [kit.decimate([rest], LOD1_TRIANGLES), lamps]
+                    objects = [kit.decimate([rest], LOD1_TRIANGLES), lamps, *wheels]
                 if lod == 2:
                     rest, lamps = kit.split_lights(objects)
-                    objects = [kit.decimate([rest], LOD2_TRIANGLES), kit.decimate([lamps], LOD2_LAMPS)]
+                    objects = [kit.decimate([rest], LOD2_TRIANGLES), kit.decimate([lamps], LOD2_LAMPS), *wheels]
                 meshes[f'{name}_{lod}'] = kit.finish(objects)
                 if vehicle.glass:
                     meshes[f'{name}_{lod}_glass'] = kit.finish(vehicle.glass, bake=False)
@@ -108,11 +106,20 @@ def main():
                 ob = output.preview_object(m, paint, key.endswith('_glass'), clay)
                 groups.setdefault(key.removesuffix('_glass'), []).append(ob)
             import bpy
+            if name in SPECS and '0' in option('--lods', '0'):
+                for y, track, r, w, design in SPECS[name]['axles']:
+                    m = kit.finish(wheels_module.design(design), bake=False)
+                    size = wheels_module.DESIGNS[design]
+                    for side in (-1, 1):
+                        ob = output.preview_object(m, paint, False, clay)
+                        ob.location, ob.scale = (side * track / 2, y, r), (w / size[1], r / size[0], r / size[0])
+                        ob.rotation_euler = (0.3, 0, 0 if side > 0 else 3.14159)
+                        groups[f'{name}_0'].append(ob)
             for group, obs in groups.items():
                 for other in groups.values():
                     for ob in other:
                         ob.hide_render = other is not obs
-                extent = (SPECS[name]['length'], SPECS[name]['width'], SPECS[name]['height']) if name in SPECS else (4.5, 2.4, 1.6)
+                extent = (SPECS[name]['length'], SPECS[name]['width'], SPECS[name]['height']) if name in SPECS else (0.9, 0.6, 0.0)
                 for view in views:
                     output.render(os.path.join(folder, f'{group}-{view}{"-clay" if clay else ""}.png'), extent, view, close)
                     print(f'== rendered {group}-{view}', flush=True)

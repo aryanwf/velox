@@ -252,6 +252,11 @@ export interface SharedUniforms {
   readonly uWetness: IUniform<number>;
   /** Tileable, sampled with world xz / PUDDLE_TILE. */
   readonly uPuddleMap: IUniform<Texture | null>;
+  /**
+   * Where tyres went, for every car: red is the depth pressed into snow, green the place across the tyre, blue rubber,
+   * alpha water pushed aside. Read it through nsrTracks() in a standard surface.
+   */
+  readonly uTyreTracks: IUniform<Texture | null>;
   readonly uReflectionMap: IUniform<Texture | null>;
   readonly uReflectionMatrix: IUniform<Matrix4>;
   /** 0 below stage 3. */
@@ -281,6 +286,8 @@ export type WetKind =
 export interface SurfaceExtension {
   /** Unique per variant of the code; materials with the same key share a program. */
   readonly key: string;
+  /** The material's emissive parts are a vehicle's own lights: they shine by day as well. Street lamps and signs do not. */
+  readonly ownLights?: boolean;
   patch(shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms' | 'vertexShader' | 'fragmentShader'>): void;
 }
 
@@ -364,7 +371,7 @@ export interface WorldModule {
   dispose?(): void;
 }
 
-/** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero, ground traffic and the flyers in the sky. */
+/** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero and traffic. */
 export interface VehiclesModule {
   readonly hero: Object3D;
   /** The config now shown. Change it with applyConfig, not in place. */

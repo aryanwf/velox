@@ -1,25 +1,52 @@
-import { PCFShadowMap, type Material, type Mesh, type WebGLRenderer } from 'three';
+import { Matrix4, PCFShadowMap, WebGLRenderTarget, type IUniform, type Material, type Mesh, type Texture, type WebGLRenderer } from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import type { MapEnvironment } from '../core/environment';
 import { LAYER } from '../core/stages';
 import type { GameContext, Placement } from '../core/types';
 
+/** A layer with nothing but this light on it, for a pass that draws shadow maps and no picture. */
+const SUN_ONLY = 30;
+
+export interface ShadowUniforms {
+  readonly uSunMap: IUniform<Texture | null>;
+  readonly uSunMatrix: IUniform<Matrix4[]>;
+}
+
+/** Whether the sun reaches a point in the air, 0..1. The two cascades lie side by side in one map. */
+export const SUNLIT_GLSL = /* glsl */ `
+uniform highp sampler2DShadow uSunMap;
+uniform mat4 uSunMatrix[2];
+float nsrSunlit(vec3 at) {
+  for (int i = 0; i < 2; i++) {
+    vec3 p = (uSunMatrix[i] * vec4(at, 1.0)).xyz;
+    vec2 tile = vec2(p.x * 2.0 - float(i), p.y);
+    if (min(tile.x, tile.y) > 0.01 && max(tile.x, tile.y) < 0.99 && p.z < 1.0) return textureLod(uSunMap, p, 0.0);
+  }
+  return 1.0;
+}
+`;
+
 /** The sun of a map that asks for shadows: two cascades, fitted to what the camera sees. */
 export class MapShadows {
   private readonly sun: SunLight;
   private casters = -1;
+  private readonly nothing = new WebGLRenderTarget(1, 1, { depthBuffer: false });
+  readonly uniforms: ShadowUniforms = { uSunMap: { value: null }, uSunMatrix: { value: [new Matrix4(), new Matrix4()] } };
 
   constructor(
-    renderer: WebGLRenderer,
+    private readonly renderer: WebGLRenderer,
     private readonly ctx: GameContext,
     private readonly map: MapEnvironment,
   ) {
-    const { reach, mapSize, softness } = map.shadows!;
+    const { reach, softness } = map.shadows!;
+    const mapSize = map.shadows!.mapSize * { low: 0.5, medium: 0.5, high: 1, ultra: 1 }[ctx.quality.name];
     const far = reach.at(-1)!;
     this.sun = new SunLight(map.sun.color, map.sun.intensity);
     this.sun.castShadow = true;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    this.sun.layers.enable(SUN_ONLY);
     const { shadow } = this.sun;
     shadow.camera.far = far;
     shadow.mapSize.setScalar(mapSize);
@@ -41,6 +68,24 @@ export class MapShadows {
     if (this.casters === scene.children.length) return;
     this.casters = scene.children.length;
     scene.traverse((object) => this.prepare(object as Mesh));
+  }
+
+  /**
+   * Draws the shadow maps, once per frame and fitted to the player's view. Left to itself, three.js would draw them again
+   * for the mirror and for every face of the street cube. Call before any other pass.
+   */
+  render(): void {
+    const { renderer, uniforms } = this;
+    const { scene, camera } = this.ctx;
+    const { shadow } = this.sun;
+    const { mask } = camera.layers;
+    camera.layers.set(SUN_ONLY);
+    renderer.shadowMap.needsUpdate = true;
+    renderer.setRenderTarget(this.nothing);
+    renderer.render(scene, camera);
+    camera.layers.mask = mask;
+    uniforms.uSunMap.value = shadow.map?.depthTexture ?? null;
+    uniforms.uSunMatrix.value.forEach((matrix, i) => matrix.copy(shadow.getMatrix(i)));
   }
 
   /** Vehicles cast and receive. What the map made has chosen for itself. */

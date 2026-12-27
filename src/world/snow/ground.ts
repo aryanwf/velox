@@ -6,7 +6,6 @@ import packedUrl from './assets/packed.webp';
 import treadUrl from './assets/tread.webp';
 import { FIELD_GLSL, type SnowField } from './field';
 import { SNOW_LIGHT_GLSL, type SunUniforms } from './light';
-import { TYRES_GLSL, type TyreTracks } from './tracks';
 
 export interface GroundTextures {
   readonly loose: Texture;
@@ -148,10 +147,10 @@ worn *= snowRoad * mix(0.45, 1.0, patchy);
 treadHere *= snowRoad;
 rutSlope *= snowRoad;
 // Fresh tracks of the cars, also through loose snow and across the lake.
-vec2 fresh = tyresAt(snowP);
+vec2 fresh = nsrTracks(vNsrStraight.xz).rg;
 if (fresh.x > 0.02) {
   vec2 e = vec2(0.04, 0.0);
-  rutSlope.x -= (tyresAt(snowP + e).x - tyresAt(snowP - e).x) * mix(0.75, 0.4, snowRoad);
+  rutSlope.x -= (nsrTracks(vNsrStraight.xz + e).r - nsrTracks(vNsrStraight.xz - e).r) * mix(0.75, 0.4, snowRoad);
   if (fresh.x > treadHere) treadUv = vec2((fresh.y - 0.5) * 0.85 + 0.5, snowP.y / 0.64);
   treadHere = max(treadHere, fresh.x);
   worn = max(worn, fresh.x * mix(0.35, 0.8, snowRoad));
@@ -241,11 +240,10 @@ if (uReflectionStrength > 0.0 && snowMirror > 0.01) {
 }
 `;
 
-export function createGround(ctx: GameContext, field: SnowField, sun: SunUniforms, textures: GroundTextures, tyres: TyreTracks) {
+export function createGround(ctx: GameContext, field: SnowField, sun: SunUniforms, textures: GroundTextures) {
   const uniforms = {
     ...field.uniforms,
     ...sun,
-    ...tyres.uniforms,
     uLoose: { value: textures.loose },
     uPacked: { value: textures.packed },
     uTread: { value: textures.tread },
@@ -269,7 +267,7 @@ export function createGround(ctx: GameContext, field: SnowField, sun: SunUniform
     key: 'snow-ground',
     patch(shader) {
       shape(shader);
-      shader.fragmentShader = FIELD_GLSL + TYRES_GLSL + SNOW_LIGHT_GLSL.head + shader.fragmentShader
+      shader.fragmentShader = FIELD_GLSL + SNOW_LIGHT_GLSL.head + shader.fragmentShader
         .replace('void main() {', `${FRAGMENT_HEAD}\nvoid main() {`)
         .replace('#include <map_fragment>', FRAGMENT_SURFACE.replace('SNOW_LAKE', FRAGMENT_LAKE))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = snowRough;')
