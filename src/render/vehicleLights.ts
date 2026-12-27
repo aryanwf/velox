@@ -1,5 +1,4 @@
 import { Vector4 } from 'three';
-import type { FrameInfo } from '../core/types';
 import type { VehicleBoxes } from './vehicleBoxes';
 
 /** Vehicles whose lights fall on the road: the player and the nearest others. */
@@ -15,13 +14,12 @@ export class VehicleLights {
   readonly ground = new Float32Array(LIT_VEHICLES);
   private readonly order: number[] = [];
 
-  update(frame: FrameInfo, boxes: VehicleBoxes): void {
-    const { player, traffic } = frame.sim;
+  update(boxes: VehicleBoxes): void {
     const from = boxes.place[0]!;
     const { order } = this;
     order.length = 0;
     // Those just behind still matter: their beams reach past the player.
-    for (let i = 1; i < boxes.count; i++) if (boxes.place[i]!.y - from.y < 30) order.push(i);
+    for (let i = 1; i < boxes.count; i++) if (boxes.states[i] && boxes.place[i]!.y - from.y < 30) order.push(i);
     const gap = (i: number) => Math.abs(boxes.place[i]!.y - from.y + 12);
     order.sort((a, b) => gap(a) - gap(b));
     for (let slot = 0; slot < LIT_VEHICLES; slot++) {
@@ -30,7 +28,7 @@ export class VehicleLights {
         this.shine[slot]!.set(1, 2, 0, 0);
         continue;
       }
-      const v = i === 0 ? player : traffic[i - 1]!;
+      const v = boxes.states[i]!;
       const { x, z } = boxes.size[i]!;
       // Fades out before a car gives up its slot.
       const near = i === 0 ? 1 : Math.min(1, Math.max(0, (90 - gap(i)) / 30));
