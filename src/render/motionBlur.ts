@@ -123,6 +123,9 @@ void main() {
 /** Seconds the shutter stays open, at rest and at full speed feel. 1/60 s at 180 degrees would be 0.008. */
 const SHUTTER = [0.003, 0.021] as const;
 
+/** For noise that changes from frame to frame. It stands while the game is paused, or the picture would crawl. */
+export const noiseTime = ({ sim, time }: FrameInfo): number => (sim.mode === 'paused' ? sim.time : time);
+
 /** `strength` is the player's setting for motion blur, 0..1. */
 export const shutterAt = ({ sim: { feel } }: FrameInfo, strength: number): number =>
   strength * (SHUTTER[0] + (SHUTTER[1] - SHUTTER[0]) * feel.speed + 0.004 * feel.boost);
@@ -146,7 +149,7 @@ export class MotionBlur {
     boxes: VehicleBoxes,
   ) {
     const taps = { low: 7, medium: 9, high: 13, ultra: 21 }[ctx.quality.name];
-    const { uBend, uBendZ, uPath, uPathZ, uTime, uWetness } = ctx.uniforms;
+    const { uBend, uBendZ, uPath, uPathZ, uWetness } = ctx.uniforms;
     this.velocityMaterial = new ShaderMaterial({
       vertexShader: FULLSCREEN_VERTEX,
       fragmentShader: VELOCITY_FRAGMENT,
@@ -177,7 +180,7 @@ export class MotionBlur {
       defines: { TAPS: taps },
       depthTest: false,
       depthWrite: false,
-      uniforms: { tColor: { value: null }, tVelocity: { value: this.velocity.texture }, uSize: { value: this.size }, uTime, uPass: { value: 0 } },
+      uniforms: { tColor: { value: null }, tVelocity: { value: this.velocity.texture }, uSize: { value: this.size }, uTime: { value: 0 }, uPass: { value: 0 } },
     });
     this.boxes = boxes;
   }
@@ -206,6 +209,7 @@ export class MotionBlur {
     this.draw(this.velocityMaterial, this.velocity);
     const g = this.gatherMaterial.uniforms;
     g['tColor']!.value = color.texture;
+    g['uTime']!.value = noiseTime(frame);
     g['uPass']!.value = 0;
     this.draw(this.gatherMaterial, spare);
     g['tColor']!.value = spare.texture;
