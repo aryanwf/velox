@@ -1,4 +1,5 @@
 import { Color, InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Material, type Scene } from 'three';
+import { LAYER } from '../../core/stages';
 
 /** Length of road that is switched on and off as one. */
 const BLOCK = 256;
@@ -66,6 +67,7 @@ export class LapProps {
       mesh.frustumCulled = false;
       mesh.visible = false;
       mesh.layers.set(layer);
+      mesh.receiveShadow = layer === LAYER.GROUND;
       scene.add(mesh);
       this.blocks.push({ mesh, index, count: list.length });
     }

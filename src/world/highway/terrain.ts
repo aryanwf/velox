@@ -19,6 +19,15 @@ function wave(lap: number, s: number, metres: number, seed: number): number {
   return value(i) + (value(i + 1) - value(i)) * t * t * (3 - 2 * t);
 }
 
+/** Height of the ground as drawn: straight lines between the corners at VERGE_OFFSETS. */
+export function groundHeight(lap: number, s: number, side: -1 | 1, off: number, level = 0): number {
+  let i = 0;
+  while (i < VERGE_OFFSETS.length - 2 && VERGE_OFFSETS[i + 1]! < off) i++;
+  const [a, b] = [VERGE_OFFSETS[i]!, VERGE_OFFSETS[i + 1]!];
+  const from = vergeHeight(lap, s, side, a, level);
+  return from + ((vergeHeight(lap, s, side, b, level) - from) * (off - a)) / (b - a);
+}
+
 /** Height of the snow above the road edge. `level` 0..1 flattens it for ramps and services. Ridge left by the plough, ditch, then a cutting, a bank or level fields. */
 export function vergeHeight(lap: number, s: number, side: -1 | 1, off: number, level = 0): number {
   const seed = side * 13 + 40;

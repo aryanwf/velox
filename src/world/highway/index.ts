@@ -4,15 +4,18 @@ import { lerpState } from '../../core/types';
 // Files only, no code: both maps use the same asphalt pictures.
 import albedoUrl from '../assets/asphalt_albedo.webp';
 import detailUrl from '../assets/asphalt_orm.webp';
+import { loadConifers } from '../shared/conifers';
+import { Forest, plantForest } from './forest';
 import { createUniforms, MAX_CARS } from './glsl';
 import { createGround } from './ground';
+import { createLamps } from './lamps';
 import { createLight, weatherNamed } from './light';
 import { junctions } from './ramps';
 import { createRoadside } from './roadside';
 import { crossSection, VIEW } from './section';
 import { createSky } from './sky';
 
-const [asphaltAlbedo, asphaltDetail] = await Promise.all([load(albedoUrl, true), load(detailUrl, false)]);
+const [asphaltAlbedo, asphaltDetail, conifers] = await Promise.all([load(albedoUrl, true), load(detailUrl, false), loadConifers()]);
 
 async function load(url: string, srgb: boolean): Promise<Texture> {
   const response = await fetch(url);
@@ -44,6 +47,12 @@ export function createWorld(ctx: GameContext): WorldModule {
   const sky = createSky(ctx);
   const light = createLight(weatherNamed(new URLSearchParams(location.search).get('weather')), sky, uniforms);
 
+  // Beside a bridge its embankment and road take the place of the trees.
+  const clear = (s: number, _: -1 | 1, off: number) => off > 100 || !roadside.bridges.some((at) => Math.abs(at - s) < 34);
+  const trees = plantForest(track, c, list, ctx.rng.fork('highway-forest'), ctx.quality.propDensity, clear);
+  const forest = new Forest(ctx, c.lap, trees, conifers, light.environment.shadows ? { value: light.environment.sun.direction } : null);
+  const moveLamps = createLamps(ctx, c, uniforms.uHwLamps.value);
+
   return {
     stats: { chunks: ground.strips.length },
     parked: [],
@@ -52,6 +61,8 @@ export function createWorld(ctx: GameContext): WorldModule {
     update({ sim, alpha, time }) {
       const player = lerpState(sim.player, alpha);
       light.turn(space.heading);
+      forest.update(player.s);
+      moveLamps(player.s);
       const from = player.s - VIEW.behind;
       const lap = Math.floor(from / c.lap) * c.lap;
       for (const part of [...ground.strips, ...roadside.parts]) part.show(space.toZ(lap), from - lap);
