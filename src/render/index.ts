@@ -155,7 +155,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     sun.color.copy(env.sun.color);
     sun.intensity = env.sun.intensity;
     fog.color.copy(env.fog.color);
-    fog.density = 0;
+    // Without haze of its own, the volumetric pass draws the fog of the map.
+    fog.density = env.haze ? env.fog.density : 0;
     uniforms.uNight.value = env.night;
     uniforms.uEmissiveScale.value = env.night;
     uniforms.uWetness.value = env.wetness;

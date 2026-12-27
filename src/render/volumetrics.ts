@@ -255,16 +255,17 @@ export class Volumetrics {
       (u['uLight']!.value[i] as Vector4).set(LAMP_AT.x, LAMP_AT.y, LAMP_AT.z, e.kind === 'lamp' ? 1 : 0);
       (u['uLightColor']!.value[i] as Color).copy(e.color).lerp(WHITE, 0.35).multiplyScalar(e.intensity * e.volumetric * weight);
     });
-    if (map) {
+    if (map && !map.haze) {
       (u['uGlow']!.value as Color).copy(map.fog.color);
       (u['uGlowHigh']!.value as Color).copy(map.fog.color);
       (u['uGlowSun']!.value as Color).copy(map.fog.sunColor);
       (u['uSunDirection']!.value as Vector3).copy(map.sun.direction);
     }
-    u['uScatter']!.value = look.scatter;
-    // With a map, its fog is drawn here, where it can take the colour of the sun.
-    u['uHaze']!.value = map ? map.fog.density : look.haze;
-    u['uMist']!.value = map ? map.fog.density : look.mist;
+    const air = map ? (map.haze ?? { haze: map.fog.density, mist: map.fog.density, scatter: look.scatter }) : look;
+    u['uScatter']!.value = air.scatter;
+    // A map without haze of its own gets its fog drawn here, where it can take the colour of the sun.
+    u['uHaze']!.value = air.haze;
+    u['uMist']!.value = air.mist;
   }
 
   addToMirror(target: WebGLRenderTarget, uvToWorld: Matrix4, camera: Vector3): void {
