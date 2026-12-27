@@ -1,3 +1,4 @@
+import type { GradeName } from '../core/environment';
 import type { Stage } from '../core/stages';
 import type { Haze } from './volumetrics';
 
@@ -21,13 +22,17 @@ export interface StageLook extends Haze {
   readonly exposure: number;
   /** Display colour that black turns into. */
   readonly lift: readonly [number, number, number];
+  readonly grade: GradeName;
+  /** 0 clear .. 1 overcast, and how many stars show between the clouds. */
+  readonly cover: number;
+  readonly stars: number;
 }
 
 const FLAT: StageLook = {
   skyTop: 0x1d3a5c, skyHorizon: 0x3f8296, fogColor: 0x3f8296, fogDensity: 0.0004,
   hemi: 2.4, sun: 1.2, lamps: 0, emissive: 0.2, night: 0,
   wetness: 0, reflection: 0, ripple: 0, rain: 0, roadRoughness: 1, exposure: 1,
-  haze: 0, mist: 0, scatter: 0, lift: [0, 0, 0],
+  haze: 0, mist: 0, scatter: 0, lift: [0, 0, 0], grade: 'neon', cover: 0, stars: 0,
 };
 
 const DUSK: StageLook = {
@@ -40,7 +45,8 @@ const NIGHT: StageLook = {
   hemi: 0.3, sun: 0.05, lamps: 1, emissive: 1, night: 1, wetness: 1, reflection: 1, roadRoughness: 0.8,
 };
 
-const HAZE: StageLook = {
+/** Haze and rain: the reel. */
+export const HAZE: StageLook = {
   ...NIGHT, skyTop: 0x16222a, skyHorizon: 0x2a3034, fogColor: 0x20211f, fogDensity: 0.0015, ripple: 1, rain: 1,
   haze: 0.0075, mist: 0.01, scatter: 0.0022,
 };
