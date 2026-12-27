@@ -69,3 +69,6 @@
   font: 13px / 1.45 ui-monospace, Consolas, monospace;
   resize: vertical;
 }
+
+.benchmark-result .rows { max-width: 900px; }
+.benchmark-result .rows th[scope='rowgroup'] { padding-top: 8px; }

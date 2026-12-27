@@ -1,8 +1,9 @@
 /** What the benchmark shows: a small box while it drives, and the result. */
 import { h } from '../ui/dom';
+import { cells, comparisonText, HEADINGS, noiseCells, sceneNotes } from './comparison';
 import { gamepads, hearKeys } from './input';
 import { SCENES, type Carry, type Options } from './plan';
-import { biggest, cardText, remarks, reportText, triangleText, type Machine } from './report';
+import { biggest, cardText, remarks, reportText, triangleText, type Machine, type SceneResult } from './report';
 import './benchmark.css';
 
 const button = (label: string, run: () => void) => {
@@ -48,8 +49,47 @@ export interface ResultActions {
   back(): void;
 }
 
+function measurementTable(machine: Machine, results: readonly SceneResult[]): HTMLElement {
+  const rows = results.map((result) => {
+    const scene = SCENES.find((s) => s.id === result.id);
+    const m = result.measured;
+    const cells = m
+      ? [m.fps.toFixed(1), m.low.toFixed(1), `${m.frame.median.toFixed(1)} / ${m.frame.p95.toFixed(1)}`, `${m.cpu.median.toFixed(1)} / ${m.cpu.p95.toFixed(1)}`, cardText(m.card)]
+      : ['not measured', '', '', '', ''];
+    const notes = [
+      ...(m ? [`${Math.round(m.calls)} draws, ${triangleText(m.triangles)} triangles`] : []),
+      ...(m?.card ? [biggest(m.card.passes, 4).map(([pass, time]) => `${pass} ${time.toFixed(1)} ms`).join(', ')] : []),
+      ...remarks(result, machine.refresh),
+    ].filter(Boolean);
+    return h('tbody', {},
+      h('tr', {}, h('th', { scope: 'row' }, scene?.name ?? result.id), ...cells.map((cell) => h('td', {}, cell))),
+      h('tr', { class: 'notes' }, h('td', { colspan: '6' }, notes.join(' · '))),
+    );
+  });
+  const head = h('tr', {}, ...['Scene', 'fps', '1% low', 'Frame ms', 'Processor ms', 'Card ms'].map((t) => h('th', { scope: 'col' }, t)));
+  return h('table', {}, h('thead', {}, head), ...rows);
+}
+
+/** The table of the text, a part for each scene. */
+function comparisonTable(machine: Machine, results: readonly SceneResult[]): HTMLElement {
+  const bodies = results.map((result) => {
+    const rows = result.comparison?.rows ?? [];
+    const row = (name: string, values: readonly string[]) => h('tr', {}, h('th', { scope: 'row' }, name), ...values.map((value) => h('td', {}, value)));
+    return h('tbody', {},
+      h('tr', {}, h('th', { scope: 'rowgroup', colspan: '5' }, SCENES.find((s) => s.id === result.id)?.name ?? result.id)),
+      ...rows.map((one) => row(one.name, cells(one, rows[0]!))),
+      ...(rows[0] ? [row('noise', noiseCells(rows[0]))] : []),
+      h('tr', { class: 'notes' }, h('td', { colspan: '5' }, sceneNotes(result, machine.refresh).join(' · '))),
+    );
+  });
+  const head = h('tr', {}, ...['', ...HEADINGS].map((t) => h('th', { scope: 'col' }, t)));
+  return h('table', { class: 'rows' }, h('thead', {}, head), ...bodies);
+}
+
 export function resultScreen(machine: Machine, options: Options, { results, startedOver }: Carry, problem: string, actions: ResultActions): void {
-  const report = reportText(machine, options, results, startedOver);
+  const report = options.compare
+    ? comparisonText(machine, options, results, startedOver, true)
+    : reportText(machine, options, results, startedOver);
   const text = h('textarea', { readonly: '', rows: String(report.split('\n').length + 1), 'aria-label': 'Result as text', spellcheck: 'false' });
   text.value = report;
   const status = h('p', { class: 'copied', role: 'status' });
@@ -68,30 +108,17 @@ export function resultScreen(machine: Machine, options: Options, { results, star
     if (!navigator.clipboard) return byHand();
     navigator.clipboard.writeText(report).then(() => (status.textContent = 'Copied. Paste it into the chat.'), byHand);
   });
-  const rows = results.map((result) => {
-    const scene = SCENES.find((s) => s.id === result.id);
-    const m = result.measured;
-    const cells = m
-      ? [m.fps.toFixed(1), m.low.toFixed(1), `${m.frame.median.toFixed(1)} / ${m.frame.p95.toFixed(1)}`, `${m.cpu.median.toFixed(1)} / ${m.cpu.p95.toFixed(1)}`, cardText(m.card)]
-      : ['not measured', '', '', '', ''];
-    const notes = [
-      ...(m ? [`${Math.round(m.calls)} draws, ${triangleText(m.triangles)} triangles`] : []),
-      ...(m?.card ? [biggest(m.card.passes, 4).map(([pass, time]) => `${pass} ${time.toFixed(1)} ms`).join(', ')] : []),
-      ...remarks(result, machine.refresh),
-    ].filter(Boolean);
-    return h('tbody', {},
-      h('tr', {}, h('th', { scope: 'row' }, scene?.name ?? result.id), ...cells.map((cell) => h('td', {}, cell))),
-      h('tr', { class: 'notes' }, h('td', { colspan: '6' }, notes.join(' · '))),
-    );
-  });
-  const head = h('tr', {}, ...['Scene', 'fps', '1% low', 'Frame ms', 'Processor ms', 'Card ms'].map((t) => h('th', { scope: 'col' }, t)));
+  const table = options.compare ? comparisonTable(machine, results) : measurementTable(machine, results);
+  const intro = options.compare
+    ? 'Press Copy result and paste it into the chat. Card and processor time: the mean per frame without the slowest hundredth.'
+    : 'Press Copy result and paste it into the chat. Times are the middle one and the one that 95 % of frames stay under.';
   const buttons = [copy, button('Run again', actions.again), button('Back to the game', actions.back)];
   const el = h('section', { class: 'benchmark-result', 'aria-label': 'Benchmark result' },
     h('h1', {}, 'Velox benchmark'),
-    h('p', {}, problem || 'Press Copy result and paste it into the chat. Times are the middle one and the one that 95 % of frames stay under.'),
+    h('p', {}, problem || intro),
     h('nav', {}, ...buttons),
     status,
-    h('table', {}, h('thead', {}, head), ...rows),
+    table,
     text,
   );
   document.body.append(el);

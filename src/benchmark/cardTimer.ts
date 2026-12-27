@@ -96,9 +96,14 @@ export class CardTimer implements PassTimer {
     this.pending.splice(0, ready);
   }
 
+  /** Milliseconds of each frame with a complete and trustworthy result. */
+  totals(): number[] {
+    return this.whole().map((frame) => [...frame.passes.values()].reduce((a, b) => a + b, 0));
+  }
+
   result(): CardTimes {
-    const whole = this.frames.filter((frame) => !frame.spoiled && frame.open === 0 && frame.passes.size > 0);
-    const totals = whole.map((frame) => [...frame.passes.values()].reduce((a, b) => a + b, 0));
+    const whole = this.whole();
+    const totals = this.totals();
     const passes: Record<string, number> = {};
     for (const frame of whole) for (const [pass, time] of frame.passes) passes[pass] = (passes[pass] ?? 0) + time / whole.length;
     return { ...spread(totals), frames: whole.length, passes };
@@ -108,6 +113,10 @@ export class CardTimer implements PassTimer {
     this.end();
     for (const { query } of [...this.free, ...this.pending]) this.gl.deleteQuery(query);
     this.free.length = this.pending.length = 0;
+  }
+
+  private whole(): Frame[] {
+    return this.frames.filter((frame) => !frame.spoiled && frame.open === 0 && frame.passes.size > 0);
   }
 
   private open(): void {

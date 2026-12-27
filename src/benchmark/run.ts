@@ -1,7 +1,9 @@
 /** Drives the scene of this page by computer, measures it, and goes on to the next or shows the result. */
 import type { FixedClock } from '../core/loop';
+import type { GraphicsSettings } from '../core/settings';
 import type { GameModule, RenderModule, SharedUniforms } from '../core/types';
 import { CardTimer, type TimerExtension } from './cardTimer';
+import { compareRun } from './compareRun';
 import { DIFFICULTY, keepCarry, sceneAddress, SCENES, startAddress, type Carry } from './plan';
 import { browserName, type Machine, type Measured, type SceneResult } from './report';
 import { padPresses, resultScreen, runningBox } from './screen';
@@ -12,6 +14,9 @@ export interface BenchmarkHost {
   readonly canvas: HTMLCanvasElement;
   readonly clock: FixedClock;
   drawFrame(): void;
+  /** Puts clock and game back to the first moment. */
+  restart(): void;
+  readonly settings: GraphicsSettings;
   readonly game: GameModule;
   readonly render: RenderModule;
   readonly uniforms: SharedUniforms;
@@ -212,4 +217,4 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
   requestAnimationFrame(tick);
 }
 
-export const benchmark: Benchmark | null = page && { size: [page.options.width, page.options.height, 1], run: (host) => run(page!, host) };
+export const benchmark: Benchmark | null = page && { size: [page.options.width, page.options.height, 1], run: (host) => (page!.options.compare ? void compareRun(page!, host) : run(page!, host)) };

@@ -9,7 +9,7 @@ import './ui/menu.css';
 /** What a player's address may say. `trial` only changes how things are drawn. Everything else is for development: it could skip a race or fake a record. */
 const FOR_PLAYERS = ['track', 'weather', 'time', 'trial'];
 /** More with `?benchmark`, which plays on a store of its own and can fake nothing: see src/benchmark/. */
-const FOR_BENCHMARK = ['benchmark', 'quality', 'size', 'seconds', 'warmup'];
+const FOR_BENCHMARK = ['benchmark', 'quality', 'size', 'seconds', 'warmup', 'settle'];
 if (import.meta.env.PROD) {
   const query = new URLSearchParams(location.search);
   const allowed = query.has('benchmark') ? [...FOR_PLAYERS, ...FOR_BENCHMARK] : FOR_PLAYERS;
