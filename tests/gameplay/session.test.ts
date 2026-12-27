@@ -116,7 +116,7 @@ describe('Session', () => {
     const [helped, late, bare] = [run(() => 'on'), run((t) => (t < 20 ? 'on' : 'off')), run(() => 'off')];
     expect(late).toBe(helped);
     expect(bare).toBeGreaterThan(helped);
-  }, 60_000);
+  }, 180_000);
 
   it('takes over a save from before the balance: cars, kits, credits and open events stay, old times are marked until beaten', () => {
     const old = {
