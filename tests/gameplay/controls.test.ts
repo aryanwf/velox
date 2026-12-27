@@ -36,6 +36,23 @@ describe('Input', () => {
     expect(input.controls.shiftDown).toBe(false);
   });
 
+  it('hears the camera key while a button of the menus has the focus, and nothing else', () => {
+    const { input, preferences } = open();
+    const target = new EventTarget();
+    const other = new Input(target as Window, preferences);
+    const press = (code: string) => {
+      const event = Object.assign(new Event('keydown'), { code });
+      Object.defineProperty(event, 'target', { value: { closest: (what: string) => (what === 'button' ? {} : null) } });
+      target.dispatchEvent(event);
+    };
+    press('KeyC');
+    press('KeyQ');
+    expect(other.took('camera')).toBe(true);
+    expect(other.took('camera')).toBe(false);
+    expect(other.controls.shiftDown).toBe(false);
+    expect(input.took('camera')).toBe(false);
+  });
+
   it('does the same for a button of the gamepad seen in one frame only', () => {
     const buttons = Array.from({ length: 17 }, () => ({ value: 0 }));
     const { input, preferences } = open(buttons);

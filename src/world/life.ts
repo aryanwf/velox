@@ -142,7 +142,7 @@ export const peopleExtension: SurfaceExtension = {
       totalEmissiveRadiance = diffuseColor.rgb * cityLampLight(vNsrStraight, nsrStraighten(personNormal), personAway);
       // Wet cloth catches the shop windows on one side and the haze behind.
       float personRim = pow(1.0 - clamp(dot(personNormal, normalize(cameraPosition - vNsrWorld)), 0.0, 1.0), 3.0);
-      totalEmissiveRadiance += uNight * (vec3(0.13, 0.095, 0.055) * (0.4 + 0.6 * uWetness) * personRim + diffuseColor.rgb * vec3(0.5, 0.34, 0.18) * max(nsrStraighten(personNormal).x * sign(vNsrStraight.x), 0.0));`,
+      totalEmissiveRadiance += uNight * (vec3(0.08, 0.095, 0.12) * (0.4 + 0.6 * uWetness) * personRim + diffuseColor.rgb * vec3(0.5, 0.34, 0.18) * max(nsrStraighten(personNormal).x * sign(vNsrStraight.x), 0.0));`,
     );
     shader.fragmentShader = `uniform float uNight;\nvarying vec3 vCloth;\n${CITY_NOISE}\n${LAMP_LIGHT}\n${fragment}`;
   },
@@ -189,7 +189,7 @@ export const airExtension: SurfaceExtension = {
         float spread = mix(0.17, 0.5, smoothstep(0.0, 0.8, airUv.y));
         float shape = smoothstep(spread, spread * 0.25, abs(airUv.x - 0.5)) * smoothstep(0.0, 0.05, airUv.y) * smoothstep(1.0, 0.25, airUv.y);
         diffuseColor.a = 0.9 * shape * smoothstep(0.2, 0.7, puff) * airNear * (1.0 - 0.6 * ${CITY_DRY});
-        airGlow = mix(vec3(0.3, 0.23, 0.15), vec3(0.16, 0.16, 0.15), airUv.y);
+        airGlow = mix(vec3(0.2, 0.235, 0.28), vec3(0.13, 0.15, 0.18), airUv.y);
       } else {
         // Drops that let go of the edge at their own moment and speed up as they fall.
         float column = floor(airUv.x * vAirSize.x * 7.0);
@@ -199,7 +199,7 @@ export const airExtension: SurfaceExtension = {
         float across = abs(fract(airUv.x * vAirSize.x * 7.0) - 0.5) / 7.0;
         float streak = smoothstep(0.008, 0.003, across) * step(y, airUv.y) * step(airUv.y, y + 0.05 + 0.09 * fall);
         diffuseColor.a = 0.5 * streak * step(drop.z, 0.6) * airNear * ${CITY_RAINING};
-        airGlow = vec3(0.4, 0.38, 0.33);
+        airGlow = vec3(0.34, 0.38, 0.43);
       }
       // By day steam is lit by the sky; at night its glow stands for the lamps.
       diffuseColor.rgb = vec3(0.7 * (1.0 - uNight));

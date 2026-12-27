@@ -100,7 +100,7 @@ vec3 cityTunnelLight(vec3 p, vec3 n) {
     float r2 = dot(d, d) + 1.0;
     sum += (0.25 + max(dot(n, d) / sqrt(r2), 0.0)) / r2;
   }
-  return vec3(1.0, 0.76, 0.48) * sum * uNight * 11.0;
+  return vec3(0.72, 0.81, 0.9) * sum * uNight * 11.0;
 }
 vec3 cityLampLight(vec3 p, vec3 n, float distanceToCamera) {
   if (cityInside(uTunnel, p.z)) return abs(p.x) < 7.9 && p.y < 6.9 ? cityTunnelLight(p, n) : vec3(0.0);
@@ -116,6 +116,6 @@ vec3 cityLampLight(vec3 p, vec3 n, float distanceToCamera) {
     float r = sqrt(r2);
     sum += max(dot(n, d) / r, 0.0) * smoothstep(0.0, 0.5, d.y / r) / r2;
   }
-  return vec3(1.0, 0.7, 0.4) * sum * fade * ${f(LAMP.intensity / Math.PI)};
+  return vec3(0.68, 0.76, 0.85) * sum * fade * ${f(LAMP.intensity / Math.PI)};
 }
 `;
