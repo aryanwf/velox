@@ -4,16 +4,15 @@ A racing game that runs in the browser. You drive road cars with tyre physics on
 
 ## Start it
 
-**To play:** `npm run release` puts the finished game into `dist-release/Neon Street Racer`. That folder can be copied to any Windows 10 or 11 computer. A double-click on `Start game.cmd` opens the game; nothing has to be installed.
-
-**To work on it:** you need Node 22.12 or newer.
+You need Node 22.12 or newer. The finished game:
 
 ```
 npm install
-npm run dev
+npm run build
+npm run preview
 ```
 
-Then open the address it prints.
+To work on it, `npm run dev` instead of the last two. Then open the address it prints.
 
 Play it in a current desktop Chrome on a computer with a real graphics card. It is developed on an RTX 4070 laptop; other hardware and browsers have hardly been tried.
 
@@ -38,10 +37,10 @@ Everything can be changed in the settings. The car shifts gears itself unless yo
 | Map | Tracks | Conditions |
 |---|---|---|
 | Neon city | Boulevard (9.7 km), Lantern Mile (2.3 km), Copperyard (1.6 km), Ringway Nine (6.6 km) | rain, drizzle, storm or clear; night, dawn, day or dusk |
-| Snow rally | Whitepine (3.9 km, from start to finish) | evening sun or clear night |
+| Snow rally | Whitepine (3.5 km, from start to finish) | evening sun or clear night |
 | Winter highway | Varnmoor Ring (21 km) | several, by night and day |
 
-Choose map, track and event in the menu. A race has three to five rivals in four difficulties. The free run has no finish line: it gives points for speed and for passing cars closely.
+Choose map, track and event in the menu. A race has three to seven rivals in four difficulties. The free run has no finish line: it gives points for speed and for passing cars closely.
 
 Progress is kept in the browser, on this computer only. The finished game and `npm run dev` keep separate progress.
 
@@ -59,8 +58,6 @@ Progress is kept in the browser, on this computer only. The finished game and `n
 | `npm run shot` | repeatable screenshots, into `shots/` |
 | `npm run play` | plays the game with real key presses and checks how it responds |
 | `npm run ui` | steps through menus for screenshots |
-| `npm run release` | the finished game in a folder |
-| `npm run release:check` | starts that folder as a player would and tries it in Chrome |
 | `npm run log:index` | brings the index of the log up to date |
 
 ## Credits
@@ -77,6 +74,6 @@ The car, traffic, tree and roadside models, the signs, the icons, the sounds and
 | Asphalt026C and ManholeCover005 from [ambientCG](https://ambientcg.com) | Lennart Demes | CC0 1.0 |
 | Rocky Ridge (Pure Sky), the sky of the snow map, from [Poly Haven](https://polyhaven.com/a/rocky_ridge_puresky) | Greg Zaal, Jarod Guest | CC0 1.0 |
 
-Pages, downloads and changes per file are listed beside the files: [city](src/world/assets/LICENSES.md), [snow](src/world/snow/assets/LICENSES.md), [conifers](src/world/shared/conifers/LICENSES.md), [font](src/ui/assets/LICENSES.md). The finished game carries them in its folder `licences`.
+Pages, downloads and changes per file are listed beside the files: [city](src/world/assets/LICENSES.md), [snow](src/world/snow/assets/LICENSES.md), [conifers](src/world/shared/conifers/LICENSES.md), [font](src/ui/assets/LICENSES.md).
 
 The game itself is private and has not been released under any licence.
