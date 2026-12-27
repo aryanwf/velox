@@ -4,6 +4,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { answerNoGpu } from './browser.mjs';
 
 const ADDRESS = 'http://127.0.0.1:47307/';
 let failures = 0;
@@ -63,6 +64,7 @@ const outward = [];
 let served = 0;
 const graphics = [];
 const watch = async () => {
+  await answerNoGpu(context);
   // Every file is loaded at any quality, and this is no test of the picture.
   await context.addInitScript(() => {
     // A new tab starts on a blank page, which has no storage.
