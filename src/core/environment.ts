@@ -21,6 +21,8 @@ export interface MapEnvironment {
   exposure: number;
   /** Which colour grade finishes the picture. */
   grade: GradeName;
+  /** Light scattered in the air around lamps. Left out: the thick haze of the city. */
+  readonly haze?: MapHaze;
   readonly precipitation: MapPrecipitation;
   /** 0 dry .. 1 soaked: puddles, darker surfaces, spray. */
   wetness: number;
@@ -54,6 +56,14 @@ export interface MapFog {
   density: number;
   /** Tint when looking towards the sun. */
   readonly sunColor: Color;
+}
+
+export interface MapHaze {
+  /** Fraction of light lost per metre at road level, and the same for the thin layer lying on the road. */
+  readonly haze: number;
+  readonly mist: number;
+  /** Brightness of the cone around each lamp. */
+  readonly scatter: number;
 }
 
 export interface MapPrecipitation {
