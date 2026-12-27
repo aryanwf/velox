@@ -23,6 +23,8 @@ import { FULLSCREEN_VERTEX } from './postShaders';
 const MAX_LIGHTS = 32;
 /** Light that has bounced around in fog loses some of its colour. */
 const WHITE = new Color(1, 1, 1);
+/** What the city's lamps make of the haze between them: silver-blue. In linear light. */
+export const STREET_GLOW: Readonly<Color> = new Color(0.39, 0.51, 0.65);
 
 /**
  * Light scattered towards the camera, with the share of the background that still gets through in alpha.
@@ -200,8 +202,8 @@ export class Volumetrics {
       uMist: { value: 0 },
       uNoise: { value: null },
       uTime: { value: 0 },
-      uGlow: { value: new Color(0.66, 0.54, 0.41) },
-      uGlowHigh: { value: new Color(0.05, 0.065, 0.07) },
+      uGlow: { value: STREET_GLOW.clone() },
+      uGlowHigh: { value: new Color(0.045, 0.05, 0.088) },
       uGlowSun: { value: new Color(0, 0, 0) },
       uSunDirection: { value: new Vector3() },
       uGlowShape: { value: new Vector2(1, 5) },

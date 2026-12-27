@@ -315,6 +315,8 @@ nsrPuddle = smoothstep(0.06, 0.4, nsrPuddle + 0.16 * (nsrNoise(vNsrStraight.xz *
 vec4 nsrTyres = nsrTracks(vNsrStraight.xz);
 // Tyres push the film aside; it closes again within seconds.
 nsrPuddle *= 1.0 - 0.55 * nsrTyres.a;
+// In full sun dry asphalt is a mid grey. Made for lamplight, it would come out nearly white.
+diffuseColor.rgb *= mix(0.48, 1.0, max(uWetness, uCarNight));
 float nsrWet = uWetness * mix(0.3, 1.0, nsrPuddle);
 diffuseColor.rgb *= mix(1.0, 0.35, nsrWet);
 roughnessFactor = mix(roughnessFactor * uRoadRoughness, 0.1, uWetness * nsrPuddle);
@@ -345,7 +347,7 @@ const VEHICLE_LIGHT = /* glsl */ `
         float facing = max(dot(normal, normalize(mat3(viewMatrix) * l)), 0.0);
         // The road is lit at a very flat angle. Its grain catches more of that than a perfectly smooth plane would.
         float light = shine.z * beam * pow(facing, 0.55) * mix(20000.0, 250.0, smoothstep(0.05, 0.5, facing)) / (dot(to, to) + 6.0);
-        nsrSum += vec3(1.0, 0.95, 0.86) * uCarNight * light / (1.0 + 0.045 * light) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
+        nsrSum += vec3(0.93, 0.97, 1.0) * uCarNight * light / (1.0 + 0.055 * light) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
       }
     }
     float behind = local.y - shine.y;
