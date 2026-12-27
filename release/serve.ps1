@@ -46,7 +46,9 @@ public static class GameServer
         listener.Start(64);
         Thread accept = new Thread(delegate() {
             while (true) {
-                TcpClient client = listener.AcceptTcpClient();
+                TcpClient client;
+                try { client = listener.AcceptTcpClient(); }
+                catch (SocketException) { continue; }
                 ThreadPool.QueueUserWorkItem(delegate { Serve(client); });
             }
         });
@@ -76,8 +78,8 @@ public static class GameServer
                 }
             }
         }
-        catch (IOException) { }
-        catch (ObjectDisposedException) { }
+        // Whatever goes wrong with one connection must not end the game for the others.
+        catch (Exception) { }
     }
 
     static bool Answer(Stream stream, string method, string target, string asked)
