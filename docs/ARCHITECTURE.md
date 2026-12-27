@@ -19,7 +19,7 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 |---|---|---|
 | `src/world/`, except the map folders below | City | `createWorld(ctx): WorldModule` |
 | `src/world/highway/` | Highway | the same |
-| `src/world/snow/` (in review, #95) | Snow | the same |
+| `src/world/snow/` | Snow | the same |
 | `src/vehicles/` | Vehicles | `createVehicles(ctx): VehiclesModule` |
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
 | `src/game/` | Gameplay | `createGame(ctx): GameModule` |
@@ -125,7 +125,7 @@ Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb 
 
 ## Maps
 
-A track names its map: `city`, `snow` or `highway` (`MapId` in `src/core/track.ts`). `main.ts` loads only the map the track needs, from the `MAPS` table. A map that is not in the table yet falls back to the city, as `snow` does until #95 is merged.
+A track names its map: `city`, `snow` or `highway` (`MapId` in `src/core/track.ts`). `main.ts` loads only the map the track needs, from the `MAPS` table.
 
 - A map folder must not import from another one. Shared helpers go to `src/world/shared/`.
 - Changing to a track on another map reloads the page. `WorldModule.dispose` is there for unloading without that: it must free every geometry, texture and material it made, and remove its lights.
@@ -179,7 +179,7 @@ The city's look lives in `src/render/looks.ts`. Any other map describes its own 
 
 - `render.setEnvironment(env)` once, before the first frame. After that the map changes the object in place in `update()`.
 - `shadows` is read once, at the first frame. The rest may change every frame.
-- Render works today with: sun, sky light, fog, exposure, night, wetness and rain. Shadows, grades, shafts, snowfall and `mirrorY` other than 0 are accepted and follow with #95 and #100.
+- Everything in it works except falling snow: `precipitation.kind` accepts `'snow'`, but render draws only rain.
 
 ## Materials
 
