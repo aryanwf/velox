@@ -1,5 +1,6 @@
 import type { FrameInfo, GameContext } from '../../core/types';
 import { Music } from './music';
+import { Speaker } from './speaker';
 import { Soundscape, type Weather } from './soundscape';
 import { Synth } from './synth';
 
@@ -72,30 +73,15 @@ function wasMuted(): boolean {
  * `volumes` and `weather` are read every frame, and `watching` says whether a replay is running.
  */
 export function createAudio(ctx: GameContext, volumes: () => Volumes, weather: () => Weather, watching: () => boolean): (frame: FrameInfo) => void {
-  let running: Running | null = null;
   let last = performance.now();
   // A frozen frame has no sound.
   if (ctx.params.t !== null) return () => {};
 
-  /** Whether the player has pressed anything yet. */
-  let allowed = false;
-  try {
-    running = start();
-    // Some browsers would let it play at once on pages that are visited often.
-    void running.context.suspend();
-  } catch {
-    // Tried again with the first key.
-  }
-  const wake = () => {
-    allowed = true;
-    running ??= start();
-    if (running.context.state !== 'running') void running.context.resume();
-  };
-  for (const type of ['keydown', 'pointerdown', 'touchend'] as const) window.addEventListener(type, wake, { capture: true });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) void running?.context.suspend();
-    else if (allowed) void running?.context.resume();
-  });
+  const speaker = new Speaker(start);
+  for (const type of ['keydown', 'pointerdown', 'touchend'] as const) window.addEventListener(type, () => speaker.wake(), { capture: true });
+  document.addEventListener('visibilitychange', () => speaker.show(!document.hidden));
+  // Headphones in or out.
+  navigator.mediaDevices?.addEventListener('devicechange', () => speaker.devicesChanged());
 
   let muted = wasMuted();
   window.addEventListener('keydown', (e) => {
@@ -112,16 +98,17 @@ export function createAudio(ctx: GameContext, volumes: () => Volumes, weather: (
   });
 
   let sim: FrameInfo['sim'] | null = null;
-  ctx.bus.on('game:contact', (e) => sim && running?.scene.contact(e, sim));
-  ctx.bus.on('game:honk', (e) => sim && running?.scene.honk(e, sim));
-  ctx.bus.on('game:nearMiss', (e) => running?.scene.nearMiss(e));
+  ctx.bus.on('game:contact', (e) => sim && speaker.current?.scene.contact(e, sim));
+  ctx.bus.on('game:honk', (e) => sim && speaker.current?.scene.honk(e, sim));
+  ctx.bus.on('game:nearMiss', (e) => speaker.current?.scene.nearMiss(e));
 
   return (frame) => {
     sim = frame.sim;
     const real = performance.now();
     const dt = Math.min(0.1, (real - last) / 1000);
     last = real;
-    if (!running || running.context.state !== 'running') return;
+    const running = speaker.playing(dt);
+    if (!running) return;
     const { buses, scene, music, context } = running;
     const level = volumes();
     for (const name of Object.keys(buses) as (keyof Volumes)[]) {
