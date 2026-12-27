@@ -82,7 +82,7 @@ export function reportText(machine: Machine, options: Options, results: readonly
   const { window: [width, height], scene: [sceneWidth, sceneHeight] } = machine;
   const lines = [
     `Velox benchmark, version ${machine.version}`,
-    `Quality ${options.quality}, drawn at ${options.width}x${options.height} (scene ${sceneWidth}x${sceneHeight}), window ${width}x${height} at ${+machine.pixelRatio.toFixed(2)}x`,
+    `Quality ${options.quality}, automatic resolution off, drawn at ${options.width}x${options.height} (scene ${sceneWidth}x${sceneHeight}), window ${width}x${height} at ${+machine.pixelRatio.toFixed(2)}x`,
     `Chip: ${machine.chip}`,
     `${machine.browser}, screen ${machine.refresh === null ? 'refresh rate unknown' : `${machine.refresh} Hz`}`,
   ];
