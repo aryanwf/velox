@@ -120,14 +120,14 @@ export const GT: CarSpec = {
   aero: { drag: 0.36, frontLift: 0.2, rearLift: 0.32 },
 };
 
-/** Not settled yet: opponents who drive it hard on Copperyard still spin. Mid-engined with an electric front axle, about 740 kW and a lot of downforce: ahead of everything on asphalt, and at a price. */
+/** Mid-engined with an electric front axle, about 740 kW and a lot of downforce: ahead of everything on asphalt, and at a price. */
 export const HYPER: CarSpec = {
   ...H7,
   ...measures('Hypercar', PLAYER_SPECS.hyper),
   yawInertia: 2050,
   rollInertia: 500,
   pitchInertia: 1950,
-  tyres: { ...H7.tyres, front: 1.4, rear: 1.52, snow: 'street' },
+  tyres: { ...H7.tyres, front: 1.46, rear: 1.54, snow: 'street' },
   engine: { ...H7.engine, torque: [[600, 420], [1500, 640], [2800, 840], [4200, 930], [5800, 950], [7000, 930], [8000, 850], [8600, 600]], redline: 8300, inertia: 0.15, clutch: 1600 },
   gears: { ratios: [3.1, 2.25, 1.72, 1.36, 1.1, 0.9, 0.74], reverse: 3.1, final: 3.6, shift: 0.06 },
   drive: { front: 0.35, lock: 0.4, coastLock: 0.45, preload: 90 },
