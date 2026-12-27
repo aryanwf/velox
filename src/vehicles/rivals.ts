@@ -21,7 +21,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type RivalState } from '../core/types';
-import type { VehicleConfig, VehicleModelId } from '../core/vehicleConfig';
+import { defaultVehicleConfig, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
 import { builtModel, flapSwing, flapPlace, perModel, snowAfter, tailOf, type BuiltModel } from './carModels';
 import { dentShape, LONGEST_EDGE, readyForDents } from './damage';
@@ -169,13 +169,13 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   for (const batch of all) batch.mesh.userData['cold'] = true;
 
   /**
-   * Only the cars in the field are in the memory of the graphics card, and the player's as a ghost, which may turn up
-   * during a time trial.
+   * Only the cars in the field are in the memory of the graphics card, and those a ghost may be: the player's, and the
+   * stock car, in which the first best lap of a time trial appears in the middle of a run.
    */
   let chosen = '';
   function choose(rivals: readonly RivalState[], player: VehicleModelId): void {
     const racing = new Set(rivals.filter(({ kind }) => kind !== 'ghost').map(({ config }) => builtModel(config.model)));
-    const ghosts = new Set([builtModel(player), ...rivals.filter(({ kind }) => kind === 'ghost').map(({ config }) => builtModel(config.model))]);
+    const ghosts = new Set([builtModel(player), builtModel(defaultVehicleConfig().model), ...rivals.filter(({ kind }) => kind === 'ghost').map(({ config }) => builtModel(config.model))]);
     const next = `${[...racing].sort()} ${[...ghosts].sort()}`;
     if (next === chosen) return;
     chosen = next;
