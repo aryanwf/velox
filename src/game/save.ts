@@ -9,6 +9,8 @@ export interface Save {
   config: VehicleConfig;
   /** Best headline per mode, in the unit of that mode. */
   bests: Record<string, number>;
+  /** Best laps by track, checked against the track when they are used. */
+  ghosts: Record<string, unknown>;
 }
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -23,7 +25,7 @@ export function parseSave(input: unknown): Save {
   const bests = numbers(raw['bests']);
   // Version 1 knew only free run.
   if (typeof raw['bestScore'] === 'number' && raw['bestScore'] > 0) bests['free'] ??= raw['bestScore'];
-  return { version: SAVE_VERSION, config: parseVehicleConfig(raw['config']), bests };
+  return { version: SAVE_VERSION, config: parseVehicleConfig(raw['config']), bests, ghosts: { ...record(raw['ghosts']) } };
 }
 
 export function loadSave(): Save {
