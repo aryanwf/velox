@@ -24,8 +24,8 @@ export interface MapOffer {
 export const MAP_OFFERS: readonly MapOffer[] = [
   {
     id: 'city',
-    name: 'Night city',
-    summary: 'Wet asphalt, shop windows and traffic in the rain.',
+    name: 'Neon city',
+    summary: 'Shop windows, traffic and streets that are seldom dry.',
     shipped: true,
     routes: [
       ['boulevard', 'Wide bends through downtown, the tunnels and the elevated road.'],
@@ -33,16 +33,9 @@ export const MAP_OFFERS: readonly MapOffer[] = [
       ['copperyard', 'Street corners and a chicane between warehouses, with hardly a straight.'],
       ['ringway', 'Long fast bends on the elevated road, and back through the tunnel.'],
     ],
-    // The names in src/core/settings.ts.
-    conditions: [
-      { id: 'rain', name: 'Night, rain' },
-      { id: 'clear', name: 'Clear night' },
-      { id: 'storm', name: 'Night, storm' },
-      { id: 'dawn', name: 'Dawn' },
-      { id: 'day', name: 'Day' },
-      { id: 'rainyDay', name: 'Rainy day' },
-      { id: 'dusk', name: 'Dusk' },
-    ],
+    // The names in settings.ts. Render can show every pair.
+    conditions: [{ id: 'rain', name: 'Rain' }, { id: 'drizzle', name: 'Drizzle' }, { id: 'storm', name: 'Storm' }, { id: 'clear', name: 'Clear' }],
+    times: [{ id: 'night', name: 'Night' }, { id: 'dawn', name: 'Dawn' }, { id: 'day', name: 'Day' }, { id: 'dusk', name: 'Dusk' }],
   },
   {
     id: 'snow',
