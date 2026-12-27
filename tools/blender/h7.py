@@ -319,7 +319,7 @@ def build_tail(part):
     c.flip_to(lens, (0, 0, 1))
     bmesh.ops.inset_region(lens, faces=lens.faces[:], thickness=.0015, use_boundary=True)
     c.new_object("taillens", lens, "mirror", part="glass")
-    for key, zone, where, gap, deep in (("lid", "primary", "body", .0018, .055), ("tip", "primary", "body", 0, .004), ("shell", "primary", part, .0010, .055), ("lower", "trim", part, .0010, .055)):
+    for key, zone, where, gap, deep in (("lid", "primary", "body", .0018, .020), ("tip", "primary", "body", 0, .004), ("shell", "primary", part, .0010, .055), ("lower", "trim", part, .0010, .055)):
         c.flip_to(panels[key], (0, 0, 1))
         panel("tail" + key, panels[key], zone, where, gap=gap, thick=deep, edge=.003 if deep > .01 else .001)
 
