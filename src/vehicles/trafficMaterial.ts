@@ -105,8 +105,8 @@ float carBox(float x, float half_, float soft) {
 }
 
 /**
- * The street as a reflection sees it: sky slot, two walls with lit windows, rows of lamps, glow at the vanishing point.
- * Stands in for an environment map. Being fixed to the world, it slides over the body as the car drives.
+ * A drawn stand-in for the city street: sky slot, two walls with lit windows, rows of lamps, glow at the vanishing point.
+ * Being fixed to the world, it slides over the body as the car drives.
  */
 vec3 carStreet(vec3 ro, vec3 rd, float blur) {
   vec3 glow = vec3(1.0, 0.74, 0.47);
@@ -160,6 +160,21 @@ float carPlate(vec2 uv, float seed) {
   vec2 cell = vec2(mod(glyph, 12.0), 2.0 - floor(glyph / 12.0));
   vec2 size = vec2(1.0 / 12.0, 1.0 / 3.0);
   return textureGrad(uCarGlyphs, (cell + vec2(fract(at.x), at.y)) * size, dFdx(at) * size, dFdy(at) * size).r;
+}
+
+/**
+ * What the surface mirrors in a direction along the road: the real street from nsrStreet().
+ * That takes the walls to stand beside the player, which is wrong for a car far round a bend. There, and where nothing
+ * was captured, the drawn street of the city fills in; other maps have no such street and show the sky alone.
+ */
+vec3 carSeen(vec3 ro, vec3 rd, float blur) {
+  vec4 real = nsrStreet(nsrAlongRoad(rd), blur);
+  #ifdef CAR_CITY
+    real.a *= smoothstep(17.0, 10.5, abs(vNsrWorld.x));
+    return real.a > 0.999 ? real.rgb : mix(carStreet(ro, rd, blur), real.rgb, real.a);
+  #else
+    return mix(mix(vec3(0.03), vec3(0.10, 0.12, 0.14), smoothstep(-0.1, 0.4, rd.y)), real.rgb, real.a);
+  #endif
 }
 
 /** Light arriving from all around a surface, for the diffuse part. */
@@ -307,10 +322,12 @@ const REFLECTION = /* glsl */ `
   float grazing = pow(1.0 - facing, 5.0);
   float open = smoothstep(0.15, 0.85, carAo);
   outgoingLight *= mix(1.0, carAo, 0.85);
-  outgoingLight += diffuseColor.rgb * carAmbient(n) * 2.0 * carAo * (1.0 - vCarMat.g);
+  #ifndef USE_ENVMAP
+    outgoingLight += diffuseColor.rgb * carAmbient(n) * 2.0 * carAo * (1.0 - vCarMat.g);
+  #endif
   if (carKind == 7 || carKind == 8) {
     float mirror = 0.05 + 0.85 * grazing;
-    vec3 seen = carStreet(vNsrStraight, bounce, 0.03) * mirror;
+    vec3 seen = carSeen(vNsrStraight, bounce, 0.03) * mirror;
     #ifdef CAR_GLASS
       // Metalness marks clear lamp covers, which must not dim what is behind them.
       float tint = mix(0.42, 0.03, vCarMat.g);
@@ -323,15 +340,20 @@ const REFLECTION = /* glsl */ `
       outgoingLight = (seen + carAmbient(n) * crack * 1.6) / diffuseColor.a;
     #else
       // Further away the pane is solid; let some of the street ahead show through it.
-      vec3 through = carKind == 7 ? carStreet(vNsrStraight, -toEye, 0.35) * vec3(0.10, 0.11, 0.11) * facing : vec3(0.0);
+      vec3 through = carKind == 7 ? carSeen(vNsrStraight, -toEye, 0.35) * vec3(0.10, 0.11, 0.11) * facing : vec3(0.0);
       outgoingLight += seen + through;
     #endif
   } else {
     float gloss = 1.0 - carRough;
     // Clear coat over a base with a little metal flake.
-    vec3 coat = carStreet(vNsrStraight, bounce, 0.05) * (0.045 + 0.80 * grazing) * carCoat;
+    vec3 coat = carSeen(vNsrStraight, bounce, 0.03) * (0.045 + 0.80 * grazing) * carCoat;
     vec3 base = mix(vec3(0.035 + 0.35 * grazing * gloss), carAlbedo, max(vCarMat.g, carCoat * 0.45));
-    vec3 wide = carStreet(vNsrStraight, bounce, 0.15 + carRough * 0.7) * base * (0.25 + 0.75 * gloss);
+    #ifdef USE_ENVMAP
+      // The map brings its own image-based light; three.js has already added the rough reflection.
+      vec3 wide = vec3(0.0);
+    #else
+      vec3 wide = carSeen(vNsrStraight, bounce, 0.15 + carRough * 0.7) * base * (0.25 + 0.75 * gloss);
+    #endif
     outgoingLight += (coat + wide) * open;
   }
 }
@@ -363,16 +385,17 @@ export interface TrafficMaterials {
   readonly wheel: Material;
 }
 
-export function createTrafficMaterials({ surfaces }: GameContext): TrafficMaterials {
+export function createTrafficMaterials({ surfaces, track }: GameContext): TrafficMaterials {
   const glyphs = plateGlyphs();
+  const city = track.map === 'city' ? '#define CAR_CITY\n' : '';
   const params = { color: 0xffffff, roughness: 1, metalness: 1, emissive: 0xffffff };
   const glass = surfaces.standard({ ...params, transparent: true, depthWrite: false }, 'surface', {
     key: 'traffic-glass',
-    patch: patch('#define CAR_GLASS', glyphs),
+    patch: patch(`${city}#define CAR_GLASS`, glyphs),
   }, 'vehicle');
   return {
-    body: surfaces.standard(params, 'surface', { key: 'traffic', ownLights: true, patch: patch('', glyphs) }, 'vehicle'),
-    wheel: surfaces.standard(params, 'surface', { key: 'traffic-wheel', patch: patch('#define CAR_WHEEL', glyphs) }, 'vehicle'),
+    body: surfaces.standard(params, 'surface', { key: 'traffic', ownLights: true, patch: patch(city, glyphs) }, 'vehicle'),
+    wheel: surfaces.standard(params, 'surface', { key: 'traffic-wheel', patch: patch(`${city}#define CAR_WHEEL`, glyphs) }, 'vehicle'),
     glass,
   };
 }
