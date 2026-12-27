@@ -8,6 +8,14 @@ function check(label, ok, detail) {
   console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}  (${detail})`);
 }
 
+/** Title, map, route, start: Enter all the way takes the route that is on screen. */
+async function begin(page) {
+  for (let i = 0; i < 6 && (await page.evaluate(() => window.__game.state.mode)) !== 'playing'; i++) {
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+  }
+}
+
 await mkdir('shots', { recursive: true });
 await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--headed') }, async (context, base) => {
   // Steering at a held speed, which passes through traffic: otherwise a car alongside decides the result.
@@ -15,8 +23,7 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
   if (steering.errors.length === 0) {
     const { page } = steering;
     const x = () => page.evaluate(() => window.__game.state.position.x);
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(300);
+    await begin(page);
     const steer = async (label, key, sign, slide) => {
       const before = await x();
       if (slide) await page.keyboard.down('Space');
@@ -50,8 +57,7 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
   if (errors.length === 0) {
     let before = await state();
     check('starts in the menu', before.mode === 'menu', before.mode);
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(300);
+    await begin(page);
     before = await state();
     check('Enter starts the game', before.mode === 'playing', before.mode);
 

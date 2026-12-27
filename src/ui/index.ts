@@ -1,9 +1,10 @@
 import type { Preferences } from '../core/preferences';
-import type { FrameInfo, GameContext } from '../core/types';
-import type { GameUi } from '../core/ui';
+import type { FrameInfo, GameContext, VehiclesModule } from '../core/types';
+import { usePreferences } from '../core/settings';
+import { SHIPPED, type GameUi } from '../core/ui';
 import { createHud } from './hud';
 import { createMenus } from './menus';
-import { mockSim, mockView } from './mock';
+import { offerEveryMap } from './routes';
 import './ui.css';
 
 export interface UiModule {
@@ -11,13 +12,16 @@ export interface UiModule {
   update(frame: FrameInfo): void;
 }
 
+// The condition is false at build time in production, so the file with the invented values is left out altogether.
+const mock = import.meta.env.DEV && new URLSearchParams(location.search).get('mock') === '1' ? await import('./mock') : null;
+
 const prefersCalm = matchMedia('(prefers-reduced-motion: reduce)');
 
-export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, preferences: Preferences): UiModule {
+export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, vehicles: VehiclesModule, preferences: Preferences): UiModule {
   const { params } = ctx;
   if (params.hud === 'off') return { update() {} };
-  const mocked = import.meta.env.DEV && new URLSearchParams(location.search).get('mock') === '1';
-  const view = mocked ? mockView(game.view) : game.view;
+  if (mock) offerEveryMap();
+  const view = mock ? mock.mockView(game.view) : game.view;
 
   const calm = () => (preferences.reducedMotion === 'system' ? prefersCalm.matches : preferences.reducedMotion === 'on');
   const applyMotion = () => document.documentElement.toggleAttribute('data-calm', calm());
@@ -25,19 +29,28 @@ export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, pref
   prefersCalm.addEventListener('change', applyMotion);
 
   // Lets the design script show a near miss without having to drive one.
-  if (mocked) window.addEventListener('keydown', (e) => e.code === 'F8' && ctx.bus.emit('game:nearMiss', { trafficId: 0, gap: 0.4, combo: 3 }));
+  if (mock) window.addEventListener('keydown', (e) => e.code === 'F8' && ctx.bus.emit('game:nearMiss', { trafficId: 0, gap: 0.4, combo: 3 }));
 
   const hud = createHud(root, ctx, preferences, params.hud, calm);
   // Screenshots and the self-driving demo have no menus.
   const scripted = params.autodrive || params.t !== null || params.hud === 'speed';
-  const menus = scripted ? null : createMenus(root, { view, actions: game.actions }, preferences, calm);
+  const shipped = mock ? mock.mockShipped : SHIPPED;
+  const changed = () => {
+    applyMotion();
+    hud.relabel();
+    usePreferences(ctx.settings, preferences, location.search);
+  };
+  const menus = scripted ? null : createMenus(ctx, vehicles, root, { view, actions: mock ? mock.mockActions(game.actions) : game.actions }, preferences, shipped, calm, changed);
+
+  // Screenshots keep the standard car.
+  if (!scripted) vehicles.applyConfig(game.view.garage.config);
 
   return {
     update(frame) {
       const { sim } = frame;
-      if (mocked && sim.mode === 'playing') mockSim(sim);
+      mock?.mockSim(sim);
       menus?.update(frame);
-      hud.update(sim, view.session, !menus?.open);
+      hud.update(sim, view.session, !menus?.open, menus?.onPad ?? false);
     },
   };
 }
