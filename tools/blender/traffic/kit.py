@@ -664,6 +664,10 @@ def collapse(verts, faces, mat, normals, ratio, weights=None):
     ob.modifiers.clear()
     ob.data = me
     bpy.context.scene.collection.objects.unlink(ob)
+    # Collapsing can throw a corner outside the body.
+    co = np.empty(len(me.vertices) * 3, 'f4')
+    me.vertices.foreach_get('co', co)
+    me.vertices.foreach_set('co', np.clip(co.reshape(-1, 3), verts.min(0), verts.max(0)).ravel())
     return ob
 
 
@@ -671,11 +675,6 @@ def decimate(objects, triangles):
     """One object with about that many triangles, for far away."""
     source = weld(objects)
     ob = collapse(*source, triangles / len(source[1]))
-    # Collapsing can throw a corner far outside the body.
-    co = np.empty(len(ob.data.vertices) * 3, 'f4')
-    ob.data.vertices.foreach_get('co', co)
-    co = np.clip(co.reshape(-1, 3), source[0].min(0), source[0].max(0))
-    ob.data.vertices.foreach_set('co', co.ravel())
     restore_normals(ob.data, *source)
     return ob
 
@@ -738,14 +737,17 @@ def dissolve(objects, angle=1.5):
     return out
 
 
+# The seams keep at least this share of their triangles, whatever the budget says.
+SEAM_SHARE = 0.70
+
+
 def triangles(objects):
     return sum(len(p.vertices) - 2 for ob in objects for p in ob.data.polygons)
 
 
 def fit(objects, budget, name=''):
     """
-    One object of at most `budget` triangles. The insides of smooth areas go first. Edges on a seam, a material border
-    or a sharp corner carry a penalty by length, so they only go when the budget asks for more, shortest first.
+    One object of about `budget` triangles, or more where that would show.
     """
     before = triangles(objects)
     source = weld(dissolve(objects))
@@ -762,12 +764,27 @@ def fit(objects, budget, name=''):
     fixed = np.zeros(len(verts), bool)
     fixed[edges[hold].ravel()] = True
     seams = int(fixed[faces].any(axis=1).sum())
-    ob = collapse(*source, budget / len(faces), ~fixed)
+    # First the insides of smooth areas, but never below half: a roof needs its curve in the silhouette.
+    first = max(budget, seams + (len(faces) - seams) // 2)
+    ob = collapse(*source, first / len(faces), ~fixed)
+    # Then points along the seams, those on straight stretches first because they cost nothing. Lamps stay as they are.
+    left = len(ob.data.polygons)
+    if left > budget:
+        middle = weld([ob])
+        ends = np.unique(np.round(verts[fixed], 4), axis=0)
+        seam = np.isin(rows(middle[0]), rows(ends))
+        lamps = np.isin(middle[2], [i for i, c in enumerate(PALETTE.values()) if c[4] in (TAIL, BRAKE, AMBER, WHITE)])
+        seam[middle[1][lamps].ravel()] = False
+        ob = collapse(*middle, max(budget, SEAM_SHARE * left) / len(middle[1]), seam)
     restore_normals(ob.data, *source)
-    print(f'   {name}: {before} -> {len(faces)} flat areas merged -> {len(ob.data.polygons)} tris (budget {budget})', flush=True)
-    if seams > budget:
-        print(f'   WARNING {name}: {seams} triangles touch seams, more than the budget; look at the panel gaps', flush=True)
+    print(f'   {name}: {before} -> {len(faces)} flat areas merged -> {left} smooth areas thinned -> {len(ob.data.polygons)} seams thinned (budget {budget})', flush=True)
     return ob
+
+
+def rows(points):
+    """Points as comparable values, to the tenth of a millimetre."""
+    p = np.ascontiguousarray(np.round(points * 1e4).astype('i8'))
+    return p.view([('', 'i8')] * 3).ravel()
 
 
 def finish(objects, reach=1.1, ground=True, bake=True):
@@ -789,5 +806,5 @@ def finish(objects, reach=1.1, ground=True, bake=True):
     plate = mat == MAT['plate']
     if plate.any():
         low, high = pos[plate].min(0), pos[plate].max(0)
-        glow[plate], _, extra[plate] = ((pos[plate] - low) / (high - low)).T
+        glow[plate], _, extra[plate] = ((pos[plate] - low) / np.maximum(high - low, 1e-6)).T
     return {'pos': pos, 'nor': nor, 'mat': mat, 'ao': ao, 'glow': glow, 'extra': extra, 'index': index}
