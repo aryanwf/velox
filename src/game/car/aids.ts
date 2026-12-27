@@ -53,6 +53,10 @@ export interface CarView {
   bend: number;
   gear: number;
   tyres: readonly Tyre[];
+  /** Heat of the brakes, by wheel. */
+  heat: readonly { readonly brakeHeat: number }[];
+  /** Share of full throttle that the driven tyres can put down. */
+  launch: number;
 }
 
 export interface Order {
@@ -145,7 +149,11 @@ export class Aids {
     }
     this.cut += (cut - this.cut) * Math.min(1, dt * (cut < this.cut ? 40 : 9));
     this.tractionActive = this.cut < 0.9 && this.throttle > 0.2;
-    order.throttle = this.throttle * this.cut;
+    // The engine is held at what the tyres can take; cutting back afterwards only has to catch the rest.
+    const asked = this.throttle * this.cut;
+    const most = traction && tyres[2]!.limit > 0 ? Math.max(0.05, car.launch * 1.12) : 1;
+    order.throttle = Math.min(asked, most);
+    if (asked > most * 1.02) this.tractionActive = true;
     order.brake = this.brake;
   }
 
@@ -212,15 +220,21 @@ export class Aids {
     this.absActive = this.stabilityActive = false;
     for (let i = 0; i < 4; i++) {
       const front = i < 2;
-      let press = (this.brake * torque * TUNING.brakes * (front ? bias : 1 - bias)) / 2;
+      const tired = 1 - spec.brakes.fade * clamp((car.heat[i]!.brakeHeat - 0.35) / 0.5, 0, 1);
+      let press = (this.brake * torque * TUNING.brakes * tired * (front ? bias : 1 - bias)) / 2;
       const t = tyres[i]!;
       if (abs && Math.abs(u) > 2) {
         // Eases off as the wheel starts to lock, and sooner while it also has to steer.
         const locking = t.ratio < 0 ? t.rho : 0;
-        const wanted = clamp(1 - (locking - 0.95) * 1.5, 0.08, 1);
-        release[i]! += (wanted - release[i]!) * Math.min(1, dt * (wanted < release[i]! ? 60 : 22));
-        if (release[i]! < 0.85 && this.brake > 0.2) this.absActive = true;
-        press *= release[i]!;
+        // Never more than the tyre can hold beside its share of the corner, whatever the brakes could do.
+        const hold = Math.sqrt(Math.max(0, t.limit ** 2 - t.right ** 2)) * spec.radius[front ? 0 : 1];
+        const wanted = clamp(1.04 - (locking - 0.9) * 0.6, 0.15, 1.04);
+        release[i]! += (wanted - release[i]!) * Math.min(1, dt * (wanted < release[i]! ? 60 : 30));
+        const most = hold * release[i]!;
+        if (press > most) {
+          press = most;
+          if (this.brake > 0.2) this.absActive = true;
+        }
       }
       // With stability control on, the handbrake starts a slide but does not finish it as a spin.
       const angle = stability && u > 4 ? Math.abs(Math.atan2(w, u)) : 0;

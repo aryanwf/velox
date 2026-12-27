@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { SIM_DT } from '../../src/core/config';
+import { EventBus } from '../../src/core/events';
+import { loadTrack } from '../../src/core/tracks';
+import type { SessionView } from '../../src/core/ui';
+import { neutral, type Controls } from '../../src/game/controls';
+import { pursuit } from '../../src/game/modes/pursuit';
+import type { Mutable, Outcome, Rules } from '../../src/game/modes/rules';
+import { scoreAttack } from '../../src/game/modes/scoreAttack';
+import { speedTrap } from '../../src/game/modes/speedTrap';
+import { timeTrial, validGhost, type Ghost } from '../../src/game/modes/timeTrial';
+import { Simulation } from '../../src/game/simulation';
+import { TrackSurface } from '../../src/game/surface';
+
+/** Plays a mode until it ends by itself. Without `input` the autopilot drives. */
+export function play(trackId: string, rules: Rules, seconds: number, input?: (sim: Simulation) => Partial<Controls>, seed = 1) {
+  const track = loadTrack(trackId);
+  const sim = new Simulation(seed, new EventBus(), new TrackSurface(track, () => 0));
+  rules.start(sim, { track, seed, level: 0.5 });
+  sim.mode = 'playing';
+  const view = {} as Mutable<SessionView>;
+  let outcome: Outcome | null = null;
+  let most = { heat: 0, rivals: 0, bust: 0 };
+  for (let i = 0; i < seconds / SIM_DT && !outcome; i++) {
+    sim.step(SIM_DT, { ...neutral(), ...input?.(sim) }, input === undefined);
+    outcome = rules.step(sim, SIM_DT);
+    rules.show(sim, view);
+    most = { heat: Math.max(most.heat, view.heat ?? 0), rivals: Math.max(most.rivals, sim.rivals.length), bust: Math.max(most.bust, view.bust ?? 0) };
+  }
+  return { sim, view, outcome, most };
+}
+
+describe('Time trial', () => {
+  it('times three flying laps, keeps the best as a ghost and compares with it next time', () => {
+    const track = loadTrack('copperyard');
+    let kept: Ghost | null = null;
+    const ghosts = { load: () => validGhost(JSON.parse(JSON.stringify(kept)), track), store: (_: string, g: Ghost) => void (kept = g) };
+    const first = play('copperyard', timeTrial(ghosts), 330);
+    expect(first.outcome?.counts).toBe(true);
+    expect(first.outcome!.headline.value).toBeCloseTo(kept!.seconds, 5);
+    const again = play('copperyard', timeTrial(ghosts), 60);
+    expect(again.sim.rivals).toHaveLength(1);
+    expect(again.view.delta).not.toBeNull();
+    // The same driver on the same track is where the ghost is, give or take.
+    expect(Math.abs(again.sim.rivals[0]!.s - again.sim.player.s)).toBeLessThan(60);
+  }, 60_000);
+
+  it('refuses a ghost of another track or a damaged one', () => {
+    expect(validGhost({ seconds: 50, times: [1], offsets: [0], headings: [0] }, loadTrack('copperyard'))).toBeNull();
+    expect(validGhost('nonsense', loadTrack('copperyard'))).toBeNull();
+  });
+});
+
+describe('Score attack', () => {
+  it('runs down, and ends with the score', () => {
+    const { sim, outcome } = play('boulevard', scoreAttack(), 200);
+    expect(outcome?.title).toBe('Time is up');
+    expect(sim.time).toBeGreaterThan(89);
+    expect(outcome!.headline.value).toBeGreaterThan(1000);
+  }, 60_000);
+});
+
+describe('Speed cameras', () => {
+  it('ends after five cameras with the average', () => {
+    const { outcome } = play('boulevard', speedTrap(), 400);
+    expect(outcome?.figures).toHaveLength(5);
+    expect(outcome!.headline.value).toBeGreaterThan(20);
+  }, 60_000);
+});
+
+describe('Pursuit', () => {
+  it('arrests a driver who stops', () => {
+    const { outcome, most } = play('boulevard', pursuit(), 120, (sim) => (sim.time < 12 ? { throttle: 0.6 } : { brake: sim.player.speed > 0.3 ? 1 : 0 }));
+    expect(outcome?.title).toBe('Busted');
+    expect(most.bust).toBe(1);
+  }, 60_000);
+
+  it('can be escaped on an open road by driving faster', () => {
+    const { outcome } = play('boulevard', pursuit(), 80, (sim) => {
+      sim.street.cars.length = 0;
+      return { throttle: 1 };
+    });
+    expect(outcome?.title).toBe('Escaped');
+    expect(outcome?.won).toBe(true);
+  }, 60_000);
+
+  it('sends more cars with time, and stays on a driver who only keeps going', () => {
+    const { most, outcome } = play('boulevard', pursuit(), 75);
+    expect(most.heat).toBeGreaterThanOrEqual(3);
+    expect(most.rivals).toBeGreaterThanOrEqual(2);
+    expect(outcome?.title).not.toBe('You gave up');
+  }, 60_000);
+});
