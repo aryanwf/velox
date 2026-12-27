@@ -156,7 +156,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     if (text === bigText) return;
     bigText = text;
     big.textContent = text;
-    if (text && !calm()) big.animate([{ transform: 'scale(1.25)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' });
+    if (text && !calm()) big.animate([{ transform: 'scale(1.25)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 160, easing: 'ease-out' });
   };
 
   const announce = (title: string, detail = '') => {

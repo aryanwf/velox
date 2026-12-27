@@ -119,13 +119,16 @@ export function resultsScreen(host: MenuHost): Screen {
     if (cars.length === 0) return [];
     const first = cars[0]!.seconds;
     const cell = (text: string) => h('td', {}, text);
+    // After giving up, the others are still on the road.
+    const over = cars.find((c) => c.player)?.seconds !== null;
+    const laps = cars.some((c) => c.bestLap !== null);
     const rows = cars.map((c) =>
       h('tr', c.player ? { class: 'you' } : {},
         cell(String(c.place)), cell(c.name), cell(c.car),
-        cell(c.seconds === null ? 'Out' : c.place === 1 || first === null ? lapTime(c.seconds) : delta(c.seconds - first)),
-        cell(c.bestLap === null ? '' : lapTime(c.bestLap)),
+        cell(c.seconds === null ? (over || c.player ? 'Out' : 'Driving') : c.place === 1 || first === null ? lapTime(c.seconds) : delta(c.seconds - first)),
+        ...(laps ? [cell(c.bestLap === null ? '' : lapTime(c.bestLap))] : []),
       ));
-    const head = h('tr', {}, ...['', 'Driver', 'Car', 'Time', 'Best lap'].map((t) => h('th', { scope: 'col' }, t)));
+    const head = h('tr', {}, ...['', 'Driver', 'Car', 'Time', ...(laps ? ['Best lap'] : [])].map((t) => h('th', { scope: 'col' }, t)));
     return [h('table', { class: 'standings' }, h('thead', {}, head), h('tbody', {}, ...rows))];
   };
   const fill = (r: ResultsView) => {
