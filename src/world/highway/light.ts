@@ -80,7 +80,8 @@ export function createLight(name: WeatherName, sky: HighwaySky, uniforms: Highwa
   const environment = createEnvironment({
     sky: sky.mesh, lightIntensity: w.ambient, exposure: w.exposure, grade: w.grade, night: w.night,
     shadows: w.shadowReach ? { reach: w.shadowReach, mapSize: 2048, softness: name === 'dusk' ? 0.35 : 0.15 } : null,
-    haze: { haze: 0.0002, mist: 0, scatter: 0.0008 },
+    // Only the cones under the lamps. Haze grows without limit below the road, and the river valley lies 34 m down.
+    haze: { haze: 0, mist: 0, scatter: 0.0008 },
     precipitation: { kind: w.snowfall > 0 ? 'snow' : 'none', amount: w.snowfall },
   });
   environment.sun.color.setRGB(...w.sun);
