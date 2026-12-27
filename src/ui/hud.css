@@ -140,7 +140,7 @@
   .hud-call { top: calc(5vh + 94 * var(--u)); }
   .map .track-map { width: calc(160 * var(--u)); height: calc(160 * var(--u)); }
   .hud-score { top: calc(5vh + 100 * var(--u)); }
-  .hud-prompt, .hud-bust { top: 31vh; }
+  .hud-prompt, .hud-bust { top: 38vh; }
   /* Beside the speed there is only room for the car. */
-  .hud-state .map { position: fixed; right: var(--edge); top: calc(5vh + 200 * var(--u)); }
+  .hud-state .map { position: fixed; right: var(--edge); top: calc(5vh + 262 * var(--u)); }
 }

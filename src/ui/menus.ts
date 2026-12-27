@@ -259,6 +259,8 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
         arrival = null;
       }
       mode = sim.mode;
+      // Alone at the start there is no field to look at.
+      if (view.session?.grid && view.session.grid.entrants.length < 2) actions.launch?.();
       const wanted = view.results ? 'results' : view.session?.grid ? 'grid' : mode === 'paused' ? 'pause' : mode === 'menu' ? 'title' : null;
       if (wanted !== base) {
         if (wanted === null) queueHints();

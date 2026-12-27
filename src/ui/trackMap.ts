@@ -90,7 +90,8 @@ export class TrackMap {
   mark(markers: readonly MapMarker[]): void {
     while (this.markers.length < markers.length) {
       const el = svg('circle', { r: '3' });
-      this.dots.append(el);
+      // Below the player, who may be there already.
+      this.dots.prepend(el);
       this.markers.push({ el, kind: '', at: -1 });
     }
     for (let i = 0; i < this.markers.length; i++) {
