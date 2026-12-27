@@ -1,12 +1,12 @@
 import type { PlayerState, WheelState } from '../../core/types';
-import { HERO_SPEC } from '../../core/vehicleSpecs';
 import type { Body } from '../contact';
 import type { Controls } from '../controls';
 import { TUNING } from '../tuning';
 import { Aids, type AssistLevels } from './aids';
 import { Drivetrain, type Wheels } from './drivetrain';
+import { H7 } from './cars';
 import { mixGround, type CompoundId, type Patch } from './ground';
-import { H7, type CarSpec } from './spec';
+import type { CarSpec } from './spec';
 import { Tyre } from './tyre';
 
 const G = 9.81;
@@ -39,8 +39,6 @@ export interface Surface {
 
 /** A car on four wheels. Forces come only from the tyres, the air and gravity. */
 export class Car implements Body {
-  readonly halfLength = HERO_SPEC.length / 2;
-  readonly halfWidth = HERO_SPEC.width / 2;
   /** Velocity across the road, m/s, + is right. The velocity along it is player.speed. */
   vx = 0;
   /** + turns the nose left. */
@@ -100,6 +98,12 @@ export class Car implements Body {
   set speed(v: number) {
     this.state.speed = v;
   }
+  get halfLength(): number {
+    return this.spec.halfLength;
+  }
+  get halfWidth(): number {
+    return this.spec.halfWidth;
+  }
   get mass(): number {
     return this.spec.mass;
   }
@@ -117,6 +121,17 @@ export class Car implements Body {
     this.aids.reset();
     p.wheels.forEach((w) => Object.assign(w, { spin: 0, steer: 0, travel: 0, camber: 0, slip: 0, load: 1, brakeHeat: 0 }));
     this.report();
+  }
+
+  /** Share of full throttle that the driven tyres can put down now, beside what they need for the corner. */
+  private launch(): number {
+    const { spec, tyres, drivetrain } = this;
+    const push = drivetrain.torque(drivetrain.rpm) * Math.abs(drivetrain.ratio);
+    if (push <= 0) return 1;
+    const hold = (i: number) => Math.sqrt(Math.max(0, tyres[i]!.limit ** 2 - tyres[i]!.right ** 2)) * spec.radius[i < 2 ? 0 : 1];
+    const front = spec.drive.front > 0 ? (hold(0) + hold(1)) / spec.drive.front : Infinity;
+    const rear = spec.drive.front < 1 ? (hold(2) + hold(3)) / (1 - spec.drive.front) : Infinity;
+    return Math.min(front, rear) / push;
   }
 
   knock(forward: number, right: number): void {
@@ -152,7 +167,7 @@ export class Car implements Body {
       spec, u, w, yaw: p.yaw, yawRate: this.yawRate, across: this.vx, grip: mean('friction') * TUNING.grip * ((tyre.front + tyre.rear) / 2),
       peak: mean('peak'), shape: mean('shape'), // Drivers look ahead: the wheels turn a moment before the bend.
       bend: ground.curvature(p.s + Math.max(0, u) * 0.18) + (input.curve ?? 0),
-      gear: drivetrain.gear, tyres: this.tyres,
+      gear: drivetrain.gear, tyres: this.tyres, heat: p.wheels, launch: this.launch(),
     });
     if (order.gear !== null) drivetrain.change(order.gear);
     else if (assists.automatic) drivetrain.automatic(dt, u, order.throttle, order.brake, this.tyres[2]!.rho > 2 || Math.abs(w) > 4);
@@ -261,6 +276,12 @@ export class Car implements Body {
     p.exhaustFlame = pops ? 1 : Math.max(0, (p.exhaustFlame ?? 0) - dt * 6);
     this.lastThrottle = p.throttle;
     this.report();
+  }
+
+  /** Another engine, other springs: from now on it is this car. */
+  fit(spec: CarSpec): void {
+    this.spec = spec;
+    this.drivetrain.spec = spec;
   }
 
   /** New, warm tyres for the start of a run. */
