@@ -176,6 +176,10 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
       const driven = clock.time - raceStart;
       const late = performance.now() - wallStart > LIMIT;
       const done = measureStart !== null && clock.time - measureStart >= options.seconds - EXACT;
+      // A frozen or different picture is not what is to be measured.
+      if (!game.ui.view.results && (game.sim.mode !== 'playing' || !game.ui.view.session)) {
+        problem ??= 'the race was paused or left during the run, so this is not a normal result';
+      }
       if (problem || late || done || game.ui.view.results) phase = 'settle';
       else {
         const measuring = driven >= options.warmup;
