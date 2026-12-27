@@ -89,10 +89,11 @@ export function createSky(ctx: GameContext): HighwaySky {
         float bearing = atan(around.x, -around.y) - ${TOWN.bearing.toFixed(3)};
         float across = bearing / ${TOWN.width.toFixed(3)};
         if (abs(across) < 1.0) {
-          float block = floor(bearing * 190.0);
+          float block = floor(bearing * 105.0);
           float tall = hwHash(vec2(block, 3.0));
-          float roof = 0.018 + (1.0 - across * across) * (0.022 + 0.085 * tall * tall * tall);
-          vec2 pane = vec2(fract(bearing * 190.0) * 5.0, slope * 420.0);
+          // A closed row of low houses, with a few taller buildings towards the middle.
+          float roof = 0.03 + (1.0 - across * across) * (0.012 + 0.02 * hwHash(vec2(block, 5.0)) + 0.055 * tall * tall * tall);
+          vec2 pane = vec2(fract(bearing * 105.0) * 7.0, slope * 420.0);
           float shown = step(slope, roof);
           float lit = step(0.62, hwHash(floor(pane) + block * 7.0)) * step(0.25, fract(pane.x)) * step(0.35, fract(pane.y)) * step(slope, roof - 0.003);
           // Walls catch the light of the streets: a little brighter than the sky behind them, most of all near the ground.
@@ -105,6 +106,8 @@ export function createSky(ctx: GameContext): HighwaySky {
           float far = float(1 - i);
           float ridge = mix(0.012, 0.03, far) + mix(0.035, 0.075, far) * hwFbm(around * mix(9.0, 5.0, far) + far * 31.0)
             + 0.008 * hwNoise(around * 90.0) * (1.0 - far);
+          // The far hills open up where the town lies, so that it stands on the ground.
+          ridge *= mix(1.0, mix(0.25, 1.0, smoothstep(0.85, 1.6, abs(across))), far);
           vec3 hill = mix(uHorizon * 0.5, uHorizon * 0.85, far);
           float white = smoothstep(0.3, 0.6, hwNoise(vec2(around.x * 40.0 + around.y * 31.0, slope * 60.0)) + slope * 4.0);
           hill = mix(hill, uHorizon * mix(0.75, 0.95, far), white * uDaylight * 0.8);
