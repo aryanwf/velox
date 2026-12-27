@@ -280,6 +280,10 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       else if (ctx.track.map === 'city') conditions = new CityConditions();
     },
 
+    setParked(vehicles) {
+      boxes.parked = vehicles;
+    },
+
     resize(width, height) {
       const enough = Math.max(1, Math.sqrt(FULL_PIXELS[quality.name] / (width * height)));
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, enough));

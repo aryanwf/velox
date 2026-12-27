@@ -176,6 +176,9 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
       snow[i] = loose;
       wet[i] = Math.max(water, loose);
     };
-    boxes.states.forEach((car, i) => car && under(i, car.x, car.s));
+    boxes.states.forEach((car, i) => {
+      if (car) under(i, car.x, car.s);
+      else wet[i] = 0;
+    });
   };
 }
