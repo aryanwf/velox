@@ -20,7 +20,7 @@ export function crushOf([, halfLength, front, rear, radius]: DentShape): readonl
   return [depth(halfLength + front - radius - CLEAR), depth(halfLength - rear - radius - CLEAR)];
 }
 
-/** Edges longer than this cannot follow a dent in the panel next to them, metres: up close, and on rivals. */
+/** Edges longer than this cannot follow a dent in a door, metres: up close, and on rivals. */
 export const LONGEST_EDGE = { near: 0.16, rival: 0.3 } as const;
 /** Wheels, brakes and the steering wheel never dent. */
 const TURNS = /(rims|tyres|disc|caliper|flap)_|steering/;
@@ -40,7 +40,9 @@ export function readyForDents(meshes: readonly Object3D[], spec: Pick<VehicleSpe
       at.set(x, y, z).applyMatrix4(node.matrix);
       if (at.y < 0.15) return 1;
       if (at.y > 1.15) return 2;
-      return Math.abs(at.x) < 0.42 * halfWidth && at.z > front && at.z < rear ? 3 : 0;
+      if (at.z < front) return 3;
+      if (at.z > rear) return 4;
+      return Math.abs(at.x) < 0.42 * halfWidth ? 5 : 0;
     });
   }
 }
