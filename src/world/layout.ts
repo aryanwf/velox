@@ -1008,7 +1008,7 @@ function shed(plan: ChunkPlan, side: number, z: number, width: number, rng: Rng,
   if (dock.chance(0.45)) {
     const [w, zz] = [width * dock.range(0.35, 0.6), z + width * dock.range(-0.15, 0.15)];
     plan.part('box', side * (b.front - 1), ground - 0.5, zz, 2.1, 0.22, w, 0, METAL, 6);
-    addSign(plan, side * (b.front - 0.9), ground - 0.68, zz, 0.3, 0.1, w * 0.8, SIGN.plain, dock.pick([0, 2]), 1, 0.9);
+    plan.part('lightStrip', side * (b.front - 0.9), ground - 0.67, zz, 0.3, 0.1, w * 0.8, 0, SIGN_COLORS[dock.pick([0, 2])]);
   }
 }
 
@@ -1024,7 +1024,8 @@ function shedRoof(plan: ChunkPlan, b: Building, tint: Rgb, rng: Rng): void {
   } else if (kind === 1) {
     // A raised lantern with a lit band along the ridge.
     plan.part('box', x, height + 1.1, z, depth * 0.35, 2.2, width * 0.8, 0, tint, 6);
-    addSign(plan, side * (front + 1 + depth * 0.155), height + 1.2, z, 0.1, 0.7, width * 0.72, SIGN.plain, rng.pick([0, 1, 2]), 1, 0.55);
+    const [r, g, bl] = SIGN_COLORS[rng.pick([0, 1, 2])]!;
+    plan.part('lightStrip', side * (front + 1 + depth * 0.155), height + 1.2, z, 0.1, 0.7, width * 0.72, 0, [r * 0.45, g * 0.45, bl * 0.45]);
   } else if (kind === 2) {
     // Filters and stacks.
     for (let i = 0; i < 3; i++) {

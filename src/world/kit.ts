@@ -16,6 +16,7 @@ export const LAYER_OF = {
 export type KitName =
   | 'box'
   | 'strip'
+  | 'lightStrip'
   | 'pipe'
   | 'pipeBracket'
   | 'acUnit'
@@ -1386,6 +1387,10 @@ export function createKit(): Kit {
         const ends = i === 0 ? 'z' : i === SLICES - 1 ? 'Z' : '';
         b.box(-0.5, -0.5, i / SLICES - 0.5, 0.5, 0.5, (i + 1) / SLICES - 0.5, paint(LAYER_OF.concrete, 1, 1, 1), `xXyY${ends}`);
       }
+    }),
+    // A lit tube that bends with the wall it hangs on.
+    lightStrip: make((b) => {
+      for (let i = 0; i < SLICES; i++) b.box(-0.5, -0.5, i / SLICES - 0.5, 0.5, 0.5, (i + 1) / SLICES - 0.5, light(1, 1, 1, 3), 'xXy');
     }),
     pipe: make((b) => b.tube([0, 0, 0], [0, 1, 0], 0.5, 0.5, 8, paint(LAYER_OF.rust, 1, 1, 1))),
     pipeBracket: make(pipeBracket),

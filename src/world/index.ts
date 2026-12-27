@@ -34,6 +34,7 @@ interface PartSetup {
 const PARTS: Readonly<Record<KitName, PartSetup>> = {
   box: { max: 300, reach: 1000, reflect: true },
   strip: { max: 190, reach: 1000, reflect: true },
+  lightStrip: { max: 6, reach: 640, reflect: true },
   pipe: { max: 40, reach: 400, reflect: true },
   pipeBracket: { max: 4, reach: 64 },
   acUnit: { max: 90, reach: 256 },
@@ -106,7 +107,7 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
 const PARKED_REACH = 256;
 const PEOPLE_REACH = 160;
 /** Parts that join up along the road, so they have to bend with it. */
-const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'strip', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence', 'scaffold', 'rumble', 'tyreWall', 'catchFence']);
+const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'strip', 'lightStrip', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence', 'scaffold', 'rumble', 'tyreWall', 'catchFence']);
 
 interface Slot {
   readonly plan: ChunkPlan;
