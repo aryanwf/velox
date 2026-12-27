@@ -44,7 +44,7 @@ export interface MenuHost {
   capture(take: ((press: Press) => void) | null): void;
 }
 
-/** A line in a menu list. While focused it is a yellow stripe that enters from the edge of the screen. */
+/** A line in a menu list. While focused it is a green stripe that enters from the edge of the screen. */
 export function item(label: string, run: () => void, note = ''): HTMLButtonElement {
   const el = h('button', { type: 'button', class: 'item' }, h('span', {}, label));
   if (note) el.append(h('small', {}, note));
