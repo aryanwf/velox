@@ -7,7 +7,8 @@ import { DEFAULT_ASSISTS, type AssistLevels } from './car/aids';
 import type { Build } from './career/performance';
 import { FEWER_SUBSTEPS, type Car, type Surface } from './car/car';
 import { mixGround, type CompoundId, type Patch } from './car/ground';
-import { enginePower, H7 } from './car/spec';
+import { H7 } from './car/cars';
+import { enginePower, type CarSpec } from './car/spec';
 import { type Body, type Contact } from './contact';
 import type { Controls } from './controls';
 import { cornerSpeeds } from './cornerSpeeds';
@@ -127,7 +128,7 @@ export class Simulation implements SimState {
     this.held = false;
     this.field.length = this.rivals.length = 0;
     this.racers = [this.me];
-    this.dynamics.compound = this.compoundFor(this.fitted);
+    this.dynamics.compound = this.compoundFor(this.dynamics.spec, this.fitted);
     this.player.s = s;
     this.measureGrip();
     this.me.place(s, options.x ?? lanes[Math.floor((lanes.length - 1) / 2)]!, options.speed ?? Math.min(CRUISE, this.corners(s, this.roadGrip * 0.6)));
@@ -143,9 +144,9 @@ export class Simulation implements SimState {
     const state = createRivalState(this.arrivals++, options);
     const route = this.routeFor(options);
     const racer = new Racer(state, new Pilot(options.style, route), this.lanes, options.spec);
-    racer.car.compound = this.compoundFor('street');
+    racer.car.compound = this.compoundFor(racer.car.spec, 'street');
     racer.car.substeps = FEWER_SUBSTEPS;
-    racer.pilot.grip = this.roadGrip;
+    racer.pilot.grip = this.gripOf(racer.car.spec, racer.car.compound);
     racer.place(s, x, speed);
     const rival = { racer, state };
     this.field.push(rival);
@@ -191,13 +192,14 @@ export class Simulation implements SimState {
   private routeFor({ style, spec = H7 }: RivalOptions): Route {
     const { track } = this.road;
     if (!track) return { lanes: this.lanes, speed: this.corners };
+    const grip = this.gripOf(spec, this.compoundFor(spec, 'street'));
     const lift = spec.aero.frontLift + spec.aero.rearLift;
     // Opponents keep further from the walls than the line drawn for the player, because nobody follows it exactly.
     this.raceLine ??= new RacingLine(track, { ...LAP_CAR, clearance: RACE_CLEARANCE });
     const line = this.raceLine.for({
-      grip: (this.roadGrip / 9.81) * style.skill,
+      grip: (grip / 9.81) * style.skill,
       power: (enginePower(spec) * 0.85) / spec.mass,
-      brakes: this.roadGrip * style.skill * 0.85,
+      brakes: grip * style.skill * 0.85,
       drag: spec.aero.drag / spec.mass,
       downforce: lift / (spec.mass * 9.81),
       clearance: RACE_CLEARANCE,
@@ -210,20 +212,25 @@ export class Simulation implements SimState {
   fit({ spec, compound }: Build): void {
     this.fitted = compound;
     this.dynamics.fit(spec);
-    this.dynamics.compound = this.compoundFor(compound);
+    this.dynamics.compound = this.compoundFor(spec, compound);
   }
 
-  /** Everybody gets studs on snow, whatever is fitted for the road. */
-  private compoundFor(fitted: CompoundId): CompoundId {
-    return this.road.track?.map === 'snow' ? 'studded' : fitted;
+  /** On snow every car has its own winter set, whatever is fitted for the road. */
+  private compoundFor(spec: CarSpec, fitted: CompoundId): CompoundId {
+    return this.road.track?.map === 'snow' ? spec.tyres.snow : fitted;
   }
 
   /** Sideways acceleration that the tyres can hold on this road, m/s². */
   private measureGrip(): void {
     this.road.under(0, this.player.s, 30, this.patch);
-    mixGround(this.patch, this.dynamics.compound, this.ground);
-    this.roadGrip = this.ground.friction * 11.5;
-    for (const { pilot } of this.racers) pilot.grip = this.roadGrip;
+    this.roadGrip = this.gripOf(this.dynamics.spec, this.dynamics.compound);
+    for (const { pilot, car } of this.racers) pilot.grip = this.gripOf(car.spec, car.compound);
+  }
+
+  /** The same for one car on the ground measured last. */
+  private gripOf({ tyres }: CarSpec, compound: CompoundId): number {
+    mixGround(this.patch, compound, this.ground);
+    return (this.ground.friction * 11.5 * (tyres.front + tyres.rear)) / (H7.tyres.front + H7.tyres.rear);
   }
 
   private updateFeel(dt: number): void {

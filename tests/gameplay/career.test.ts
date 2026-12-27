@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ASSISTS, defaultPreferences, type Assists } from '../../src/core/preferences';
-import { H7 } from '../../src/game/car/spec';
+import { H7 } from '../../src/game/car/cars';
 import { bonusOf, lockOf, reward } from '../../src/game/career/career';
 import { createGarage } from '../../src/game/career/garage';
 import { measure } from '../../src/game/career/performance';
@@ -86,8 +86,8 @@ describe('Garage', () => {
     expect(save.credits).toBe(4000);
     expect(save.reputation).toBe(0);
     expect(save.parts).toEqual(['rims:mesh']);
-    expect(save.car.fitted).toEqual({ brakes: 'stock' });
-    expect(save.car.tuning).toEqual({});
+    expect(save.cars.h7!.fitted).toEqual({ brakes: 'stock' });
+    expect(save.cars.h7!.tuning).toEqual({});
   });
 });
 

@@ -1,0 +1,86 @@
+import type { VehicleSpec } from '../../core/types';
+import type { VehicleModelId } from '../../core/vehicleConfig';
+import { PLAYER_SPECS } from '../../core/vehicleSpecs';
+import type { CarSpec } from './spec';
+
+/** Sizes and weight come from the shared spec, so that physics, hit box and model agree. */
+function measures(name: string, v: VehicleSpec) {
+  const cog = v.centreOfGravity;
+  const [front, , rear] = v.wheels;
+  return {
+    name,
+    halfLength: v.length / 2,
+    halfWidth: v.width / 2,
+    mass: v.mass,
+    toFront: cog[2] - front!.position[2],
+    toRear: rear!.position[2] - cog[2],
+    track: [v.trackFront / 2, v.trackRear / 2],
+    massHeight: cog[1],
+    radius: [front!.radius, rear!.radius],
+  } as const;
+}
+
+/** Mid-engined, rear-wheel drive, about 335 kW. A little understeer until the throttle opens. */
+export const H7: CarSpec = {
+  ...measures('H7', PLAYER_SPECS.h7),
+  yawInertia: 2150,
+  rollInertia: 520,
+  pitchInertia: 2000,
+  wheelInertia: 1.3,
+  tyres: { front: 1.22, rear: 1.3, snow: 'winter', loadLoss: 0.1, peakAngle: 0.135, peakRatio: 0.11, relaxation: 0.32, rolling: 0.012 },
+  engine: {
+    torque: [[600, 240], [1500, 350], [2800, 450], [4200, 520], [5600, 525], [6600, 490], [7400, 430], [7900, 300]],
+    idle: 900,
+    redline: 7500,
+    inertia: 0.17,
+    braking: 95,
+    clutch: 900,
+  },
+  gears: { ratios: [3.05, 2.12, 1.58, 1.24, 1.0, 0.82], reverse: 3.1, final: 3.75, shift: 0.11 },
+  drive: { front: 0, lock: 0.45, coastLock: 0.3, preload: 60 },
+  brakes: { torque: 7600, bias: 0.6, handbrake: 2600, fade: 0.4 },
+  suspension: { frontHz: 1.9, rearHz: 2.05, damping: 0.55, frontBar: 21000, rearBar: 13000, travel: 0.09 },
+  aero: { drag: 0.42, frontLift: 0.28, rearLift: 0.4 },
+  lock: 0.6,
+};
+
+/** Four driven wheels, a short wheelbase and a two-litre turbo, about 200 kW: nothing below 2500 rpm, then all of it at once. */
+export const HATCH: CarSpec = {
+  ...measures('Rally hatch', PLAYER_SPECS.hatch),
+  yawInertia: 1600,
+  rollInertia: 450,
+  pitchInertia: 1550,
+  wheelInertia: 1.1,
+  tyres: { front: 1.16, rear: 1.18, snow: 'studded', loadLoss: 0.09, peakAngle: 0.145, peakRatio: 0.12, relaxation: 0.34, rolling: 0.013 },
+  engine: {
+    torque: [[600, 130], [1500, 200], [2200, 310], [2800, 410], [3400, 430], [4400, 415], [5300, 360], [6200, 295], [6900, 210]],
+    idle: 950,
+    redline: 6700,
+    inertia: 0.14,
+    braking: 75,
+    clutch: 750,
+  },
+  gears: { ratios: [3.2, 2.2, 1.65, 1.3, 1.06, 0.88], reverse: 3.3, final: 4.1, shift: 0.13 },
+  drive: { front: 0.45, lock: 0.4, coastLock: 0.25, preload: 70 },
+  brakes: { torque: 6000, bias: 0.62, handbrake: 2600, fade: 0.45 },
+  suspension: { frontHz: 1.7, rearHz: 1.8, damping: 0.5, frontBar: 13000, rearBar: 13000, travel: 0.13 },
+  aero: { drag: 0.47, frontLift: 0.12, rearLift: 0.3 },
+  lock: 0.65,
+};
+
+export interface PlayableCar {
+  readonly model: VehicleModelId;
+  readonly name: string;
+  readonly summary: string;
+  /** Credits; 0 for the car everybody starts with. */
+  readonly price: number;
+  readonly spec: CarSpec;
+}
+
+/** Every car that can be driven. A new one needs an entry here, its size in core/vehicleSpecs.ts and a model from Vehicles. */
+export const CARS: readonly PlayableCar[] = [
+  { model: 'h7', name: H7.name, summary: 'Mid-engined, rear-wheel drive, yellow and weathered.', price: 0, spec: H7 },
+  { model: 'hatch', name: HATCH.name, summary: 'Small, four-wheel drive and turbocharged. Left behind on asphalt, at home on snow and ice.', price: 6000, spec: HATCH },
+];
+
+export const carOf = (model: VehicleModelId): PlayableCar => CARS.find((c) => c.model === model) ?? CARS[0]!;
