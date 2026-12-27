@@ -24,6 +24,8 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
 | `src/game/` | Gameplay | `createGame(ctx): GameModule` |
 | `src/ui/` | UI | `createUi(ctx, root, game.ui, vehicles, preferences): UiModule`: HUD, menus, garage, settings |
+| `src/net/` | Multiplayer | protocol, `Session`: the browser's side of a race room; imports `src/core/` only |
+| `server/` | Multiplayer | `Room`: the race room itself; imports `src/core/` and `src/net/` |
 | `src/core/`, `src/main.ts`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
 
 - Teams import from `src/core/` and their own folder only, never from each other. `main.ts` connects the modules.
@@ -295,6 +297,23 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 ## Events
 
 `ctx.bus` carries `game:started`, `game:reset`, `game:crash`, `game:contact`, `game:honk`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.
+
+## Multiplayer
+
+Private rooms for up to eight on the closed city circuits, without traffic or contact. Each browser simulates its own car; the room sets track, seed, grid, clock and start, checks the positions it is told, and decides the finish order. **The game does not use it yet, and nothing hosts a room yet.**
+
+- Plain TypeScript without DOM, three.js or host code. The room has no timers and no clock: every call gets `now`, so tests run whole races in simulated time (`tests/net/`).
+- Control messages are JSON, checked on both sides (`src/net/protocol.ts`). A car is 34 bytes, passed on with the sender's slot (`state.ts`). A change to either raises `PROTOCOL_VERSION` or `STATE_VERSION`.
+- Other cars are drawn a little in the past, between received states (`remote.ts`). Positions are `s` and `x`, so a car's place needs no extra conversion.
+- The room sets how often a car is sent while driving, 10 to 20 times a second (`stateRate`).
+
+**Whoever hosts a `Room`** calls `connect`, `message`, `disconnect` and `alarm` with the time, sends `output.send`, then closes `output.close`, and sets one alarm when `output.deadline` differs from the last one. It stores `save()` when `output.changed` (never for a car state), keeps `attachment(id)` with each socket, and after sleeping passes both to the constructor. A room that is `closed` is deleted and thrown away. `takeUsage()` hands incoming messages and connections to a daily budget, and `shutdown('limit', now)` ends a room when that is used up.
+
+**Whoever uses a `Session`** provides a `Transport`, calls `frame(own)` once per frame with `readCar()` of the player's car, and:
+
+- loads track, weather, time and the room's seed, puts the car on `track.gridSlot(session.me.grid)` and lets go when `startsIn` reaches 0;
+- allows no pause or rewind, and after a reload during a race puts the car at `session.you`, or the room takes it for a jump;
+- draws `session.remote(slot, out)` as a rival without contact, and shows names as text only.
 
 ## Budgets
 
