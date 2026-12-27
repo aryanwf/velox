@@ -4,6 +4,13 @@ import { TUNNEL } from './districts';
 import { LAMP } from './layout';
 import { WALL_METALNESS, WALL_TILE_METRES, type SurfaceTextures } from './surfaceTextures';
 
+/** `wetness` above which it counts as raining: umbrellas are up and awnings drip. */
+const RAINING = 0.65;
+/** 1 while it rains, 0 on a dry street. Needs `uWetness`. */
+export const CITY_RAINING = `step(${RAINING.toFixed(2)}, uWetness)`;
+/** 0 in the rain .. 1 on a dry street. Needs `uWetness`. */
+export const CITY_DRY = '(1.0 - smoothstep(0.0, 0.8, uWetness))';
+
 type Patchable = Parameters<SurfaceExtension['patch']>[0];
 
 /** Puts code around a three.js include, which stays in place for the render team's own patch. */

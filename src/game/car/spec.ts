@@ -1,9 +1,11 @@
-import type { VehicleSpec } from '../../core/types';
-import { PLAYER_SPECS } from '../../core/vehicleSpecs';
+import type { CompoundId } from './ground';
 
 /** Everything that makes one car drive differently from another. SI units: kg, m, N, N m, rad/s unless noted. */
 export interface CarSpec {
   readonly name: string;
+  /** Outer size, for contact. */
+  readonly halfLength: number;
+  readonly halfWidth: number;
   readonly mass: number;
   readonly yawInertia: number;
   readonly rollInertia: number;
@@ -41,6 +43,8 @@ export interface CarSpec {
     /** Share of the front brakes. */
     readonly bias: number;
     readonly handbrake: number;
+    /** Share of the force lost when the discs glow. */
+    readonly fade: number;
   };
   readonly suspension: {
     /** Bounces per second, and damping from 0 to 1, per axle. */
@@ -67,6 +71,8 @@ export interface TyreSpec {
   /** Friction at the static load on dry asphalt, per axle. */
   readonly front: number;
   readonly rear: number;
+  /** What it is fitted with on the snow map. */
+  readonly snow: CompoundId;
   /** Share of friction lost per doubling of the load. */
   readonly loadLoss: number;
   /** Slip angle (as a tangent) and slip ratio with the most grip. */
@@ -88,45 +94,6 @@ export interface EngineSpec {
   /** Largest torque of the clutch. */
   readonly clutch: number;
 }
-
-/** Sizes and weight come from the shared spec, so that physics, hit box and model agree. */
-function measures(v: VehicleSpec) {
-  const cog = v.centreOfGravity;
-  const [front, , rear] = v.wheels;
-  return {
-    name: v.name,
-    mass: v.mass,
-    toFront: cog[2] - front!.position[2],
-    toRear: rear!.position[2] - cog[2],
-    track: [v.trackFront / 2, v.trackRear / 2],
-    massHeight: cog[1],
-    radius: [front!.radius, rear!.radius],
-  } as const;
-}
-
-/** The player's car: mid-engined, rear-wheel drive, about 335 kW. A little understeer until the throttle opens. */
-export const H7: CarSpec = {
-  ...measures(PLAYER_SPECS.h7),
-  yawInertia: 2150,
-  rollInertia: 520,
-  pitchInertia: 2000,
-  wheelInertia: 1.3,
-  tyres: { front: 1.22, rear: 1.3, loadLoss: 0.1, peakAngle: 0.135, peakRatio: 0.11, relaxation: 0.32, rolling: 0.012 },
-  engine: {
-    torque: [[600, 240], [1500, 350], [2800, 450], [4200, 520], [5600, 525], [6600, 490], [7400, 430], [7900, 300]],
-    idle: 900,
-    redline: 7500,
-    inertia: 0.17,
-    braking: 95,
-    clutch: 900,
-  },
-  gears: { ratios: [3.05, 2.12, 1.58, 1.24, 1.0, 0.82], reverse: 3.1, final: 3.75, shift: 0.11 },
-  drive: { front: 0, lock: 0.45, coastLock: 0.3, preload: 60 },
-  brakes: { torque: 7600, bias: 0.6, handbrake: 2600 },
-  suspension: { frontHz: 1.9, rearHz: 2.05, damping: 0.55, frontBar: 21000, rearBar: 13000, travel: 0.09 },
-  aero: { drag: 0.42, frontLift: 0.28, rearLift: 0.4 },
-  lock: 0.6,
-};
 
 /** Most power the engine gives, W. */
 export const enginePower = ({ engine }: CarSpec): number => Math.max(...engine.torque.map(([rpm, torque]) => (rpm * Math.PI * torque) / 30));

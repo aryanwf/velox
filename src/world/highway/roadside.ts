@@ -10,12 +10,15 @@ import { around, bindHighway, lightCode, NOISE, withoutPool, type HighwayUniform
 import { LapProps, type Prop } from './lapProps';
 import type { Ground } from './ground';
 import { LapStrip } from './lapStrip';
-import { DECK_TOP, levelled, onRamp, railOpen, SERVICE_HALF, slipGeometry, type Junction } from './ramps';
+import { DECK_TOP, levelled, onRamp, railOpen, SERVICE_HALF, sheet, slipGeometry, type Junction } from './ramps';
 import { FORECOURT_GLOW, forecourt, forecourtSurface, placeServices, pylonFace, servicesAt } from './service';
 import { Oncoming } from './oncoming';
+import {
+  bridgeTower, inTunnel, onRiver, portalBoxes, RIVER, TOWERS, TUBE_GLOW, TUBE_SURFACE, tubes, TUNNEL, tunnelLid, tunnelTube, valleyGeometry, valleyPlace,
+} from './landmarks';
 import { LAMP, VIEW, type CrossSection } from './section';
 import { signAtlas, SIGN_GRID, SIGN_SIZE, SIGNS } from './signs';
-import { vergeHeight } from './terrain';
+import { groundHeight, type GroundAt } from './terrain';
 
 const STEEL = 0x5d6468;
 const DARK = 0x23282b;
@@ -27,6 +30,7 @@ const DECK = 6.4;
 /** Anything solid beside the road, coloured per vertex and lit by the same lamps as the road. */
 const propExtension = (c: CrossSection, uniforms: HighwayUniforms, key = 'prop', surface = '', glow = ''): SurfaceExtension => ({
   key: `highway-${key}`,
+  ownLights: true,
   patch(shader) {
     bindHighway(shader, uniforms);
     shader.fragmentShader = `${NOISE}\n${lightCode(c)}\n${around(
@@ -63,6 +67,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, wallConcrete, max(wallPost, wallBase));
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.66, 0.73), smoothstep(0.1, -0.15, vNsrStraight.y - 0.7 * hwNoise(vec2(wallS * 0.21, 4.0)))
   + smoothstep(3.55, 3.75, vNsrStraight.y) * smoothstep(0.35, 0.6, hwNoise(vec2(wallS * 0.5, 9.0))));
 `;
+
+/** Floodlights at the foot of the bridge towers. */
+const TOWER_GLOW = 'totalEmissiveRadiance += hwAlbedo * vec3(1.0, 0.78, 0.5) * uHwLamps * 1.2 * exp(-max(vNsrStraight.y, 0.0) / 34.0) * smoothstep(-6.0, 4.0, vNsrStraight.y);';
 
 /** Light sources seen from afar: they never get smaller than about a pixel, only dimmer. */
 const glowExtension = (uniforms: HighwayUniforms): SurfaceExtension => ({
@@ -229,7 +236,7 @@ function fill(strip: LapStrip, hex: number): LapStrip {
 }
 
 /** Everything that stands along the lap. */
-export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, rng: Rng, list: readonly Junction[], ground: Ground): { readonly parts: (LapProps | LapStrip)[]; readonly oncoming: Oncoming; readonly bridges: readonly number[] } {
+export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, rng: Rng, list: readonly Junction[], ground: Ground, groundAt: GroundAt): { readonly parts: (LapProps | LapStrip)[]; readonly oncoming: Oncoming; readonly bridges: readonly number[] } {
   const { surfaces, scene } = ctx;
   const solid = surfaces.standard({ roughness: 0.75, vertexColors: true }, 'none', propExtension(c, uniforms), 'rigid');
   const lining = surfaces.standard({ roughness: 0.6, vertexColors: true, side: DoubleSide }, 'none', propExtension(c, uniforms), 'road');
@@ -250,14 +257,17 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   const lamps = Math.round(c.lap / c.lampSpacing);
   for (let i = 0; i < lamps; i++) {
     const s = i * c.lampSpacing;
-    twins.push({ s, x: c.median });
-    for (const side of [-1, 1]) lights.push({ s, x: c.median + side * LAMP.medianArm, y: LAMP.height, color: warm });
+    const buried = inTunnel(s, 6);
+    if (!buried) twins.push({ s, x: c.median });
+    for (const side of buried ? [] : [-1, 1]) lights.push({ s, x: c.median + side * LAMP.medianArm, y: LAMP.height, color: warm });
     const between = s + c.lampSpacing / 2;
-    const pole = c.vergeLamp + LAMP.vergeArm;
+    if (inTunnel(between, 6)) continue;
+    // On the bridge the posts stand on its ledge.
+    const pole = onRiver(between) ? track.edge(between, 1) + 4 : c.vergeLamp + LAMP.vergeArm;
     const free = !onRamp(list, between, pole);
     if (free) singles.push({ s: between, x: pole });
     singles.push({ s: between, x: c.farLamp - LAMP.vergeArm, yaw: Math.PI });
-    if (free) lights.push({ s: between, x: c.vergeLamp, y: LAMP.height, color: cool });
+    if (free) lights.push({ s: between, x: pole - LAMP.vergeArm, y: LAMP.height, color: cool });
     lights.push({ s: between, x: c.farLamp, y: LAMP.height, color: cool });
   }
   props('twin-lamps', VIEW.ahead, lampPost([-LAMP.medianArm, LAMP.medianArm]), solid, twins, LAYER.DETAIL);
@@ -270,7 +280,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     const open = railOpen(list, track, s);
     if (!open) railPosts.push({ s, x: track.edge(s, 1) + 0.72 });
     railPosts.push({ s, x: c.farEdge - 0.72 });
-    if (s % 48 !== 0 || open) continue;
+    if (s % 48 !== 0 || open || inTunnel(s, 4)) continue;
     markers.push({ s, x: track.edge(s, 1) + 1.15 });
     lights.push({ s: s - 0.1, x: track.edge(s, 1) + 1.15, y: 0.98, scale: 0.2, color: reflector });
   }
@@ -300,7 +310,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
       point(s, column, p) {
         const [outwards, y] = wallOutline[column]!;
         p.x = edge(s) + side * (3.1 + outwards);
-        p.y = y - 9 * (1 - noiseWallAt(c.lap, s, side) * (side > 0 && levelled(list, s) > 0 ? 0 : 1));
+        p.y = y - 9 * (1 - noiseWallAt(c.lap, s, side) * ((side > 0 && levelled(list, s) > 0) || onRiver(s, 60) || inTunnel(s, 110) ? 0 : 1));
       },
     }, panels, LAYER.DETAIL_NO_REFLECT), side > 0 ? 0x8a8f78 : 0x8f8571));
   }
@@ -312,6 +322,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   for (let s = 700; s < c.lap - 200; s += 1400) places.push({ s, exit: false });
   for (const { opens } of list) places.push({ s: opens - 620, exit: true }, { s: opens + 60, exit: true });
   const inTheWay = (s: number) =>
+    onRiver(s, 40) || inTunnel(s, 60) ||
     onRamp(list, s, c.rightMost + 1.3, 1.5) || places.some((q) => q.exit && Math.abs(q.s - s) < 500) || list.some((j) => Math.abs(j.middle - s) < 200);
   const kept = places.filter((p) => p.exit || !inTheWay(p.s)).sort((a, b) => a.s - b.s);
   const signs: Prop[][] = SIGNS.map(() => []);
@@ -325,6 +336,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     signs[through++ % 4]!.push({ s: s - 0.62, x: -3.6, y: 7.5 });
     if (exit) signs[4 + ((exits++ >> 1) % 4)]!.push({ s: s - 0.62, x: 6.2, y: 7.5 });
     // The other carriageway has its own; we see their backs.
+    if (onRiver(s + 310, 40) || inTunnel(s + 310, 60)) continue;
     gantries.push({ s: s + 310, x: farMiddle, scale: [(c.median - c.farEdge + 1.3) / span, 1, 1] });
     for (const x of [farMiddle - 4.4, farMiddle + 4.6]) backs.push({ s: s + 310.62, x, y: 7.5 });
   }
@@ -352,7 +364,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     // Clear of the gantries, so that signs stay readable.
     let at = Math.round(s / 8) * 8;
     while (gantries.some((g) => Math.abs(g.s - at) < 130)) at += 40;
-    if (!list.some((j) => Math.abs(j.middle - at) < 900)) across(at);
+    if (!onRiver(at, 260) && !inTunnel(at, 260) && !list.some((j) => Math.abs(j.middle - at) < 900)) across(at);
   }
   props('bridges', VIEW.ahead, overpass(c), solid, bridges, LAYER.DETAIL);
 
@@ -364,9 +376,9 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     for (let n = rng.int(9) + 3; n > 0; n--) {
       const s = middle + rng.range(-60, 60);
       const off = rng.range(95, 175);
-      if (side > 0 && levelled(list, s) > 0) continue;
+      if ((side > 0 && levelled(list, s) > 0) || onRiver(s, 20) || inTunnel(s, 80)) continue;
       const edge = side > 0 ? track.edge(s, 1) : c.farEdge;
-      const y = vergeHeight(c.lap, s, side, off) + rng.range(1.5, 5);
+      const y = groundHeight(groundAt, s, side, off) + rng.range(1.5, 5);
       lights.push({ s, x: edge + side * off, y, color: rng.chance(0.75) ? window : cool, scale: rng.range(0.35, 0.7) });
     }
   }
@@ -413,6 +425,38 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     props('services-cars', 900, shapes.car, solid, painted(placed.cars));
     props('services-trucks', 1400, shapes.truck, solid, painted(placed.trucks), LAYER.DETAIL);
   }
+
+  // The river bridge: two towers with their cables, a parapet along the ledge, and the valley beyond.
+  const { tower, cables } = bridgeTower(track, c);
+  const steel = surfaces.standard({ roughness: 0.55, vertexColors: true }, 'none', propExtension(c, uniforms, 'tower', '', TOWER_GLOW), 'road');
+  const towers = TOWERS.at.map((s) => ({ s, x: 0 }));
+  props('bridge-towers', VIEW.ahead, merge(tower.map((part) => paint(part, 0x9aa3a8))), steel, towers, LAYER.DETAIL, TOWERS.reach);
+  props('bridge-cables', 1500, merge(cables.map((part) => paint(part, 0xc8d0d4))), steel, towers, LAYER.DETAIL_NO_REFLECT, TOWERS.reach);
+  const beacon = new Color(1, 0.05, 0.03);
+  for (const s of TOWERS.at) {
+    const inwards = 0.33 * ((track.edge(s, 1) - c.farEdge) / 2 + 3.9);
+    for (const x of [c.farEdge - 3.9 + inwards, track.edge(s, 1) + 3.9 - inwards]) lights.push({ s: s - 1.4, x, y: TOWERS.height + 1, color: beacon, scale: 1.7 });
+  }
+  const stations = Array.from({ length: (RIVER.to - RIVER.from) / 8 + 1 }, (_, i) => RIVER.from + i * 8);
+  for (const side of [1, -1] as const) {
+    const at = (s: number, off: number) => (side > 0 ? track.edge(s, 1) + off : c.farEdge - off);
+    const outline = [[4.3, -0.05], [4.32, 1.05], [4.62, 1.05], [4.64, -2.2]] as const;
+    const parapet = sheet(stations.map((s) => ({ s, line: outline.map(([off, y]) => ({ x: at(s, off), y, a: 0 })) })), 0);
+    parapet.deleteAttribute('aRoad');
+    props('bridge-parapet', VIEW.ahead, paint(parapet, CONCRETE), lining, [{ s: RIVER.from, x: 0 }], LAYER.DETAIL_NO_REFLECT, RIVER.to - RIVER.from);
+    props('valley', VIEW.ahead, valleyGeometry(track, c, side, groundAt).translate(0, 0, 620), ground.land, [{ s: valleyPlace, x: 0 }], LAYER.GROUND, 700);
+  }
+
+  // The tunnel: a hill over the road, a concrete face at each end, and two tubes.
+  const tunnelLength = TUNNEL.to - TUNNEL.from;
+  props('tunnel-hill', VIEW.ahead, tunnelLid(track, c), ground.verge, [{ s: TUNNEL.from, x: 0 }], LAYER.GROUND, tunnelLength);
+  const tube = surfaces.standard({ roughness: 0.55, side: DoubleSide }, 'none', propExtension(c, uniforms, 'tube', TUBE_SURFACE, TUBE_GLOW), 'road');
+  for (const { left, right } of tubes(track, c)) {
+    props('tunnel-tube', VIEW.ahead, tunnelTube(left, right), tube, [{ s: TUNNEL.from, x: 0 }], LAYER.DETAIL, tunnelLength);
+  }
+  const face = merge(portalBoxes(track, c).map(([w, h, d, x, y, z], i) => box(w, h, d, x, y, z, i === 4 ? SNOW : CONCRETE)));
+  props('tunnel-portals', VIEW.ahead, face, solid, [{ s: TUNNEL.from, x: 0 }, { s: TUNNEL.to, x: 0, yaw: 0 }], LAYER.DETAIL);
+
   props('lights', VIEW.ahead, new PlaneGeometry(1.1, 1.1), glow, lights, LAYER.DETAIL);
   return { parts: out, bridges: bridges.map((b) => b.s), oncoming: new Oncoming(scene, c, rng.fork('oncoming'), shapes, solid, glow) };
 }

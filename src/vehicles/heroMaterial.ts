@@ -40,6 +40,27 @@ const FIXED: Partial<Record<Zone, [color: number, ...surface: [number, number, n
   mirror: [0xc4ccd4, 0.04, 1, 0, 0],
 };
 
+type Surface = [roughness: number, metalness: number, clearcoat: number, flake: number];
+const zoneColor = new Color();
+
+export const liveryIndex = (config: VehicleConfig): number => LIVERIES.indexOf(config.livery);
+
+/** Calls back with the colour and surface of every zone of a car. The colour object is reused. */
+export function paintZones(config: VehicleConfig, set: (zone: number, color: Color, surface: Surface) => void): void {
+  ZONES.forEach((zone, i) => {
+    const fixed = FIXED[zone];
+    let surface: Surface = fixed ? [fixed[1], fixed[2], fixed[3], fixed[4]] : [0.5, 0, 0, 0];
+    zoneColor.set(fixed?.[0] ?? 0x808080);
+    if (zone === 'primary' || zone === 'secondary' || zone === 'accent' || zone === 'trim') {
+      zoneColor.set(config.paint[zone].color);
+      surface = FINISH[config.paint[zone].finish];
+    } else if (zone === 'tail') zoneColor.set(config.lights);
+    else if (zone === 'glow') zoneColor.set(config.glow);
+    else if (zone === 'accent2') zoneColor.set(config.paint.primary.color);
+    set(i, zoneColor, surface);
+  });
+}
+
 export interface HeroUniforms {
   readonly uZoneColor: IUniform<Color[]>;
   readonly uZoneSurface: IUniform<Vector4[]>;
@@ -432,8 +453,8 @@ export interface HeroMaterials {
 
 export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMaterials {
   const uniforms: HeroUniforms = {
-    uZoneColor: { value: ZONES.map((zone) => new Color(FIXED[zone]?.[0] ?? 0x808080)) },
-    uZoneSurface: { value: ZONES.map((zone) => new Vector4(...(FIXED[zone]?.slice(1) as [number, number, number, number] | undefined ?? [0.5, 0, 0, 0]))) },
+    uZoneColor: { value: ZONES.map(() => new Color()) },
+    uZoneSurface: { value: ZONES.map(() => new Vector4()) },
     uZoneLight: { value: [5, 4, 6, 6, 0.8, 0] },
     uWear: { value: 0 },
     uDamage: { value: 0 },
@@ -452,7 +473,6 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
     'fixed',
   );
   const glass = ctx.surfaces.standard({ roughness: 0.05, transparent: true, opacity: 0.8, depthWrite: false }, 'none', glassExtension(uniforms.uStudio), 'fixed');
-  const zoneColor = (zone: Zone) => uniforms.uZoneColor.value[ZONES.indexOf(zone)]!;
 
   return {
     body,
@@ -460,16 +480,149 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
     glass,
     uniforms,
     apply(config) {
-      for (const zone of ['primary', 'secondary', 'accent', 'trim'] as const) {
-        zoneColor(zone).set(config.paint[zone].color);
-        uniforms.uZoneSurface.value[ZONES.indexOf(zone)]!.set(...FINISH[config.paint[zone].finish]);
-      }
-      zoneColor('tail').set(config.lights);
-      zoneColor('glow').set(config.glow);
-      zoneColor('accent2').set(config.paint.primary.color);
+      paintZones(config, (zone, color, surface) => {
+        uniforms.uZoneColor.value[zone]!.copy(color);
+        uniforms.uZoneSurface.value[zone]!.set(...surface);
+      });
       glass.color.set(config.glass);
       uniforms.uWear.value = config.wear;
-      uniforms.uLivery.value = LIVERIES.indexOf(config.livery);
+      uniforms.uLivery.value = liveryIndex(config);
     },
+  };
+}
+
+/* ---------- Rivals: the same paint, with everything that differs per car read from a texture ---------- */
+
+/**
+ * Columns of the fleet texture, one row per car: a colour per zone, then a surface per zone, then
+ * lights 0-3 | lights 4-5, wear, damage | brake heat, snow, livery, opacity | glass colour.
+ */
+export const FLEET = { surface: ZONES.length, lights: 2 * ZONES.length, glass: 2 * ZONES.length + 3, width: 2 * ZONES.length + 4 } as const;
+
+const FLEET_READ = /* glsl */ `
+flat varying float vRival;
+uniform highp sampler2D uFleet;
+vec4 fleetAt(int column) { return texelFetch(uFleet, ivec2(column, int(vRival + 0.5)), 0); }
+float fleetLight(int i) { return i < 4 ? fleetAt(${FLEET.lights})[i] : fleetAt(${FLEET.lights + 1})[i - 4]; }
+`;
+
+/** Turns the player's shader into one that looks up its car. */
+function fromFleet(code: string): string {
+  return code
+    .replace(/^uniform \w+ (uZoneColor|uZoneSurface|uZoneLight|uWear|uDamage|uBrakeHeat|uSnow|uLivery)\b.*$/gm, '')
+    .replace(/uZoneColor\[([^\]]+)\]/g, 'fleetAt($1).rgb')
+    .replace(/uZoneSurface\[([^\]]+)\]/g, `fleetAt(${FLEET.surface} + $1)`)
+    .replace(/uZoneLight\[([^\]]+)\]/g, 'fleetLight($1)')
+    .replace(/\buWear\b/g, `fleetAt(${FLEET.lights + 1}).z`)
+    .replace(/\buDamage\b/g, `fleetAt(${FLEET.lights + 1}).w`)
+    .replace(/\buBrakeHeat\b/g, `fleetAt(${FLEET.lights + 2}).x`)
+    .replace(/\buSnow\b/g, `fleetAt(${FLEET.lights + 2}).y`)
+    .replace(/\buLivery\b/g, `fleetAt(${FLEET.lights + 2}).z`)
+    // The road turns and tilts the car after this shader's own vertex code; vNormal has that already.
+    .replace(/normalize\(vStreetNormal\)/g, 'normalize(inverseTransformDirection(vNormal, viewMatrix))');
+}
+
+/** Leaves out pixels. Only for ghosts: a shader with `discard` makes the GPU shade hidden surfaces too, on every car that uses it. */
+const SEE_THROUGH = `#include <color_fragment>
+if (nsrHash(gl_FragCoord.xy) > fleetAt(${FLEET.lights + 2}).w) discard;`;
+
+/** aHub: centre of the wheel in the car, and its side: 1 right, -1 left, doubled for calipers, 0 for the body. aTurn: steer, camber, spin. */
+const RIVAL_VERTEX = /* glsl */ `
+attribute float aCar;
+attribute vec4 aHub;
+attribute vec3 aTurn;
+flat varying float vRival;
+vec3 onWheel(vec3 p) {
+  if (aHub.w == 0.0) return p;
+  float side = sign(aHub.w);
+  if (abs(aHub.w) > 1.5) p.x *= side;
+  else {
+    p.xz *= side;
+    float c = cos(aTurn.z), s = -sin(aTurn.z);
+    p.yz = vec2(c * p.y - s * p.z, s * p.y + c * p.z);
+  }
+  float a = -side * aTurn.y;
+  p.xy = vec2(cos(a) * p.x - sin(a) * p.y, sin(a) * p.x + cos(a) * p.y);
+  float b = -aTurn.x;
+  p.xz = vec2(cos(b) * p.x + sin(b) * p.z, cos(b) * p.z - sin(b) * p.x);
+  return p;
+}
+`;
+
+function rivalVertex(shader: string, tiles: readonly [number, number] | null): string {
+  const part = tiles
+    ? `vPart = (uv + vec2(mod(aCar, ${tiles[0]}.0), floor(aCar / ${tiles[0]}.0))) / vec2(${tiles[0]}.0, ${tiles[1]}.0);`
+    : 'vPart = uv;';
+  return (
+    VERTEX_HEAD.replace('uniform mat4 uCarInverse;\n', '') + RIVAL_VERTEX +
+    shader
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = onWheel(objectNormal);')
+      .replace('#include <begin_vertex>', VERTEX_BODY
+        .replace('vPart = uv;', part)
+        .replace('vPlace = (uCarInverse * modelMatrix * vec4(position, 1.0)).xyz;', 'vRival = aCar;\ntransformed = onWheel(transformed) + aHub.xyz;\nvPlace = transformed;')
+        .replace('vStreetNormal = mat3(modelMatrix) * normal;', 'vStreetNormal = normal;'))
+  );
+}
+
+/**
+ * The same paint for cars that cover few pixels, and for the mirror, which blurs them: one octave of noise instead of
+ * three, no scratches or dents, and one look at the street instead of three.
+ */
+function lighter(code: string): string {
+  const swap = (text: string, from: RegExp, to: string): string => {
+    if (!from.test(text)) throw new Error(`heroMaterial.ts: the light paint no longer finds ${from}`);
+    return text.replace(from, to);
+  };
+  let out = swap(code, /return carNoise\(p\) \* 0\.55 \+ [^;]+;/, 'return 0.5 + (carNoise(p) - 0.5) * 0.8;');
+  out = swap(out, /float scratch = carScratch\([^;]+;/, 'float scratch = 0.0;');
+  out = swap(out, /vec3 lacquer = streetReflection\([^;]+;/, 'vec3 lacquer = base;');
+  return swap(out, /vec3 around = streetReflection\([^;]+;/, 'vec3 around = base;');
+}
+
+export interface RivalMaterials {
+  readonly body: MeshStandardMaterial;
+  /** For cars further away and for the mirror. */
+  readonly light: MeshStandardMaterial;
+  readonly ghost: MeshStandardMaterial;
+  readonly decals: MeshStandardMaterial;
+  readonly glass: MeshStandardMaterial;
+}
+
+export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Texture, tiles: readonly [columns: number, rows: number]): RivalMaterials {
+  const uniforms = { uFleet: { value: fleet }, uDecals: { value: atlas }, uStudio: { value: 0 } };
+  const paint = (decal: boolean, light = false, ghost = false): SurfaceExtension => ({
+    key: decal ? 'rival-decal' : ghost ? 'rival-ghost' : light ? 'rival-light' : 'rival-body',
+    ownLights: true,
+    patch(shader) {
+      const own = { uniforms: {}, vertexShader: '', fragmentShader: shader.fragmentShader };
+      if (light) own.fragmentShader = own.fragmentShader.replace('#include <normal_fragment_maps>', '');
+      extension({} as HeroUniforms, decal).patch(own);
+      if (light) own.fragmentShader = lighter(own.fragmentShader);
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = rivalVertex(shader.vertexShader, decal ? tiles : null);
+      const code = fromFleet(own.fragmentShader);
+      shader.fragmentShader = FLEET_READ + (ghost ? code.replace('#include <color_fragment>', SEE_THROUGH) : code);
+    },
+  });
+  const pane: SurfaceExtension = {
+    key: 'rival-glass',
+    patch(shader) {
+      const own = { uniforms: {}, vertexShader: '', fragmentShader: shader.fragmentShader };
+      glassExtension(uniforms.uStudio).patch(own);
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = rivalVertex(shader.vertexShader, null);
+      shader.fragmentShader = FLEET_READ + fromFleet(own.fragmentShader)
+        .replace('#include <roughnessmap_fragment>', `diffuseColor.rgb = fleetAt(${FLEET.glass}).rgb;\n#include <roughnessmap_fragment>`);
+    },
+  };
+  return {
+    body: ctx.surfaces.standard({ roughness: 1, metalness: 0, side: DoubleSide }, 'surface', paint(false), 'vehicle'),
+    light: ctx.surfaces.standard({ roughness: 1, metalness: 0, side: DoubleSide }, 'surface', paint(false, true), 'vehicle'),
+    ghost: ctx.surfaces.standard({ roughness: 1, metalness: 0, side: DoubleSide }, 'surface', paint(false, true, true), 'vehicle'),
+    decals: ctx.surfaces.standard(
+      { roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 },
+      'surface', paint(true), 'vehicle',
+    ),
+    glass: ctx.surfaces.standard({ roughness: 0.05, transparent: true, opacity: 0.8, depthWrite: false }, 'none', pane, 'vehicle'),
   };
 }
