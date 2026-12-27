@@ -87,11 +87,11 @@ def main():
                 vehicle = module.build(spec, lod)
                 objects, wheels = vehicle.objects()
                 if lod == 1:
-                    rest, lamps = kit.split_lights(objects)
-                    objects = [kit.decimate([rest], LOD1_TRIANGLES), lamps, *wheels]
+                    rest, lamps, heads = kit.split_lights(objects)
+                    objects = [ob for ob in (kit.decimate([rest], LOD1_TRIANGLES), lamps, heads, *wheels) if ob]
                 if lod == 2:
-                    rest, lamps = kit.split_lights(objects)
-                    objects = [kit.decimate([rest], LOD2_TRIANGLES), kit.decimate([lamps], LOD2_LAMPS), *wheels]
+                    rest, lamps, heads = kit.split_lights(objects)
+                    objects = [ob for ob in (kit.decimate([rest], LOD2_TRIANGLES), kit.decimate([lamps], LOD2_LAMPS), heads, *wheels) if ob]
                 meshes[f'{name}_{lod}'] = kit.finish(objects)
                 if vehicle.glass:
                     meshes[f'{name}_{lod}_glass'] = kit.finish(vehicle.glass, bake=False)
