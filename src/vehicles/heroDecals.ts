@@ -4,6 +4,9 @@ import layout from './heroDecals.json';
 
 type Cell = keyof typeof layout.cells;
 
+/** The #07 has the plate of the reel's car; every other number gets one of its own. */
+const plate = (number: string): string => (number === '07' ? 'KV 0719' : `KV ${number.padStart(2, '0')}${10 + ((Number(number) * 37 + 23) % 90)}`);
+
 /**
  * Lettering for one car, `size` pixels square from the origin of the canvas. All names are invented.
  * Cells and placements are in heroDecals.json, which the Blender script reads too.
@@ -59,7 +62,7 @@ export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, s
       g.strokeStyle = g.fillStyle = '#20302a';
       g.lineWidth = 6;
       g.strokeRect(12, 12, w - 24, h - 24);
-      text('KV 0719', 'bold 92px "Bahnschrift", "Consolas", monospace', w / 2, h / 2 + 14, w - 60, 'center');
+      text(plate(config.number), 'bold 92px "Bahnschrift", "Consolas", monospace', w / 2, h / 2 + 14, w - 60, 'center');
       smallPrint(140, 26, 100, 1);
       for (const x of [30, w - 30]) {
         g.beginPath();
