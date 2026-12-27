@@ -105,6 +105,7 @@ kbd {
 
 /* What to press, during the first run. */
 .driving-hint { position: absolute; left: var(--edge); bottom: 3.6vh; display: flex; gap: var(--s1) var(--s3); transition: opacity var(--move); text-shadow: 0 0 calc(6 * var(--u)) #000; }
+.driving-hint[data-text] { flex-wrap: wrap; max-width: calc(100vw - 2 * var(--edge)); }
 .driving-hint[data-off] { opacity: 0; }
 .driving-hint span { display: flex; align-items: center; gap: calc(6 * var(--u)); white-space: nowrap; }
 
@@ -260,7 +261,7 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
 .garage-side { position: absolute; right: var(--edge); bottom: 12vh; width: calc(480 * var(--u)); max-width: calc(100vw - 2 * var(--edge)); pointer-events: none; }
 .garage-side .buy { flex-direction: row; justify-content: space-between; align-items: baseline; pointer-events: auto; margin: var(--s1) 0 0; padding: calc(12 * var(--u)) var(--s3); width: 100%; background: var(--panel); }
 .stats { padding: var(--s2) var(--s3); background: var(--panel); }
-.credits { position: fixed; top: 7vh; right: var(--edge); margin: 0; font-size: calc(26 * var(--u)); font-weight: 700; }
+.credits { position: fixed; top: 6vh; right: var(--edge); margin: 0; padding: 0.15em 0.5em; background: var(--panel); font-size: calc(26 * var(--u)); font-weight: 700; }
 .stats i { font-style: normal; color: rgb(255 255 255 / 0.66); }
 .better { color: var(--yellow); }
 .worse { color: var(--ember); }
@@ -308,7 +309,7 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
   .menu::before { background: linear-gradient(rgb(5 7 9 / 0.84) 30%, rgb(5 7 9 / 0.76) 40%, rgb(5 7 9 / 0.24) 52%, rgb(5 7 9 / 0.4) 62%, rgb(5 7 9 / 0.88) 76%); }
   .screen { padding-block: 7vh 11vh; }
   .hints { right: auto; left: var(--edge); bottom: 5vh; }
-  .driving-hint { display: grid; grid-template-columns: repeat(3, auto); bottom: 4vh; }
+  .driving-hint:not([data-text]) { display: grid; grid-template-columns: repeat(3, auto); bottom: 4vh; }
 }
 /* Touch and small windows: larger targets, no key hints. */
 @media (pointer: coarse) { .hints { display: none; } .item { padding-block: calc(13 * var(--u)); } }

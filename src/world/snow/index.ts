@@ -66,27 +66,22 @@ export function createWorld(ctx: GameContext): WorldModule {
   sky.uniforms.uAir.value = environment.fog.color;
   sky.uniforms.uAirSun.value = environment.fog.sunColor;
 
-  let hour = EVENING;
-  function set(next: Hour): void {
-    hour = next;
-    environment.sun.color.setRGB(...next.light);
-    environment.sun.intensity = next.power;
-    environment.sun.shafts = next.shafts;
-    environment.fog.color.setRGB(...next.air);
-    environment.fog.sunColor.setRGB(...next.airSun);
-    environment.fog.density = next.density;
-    environment.lightIntensity = next.sky;
-    environment.exposure = next.exposure;
-    environment.grade = next.grade;
-    environment.night = next.night;
-    sun.uGlowColor.value.setRGB(...next.glow);
-    sky.uniforms.uSunLight.value.copy(environment.sun.color).multiplyScalar(next.power);
-    sky.uniforms.uSkyLight.value.setRGB(...next.skyLight);
-    sky.uniforms.uDark.value = next.night;
-  }
-  // Evening is this map's own time, unless someone asked for another.
-  if (!new URLSearchParams(location.search).has('time')) ctx.settings.timeOfDay = 'dusk';
-  set(EVENING);
+  // Evening is this map's own time. Chosen in the menu, which loads the page with it.
+  const hour = new URLSearchParams(location.search).get('weather') === 'night' ? NIGHT : EVENING;
+  environment.sun.color.setRGB(...hour.light);
+  environment.sun.intensity = hour.power;
+  environment.sun.shafts = hour.shafts;
+  environment.fog.color.setRGB(...hour.air);
+  environment.fog.sunColor.setRGB(...hour.airSun);
+  environment.fog.density = hour.density;
+  environment.lightIntensity = hour.sky;
+  environment.exposure = hour.exposure;
+  environment.grade = hour.grade;
+  environment.night = hour.night;
+  sun.uGlowColor.value.setRGB(...hour.glow);
+  sky.uniforms.uSunLight.value.copy(environment.sun.color).multiplyScalar(hour.power);
+  sky.uniforms.uSkyLight.value.setRGB(...hour.skyLight);
+  sky.uniforms.uDark.value = hour.night;
 
   const movers = [
     createGround(ctx, field, sun, groundTextures),
@@ -104,8 +99,6 @@ export function createWorld(ctx: GameContext): WorldModule {
       const { s } = lerpState(frame.sim.player, frame.alpha);
       ctx.track.sample(s, here);
       // The road is always straight ahead at the player, so the world around it turns the other way.
-      const wanted = ctx.settings.timeOfDay === 'night' ? NIGHT : EVENING;
-      if (wanted !== hour) set(wanted);
       const turn = hour.turn - here.heading;
       direction.set(Math.sin(turn) * Math.cos(hour.height), Math.sin(hour.height), -Math.cos(turn) * Math.cos(hour.height));
       environment.skyTurn = -turn;
