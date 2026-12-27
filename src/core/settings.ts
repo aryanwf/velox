@@ -3,7 +3,7 @@ import type { Preferences } from './preferences';
 export const WEATHERS = ['clear', 'drizzle', 'rain', 'storm'] as const;
 export type Weather = (typeof WEATHERS)[number];
 
-export const TIMES_OF_DAY = ['dusk', 'night', 'dawn'] as const;
+export const TIMES_OF_DAY = ['night', 'dawn', 'day', 'dusk'] as const;
 export type TimeOfDay = (typeof TIMES_OF_DAY)[number];
 
 /**
