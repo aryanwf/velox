@@ -195,14 +195,18 @@ export class Simulation implements SimState {
   }
 
   /** What a racer knows about the road: the shared racing line, driven with this car, these tyres and this courage. */
+  /** Finding it takes about a tenth of a second, so it is asked for once while the game loads. */
+  opponentsLine(track: Track): RacingLine {
+    return (this.raceLine ??= new RacingLine(track, { ...LAP_CAR, clearance: RACE_CLEARANCE }));
+  }
+
   private routeFor({ style, spec = H7 }: RivalOptions): Route {
     const { track } = this.road;
     if (!track) return { lanes: this.lanes, speed: this.corners };
     const grip = this.gripOf(spec, this.compoundFor(spec, 'street'));
     const lift = spec.aero.frontLift + spec.aero.rearLift;
     // Opponents keep further from the walls than the line drawn for the player, because nobody follows it exactly.
-    this.raceLine ??= new RacingLine(track, { ...LAP_CAR, clearance: RACE_CLEARANCE });
-    const line = this.raceLine.for({
+    const line = this.opponentsLine(track).for({
       grip: (grip / 9.81) * style.skill,
       power: (enginePower(spec) * 0.85) / spec.mass,
       brakes: grip * style.skill * 0.85,
