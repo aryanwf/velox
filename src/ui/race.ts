@@ -108,8 +108,13 @@ export function eventsScreen(host: MenuHost, plan: Plan): Screen {
   return {
     el: h('section', { class: 'screen wide', 'aria-label': 'Choose a route' }, header, body),
     open() {
-      tabs = new Tabs();
       const routes = plan.map ? routesOf(plan.map, view) : [];
+      // A tab that was clicked keeps the focus, and no line below it has said yet what this route is.
+      tabs = new Tabs((name) => {
+        const route = routes.find((t) => t.name === name);
+        const first = route && offersOn(route, view)[0];
+        if (first) describe(first);
+      });
       for (const track of routes) tabs.add(track.name, h('nav', { class: 'list events' }, ...offersOn(track, view).map(line)));
       header.replaceChildren(heading(plan.map?.name ?? ''), tabs.bar);
       body.replaceChildren(tabs.body, detail);

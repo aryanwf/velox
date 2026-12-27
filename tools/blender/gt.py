@@ -190,14 +190,23 @@ def face(end, rows, shares, wide, keep):
 def build_front(part):
     rows = ((.640, 0), (.626, .016), (.556, .050), (.505, .080), (.478, .098), (.290, .104), (.262, .100), (.205, .088), (.160, .030))
     grid = face(-1, rows, (0, .30, .55, .74, .93, 1), .800, .478)
+    # The openings lean: narrower at the foot, wider at the brow.
+    for i, j, dx in ((4, 2, .020), (5, 2, -.045), (4, 3, -.015), (5, 3, .040), (4, 4, .010), (5, 4, -.022)):
+        x, y, z = grid[i][j]
+        grid[i][j] = (x + dx, y, z)
 
     def ids(i, j):
         if i == 1 and 2 <= j <= 3:
-            return None  # lamps
+            return "lens"
         if i == 4 and (j <= 1 or j == 3):
             return None  # mouth and side intakes
         return "lip" if i >= 7 else "shell"
-    panels, _ = cage(grid, ids, crease_rows={1: .5, 2: .7, 3: .2, 4: .85, 5: .85, 7: .8}, crease_cols={2: .6, 3: .6, 4: .7}, level=2)
+    panels, _ = cage(grid, ids, crease_rows={1: .5, 2: .7, 3: .2, 4: .85, 5: .85, 7: .8}, crease_cols={2: lambda i: .6 if i < 3 else .35, 3: .35, 4: lambda i: .7 if i < 3 else .4}, level=2)
+    # A clear lens, flush with the metal around it.
+    lens = panels["lens"]
+    c.flip_to(lens, (0, 0, -1))
+    bmesh.ops.inset_region(lens, faces=lens.faces[:], thickness=.0015, use_boundary=True)
+    c.new_object("lens", lens, CHROME, part="glass")
     for key, zone in (("shell", "primary"), ("lip", "trim")):
         c.flip_to(panels[key], (0, 0, -1))
         panel("nose" + key, panels[key], zone, part, gap=.0006, thick=.045, edge=.003)
@@ -217,13 +226,14 @@ def build_front(part):
             low, high = (keep + (y - keep) * (SHELL.end_height(-1, x) - keep) / (top - keep) for y in (.556, .626))
             return low, high, nose(x)
         spots = [.455 + k * .0265 for k in range(7)]
-        strip(f"lampbed{side}", [(side * x, sum(at(x)[:2]) / 2, at(x)[2] + .032) for x in spots], (0, 1, 0), .085, "rubber", depth=.010, depth_dir=(0, 0, 1))
-        strip(f"blade{side}", [(side * x, at(x)[1] - .012, at(x)[2] + .006) for x in spots], (0, 1, 0), .007, "head", depth=.016, depth_dir=(0, 0, 1))
+        strip(f"lampbed{side}", [(side * x, sum(at(x)[:2]) / 2, at(x)[2] + .032) for x in spots], (0, 1, 0), .085, CHROME, depth=.010, depth_dir=(0, 0, 1))
+        strip(f"housing{side}", [(side * x, at(x)[0] + .004, at(x)[2] - .004) for x in spots], (0, 1, 0), .006, "steel", depth=.034, depth_dir=(0, 0, 1))
+        strip(f"blade{side}", [(side * x, at(x)[1] - .012, at(x)[2] - .002) for x in spots], (0, 1, 0), .010, "head", depth=.024, depth_dir=(0, 0, 1))
         for k, x in enumerate((.500, .553, .606)):
             low, high, z = at(x)
-            r = .0145
-            lathe(f"lens{side}{k}", [(r + .004, .024), (r + .004, -.002), (r, -.004)], (side * x, low + .023, z + .014), CHROME, axis="z", segments=24)
-            lathe(f"lensglass{side}{k}", [(r, .002), (r * .7, -.004), (0, -.007)], (side * x, low + .023, z + .014), "head", axis="z", segments=20)
+            r = .0185
+            lathe(f"lens{side}{k}", [(r + .004, .024), (r + .004, -.002), (r, -.004)], (side * x, low + .026, z + .008), CHROME, axis="z", segments=24)
+            lathe(f"lensglass{side}{k}", [(r, .002), (r * .7, -.004), (0, -.007)], (side * x, low + .026, z + .008), "head", axis="z", segments=20)
         strip(f"blinker{side}", [(side * x, at(x)[0] + .020, at(x)[2] + .010) for x in (.650, .685, .715)], (0, 1, 0), .012, "amber", depth=.014, depth_dir=(0, 0, 1))
         for k in range(3):
             strip(f"intakefin{side}{k}", [(side * x, .335 + k * .040, nose(x) - .055) for x in (.60, .66, .74)], (0, 1, 0), .006, "trim", part, depth=.040, depth_dir=(0, 0, 1))
