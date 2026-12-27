@@ -6,6 +6,7 @@ import { CAMERA_VIEWS, type Assists } from '../core/preferences';
 import { TRACKS } from '../core/tracks';
 import { PHOTO_RANGE, type EventInfo, type Figure, type GameUi, type MapMarker, type RaceSetup, type ResultsView, type SessionView, type UiView, type PhotoSettings } from '../core/ui';
 import { bonusOf, gainOf, lockOf, mostHelp, reward } from './career/career';
+import type { MusicControls } from './audio';
 import { createGarage } from './career/garage';
 import { createDashboard } from './dashboard';
 import { DIFFICULTIES, EVENTS, MODES, TRACK_INFOS } from './events';
@@ -57,7 +58,7 @@ const surfaceOf = (map: MapId, road: RoadCondition): string => (map === 'snow' |
 
 /** Runs the modes and events and keeps the view for UI: what is on, what it tracks, how it ended. */
 /** `prepareRoad` puts the chosen weather on the road, before each run. */
-export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: () => RoadCondition): Session {
+export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: () => RoadCondition, music: MusicControls | null = null): Session {
   const save = loadSave();
   const { track } = ctx;
   let surface = surfaceOf(track.map, prepareRoad());
@@ -117,6 +118,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     results: null as ResultsView | null,
     garage: garage.view,
     photoCamera,
+    music: music?.view ?? null,
     get photo() {
       return photo && sim.mode === 'paused';
     },
@@ -406,6 +408,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         // Without opponents their difficulty is worth nothing.
         return def ? bonusOf(def.opponents > 0 ? difficultyId : null, def.rules(ghosts).memory ? assists : { ...assists, rewind: 'on' }) : null;
       },
+      ...(music ? { nextTrack: () => music.skip() } : {}),
       ...garage.actions,
       ...saveFiles(save, ctx.preferences),
     },

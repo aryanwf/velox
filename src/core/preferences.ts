@@ -1,4 +1,5 @@
 import type { QualityName } from './config';
+import { MUSIC_CHOICES, type MusicChoice } from './music';
 
 /** The player's choices, kept in this browser. Saves of races and cars belong to Gameplay and live elsewhere. */
 
@@ -7,7 +8,7 @@ const STORE = 'nsr-preferences';
 
 /** Held or pressed while driving. Steering on a gamepad is always the left stick or the d-pad. */
 export const KEY_ACTIONS = [
-  'throttle', 'brake', 'left', 'right', 'handbrake', 'shiftUp', 'shiftDown', 'clutch', 'camera', 'lookBack', 'rewind', 'recover', 'pause', 'boost', 'frameRate',
+  'throttle', 'brake', 'left', 'right', 'handbrake', 'shiftUp', 'shiftDown', 'clutch', 'camera', 'lookBack', 'rewind', 'recover', 'pause', 'boost', 'frameRate', 'nextTrack',
 ] as const;
 export type KeyAction = (typeof KEY_ACTIONS)[number];
 export const PAD_ACTIONS = [
@@ -36,6 +37,7 @@ export const defaultKeys = (): KeyBindings => ({
   pause: ['Escape', 'KeyP'],
   boost: ['ShiftLeft', 'ShiftRight'],
   frameRate: ['KeyI'],
+  nextTrack: ['KeyN'],
 });
 
 export const defaultPad = (): PadBindings => ({
@@ -84,6 +86,7 @@ export interface Preferences {
   reducedMotion: 'system' | 'on' | 'off';
   /** 0..1 each */
   volume: Record<Volume, number>;
+  music: MusicChoice;
   assists: Assists;
   cameraView: CameraView;
   frameRate: FrameRateShown;
@@ -117,6 +120,7 @@ export function defaultPreferences(): Preferences {
     dynamicResolution: true,
     reducedMotion: 'system',
     volume: { master: 0.8, engine: 0.8, effects: 0.8, ambience: 0.8, music: 0.6 },
+    music: 'drive',
     assists: {
       abs: 'on', traction: 'on', stability: 'on', braking: 'off', steering: 'assisted', line: 'braking', gearbox: 'automatic', damage: 'looks', rewind: 'on',
     },
@@ -159,6 +163,7 @@ export function parsePreferences(input: unknown): Preferences {
   for (const key of ['steeringSensitivity', 'steeringCurve', 'vibration'] as const) out[key] = between(raw[key], 1, out[key]);
   out.cameraView = oneOf(raw['cameraView'], CAMERA_VIEWS, out.cameraView);
   out.frameRate = oneOf(raw['frameRate'], FRAME_RATES, out.frameRate);
+  out.music = oneOf(raw['music'], MUSIC_CHOICES, out.music);
   const assists = record(raw['assists']);
   for (const name of Object.keys(ASSISTS) as Assist[]) {
     (out.assists as Record<Assist, string>)[name] = oneOf(assists[name], ASSISTS[name] as readonly string[], out.assists[name]);

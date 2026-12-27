@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Five music tracks that follow the drive
+
+28 December 2026, 00:35
+
+![Sound settings with the volume sliders and the new choice Music track, set to To fit the drive, over a wet city street at night](images/progress/music-tracks.webp)
+
+The single night-drive loop has given way to five tracks: Warm Bay for the menus, Sodium Rain for the city, Fourth Lane for the motorway, Hoarfrost for the snow and Searchlight for the police. Each runs for more than two minutes before it repeats. Layers come in with speed, more in a chase and on the last lap, and drop away in a pause. Settings, Sound has the choice of track or shuffle, and N or the pause menu skips on. Nobody has listened to the music yet: it was checked by measurements only. The picture was taken on the server, which has no graphics card.
+
 ## A one-click speed test
 
 27 December 2026, 23:50

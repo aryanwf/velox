@@ -1,0 +1,22 @@
+/* Below the plate with the speed, and in a menu above the key hints. */
+.now-playing {
+  position: absolute;
+  z-index: 2;
+  right: var(--edge);
+  bottom: 6vh;
+  font-size: calc(22 * var(--u));
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 0 calc(6 * var(--u)) #000, 0 calc(1 * var(--u)) calc(3 * var(--u)) rgb(0 0 0 / 0.8);
+  pointer-events: none;
+  transition: opacity var(--move);
+}
+.now-playing small { margin-right: 0.6em; font-size: 0.75em; font-weight: 500; color: var(--text-soft); }
+.now-playing[data-off] { opacity: 0; }
+.now-playing[data-menu] { bottom: calc(6vh + 44 * var(--u)); }
+
+@media (orientation: portrait) {
+  .now-playing { bottom: 8.4vh; }
+  .now-playing[data-menu] { bottom: calc(5vh + 44 * var(--u)); }
+}
