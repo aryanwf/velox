@@ -49,6 +49,8 @@ export const MODES = [
 /** What opponents have fitted, by step of the career. */
 const CLUB: Fitted = { engine: 'street', tyres: 'wide', weight: 'light' };
 const WORKS: Fitted = { engine: 'race', gearbox: 'race', differential: 'sport', tyres: 'wide', brakes: 'race', suspension: 'race', weight: 'lighter', aero: 'race' };
+/** For the finals on Ringway: with race engines on its long straights nobody could catch them with the kits a player has by then. */
+const NIGHT: Fitted = { ...WORKS, engine: 'sport', weight: 'light', aero: 'street' };
 
 /** The same on every circuit; `par` is a good lap in the stock car. */
 const trial = (trackId: string, name: string, par: number, minutes: number): EventDef => ({
@@ -82,7 +84,7 @@ const ALL: readonly EventDef[] = [
   {
     id: 'ringway-finals', name: 'Ringway Night Finals', summary: 'Four laps, the fastest field in the city.',
     modeId: 'race', trackId: 'ringway', laps: 4, opponents: 7, ...pay(8.3, 3), reputation: 400,
-    rules: () => race({ laps: 4, opponents: 7, traffic: 0, kit: WORKS }),
+    rules: () => race({ laps: 4, opponents: 7, traffic: 0, kit: NIGHT }),
   },
   trial('ringway', 'Ringway time trial', 126, 6.2),
   {
