@@ -5,6 +5,7 @@ import type { SessionView, TyreView } from '../core/ui';
 import { Digits, Flag, h, Reading, Ticks } from './dom';
 import { clock, delta, lapTime, longDistance, speedUnit, speedValue, thousands } from './format';
 import { keyLabel, padLabel, VIEW_NAMES } from './labels';
+import { Stuck } from './stuck';
 import { TrackMap } from './trackMap';
 import './hud.css';
 
@@ -135,9 +136,10 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   /* Middle: only for a moment, or when something is wrong */
   const call = h('div', { class: 'hud-call' });
   const big = h('div', { class: 'hud-big' });
-  const rewindKey = h('kbd');
-  const rewindText = document.createTextNode('');
-  const prompt = h('div', { class: 'hud-prompt' }, rewindKey, rewindText);
+  const promptKey = h('kbd');
+  const promptText = document.createTextNode('');
+  const prompt = h('div', { class: 'hud-prompt' }, promptKey, promptText);
+  const stuck = new Stuck();
 
   hud.append(speedBlock, placeBlock, clockBlock, scoreBlock, stateBlock, call, big, prompt, bustRow);
   root.append(hud);
@@ -354,16 +356,24 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     hidden.bust.set(bust <= 0);
     bustTicks.set(bust);
 
+    if (!session || session.grid || startsIn > 0) stuck.reset();
+    // The throttle is what reaches the engine: open in reverse as well, and never quite shut by traction control.
+    const { time, player } = sim;
+    const helpless = session !== null && !session.grid && startsIn === 0 && stuck.update(time, player.s, player.x, player.throttle > 0.02 && !player.handbrake);
     const rewind = session?.rewind;
-    const wanted = rewind?.active === true || rewind?.suggested === true;
-    hidden.prompt.set(!wanted);
-    if (!rewind || !wanted) return;
-    const text = `${rewind.active ? 'Let go to drive on from here' : 'Hold to rewind'}${rewind.left === null ? '' : `, ${rewind.left} left`}`;
+    const back = rewind?.active === true || rewind?.suggested === true;
+    // Not over the warning of an arrest, which stands in the same place.
+    const reset = !back && helpless && bust <= 0 && (onPad || preferences.keys.recover.length > 0);
+    hidden.prompt.set(!back && !reset);
+    if (!back && !reset) return;
+    const action = back ? 'rewind' : 'recover';
+    const left = rewind?.left ?? null;
+    const text = reset ? 'Stuck? Reset the car' : `${rewind?.active ? 'Let go to drive on from here' : 'Hold to rewind'}${left === null ? '' : `, ${left} left`}`;
     const id = onPad ? `${text} pad` : text;
     if (id === shownPrompt) return;
     shownPrompt = id;
-    rewindKey.textContent = onPad ? padLabel(preferences.pad.rewind) : keyLabel(preferences.keys.rewind[0] ?? 'No key');
-    rewindText.data = text;
+    promptKey.textContent = onPad ? padLabel(preferences.pad[action]) : keyLabel(preferences.keys[action][0] ?? 'No key');
+    promptText.data = text;
   }
 
   return {

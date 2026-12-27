@@ -1,5 +1,6 @@
 import type { GraphicsSettings, PhotoLook } from '../core/settings';
 import { PHOTO_RANGE, type PhotoSettings } from '../core/ui';
+import { keyButton } from './bar';
 import { choice, stepper } from './controls';
 import { h } from './dom';
 import { reach } from './garage';
@@ -46,16 +47,12 @@ export function photoScreen(host: MenuHost, graphics: GraphicsSettings, calm: ()
     el.toggleAttribute('data-hidden', on);
     document.body.style.cursor = on ? 'none' : '';
   };
-  const button = (name: keyof typeof SHORTCUTS, text: string, run: () => void) => {
-    const key = h('kbd');
-    const line = h('button', { type: 'button', class: 'photo-button' }, key, text);
-    line.addEventListener('click', run);
-    return { line, name: () => (key.textContent = host.onPad ? padLabel(SHORTCUTS[name].button) : keyLabel(SHORTCUTS[name].key)) };
-  };
+  const button = (name: keyof typeof SHORTCUTS, text: string, run: () => void) =>
+    keyButton(text, () => (host.onPad ? padLabel(SHORTCUTS[name].button) : keyLabel(SHORTCUTS[name].key)), run);
   const buttons = [button('save', 'Save picture', take), button('hide', 'Hide everything', () => hide(!hidden)), button('leave', 'Back', () => host.back())];
 
-  const bar = h('div', { class: 'photo-bar' }, ...controls.map((c) => c.el), h('div', { class: 'photo-buttons' }, ...buttons.map((b) => b.line)));
-  const el = h('section', { class: 'screen photo', 'aria-label': 'Photo', 'data-row': '' }, flash, bar);
+  const bar = h('div', { class: 'bar' }, ...controls.map((c) => c.el), h('div', { class: 'bar-buttons' }, ...buttons.map((b) => b.el)));
+  const el = h('section', { class: 'screen with-bar photo', 'aria-label': 'Photo', 'data-row': '' }, flash, bar);
 
   // A tap brings the bar back; a drag still turns the camera.
   let from = { x: 0, y: 0 };
@@ -100,7 +97,7 @@ export function photoScreen(host: MenuHost, graphics: GraphicsSettings, calm: ()
       } else return false;
       return true;
     },
-    deviceChanged: () => buttons.forEach((b) => b.name()),
+    deviceChanged: () => buttons.forEach((b) => b.rename()),
     // The wheel and the shoulder buttons change the values as well.
     update() {
       const { distance, lens, tilt: turned } = now();

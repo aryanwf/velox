@@ -6,9 +6,9 @@ The snowy conifers of the snow map, moved to `src/world/shared/` so that the Hig
 - `batch.ts`: the instanced mesh that is filled again as the player moves, and a loader for the geometry in GLB files.
 - `surfaces.depth()`: a depth material that is placed along the road like the visible one, for maps with shadows. Shadow lookups now happen where a surface is drawn. `LAYER.SHADOW_ONLY` is for cheap stand-ins that only the sun sees.
 
-![The trees on the snow map](images/2026-12-27-conifers.webp)
+![The stage as it looks today](images/2026-12-28-frozen-lake-stage.webp)
 
-*Impostors from 95 m on, flat shadow cards from 60 m on.*
+*Picture replaced on 28 December, when the stage was redesigned. The text describes the earlier state.*
 
 ## State
 

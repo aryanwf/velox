@@ -78,15 +78,15 @@ export function createRain(ctx: GameContext, particles: Particles): (frame: Fram
       void main() {
         float shape = (1.0 - vAcross.x * vAcross.x) * smoothstep(0.0, 0.25, vAcross.y) * smoothstep(1.0, 0.6, vAcross.y);
         // Drops in front of the bright end of the street catch its light.
-        vec3 color = mix(vec3(0.34, 0.4, 0.42), vec3(1.5, 1.2, 0.85), vGlow);
+        vec3 color = mix(vec3(0.34, 0.4, 0.47), vec3(1.05, 1.2, 1.38), vGlow);
         gl_FragColor = vec4(color, 0.6 * shape * vAlpha * softness(0.3));
       }
     `,
   });
   return ({ sim }) => {
     const { player, feel } = sim;
-    // Footage of rain at speed shows less rush than the numbers say, because the nearest drops blur away.
-    uRush.value = player.speed * (0.22 + 0.38 * feel.speed);
+    // Less than the real speed: at 200 km/h every drop would be a line across the whole picture, and the road could not be read.
+    uRush.value = player.speed * (0.26 + 0.3 * feel.speed);
     uOpen.value = 0.021 + 0.007 * feel.speed;
   };
 }
