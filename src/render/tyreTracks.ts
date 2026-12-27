@@ -53,7 +53,8 @@ export class TyreTracks {
 
   update({ sim, alpha, dt }: FrameInfo, playerSpec: VehicleSpec): void {
     this.wipe(Math.floor((sim.player.s + AHEAD) / ROW));
-    this.dry(Math.min(dt, 0.1));
+    // Nothing dries in a paused game, although its frames go on.
+    this.dry(sim.mode === 'paused' ? 0 : Math.min(dt, 0.1));
     this.drive(-1, sim.player, playerSpec, alpha, (i) => slipOf(sim.player.wheels[i]));
     for (const car of sim.traffic) {
       const away = car.s - sim.player.s;
