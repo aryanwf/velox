@@ -46,9 +46,15 @@ interface Driver {
  * Share of the grip that opponents use at a level from 0 to 1, before talent and form. An average player uses about 0.63:
  * that is among the first three on the easiest level and mid-field on the standard one. Only the top level is near the limit.
  */
-const paceOf = (level: number) => 0.477 - 0.067 * level + 0.345 * level * level;
+const paceOf = (level: number) => 0.471 - 0.013 * level + 0.262 * level * level;
 /** Fastest they go on a straight, m/s: on wide open roads the bends alone would make no difference between the levels. */
-const boldnessOf = (level: number) => 48 + 47 * level * level;
+const boldnessOf = (level: number, traffic: boolean) => (traffic ? 46.6 - 34.9 * level + 71.3 * level * level : 55.2 - 16.7 * level + 56.5 * level * level);
+/** Room wanted in traffic: on the lower levels they overtake with care, or everybody would be held up alike. */
+const careOf = (level: number) => 1.7 - 0.7 * level;
+/** Where the player starts, 0 in front: at the back, and third on the two upper levels, where nobody could win from there. */
+const startOf = (level: number, opponents: number) => (level < 0.7 ? opponents : Math.min(2, opponents));
+/** How much of a driver's talent shows. More, and the best one drives away while the player is still among the last. */
+const TALENT = 0.6;
 /** How much more often they lose their attention on the lower levels. */
 const slipsOf = (level: number) => 2.2 - 1.7 * level;
 
@@ -179,16 +185,17 @@ export function race(format: RaceFormat): Rules {
       bestSectors = [];
       const rng = new Rng(seed).fork('race');
       const field = DRIVERS.slice(0, format.opponents);
-      // The best start in front, and the player from the back.
-      const last = track.gridSlot(field.length);
+      // The best start in front.
+      const place = startOf(level, field.length);
+      const last = track.gridSlot(place);
       sim.reset(seed, { ...last, speed: 0, traffic: format.traffic });
       sim.held = true;
       sim.me.pilot.finish = parking(0);
       entries = [{ name: 'You', car: sim.dynamics.spec.name, player: true, s: last.s, counter: new LapCounter(track), lapStart: 0, bestLap: null, lastLap: null, finished: null }];
       field.forEach((driver, i) => {
-        const slot = track.gridSlot(i);
+        const slot = track.gridSlot(i < place ? i : i + 1);
         const form = rng.range(-0.015, 0.015);
-        const style: PilotStyle = { pace: boldnessOf(level), caution: driver.caution, skill: paceOf(level) + (format.ease ?? 0) + driver.talent + form, slips: driver.slips * slipsOf(level), seed: seed * 31 + i };
+        const style: PilotStyle = { pace: boldnessOf(level, format.traffic > 0), caution: driver.caution * (format.traffic > 0 ? careOf(level) : 1), skill: paceOf(level) + (format.ease ?? 0) + driver.talent * TALENT + form, slips: driver.slips * slipsOf(level), seed: seed * 31 + i };
         const { model, name: car, spec: stock } = carOf(models[i % models.length]!);
         const { spec } = fit(stock, format.kit ?? {});
         const { pilot } = sim.addRival({ name: driver.name, kind: 'racer', style, spec, config: look(driver, model, i) }, slot.s, slot.x, 0).racer;
