@@ -168,7 +168,8 @@ if (behind.z > 0.0) {
   // Below the horizon lies the road. It throws the street back upside down: blurred, stretched towards the viewer,
   // strongest at a flat angle, and far better when it is wet. One look at the street serves both halves.
   float down = smoothstep(0.004, -0.022, behind.y);
-  vec3 toStreet = nsrStraighten(normalize(vec3(behind.x, mix(behind.y, -behind.y * 0.55 + 0.012, down), behind.z)));
+  // Never below the horizon: nsrStreet() dims what it is asked for there, which drew dark dashes along it.
+  vec3 toStreet = nsrStraighten(normalize(vec3(behind.x, max(mix(behind.y, -behind.y * 0.55 + 0.012, down), 0.0), behind.z)));
   vec4 street = nsrStreet(toStreet, 0.30 * down * smoothstep(0.0, -0.10, behind.y) + 0.06 * down);
   float flatness = exp(min(behind.y, 0.0) * 7.0);
   vec3 asphalt = vec3(0.016, 0.018, 0.022) + street.rgb * mix(0.05, 0.16 + 0.42 * flatness, uWetness);
