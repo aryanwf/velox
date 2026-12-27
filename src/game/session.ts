@@ -131,7 +131,10 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
   const markers: Mutable<MapMarker>[] = [];
   const rewind = new Rewind(sim);
   const recording = new Recording(sim);
-  const replay = new Replay(sim, recording);
+  const replay = new Replay(sim, recording, (hit) => ctx.bus.emit('game:contact', hit));
+  ctx.bus.on('game:contact', (hit) => {
+    if (!replay.active && view.session && !view.session.grid) recording.touch(hit);
+  });
   let replayCamera = 0;
   /** When the player last crashed or spun, in simulation time. */
   let troubled = -Infinity;

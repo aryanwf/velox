@@ -1,3 +1,4 @@
+import type { GameEvents } from '../core/events';
 import type { PlayerState, TrafficCarState, VehicleState } from '../core/types';
 import { Snapshot } from './rewind';
 import type { Simulation } from './simulation';
@@ -5,6 +6,8 @@ import type { Simulation } from './simulation';
 /** Steps between two frames, 15 a second, and the longest recording: ten minutes. */
 const EVERY = 8;
 const MOST = 9000;
+/** Cars that rub along a wall touch it at every step. */
+const MOST_HITS = 20_000;
 /** A car that jumps further than this between two frames has been put somewhere else. */
 const JUMP = 40;
 
@@ -23,6 +26,8 @@ export class Recording {
   private readonly frames: Float32Array[] = [];
   private cars: Car[] = [];
   private steps = 0;
+  /** Contacts, for the sparks and the noise, with the step they came in. */
+  private hits: { readonly step: number; readonly hit: GameEvents['game:contact'] }[] = [];
   /** False once cars came or went: such a run cannot be shown. */
   private whole = true;
 
@@ -35,6 +40,7 @@ export class Recording {
 
   clear(): void {
     this.frames.length = this.steps = 0;
+    this.hits = [];
     this.cars = this.present();
     this.whole = true;
   }
@@ -66,10 +72,21 @@ export class Recording {
     this.frames.push(frame);
   }
 
+  /** Whenever cars touch something during a run. */
+  touch(hit: GameEvents['game:contact']): void {
+    if (this.whole && this.hits.length < MOST_HITS) this.hits.push({ step: this.steps, hit });
+  }
+
+  /** What was touched between two times, seconds. */
+  between(from: number, to: number): GameEvents['game:contact'][] {
+    return this.hits.filter(({ step }) => step >= from * 120 && step < to * 120).map(({ hit }) => hit);
+  }
+
   /** The player has gone back in time by so many steps: that part never happened. */
   cut(steps: number): void {
     this.steps = Math.max(0, this.steps - steps);
     this.frames.length = Math.min(this.frames.length, Math.ceil(this.steps / EVERY));
+    this.hits = this.hits.filter(({ step }) => step < this.steps);
   }
 
   /** Puts everybody where they were at a time of the recording. */
@@ -111,6 +128,8 @@ export class Replay {
   constructor(
     private readonly sim: Simulation,
     readonly recording: Recording,
+    /** Told about every contact as it is shown again. */
+    private readonly touched: (hit: GameEvents['game:contact']) => void = () => {},
   ) {}
 
   get active(): boolean {
@@ -135,7 +154,9 @@ export class Replay {
   /** Instead of a simulation step. Starts over at the end. */
   step(real: number): void {
     const dt = this.paused ? 0 : real * this.speed;
+    const before = this.now;
     this.now = (this.now + dt) % this.recording.seconds;
+    if (this.now > before) this.recording.between(before, this.now).forEach(this.touched);
     this.recording.show(this.now);
     const { camera, player } = this.sim;
     Object.assign(camera, { prevX: camera.x, prevYaw: camera.yaw, prevPull: camera.pull, prevShake: 0, shake: 0 });

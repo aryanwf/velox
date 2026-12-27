@@ -1,8 +1,8 @@
 import { lerpState, type FrameInfo, type GameContext } from '../core/types';
 
-/** Metres between two cameras beside the road, and how far before the next one the picture changes. */
-const APART = 150;
-const EARLY = 55;
+/** Metres between two cameras beside the road, and how far before the next one the picture changes. Close enough that rain and mist do not hide the cars. */
+const APART = 80;
+const EARLY = 32;
 /** Heights in turn, metres: at the barrier, by a person, from a post. */
 const HEIGHTS = [0.9, 1.7, 5.5, 1.3, 3.4] as const;
 /** Metres of road in the picture around the car, and the lenses, degrees. */
@@ -15,7 +15,7 @@ export function placeRoadside(ctx: GameContext, frame: FrameInfo): void {
   const { player } = frame.sim;
   const { s, x } = lerpState(player, frame.alpha);
   const number = Math.floor((s + EARLY) / APART);
-  const at = number * APART + 25;
+  const at = number * APART + 14;
   const side = number % 2 === 0 ? 1 : -1;
   // Just inside the barrier, where nothing stands in the way.
   const from = { x: track.edge(at, side) + side * Math.max(0.3, track.runoff - 0.5), y: 0, z: space.toZ(at) };
