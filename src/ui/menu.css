@@ -23,12 +23,14 @@
 .screen h1, .screen h2 { margin: 0; font-weight: 700; letter-spacing: -0.025em; }
 /* One word per line. */
 .screen h1 { font-size: var(--t-title); line-height: 0.92; width: min-content; margin-left: -0.05em; }
+/* The name is one short word and the one thing on its two screens, so it is set larger than any other title. */
+.title h1, #boot:not([data-journey]) h1 { font-size: var(--t-name); margin-left: -0.015em; }
 .heading { font-size: calc(58 * var(--u)); line-height: 1; }
 
-.tail-light { display: grid; grid-template-columns: auto auto; justify-content: space-between; row-gap: calc(8 * var(--u)); width: calc(2.83 * var(--t-title)); margin-top: var(--s3); color: var(--text); }
+.tail-light { display: grid; grid-template-columns: auto auto; justify-content: space-between; row-gap: calc(8 * var(--u)); width: calc(2.47 * var(--t-name)); margin-top: var(--s3); color: var(--text); }
 /* As wide as the word above it. The line fills together with the ticks. */
 .tail-light::before { content: ''; grid-column: 1 / 3; height: max(2px, calc(3 * var(--u))); background: linear-gradient(90deg, currentColor calc(100% * var(--share, 1)), rgb(255 255 255 / 0.24) 0); }
-.tail-light .ticks { color: inherit; height: calc(16 * var(--u)); }
+.tail-light .ticks { --pitch: round(0.077 * var(--t-name), 1px); --tick: round(up, 0.031 * var(--t-name), 1px); color: inherit; height: calc(0.16 * var(--t-name)); }
 
 .list { display: flex; flex-direction: column; align-items: flex-start; }
 
@@ -372,6 +374,12 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
   .menu::before { background: linear-gradient(rgb(5 7 9 / 0.84) 30%, rgb(5 7 9 / 0.76) 40%, rgb(5 7 9 / 0.24) 52%, rgb(5 7 9 / 0.4) 62%, rgb(5 7 9 / 0.88) 76%); }
   .screen { padding-block: 7vh 11vh; }
   .hints { right: auto; left: var(--edge); bottom: 5vh; }
+  /* No free corner beside the name here, and short windows have no free room at all: the warning and the credits link
+     take their place in the list of things that scroll, which ends above the key hints. */
+  .title { bottom: calc(5vh + 32 * var(--u)); padding-bottom: 2vh; }
+  .title .chip-line { position: relative; inset: auto; width: auto; margin-bottom: auto; }
+  .title > div { order: 1; margin-top: auto; }
+  .title .credits-link { position: static; order: 2; align-self: flex-end; margin-top: calc(-1 * var(--s3)); }
   .driving-hint:not([data-text]) { display: grid; grid-template-columns: repeat(3, auto); bottom: 4vh; }
 }
 /* Touch and small windows: larger targets, no key hints. */

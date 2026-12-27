@@ -19,7 +19,7 @@ export function savePage(host: MenuHost): Control | null {
   const save = item('Save to file', () => {
     const url = URL.createObjectURL(new Blob([exportSave()], { type: 'application/json' }));
     const day = new Date().toLocaleDateString('sv-SE');
-    h('a', { href: url, download: `neon-street-racer-${day}.json` }).click();
+    h('a', { href: url, download: `velox-${day}.json` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
     close();
     said.textContent = 'The file is with your downloads.';

@@ -48,7 +48,7 @@ sources: list[dict] = []
 def fetch(url: str, filename: str) -> bytes:
     path = cache / filename
     if not path.exists():
-        request = urllib.request.Request(url, headers={'User-Agent': 'neon-street-racer-pack/1.0'})
+        request = urllib.request.Request(url, headers={'User-Agent': 'velox-pack/1.0'})
         with urllib.request.urlopen(request, timeout=240) as response:
             path.write_bytes(response.read())
     return path.read_bytes()
