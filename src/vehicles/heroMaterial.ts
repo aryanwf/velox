@@ -326,7 +326,11 @@ if (uSnow > 0.0 && zone != ${ZONES.indexOf('interior')} && zone != ${ZONES.index
   float cake = max(thrown, settled) * 0.82 + 0.7 * (big - 0.5) + 1.5 * (patches - 0.5) + 0.7 * (fine - 0.5) + 0.35 * seam;
   // Lamps melt it, the plate gets wiped, turning tyres throw it off.
   cake -= zone >= ${FIRST_LIGHT} && zone < ${FIRST_LIGHT + 5} ? 0.42 : zone == ${ZONES.indexOf('plate')} ? 0.25 : zone == 6 || zone == ${ZONES.indexOf('rim')} ? 0.30 : 0.0;
-  float snow = smoothstep(1.0 - uSnow * 0.95, 1.12 - uSnow * 0.95, cake) * smoothstep(0.0, 0.08, uSnow);
+  // Packed in the middle, crumbling at the edge, with a film of powder around it. Crumbs fade out before they get smaller than a pixel.
+  vec3 crumbStep = fwidth(vCar);
+  float crumbs = mix(carNoise(vCar * 75.0), 0.5, smoothstep(0.004, 0.012, max(crumbStep.x, max(crumbStep.y, crumbStep.z))));
+  float over = cake - 1.0 + uSnow * 0.95;
+  float snow = max(smoothstep(0.0, 0.30, over + 0.28 * (crumbs - 0.5)), 0.55 * smoothstep(-0.40, 0.12, over) * (0.35 + 0.65 * crumbs)) * smoothstep(0.0, 0.08, uSnow);
   carBase = mix(carBase, vec3(0.78, 0.82, 0.88) * (0.86 + 0.2 * fine), snow);
   carSurface = mix(carSurface, vec4(0.92, 0.0, 0.0, 0.0), snow);
   carGlow *= 1.0 - 0.75 * snow;
@@ -608,6 +612,7 @@ export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Te
   const uniforms = { uFleet: { value: fleet }, uDecals: { value: atlas }, uStudio: { value: 0 } };
   const paint = (decal: boolean, light = false, ghost = false): SurfaceExtension => ({
     key: decal ? 'rival-decal' : ghost ? 'rival-ghost' : light ? 'rival-light' : 'rival-body',
+    ownLights: true,
     patch(shader) {
       const own = { uniforms: {}, vertexShader: '', fragmentShader: shader.fragmentShader };
       if (light) own.fragmentShader = own.fragmentShader.replace('#include <normal_fragment_maps>', '');
