@@ -2,9 +2,9 @@ import { Group, Mesh, type Material, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LAYER } from '../core/stages';
-import type { AttachPoint, PlayerState, Vec3, VehicleSpec } from '../core/types';
+import type { PlayerState, Vec3, VehicleSpec } from '../core/types';
 import type { PartSlot, VehicleConfig, VehicleModelId } from '../core/vehicleConfig';
-import { PLAYER_SPECS } from '../core/vehicleSpecs';
+import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
 import h7Url from './assets/h7.glb?url';
 import hatchUrl from './assets/hatch.glb?url';
 import muscleUrl from './assets/muscle.glb?url';
@@ -26,8 +26,13 @@ const SNOW_BUILDS = 1000;
 /** Snow on a car after so many metres of snow road, 0..1. */
 export const snowAfter = (metres: number): number => SNOW_AT_START + (SNOW_FULL - SNOW_AT_START) * Math.min(1, Math.max(0, metres) / SNOW_BUILDS);
 
-/** For uTail in heroMaterial.ts: half width, height and place of the light bar. */
-export const tailOf = ({ tail_R: [x, y, z] }: Readonly<Record<AttachPoint, Vec3>>): [number, number, number] => [x + 0.09, y + 0.03, z + 0.03];
+/** How far from the middle the tail lamps begin; 0 for one light from side to side. */
+const TAIL_FROM: Readonly<Record<BuiltModel, number>> = { h7: 0.46, hatch: 0.5, muscle: 0.55, rally: 0.45, gt: 0 };
+/** For uTail in heroMaterial.ts: outer edge, height and place of the tail lamps, and their inner edge. */
+export const tailOf = (id: BuiltModel): [number, number, number, number] => {
+  const [x, y, z] = PLAYER_ATTACH[id].tail_R;
+  return [x + 0.09, y + 0.03, z + 0.03, TAIL_FROM[id]];
+};
 
 /** Mud flaps hang behind the wheel. The wind pushes them back and shakes them; radians. */
 export const flapPlace = ([x, y, z]: Vec3, radius: number): [number, number, number] => [x, y + 0.08, z + radius + 0.055];
