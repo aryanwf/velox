@@ -13,7 +13,7 @@ describe('Session', () => {
     actions.enter!({ modeId: event.modeId, eventId: event.id, difficultyId: 'steady' } as Parameters<NonNullable<typeof actions.enter>>[0]);
     expect(view.session?.modeId).toBe(event.modeId);
     // Opponents only drive cars that can be drawn.
-    if (event.id === 'whitepine-rally') expect(sim.rivals.map((r) => r.config.model)).toEqual([carOf('hatch').model, 'h7', carOf('hatch').model]);
+    if (event.id === 'whitepine-rally') expect(sim.rivals.map((r) => r.config.model)).toEqual(Array(3).fill(carOf('hatch').model));
     expect(view.garage.cars.map((c) => c.model)).toEqual(CARS.filter((c) => c.modelled).map((c) => c.model));
     if (view.session!.grid) actions.launch!();
     expect(view.session!.grid).toBeNull();

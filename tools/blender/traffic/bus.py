@@ -2,7 +2,7 @@
 import math
 
 from common import Vehicle, above, back, back_line, both, nose, nose_line, side_line, sides
-from kit import curve, loft, prism, rect, ribbon, rounded, symmetric
+from kit import curve, prism, rect, ribbon, rounded, symmetric
 
 STATIONS = [-5.5, -5.38, -5.0, -4.2, -3.0, -1.5, 0.0, 1.5, 3.0, 4.2, 4.9, 5.3, 5.5]
 
@@ -34,8 +34,8 @@ def build(spec, lod):
     v = Vehicle(spec, lod)
     d, near = v.d, v.near
     low, high = v.bounds
-    s = v.shell(*loft(STATIONS, LINES, rear_shape, front_shape, creases={'floorE': 0.6, 'belt': 0.5, 'sill': 0.4}, ring_creases={0: 0.3, 12: 0.2},
-                      level=v.level, bounds=(low, (high[0], high[1], 3.24))))
+    s = v.body(STATIONS, LINES, rear_shape, front_shape, creases={'floorE': 0.6, 'belt': 0.5, 'sill': 0.4}, ring_creases={0: 0.3, 12: 0.2},
+                      boxy=True, bounds=(low, (high[0], high[1], 3.24)))
     # Continuous dark glazing band with the panes cut into it.
     s.carve(sides(rounded([(-5.05, 1.44), (4.98, 1.44), (4.90, 2.74), (-5.05, 2.74)], 0.09), 0.8), 0.003, 'gloss')
     if near:

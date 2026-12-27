@@ -2,7 +2,7 @@ import { finishLine } from '../../core/finishLine';
 import { Rng } from '../../core/rng';
 import type { Track } from '../../core/track';
 import type { Entrant } from '../../core/ui';
-import { defaultVehicleConfig, type HexColor, type VehicleConfig, type VehicleModelId } from '../../core/vehicleConfig';
+import { defaultVehicleConfig, RALLY_RIVALS, type HexColor, type VehicleConfig, type VehicleModelId } from '../../core/vehicleConfig';
 import { carOf } from '../car/cars';
 import { fit, type Fitted } from '../career/upgrades';
 import type { PilotStyle } from '../pilot';
@@ -59,13 +59,18 @@ const DRIVERS: readonly Driver[] = [
   { name: 'Pike Moreau', number: '52', color: '#5a3b7a', glow: '#c79bff', talent: -0.06, caution: 1, slips: 0.9 },
 ];
 
-function look({ number, color, glow }: Driver, model: VehicleModelId): VehicleConfig {
+function look({ number, color, glow }: Driver, model: VehicleModelId, place: number): VehicleConfig {
   const config = defaultVehicleConfig(model);
+  config.number = number;
+  if (model === 'hatch') {
+    // Works cars: the lettering and black parts of the player's hatch, in another colour.
+    config.paint.primary.color = RALLY_RIVALS[place % RALLY_RIVALS.length]!;
+    return config;
+  }
   config.paint.primary = { color, finish: 'gloss' };
   config.paint.secondary = { color, finish: 'gloss' };
   config.livery = 'stripes';
   config.glow = glow;
-  config.number = number;
   config.wear = 0.2;
   return config;
 }
@@ -181,7 +186,7 @@ export function race(format: RaceFormat): Rules {
         const style: PilotStyle = { pace: 95, caution: driver.caution, skill: paceOf(level) + driver.talent + form, slips: driver.slips * slipsOf(level), seed: seed * 31 + i };
         const { model, name: car, spec: stock } = carOf(models[i % models.length]!);
         const { spec } = fit(stock, format.kit ?? {});
-        const { pilot } = sim.addRival({ name: driver.name, kind: 'racer', style, spec, config: look(driver, model) }, slot.s, slot.x, 0).racer;
+        const { pilot } = sim.addRival({ name: driver.name, kind: 'racer', style, spec, config: look(driver, model, i) }, slot.s, slot.x, 0).racer;
         pilot.reaction = rng.range(0.1, 0.6);
         pilot.finish = parking(i + 1);
         entries.push({ name: driver.name, car, player: false, s: slot.s, counter: new LapCounter(track), lapStart: 0, bestLap: null, lastLap: null, finished: null });

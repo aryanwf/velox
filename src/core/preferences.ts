@@ -160,10 +160,16 @@ export function parsePreferences(input: unknown): Preferences {
   // Version 1 had the hovercar's keys, which would now collide with the gears.
   if (raw['version'] !== PREFERENCES_VERSION) return out;
   const keys = record(raw['keys']);
+  const chosen = new Set<KeyAction>();
   for (const action of KEY_ACTIONS) {
     const codes = keys[action];
-    if (Array.isArray(codes) && codes.length > 0 && codes.every((c) => typeof c === 'string')) out.keys[action] = codes.slice(0, 2);
+    if (!Array.isArray(codes) || codes.length === 0 || !codes.every((c) => typeof c === 'string')) continue;
+    out.keys[action] = codes.slice(0, 2);
+    chosen.add(action);
   }
+  // A standard key goes to an action without one only if the player has not given that key to something else.
+  const taken = new Set([...chosen].flatMap((action) => out.keys[action]));
+  for (const action of KEY_ACTIONS) if (!chosen.has(action)) out.keys[action] = out.keys[action].filter((code) => !taken.has(code));
   const pad = record(raw['pad']);
   for (const action of PAD_ACTIONS) {
     const button = pad[action];

@@ -26,6 +26,9 @@ const PAD_RIGHT = 15;
 /** One press, one action: these must not be missed, however short the press. */
 const TAPS = ['shiftUp', 'shiftDown', 'recover'] as const;
 type Tap = (typeof TAPS)[number];
+/** The same for what the picture reads, once per frame. */
+const VIEW_TAPS = ['camera'] as const;
+type ViewTap = (typeof VIEW_TAPS)[number];
 
 /**
  * Keyboard and gamepad, with the player's own bindings. The simulation only ever sees the resulting Controls,
@@ -34,10 +37,13 @@ type Tap = (typeof TAPS)[number];
 export class Input {
   readonly controls = neutral();
   private readonly down = new Set<string>();
+  /** Right stick, -1..1. */
+  readonly look = { x: 0, y: 0 };
   /** Pressed since the last step of the simulation, even if released again already. */
   private readonly tapped = new Set<Tap>();
   /** Buttons that were down at the last look at the gamepad. */
-  private readonly padHeld = new Set<Tap>();
+  private readonly padHeld = new Set<Tap | ViewTap>();
+  private readonly viewTapped = new Set<ViewTap>();
   /** The gamepad was touched last. */
   private usingPad = false;
   private lastRumble = 0;
@@ -55,6 +61,7 @@ export class Input {
       this.usingPad = false;
       this.down.add(e.code);
       for (const tap of TAPS) if (this.preferences.keys[tap].includes(e.code)) this.tapped.add(tap);
+      for (const tap of VIEW_TAPS) if (this.preferences.keys[tap].includes(e.code)) this.viewTapped.add(tap);
       this.refresh();
     });
     target.addEventListener('keyup', (e) => {
@@ -64,6 +71,7 @@ export class Input {
     target.addEventListener('blur', () => {
       this.down.clear();
       this.tapped.clear();
+      this.viewTapped.clear();
       this.refresh();
     });
   }
@@ -83,6 +91,12 @@ export class Input {
     actuator.playEffect(kind as GamepadHapticEffectType, effect).catch(() => {});
   }
 
+  /** Whether the player holds the key or button of an action that only changes the view. */
+  holds(action: 'camera' | 'lookBack' | 'rewind'): boolean {
+    const pad = navigator.getGamepads().find((p) => p?.connected && p.mapping === 'standard');
+    return this.preferences.keys[action].some((code) => this.down.has(code)) || (pad?.buttons[this.preferences.pad[action]]?.pressed ?? false);
+  }
+
   /** Once per rendered frame: gamepads have no events. */
   poll(): void {
     if (navigator.getGamepads().some((p) => p?.connected)) this.refresh();
@@ -93,6 +107,11 @@ export class Input {
     if (this.tapped.size === 0) return;
     this.tapped.clear();
     this.refresh();
+  }
+
+  /** Whether it was pressed since the last call. */
+  took(action: ViewTap): boolean {
+    return this.viewTapped.delete(action);
   }
 
   private action(code: string): KeyAction | undefined {
@@ -118,19 +137,29 @@ export class Input {
     if (travel > 0 || PAD_ACTIONS.some((action) => held(action) > 0.5)) this.usingPad = true;
     // Gentle around the centre, full at the edge. More sensitivity reaches full lock before the end of the travel.
     if (travel > 0) c.steer = Math.sign(stick) * Math.min(1, travel * (0.5 + steeringSensitivity)) ** (1 + 1.4 * steeringCurve);
+    const turned = (v: number) => (Math.abs(v) < 0.18 ? 0 : v);
+    this.look.x = turned(pad.axes[2] ?? 0);
+    this.look.y = turned(pad.axes[3] ?? 0);
     const across = (pad.buttons[PAD_RIGHT]?.value ?? 0) - (pad.buttons[PAD_LEFT]?.value ?? 0);
     if (across !== 0) c.steer = across;
     const pedal = (action: PadAction, dead: number) => Math.max(0, held(action) - dead) / (1 - dead);
     c.throttle = Math.max(c.throttle, pedal('throttle', throttleDeadzone));
     c.brake = Math.max(c.brake, pedal('brake', brakeDeadzone));
     c.handbrake ||= held('handbrake') > 0.5;
-    for (const tap of TAPS) {
+    /** Down now, and whether it went down since the last look. */
+    const press = (tap: Tap | ViewTap): [now: boolean, fresh: boolean] => {
       const now = held(tap) > 0.5;
-      if (now && !this.padHeld.has(tap)) this.tapped.add(tap);
+      const fresh = now && !this.padHeld.has(tap);
       if (now) this.padHeld.add(tap);
       else this.padHeld.delete(tap);
+      return [now, fresh];
+    };
+    for (const tap of TAPS) {
+      const [now, fresh] = press(tap);
+      if (fresh) this.tapped.add(tap);
       c[tap] ||= now || this.tapped.has(tap);
     }
+    for (const tap of VIEW_TAPS) if (press(tap)[1]) this.viewTapped.add(tap);
     c.digital = !this.usingPad || across !== 0;
   }
 }
