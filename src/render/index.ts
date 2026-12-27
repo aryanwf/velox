@@ -52,6 +52,8 @@ export { QUALITY_PRESETS };
 
 /** Light on the edges of a car, as a multiple of the glow of the night sky. */
 const CAR_RIM = 0.9;
+/** Colour of the light from below. */
+const GROUND_BOUNCE = { night: new Color(0x3a3f48), day: new Color(0xa39c90) } as const;
 /** How much snow a tyre throws up and presses down. */
 const LOOSE_SNOW: Partial<Record<SurfaceKind, number>> = { packedSnow: 0.75, deepSnow: 1, ice: 0.3 };
 
@@ -184,6 +186,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     fog.color.set(look.fogColor);
     fog.density = look.fogDensity;
     hemi.intensity = look.hemi;
+    hemi.groundColor.copy(GROUND_BOUNCE.night);
     sun.intensity = look.sun;
     uniforms.uEmissiveScale.value = look.emissive;
     uniforms.uWetness.value = look.wetness;
@@ -210,6 +213,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     scene.environmentIntensity = env.lightIntensity;
     scene.environmentRotation.set(0, env.skyTurn, 0);
     hemi.intensity = env.light ? 0 : env.lightIntensity;
+    // By day the walls near the street live off the light that the road throws back.
+    hemi.groundColor.copy(GROUND_BOUNCE.night).lerp(GROUND_BOUNCE.day, 1 - env.night);
     sun.position.copy(env.sun.direction);
     sun.color.copy(env.sun.color);
     sun.intensity = env.sun.intensity;

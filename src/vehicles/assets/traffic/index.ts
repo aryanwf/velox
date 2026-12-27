@@ -2,6 +2,7 @@ import type { BufferGeometry, Mesh } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import bus from './bus.glb?url';
 import coupe from './coupe.glb?url';
+import police from './police.glb?url';
 import sedan from './sedan.glb?url';
 import suv from './suv.glb?url';
 import truck from './truck.glb?url';
@@ -21,7 +22,7 @@ async function load(url: string): Promise<TrafficModel> {
   return { scale: scene.children[0]!.scale.x, parts };
 }
 
-const files: Record<string, string> = { bus, coupe, sedan, suv, truck, van, wheels };
+const files: Record<string, string> = { bus, coupe, police, sedan, suv, truck, van, wheels };
 
 // Awaited here so that the models exist before createVehicles() runs: a frozen frame is drawn only once.
 export const TRAFFIC_MODELS: Readonly<Record<string, TrafficModel>> = Object.fromEntries(
