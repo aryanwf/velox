@@ -49,12 +49,12 @@ export const sodiumRain: Score = {
   ],
   tension: '0.0.0.0.0.0.0.0.',
   sounds: {
-    pad: { wave: 'sawtooth', level: 0.028, attack: 0.5, decay: 0.6, sustain: 0.85, release: 0.6, cutoff: 900, detune: 12, spread: 0.8 },
-    bass: { wave: 'sawtooth', level: 0.17, attack: 0.008, decay: 0.15, sustain: 0.5, release: 0.06, cutoff: 420, q: 3 },
-    keys: { wave: 'square', level: 0.036, attack: 0.005, decay: 0.12, sustain: 0.12, release: 0.08, cutoff: 1800, echo: 0.45 },
-    melody: { wave: 'sawtooth', level: 0.05, attack: 0.02, decay: 0.3, sustain: 0.65, release: 0.15, cutoff: 2400, detune: 10, spread: 0.3, echo: 0.3 },
+    pad: { wave: 'sawtooth', level: 0.041, attack: 0.5, decay: 0.6, sustain: 0.85, release: 0.6, cutoff: 900, detune: 12, spread: 0.8 },
+    bass: { wave: 'sawtooth', level: 0.246, attack: 0.008, decay: 0.15, sustain: 0.5, release: 0.06, cutoff: 420, q: 3 },
+    keys: { wave: 'square', level: 0.052, attack: 0.005, decay: 0.12, sustain: 0.12, release: 0.08, cutoff: 1800, echo: 0.45 },
+    melody: { wave: 'sawtooth', level: 0.072, attack: 0.02, decay: 0.3, sustain: 0.65, release: 0.15, cutoff: 2400, detune: 10, spread: 0.3, echo: 0.3 },
     tension: { wave: 'square', level: 0.022, attack: 0.004, decay: 0.05, sustain: 0, release: 0.05, cutoff: 1400 },
   },
-  kit: { drums: 0.6, beat: 0.8 },
+  kit: { drums: 0.51, beat: 0.68 },
   echo: { steps: 3, feedback: 0.34 },
 };

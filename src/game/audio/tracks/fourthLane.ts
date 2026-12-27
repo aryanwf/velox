@@ -48,12 +48,12 @@ export const fourthLane: Score = {
   ],
   tension: '0.0.0.0.0.0.0.0.',
   sounds: {
-    pad: { wave: 'reed', level: 0.026, attack: 0.2, decay: 0.5, sustain: 0.8, release: 0.4, cutoff: 1500, detune: 11, spread: 0.9 },
-    bass: { wave: 'sawtooth', level: 0.15, attack: 0.006, decay: 0.1, sustain: 0.45, release: 0.05, cutoff: 520, q: 2 },
-    keys: { wave: 'sawtooth', level: 0.032, attack: 0.004, decay: 0.09, sustain: 0.05, release: 0.1, cutoff: 2300, echo: 0.25 },
-    melody: { wave: 'sawtooth', level: 0.04, attack: 0.035, decay: 0.4, sustain: 0.7, release: 0.18, cutoff: 2800, detune: 14, spread: 0.6, echo: 0.3 },
+    pad: { wave: 'reed', level: 0.04, attack: 0.2, decay: 0.5, sustain: 0.8, release: 0.4, cutoff: 1500, detune: 11, spread: 0.9 },
+    bass: { wave: 'sawtooth', level: 0.232, attack: 0.006, decay: 0.1, sustain: 0.45, release: 0.05, cutoff: 520, q: 2 },
+    keys: { wave: 'sawtooth', level: 0.05, attack: 0.004, decay: 0.09, sustain: 0.05, release: 0.1, cutoff: 2300, echo: 0.25 },
+    melody: { wave: 'sawtooth', level: 0.062, attack: 0.035, decay: 0.4, sustain: 0.7, release: 0.18, cutoff: 2800, detune: 14, spread: 0.6, echo: 0.3 },
     tension: { wave: 'square', level: 0.02, attack: 0.004, decay: 0.05, sustain: 0, release: 0.05, cutoff: 1600 },
   },
-  kit: { drums: 0.55, beat: 0.75 },
+  kit: { drums: 0.47, beat: 0.64 },
   echo: { steps: 3, feedback: 0.3 },
 };

@@ -48,12 +48,12 @@ export const hoarfrost: Score = {
   ],
   tension: '0...0...0...0...',
   sounds: {
-    pad: { wave: 'sawtooth', level: 0.024, attack: 1.1, decay: 1, sustain: 0.9, release: 1.4, cutoff: 1100, detune: 16, spread: 1 },
-    bass: { wave: 'sine', level: 0.2, attack: 0.05, decay: 1, sustain: 0.8, release: 0.4, cutoff: 300 },
-    keys: { wave: 'glass', level: 0.045, attack: 0.006, decay: 0.7, sustain: 0, release: 0.6, cutoff: 4000, echo: 0.5 },
-    melody: { wave: 'sine', level: 0.085, attack: 0.006, decay: 1.2, sustain: 0.25, release: 0.9, cutoff: 4500, fm: { ratio: 3.5, index: 0.9, decay: 0.5 }, echo: 0.45 },
+    pad: { wave: 'sawtooth', level: 0.023, attack: 1.1, decay: 1, sustain: 0.9, release: 1.4, cutoff: 1100, detune: 16, spread: 1 },
+    bass: { wave: 'sine', level: 0.19, attack: 0.05, decay: 1, sustain: 0.8, release: 0.4, cutoff: 300 },
+    keys: { wave: 'glass', level: 0.043, attack: 0.006, decay: 0.7, sustain: 0, release: 0.6, cutoff: 4000, echo: 0.5 },
+    melody: { wave: 'sine', level: 0.081, attack: 0.006, decay: 1.2, sustain: 0.25, release: 0.9, cutoff: 4500, fm: { ratio: 3.5, index: 0.9, decay: 0.5 }, echo: 0.45 },
     tension: { wave: 'triangle', level: 0.05, attack: 0.006, decay: 0.16, sustain: 0, release: 0.1, cutoff: 1800 },
   },
-  kit: { drums: 0.45, beat: 0.65 },
+  kit: { drums: 0.43, beat: 0.62 },
   echo: { steps: 6, feedback: 0.4 },
 };

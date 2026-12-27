@@ -50,12 +50,12 @@ export const warmBay: Score = {
   ],
   tension: '1...1...1...1...',
   sounds: {
-    pad: { wave: 'organ', level: 0.034, attack: 0.3, decay: 0.5, sustain: 0.8, release: 0.5, cutoff: 1300, detune: 7, spread: 0.7 },
-    bass: { wave: 'triangle', level: 0.22, attack: 0.012, decay: 0.5, sustain: 0.6, release: 0.12, cutoff: 500 },
-    keys: { wave: 'sine', level: 0.085, attack: 0.006, decay: 0.7, sustain: 0.15, release: 0.3, cutoff: 3000, fm: { ratio: 1, index: 1.3, decay: 0.25 }, echo: 0.2 },
-    melody: { wave: 'reed', level: 0.085, attack: 0.03, decay: 0.4, sustain: 0.7, release: 0.18, cutoff: 1900, detune: 6, echo: 0.3 },
+    pad: { wave: 'organ', level: 0.032, attack: 0.3, decay: 0.5, sustain: 0.8, release: 0.5, cutoff: 1300, detune: 7, spread: 0.7 },
+    bass: { wave: 'triangle', level: 0.209, attack: 0.012, decay: 0.5, sustain: 0.6, release: 0.12, cutoff: 500 },
+    keys: { wave: 'sine', level: 0.081, attack: 0.006, decay: 0.7, sustain: 0.15, release: 0.3, cutoff: 3000, fm: { ratio: 1, index: 1.3, decay: 0.25 }, echo: 0.2 },
+    melody: { wave: 'reed', level: 0.081, attack: 0.03, decay: 0.4, sustain: 0.7, release: 0.18, cutoff: 1900, detune: 6, echo: 0.3 },
     tension: { wave: 'triangle', level: 0.035, attack: 0.005, decay: 0.1, sustain: 0, release: 0.08, cutoff: 2400 },
   },
-  kit: { drums: 0.5, beat: 0.6 },
+  kit: { drums: 0.47, beat: 0.57 },
   echo: { steps: 3, feedback: 0.3 },
 };

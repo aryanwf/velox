@@ -48,12 +48,12 @@ export const searchlight: Score = {
   ],
   tension: '0.0.0.0.0.0.0.0.',
   sounds: {
-    pad: { wave: 'sawtooth', level: 0.026, attack: 0.15, decay: 0.4, sustain: 0.8, release: 0.3, cutoff: 750, detune: 18, spread: 1 },
-    bass: { wave: 'sawtooth', level: 0.14, attack: 0.005, decay: 0.07, sustain: 0.35, release: 0.04, cutoff: 480, q: 6 },
-    keys: { wave: 'reed', level: 0.036, attack: 0.005, decay: 0.12, sustain: 0.15, release: 0.1, cutoff: 1700, echo: 0.3 },
-    melody: { wave: 'square', level: 0.038, attack: 0.012, decay: 0.25, sustain: 0.6, release: 0.09, cutoff: 2300, detune: 9, spread: 0.4, echo: 0.3 },
+    pad: { wave: 'sawtooth', level: 0.04, attack: 0.15, decay: 0.4, sustain: 0.8, release: 0.3, cutoff: 750, detune: 18, spread: 1 },
+    bass: { wave: 'sawtooth', level: 0.217, attack: 0.005, decay: 0.07, sustain: 0.35, release: 0.04, cutoff: 480, q: 6 },
+    keys: { wave: 'reed', level: 0.056, attack: 0.005, decay: 0.12, sustain: 0.15, release: 0.1, cutoff: 1700, echo: 0.3 },
+    melody: { wave: 'square', level: 0.059, attack: 0.012, decay: 0.25, sustain: 0.6, release: 0.09, cutoff: 2300, detune: 9, spread: 0.4, echo: 0.3 },
     tension: { wave: 'sawtooth', level: 0.022, attack: 0.004, decay: 0.04, sustain: 0, release: 0.04, cutoff: 1700 },
   },
-  kit: { drums: 0.55, beat: 0.8 },
+  kit: { drums: 0.47, beat: 0.68 },
   echo: { steps: 3, feedback: 0.32 },
 };

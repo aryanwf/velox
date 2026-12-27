@@ -6,7 +6,7 @@ import type { Synth } from './synth';
 /** Notes that may sound or wait to sound at once; more are left out. */
 export const VOICES = 160;
 /** Volume of all music, set by measuring it against the engine. */
-const LEVEL = 1;
+const LEVEL = 1.3;
 
 /** Plays the notes of the sequencer on Web Audio. */
 export class Music implements Band {
