@@ -1,6 +1,6 @@
 import { ORIGIN_STEP } from '../core/config';
 import type { SurfaceExtension } from '../core/types';
-import { around, bindZones, bindMaterialLayers, CITY_ASIDE, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
+import { around, bindZones, bindMaterialLayers, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
 import type { SurfaceTextures } from './surfaceTextures';
 
 export const PART_ATTRIBUTES = ['aTint'] as const;
@@ -59,15 +59,13 @@ export function partExtension(look: 'clay' | 'pbr', textures: SurfaceTextures): 
         // The same pattern before and after an origin shift.
         partAt.z = mod(partAt.z, ${ORIGIN_STEP.toFixed(1)});
         float partU = abs(vPartNormal.x) > 0.6 ? partAt.z : partAt.x;
-        bool partAside = ${CITY_ASIDE};
-        float partGrime = partAside ? 0.5 : cityNoise(vec2(partU * 3.0, partAt.y * 0.16)) * 0.6 + cityNoise(vec2(partU * 9.0, partAt.y * 0.7)) * 0.4;
+        float partGrime = cityNoise(vec2(partU * 3.0, partAt.y * 0.16)) * 0.6 + cityNoise(vec2(partU * 9.0, partAt.y * 0.7)) * 0.4;
         // Textures are laid on along the axis the surface faces most.
         vec3 partFacing = abs(vPartNormal);
         bool partSide = partFacing.x > max(partFacing.y, partFacing.z);
         bool partTop = !partSide && partFacing.y > partFacing.z;
-        vec2 partBump = vec2(0.0);
-        vec4 partTexture = vec4(1.0, 1.0, 1.0, 0.8);
-        if (!partAside) partTexture = cityMaterial(floor(vPartLayer + 0.5), partSide ? partAt.zy : partTop ? partAt.xz : partAt.xy, partBump);
+        vec2 partBump;
+        vec4 partTexture = cityMaterial(floor(vPartLayer + 0.5), partSide ? partAt.zy : partTop ? partAt.xz : partAt.xy, partBump);
         vec3 partSlope = partSide ? vec3(0.0, partBump.y, partBump.x) : partTop ? vec3(partBump.x, 0.0, partBump.y) : vec3(partBump, 0.0);
         float partMatte = step(vPartGlow, 0.0);
         diffuseColor.rgb *= mix(vec3(1.0), partTexture.rgb * (0.55 + 0.75 * partGrime), partMatte);
