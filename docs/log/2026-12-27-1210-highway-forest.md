@@ -2,8 +2,6 @@
 
 Snow's conifers (#94) on both sides of all 21 km, with clearings, and none on ramps, bridges, services or the road.
 
-![Forest by night, day and dusk](images/2026-12-27-highway-forest.webp)
-
 - **Not `createConifers`**, but its models and materials. That function reaches 680 m on `high`, expects an open route, and copies every visible tree again each 6 m. Here the flat pictures of the whole lap go to the GPU once, in blocks, and are drawn as far as the map goes. Only the models around the player are chosen again every 6 m (`forest.ts`).
 - **Shared code:** `impostorMaterials` takes an optional `clearing`, a circle in which no pictures are drawn because models stand there. It also respects the position of the mesh now, not only of the instance.
 - **Lamps are real lights for cars and trees** (`lamps.ts`): the nearest eight. The road ignores them, as it works out its own light.
