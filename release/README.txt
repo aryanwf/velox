@@ -14,6 +14,10 @@ UPDATE
   Close the game, unpack the new version anywhere, and start it. Your progress is kept.
   It is stored in your browser, so it stays with this browser on this computer. Clearing the browser's data deletes it.
 
+BRING YOUR PROGRESS ALONG
+  In the other copy of the game, open Settings, then Save game, and choose "Save to file".
+  Then open the same page here and choose "Load from file"; your present save is kept as a backup.
+
 IF IT DOES NOT START
   - Keep all files of this folder together.
   - The picture stays black or the game is very slow: turn on hardware acceleration in the browser's settings.

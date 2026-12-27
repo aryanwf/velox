@@ -9,3 +9,5 @@ Independent agent review, by reading, with new tests, on main with the balance. 
 **Good to know:** there is one backup, so loading a second file replaces the backup of the first. Another open tab of the game can still write its own, older save afterwards.
 
 **Not seen in the browser:** restoring the backup.
+
+**PR #170,** two sentences on this in the readme of the release: the names of the page and of both lines are those in the game.
