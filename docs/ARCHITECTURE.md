@@ -320,7 +320,7 @@ Stored rows are limited per day, so the room changes its record and deadline onl
 **The server** (`server/`, Cloudflare, free plan):
 
 - The Worker `nsr-rooms` (`worker/`) hosts one `Room` per room code in a Durable Object, with WebSocket Hibernation. It has no public address. A code without a room stores nothing, not even an alarm.
-- A second object keeps the daily budget (`budget.ts`): it grants new rooms, and rooms report what they used every 2,000 messages or so and on closing. Past 40,000 request units a day (UTC) no room opens, past 60,000 running rooms end with `limit`; 10 rooms at once, 300 a day. These, the allowed origins and the state rate are vars in `wrangler.jsonc`.
+- A second object keeps the daily budget (`budget.ts`): it grants new rooms, and rooms report what they used every 100 units or so (about 2,000 messages) and on closing. Every row written counts as a unit too. Past 40,000 request units a day (UTC) no room opens, past 60,000 running rooms end with `limit`; 10 rooms at once, 300 a day. These, the allowed origins and the state rate are vars in `wrangler.jsonc`.
 - The website passes `/room/<code>` on to it (`pages/`, one Pages Function, bound in production only). `public/_routes.json` keeps every other path a static file, which costs nothing and works when the day's requests are used up.
 - It has its own dependencies and typecheck: `npm ci`, `npm run typecheck` and `npm run test:live` in `server/` (the last drives players against `wrangler dev` on this machine, and needs the game's `npm ci` as well).
 

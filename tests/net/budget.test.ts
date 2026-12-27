@@ -4,28 +4,28 @@ import { ROOM } from '../../server/room';
 
 const NOON = Date.UTC(2026, 11, 27, 12);
 const limits = (more: Partial<Limits> = {}): Limits => ({ ...LIMITS, ...more });
-const nothing = { messages: 0, connections: 0, alarms: 0 };
+const nothing = { messages: 0, connections: 0, alarms: 0, rows: 0 };
 
 describe('The daily budget', () => {
-  it('counts a connection twice, twenty messages once, and every call', () => {
-    expect(unitsOf({ connections: 3, messages: 400, alarms: 2 })).toBe(28);
+  it('counts a connection twice, twenty messages once, every row, and every call with the row it writes', () => {
+    expect(unitsOf({ connections: 3, messages: 400, alarms: 2, rows: 50 })).toBe(78);
     const ledger = newLedger();
     expect(grant(ledger, limits(), 'AAAAAA', NOON)).toBe(true);
-    report(ledger, limits(), 'AAAAAA', { connections: 2, messages: 2000, alarms: 1 }, false, NOON);
-    expect(ledger.units).toBe(1 + 1 + 105);
+    report(ledger, limits(), 'AAAAAA', { connections: 2, messages: 2000, alarms: 1, rows: 30 }, false, NOON);
+    expect(ledger.units).toBe(2 + 2 + 135);
   });
 
   it('opens no new room past its units, and counts the one that asked', () => {
     const ledger = newLedger();
     report(ledger, limits(), 'AAAAAA', { ...nothing, messages: 2000 }, false, NOON);
-    expect(grant(ledger, limits({ newRoomUnits: 103 }), 'BBBBBB', NOON)).toBe(true);
-    expect(grant(ledger, limits({ newRoomUnits: 103 }), 'CCCCCC', NOON)).toBe(false);
-    expect(ledger.units).toBe(101 + 1 + 1 + 2);
+    expect(grant(ledger, limits({ newRoomUnits: 105 }), 'BBBBBB', NOON)).toBe(true);
+    expect(grant(ledger, limits({ newRoomUnits: 105 }), 'CCCCCC', NOON)).toBe(false);
+    expect(ledger.units).toBe(102 + 2 + 2 + 2);
   });
 
   it('says when running rooms have to stop', () => {
     const ledger = newLedger();
-    const tight = limits({ shutdownUnits: 250 });
+    const tight = limits({ shutdownUnits: 260 });
     const messages = { ...nothing, messages: 2000 };
     expect(report(ledger, tight, 'AAAAAA', messages, false, NOON)).toBe(false);
     expect(report(ledger, tight, 'AAAAAA', messages, false, NOON)).toBe(false);
@@ -40,7 +40,7 @@ describe('The daily budget', () => {
     report(ledger, tight, 'AAAAAA', { ...nothing, messages: 2000 }, false, midnight - 1000);
     expect(grant(ledger, tight, 'BBBBBB', midnight - 1)).toBe(false);
     expect(grant(ledger, tight, 'BBBBBB', midnight)).toBe(true);
-    expect([ledger.units, ledger.rooms]).toEqual([1, 1]);
+    expect([ledger.units, ledger.rooms]).toEqual([2, 1]);
     expect(grant(ledger, tight, 'CCCCCC', midnight)).toBe(false);
   });
 

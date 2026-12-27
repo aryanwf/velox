@@ -1,7 +1,7 @@
 /**
  * The Durable Object of one room code: it hosts a `Room` (../room.ts, which says what a host has to do) with WebSocket
  * Hibernation. The record is in storage, what belongs to one connection is attached to its socket, and a car state
- * touches neither storage nor the ledger.
+ * touches neither storage nor the ledger. Every row written is counted for the ledger.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { MAX_MESSAGE, parseClientMessage, type ServerMessage } from '../../src/net/protocol';
@@ -12,6 +12,12 @@ import type { Env } from './env';
 /** Units a room gathers before it tells the ledger: about 2,000 messages. */
 const REPORT_UNITS = 100;
 
+/** What is stored: the record, and what was used and is not yet reported, which sleep must not lose. */
+interface Stored {
+  record: RoomRecord;
+  owed: Tally;
+}
+
 /** What a socket carries through hibernation. */
 interface Saved {
   id: string;
@@ -21,6 +27,7 @@ interface Saved {
 export type RoomStorage = Pick<DurableObjectStorage, 'getAlarm' | 'setAlarm' | 'deleteAll'> & { kv: Pick<SyncKvStorage, 'get' | 'put'> };
 
 const random = () => crypto.getRandomValues(new Uint32Array(1))[0]!;
+const nothing = (): Tally => ({ messages: 0, connections: 0, alarms: 0, rows: 0 });
 const idOf = (socket: WebSocket) => (socket.deserializeAttachment() as Saved | null)?.id;
 const isCreate = (data: string) => {
   const message = data.length <= MAX_MESSAGE ? parseClientMessage(data) : null;
@@ -34,12 +41,13 @@ export class RoomObject extends DurableObject<Env> {
   private made: boolean;
   /** What getAlarm() would say; undefined until asked. */
   private alarmAt: number | null | undefined;
-  /** Alarms, and counts that a failed call did not deliver, for the next report. */
-  private owed: Tally = { messages: 0, connections: 0, alarms: 0 };
+  /** Rows, alarms, and counts that a failed call did not deliver, for the next report. */
+  private owed: Tally;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    const record = this.storage.kv.get<RoomRecord>('room') ?? null;
+    const stored = this.storage.kv.get<Stored>('room');
+    this.owed = stored?.owed ?? nothing();
     const attached: [string, Attachment][] = [];
     for (const socket of ctx.getWebSockets()) {
       if (socket.readyState !== WebSocket.READY_STATE_OPEN) continue;
@@ -51,8 +59,8 @@ export class RoomObject extends DurableObject<Env> {
       this.sockets.set(saved.id, socket);
       attached.push([saved.id, saved.peer]);
     }
-    this.made = record !== null;
-    this.room = this.host(record, attached);
+    this.made = stored !== undefined;
+    this.room = this.host(stored?.record ?? null, attached);
   }
 
   protected get storage(): RoomStorage {
@@ -114,7 +122,7 @@ export class RoomObject extends DurableObject<Env> {
       return this.apply(this.room.disconnect(id, Date.now()));
     }
     await this.apply(this.room.message(id, data, Date.now()), id);
-    if (!this.made) await this.report({ messages: 0, connections: 0 }, true);
+    if (!this.made) await this.report(this.take({ messages: 0, connections: 0 }), true);
   }
 
   private async gone(socket: WebSocket): Promise<void> {
@@ -150,7 +158,8 @@ export class RoomObject extends DurableObject<Env> {
   private store(): void {
     const record = this.room.save();
     if (!record) return;
-    this.storage.kv.put('room', record);
+    this.owed.rows++;
+    this.storage.kv.put('room', { record, owed: this.owed } satisfies Stored);
     this.made = true;
   }
 
@@ -159,18 +168,28 @@ export class RoomObject extends DurableObject<Env> {
     for (const { to, data } of out.send) this.send(to, data);
     for (const id of out.close) this.hangUp(id);
     if (this.room.closed) return this.finish();
-    if (out.changed) this.store();
-    await this.arm(out.deadline);
+    await this.persist(out.changed, out.deadline);
   }
 
-  private async arm(deadline: number | null): Promise<void> {
-    // A room that nobody has made has no deadline, and must leave nothing in storage.
-    if (!this.made || deadline === null) return;
-    if (this.alarmAt === undefined) this.alarmAt = await this.storage.getAlarm();
-    // One that rings early is set again, so a lobby that keeps putting its end off writes no alarm.
-    if (this.alarmAt !== null && deadline >= this.alarmAt) return;
-    this.alarmAt = deadline;
-    await this.storage.setAlarm(deadline);
+  /**
+   * Stores the record when it changed, and moves the alarm only when it has to ring sooner than it is set to: one that
+   * rings early is set again. So a lobby that keeps changing writes one row each time, not two.
+   */
+  private async persist(changed: boolean, deadline: number | null): Promise<void> {
+    // A room that nobody has made stores nothing, and has no deadline.
+    if (!changed && !this.made) return;
+    let sooner = false;
+    if (deadline !== null) {
+      if (this.alarmAt === undefined) this.alarmAt = await this.storage.getAlarm();
+      sooner = this.alarmAt === null || deadline < this.alarmAt;
+    }
+    // Counted before the record is stored, so that the count includes it.
+    if (sooner) this.owed.rows++;
+    if (changed || sooner) this.store();
+    if (sooner) {
+      this.alarmAt = deadline;
+      await this.storage.setAlarm(deadline!);
+    }
   }
 
   /** The room is over: nothing of it stays, and a new one can be made under the same code. */
@@ -181,9 +200,11 @@ export class RoomObject extends DurableObject<Env> {
     this.made = false;
     if (!made) return;
     this.alarmAt = null;
-    // Takes the alarm with it.
+    const tally = this.take(usage);
+    // The record and the alarm.
+    tally.rows += 2;
     await this.storage.deleteAll();
-    await this.report(usage, true);
+    await this.report(tally, true);
   }
 
   /** Reports to the ledger now and then, and ends the room when the day's budget is used up. */
@@ -191,23 +212,29 @@ export class RoomObject extends DurableObject<Env> {
     if (!this.made) return;
     const { messages, connections } = this.room.unreported();
     const { owed, room } = this;
-    if (unitsOf({ messages: messages + owed.messages, connections: connections + owed.connections, alarms: owed.alarms }) < REPORT_UNITS) return;
-    const usage = room.takeUsage();
+    if (unitsOf({ ...owed, messages: messages + owed.messages, connections: connections + owed.connections }) < REPORT_UNITS) return;
+    const usage = this.take(room.takeUsage());
     for (const id of this.sockets.keys()) this.keep(id);
     this.store();
     if ((await this.report(usage, false)) && this.room === room) await this.apply(room.shutdown('limit', Date.now()));
   }
 
-  private async report({ messages, connections }: Usage, closed: boolean): Promise<boolean> {
+  /** Joins the room's counts to the host's own, which start again. */
+  private take({ messages, connections }: Usage): Tally {
     const { owed } = this;
-    this.owed = { messages: 0, connections: 0, alarms: 0 };
-    const tally: Tally = { messages: messages + owed.messages, connections: connections + owed.connections, alarms: owed.alarms };
+    this.owed = nothing();
+    return { ...owed, messages: messages + owed.messages, connections: connections + owed.connections };
+  }
+
+  private async report(tally: Tally, closed: boolean): Promise<boolean> {
     try {
       return await this.ledger.report(this.ctx.id.name!, tally, closed);
     } catch {
       this.owed.messages += tally.messages;
       this.owed.connections += tally.connections;
       this.owed.alarms += tally.alarms;
+      this.owed.rows += tally.rows;
+      if (!closed) this.store();
       return false;
     }
   }

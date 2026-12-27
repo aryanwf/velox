@@ -1,7 +1,8 @@
 /**
  * What the rooms may use of the free allowance in one day (UTC). Counted in request units, to the safe side: two for a
- * WebSocket connection (the request in front and the one to the room), one for 20 incoming messages, one for an alarm
- * and one for a call of this ledger.
+ * WebSocket connection (the request in front and the one to the room), one for 20 incoming messages, one for an alarm,
+ * one for a call of this ledger, and one for every row written, by a room or by this ledger. Rows count because a day
+ * allows as few of them as requests, and no Durable Object of the account starts once they are used up.
  */
 import { ROOM, type Usage } from './room';
 
@@ -18,6 +19,7 @@ export const LIMITS: Readonly<Limits> = { newRoomUnits: 40_000, shutdownUnits: 6
 
 export interface Tally extends Usage {
   alarms: number;
+  rows: number;
 }
 
 export interface Ledger {
@@ -33,11 +35,11 @@ const DAY = 86_400_000;
 /** A room never lasts longer than its lifetime. */
 const LAPSE = ROOM.lifetime + 60_000;
 
-export const unitsOf = ({ connections, messages, alarms }: Tally): number => connections * 2 + messages / 20 + alarms;
+export const unitsOf = ({ connections, messages, alarms, rows }: Tally): number => connections * 2 + messages / 20 + alarms + rows;
 
 export const newLedger = (): Ledger => ({ day: 0, units: 0, rooms: 0, open: {} });
 
-/** Every call starts here: a new day, lapsed rooms, and the call itself. */
+/** Every call starts here: a new day, lapsed rooms, and the call itself: one request, and one row for the ledger. */
 function call(ledger: Ledger, now: number): void {
   const day = Math.floor(now / DAY);
   if (day !== ledger.day) {
@@ -46,7 +48,7 @@ function call(ledger: Ledger, now: number): void {
     ledger.rooms = 0;
   }
   for (const [code, lapses] of Object.entries(ledger.open)) if (now >= lapses) delete ledger.open[code];
-  ledger.units++;
+  ledger.units += 2;
 }
 
 /** Whether the room `code` may be made. */

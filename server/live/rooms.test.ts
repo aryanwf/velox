@@ -20,7 +20,8 @@ interface Counts {
   alarmReads: number;
   grants: number;
   reports: number;
-  reported: { messages: number; connections: number; alarms: number };
+  units: number;
+  reported: { messages: number; connections: number; alarms: number; rows: number };
 }
 
 const counts = async () => (await (await fetch(`http://127.0.0.1:${PORT}/test/counts`)).json()) as Counts;
@@ -359,6 +360,43 @@ describe('Rooms with short timeouts and room for two', () => {
     const late = table.join(code, 'late');
     await until('nothing there', () => late.link.problem !== null);
     expect(late.link.problem).toBe('no-room');
+  });
+});
+
+describe('A player who does nothing but change the lobby', () => {
+  server({ TEST_ROOM: '{"changes":1000000}', NEW_ROOM_UNITS: 300, SHUTDOWN_UNITS: 400 });
+
+  it('is counted by the rows that writes, also across sleep, and shut down long before rows run out', async () => {
+    const [host, guest] = await table.room(2);
+    let ready = false;
+    const toggle = async (times: number) => {
+      for (let i = 0; i < times && !guest!.link.problem; i++) {
+        guest!.session.setReady((ready = !ready));
+        await sleep(10);
+      }
+    };
+    await toggle(60);
+    await sleep(500);
+    const before = await counts();
+    expect(before.puts).toBeGreaterThanOrEqual(60);
+    expect(before.reports).toBe(0);
+    // The alarm stays where it is while the lobby keeps moving its own end further off.
+    expect(before.alarmsSet).toBeLessThanOrEqual(2);
+    // Asleep, what was not yet reported must not be forgotten.
+    const still = table.players.splice(0);
+    await sleep(15_000);
+    table.players.push(...still);
+    await toggle(1000);
+    await until('both are shut down', () => [host!, guest!].every((p) => p.link.problem !== null), 10_000);
+    expect(guest!.link.problem).toBe('limit');
+    await sleep(500);
+    const after = await counts();
+    expect(after.objects).toBeGreaterThan(before.objects);
+    // Every row the room wrote has reached the ledger: the record and the alarm once more for deleting them.
+    expect(after.reported.rows).toBe(after.puts + after.alarmsSet + 2 * after.deletes);
+    expect(after.units).toBeGreaterThanOrEqual(400);
+    expect(after.puts).toBeLessThan(500);
+    console.log(`Shut down after ${after.puts} rows written for the record and ${after.alarmsSet} for the alarm, at ${after.units.toFixed(0)} units`);
   });
 });
 

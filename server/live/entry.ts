@@ -13,7 +13,7 @@ import { RoomObject as Rooms, type RoomStorage } from '../worker/room-object';
 Object.assign(ROOM, JSON.parse((env as { TEST_ROOM?: string }).TEST_ROOM ?? '{}'));
 
 /** One isolate runs every object here, so these are totals. */
-const counts = { objects: 0, puts: 0, alarmsSet: 0, deletes: 0, alarmReads: 0, grants: 0, reports: 0, reported: { messages: 0, connections: 0, alarms: 0 } };
+const counts = { objects: 0, puts: 0, alarmsSet: 0, deletes: 0, alarmReads: 0, grants: 0, reports: 0, units: 0, reported: { messages: 0, connections: 0, alarms: 0, rows: 0 } };
 let ledgerBroken = false;
 
 export class RoomObject extends Rooms {
@@ -40,7 +40,7 @@ export class LedgerObject extends Ledger {
   override grant(code: string): boolean {
     counts.grants++;
     if (ledgerBroken) throw new Error('broken for a test');
-    return super.grant(code);
+    return this.total(super.grant(code));
   }
 
   override report(code: string, tally: Tally, closed: boolean): boolean {
@@ -48,7 +48,14 @@ export class LedgerObject extends Ledger {
     counts.reported.messages += tally.messages;
     counts.reported.connections += tally.connections;
     counts.reported.alarms += tally.alarms;
-    return super.report(code, tally, closed);
+    counts.reported.rows += tally.rows;
+    return this.total(super.report(code, tally, closed));
+  }
+
+  /** Notes what the ledger has counted for the day. */
+  private total(answer: boolean): boolean {
+    counts.units = this.ctx.storage.kv.get<{ units: number }>('ledger')!.units;
+    return answer;
   }
 }
 
