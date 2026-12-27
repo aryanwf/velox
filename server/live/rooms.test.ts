@@ -272,17 +272,6 @@ describe('Rooms', () => {
     expect(host!.session.error).toBeNull();
   });
 
-  it('ask no ledger for a room that is asked for too late', async () => {
-    const before = await counts();
-    const late = await raw('CDEFGH');
-    await sleep(10_500);
-    late.socket.send(JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'late', car: car(), settings: SETTINGS }));
-    await late.closed;
-    expect(late.error()).toBe('idle');
-    const after = await counts();
-    expect([after.grants, after.ledgerPuts, written(after)]).toEqual([before.grants, before.ledgerPuts, written(before)]);
-  });
-
   it('refuse new rooms while the ledger cannot be asked', async () => {
     await fetch(`http://127.0.0.1:${PORT}/test/ledger?broken`);
     try {
@@ -375,8 +364,19 @@ describe('Rooms with short timeouts and room for two', () => {
   });
 });
 
-describe('Rooms past the day’s count', () => {
+describe('Rooms that are not to be made', () => {
   server({ ROOMS_A_DAY: 1 });
+
+  it('ask no ledger for a room that is asked for too late', async () => {
+    const before = await counts();
+    const late = await raw('CDEFGH');
+    await sleep(10_500);
+    late.socket.send(JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'late', car: car(), settings: SETTINGS }));
+    await late.closed;
+    expect(late.error()).toBe('idle');
+    const after = await counts();
+    expect([after.grants, after.ledgerPuts, written(after)]).toEqual([before.grants, before.ledgerPuts, written(before)]);
+  });
 
   it('write no row for any room that is refused', async () => {
     const host = table.create();
@@ -456,6 +456,24 @@ describe('A room whose ledger does not answer', () => {
     await toggle(150);
     expect((await counts()).reported.rows).toBeGreaterThanOrEqual(300);
     expect([host!.link.problem, guest!.link.problem]).toEqual([null, null]);
+  });
+
+  it('ends a room rather than let it write on uncounted', async () => {
+    const [host, guest] = await table.room(2);
+    await fetch(`http://127.0.0.1:${PORT}/test/ledger?broken`);
+    try {
+      const before = await counts();
+      let ready = false;
+      for (let i = 0; i < 2000 && !guest!.link.problem; i++) {
+        guest!.session.setReady((ready = !ready));
+        await sleep(10);
+      }
+      await until('both are shut down', () => [host!, guest!].every((p) => p.link.problem !== null), 10_000);
+      expect([host!.link.problem, guest!.link.problem]).toEqual(['limit', 'limit']);
+      expect(written(await counts()) - written(before)).toBeLessThan(1200);
+    } finally {
+      await fetch(`http://127.0.0.1:${PORT}/test/ledger`);
+    }
   });
 });
 
