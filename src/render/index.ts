@@ -37,6 +37,7 @@ import { BASE_SCALE, FULL_PIXELS, QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
 import { createSky, type CitySky } from './sky';
 import { createSnowfall } from './snowfall';
+import { createSparks } from './sparks';
 import { SnowSpray } from './snowSpray';
 import { shutterAt } from './motionBlur';
 import { StreetProbe } from './streetProbe';
@@ -139,6 +140,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   let moveSmoke: (frame: FrameInfo) => void = () => {};
   let tracks: TyreTracks | null = null;
   let snowSpray: SnowSpray | null = null;
+  let moveSparks: (frame: FrameInfo) => void = () => {};
   const underWheel: SurfaceSample = { height: 0, normal: [0, 1, 0], wet: 0, water: 0, curvature: 0, kind: 'asphalt' };
   const ground: GroundSampler = (s, x, out) => {
     const { kind } = ctx!.track.surface(s, x, underWheel);
@@ -289,6 +291,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveSplashes = createSplashes(ctx, particles);
       moveSpray = createSpray(ctx, particles, boxes, road, ground);
       moveSmoke = createTyreSmoke(ctx, particles, boxes, road, ground);
+      moveSparks = createSparks(ctx, particles);
       snowSpray = new SnowSpray(ctx, particles, boxes, road, ground);
       tracks = new TyreTracks(ctx, ground);
       moveSnow = createSnowfall(ctx, particles, road);
@@ -360,6 +363,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveRain(frame);
       moveSplashes(frame);
       moveSpray(frame);
+      moveSparks(frame);
       snowSpray?.update(environment, shutterAt(frame, ctx.settings.motionBlur));
       moveSmoke(frame);
       const falling = environment?.precipitation;
