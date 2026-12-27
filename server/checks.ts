@@ -18,8 +18,9 @@ export const CHECKS = {
   rolling: 2,
   /** Metres beyond the barrier. */
   side: 1,
-  /** Rejected states after which a player is not classified. */
+  /** Rejected states after which a player is not classified, and how much of one each accepted state makes good. */
   strikes: 20,
+  forgive: 0.1,
 } as const;
 
 /** What is remembered of one car. It is small, and lives in the attachment of the player's connection. */
@@ -69,6 +70,7 @@ export function checkState(track: Track, state: CarState, check: Check, { start,
   check.time = time;
   check.s = s;
   check.x = x;
+  check.strikes = Math.max(0, check.strikes - CHECKS.forgive);
   return 'ok';
 }
 

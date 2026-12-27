@@ -292,6 +292,32 @@ describe('Race in the room', () => {
     expect(host.view().results).toMatchObject([{ name: 'b', place: 1, status: 'finished' }, { name: 'a', place: null, time: null, status: 'unclassified' }]);
   });
 
+  it('forgets refused states while honest ones keep coming', () => {
+    const host = started();
+    host.wait(ROOM.countdown);
+    let s = track.gridSlot(0).s;
+    const spell = () => {
+      for (let i = 0; i < CHECKS.strikes - 1; i++) {
+        host.now += 50;
+        host.state('a', { s: 900 });
+      }
+    };
+    for (let lap = 0; lap < 3; lap++) {
+      spell();
+      for (let i = 0; i < CHECKS.strikes / CHECKS.forgive; i++) {
+        host.now += 50;
+        host.state('a', { s: (s += 0.5), speed: 10 });
+      }
+    }
+    expect(host.view().players[0]!.out).toBeNull();
+    // Without honest ones in between they add up.
+    spell();
+    expect(host.view().players[0]!.out).toBeNull();
+    host.now += 50;
+    host.state('a', { s: 900 });
+    expect(host.view().players[0]!.out).toBe('unclassified');
+  });
+
   it('times the line itself, from the positions and times of the samples', () => {
     const host = started();
     host.race({ a: 80, b: 100 });

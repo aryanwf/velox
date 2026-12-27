@@ -522,7 +522,7 @@ export class Room {
     if (!check) this.checks.set(seat.slot, (check = newCheck()));
     const { s: fromS, time: fromTime } = check;
     const verdict = checkState(track, this.state, check, { start: room.start, now: t, grid: track.gridSlot(seat.grid) });
-    if (verdict === 'bad' && ++check.strikes === CHECKS.strikes && seat.finish === null && seat.out === null) {
+    if (verdict === 'bad' && ++check.strikes >= CHECKS.strikes && seat.finish === null && seat.out === null) {
       seat.out = 'unclassified';
       this.tell();
     }
