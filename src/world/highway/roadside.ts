@@ -3,11 +3,13 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Rng } from '../../core/rng';
+import { speedCameras } from '../../core/speedCameras';
 import { LAYER } from '../../core/stages';
 import type { Track } from '../../core/track';
 import type { GameContext, SurfaceExtension } from '../../core/types';
 import { around, bindHighway, lightCode, NOISE, withoutPool, type HighwayUniforms } from './glsl';
 import { LapProps, type Prop } from './lapProps';
+import { CAMERA, cameraPlate } from './cameras';
 import type { Ground } from './ground';
 import { LapStrip } from './lapStrip';
 import { DECK_TOP, levelled, onRamp, railOpen, SERVICE_HALF, sheet, slipGeometry, type Junction } from './ramps';
@@ -72,8 +74,10 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.66, 0.73), smoothstep(0.1,
 const TOWER_GLOW = 'totalEmissiveRadiance += hwAlbedo * vec3(1.0, 0.78, 0.5) * uHwLamps * 1.2 * exp(-max(vNsrStraight.y, 0.0) / 34.0) * smoothstep(-6.0, 4.0, vNsrStraight.y);';
 
 /** Light sources seen from afar: they never get smaller than about a pixel, only dimmer. */
-const glowExtension = (uniforms: HighwayUniforms): SurfaceExtension => ({
-  key: 'highway-glow',
+const glowExtension = (uniforms: HighwayUniforms, always = false): SurfaceExtension => ({
+  // Some burn by day as well, when render turns everything else that shines off.
+  key: always ? 'highway-glow-always' : 'highway-glow',
+  ownLights: always,
   patch(shader) {
     shader.uniforms['uHwLamps'] = uniforms.uHwLamps;
     shader.vertexShader = `varying vec2 vGlow;\nvarying float vShare;\n${around(shader.vertexShader, 'begin_vertex', '', /* glsl */ `
@@ -89,7 +93,7 @@ const glowExtension = (uniforms: HighwayUniforms): SurfaceExtension => ({
       float glowR = dot(vGlow, vGlow);
       if (glowR > 1.0) discard;
       diffuseColor = vec4(0.0, 0.0, 0.0, 1.0);
-      totalEmissiveRadiance = vec3((exp(-glowR * 26.0) * 14.0 + 0.5 * pow(1.0 - glowR, 3.0)) * vShare * uHwLamps);`,
+      totalEmissiveRadiance = vec3((exp(-glowR * 26.0) * 14.0 + 0.5 * pow(1.0 - glowR, 3.0)) * vShare * ${always ? '1.0' : 'uHwLamps'});`,
     )}`;
   },
 });
@@ -221,6 +225,31 @@ function shopLight(): BufferGeometry {
   return merge(parts);
 }
 
+/** Post on the verge and an arm with one camera over each lane. x = 0 is the post, `edge` the edge of the road. */
+function cameraGantry(edge: number, lanes: readonly number[]): BufferGeometry {
+  const at = (x: number) => x - edge - CAMERA.post;
+  const reach = at(lanes[0]! - 0.6);
+  const parts = [
+    post(0.2, 0.15, CAMERA.arm + 1, 0, -0.6, 0, STEEL, 12),
+    box(0.7, 0.5, 0.7, 0, 0.1, 0, CONCRETE),
+    box(-reach, 0.24, 0.2, reach / 2, CAMERA.arm, 0, STEEL),
+    box(-reach, 0.05, 0.24, reach / 2, CAMERA.arm + 0.14, 0, SNOW),
+    box(0.5, 1.1, 0.36, 0.05, 1.5, 0.24, 0x8d9497),
+  ];
+  const stay = new BoxGeometry(5.2, 0.09, 0.09).rotateZ(-0.15).translate(-2.55, CAMERA.arm + 0.55, 0);
+  parts.push(paint(stay, STEEL));
+  for (const lane of lanes) {
+    const x = at(lane);
+    // The back, which the driver sees coming, is yellow; the lens looks after the car.
+    parts.push(
+      box(0.5, 0.42, 0.8, x, CAMERA.housing, 0, 0xc9ced0), box(0.52, 0.44, 0.1, x, CAMERA.housing, 0.42, 0xe0a010),
+      box(0.56, 0.05, 1, x, CAMERA.housing + 0.24, -0.04, 0x2a2f33), box(0.1, 0.3, 0.1, x, CAMERA.housing + 0.33, 0, STEEL),
+      box(0.22, 0.22, 0.06, x - 0.08, CAMERA.housing, -0.42, 0x0a0c0e),
+    );
+  }
+  return merge(parts);
+}
+
 /** 0..1, how far a noise wall has risen here. */
 function noiseWallAt(lap: number, s: number, side: -1 | 1): number {
   const turn = (s / lap) * Math.PI * 2;
@@ -236,15 +265,17 @@ function fill(strip: LapStrip, hex: number): LapStrip {
 }
 
 /** Everything that stands along the lap. */
-export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, rng: Rng, list: readonly Junction[], ground: Ground, groundAt: GroundAt): { readonly parts: (LapProps | LapStrip)[]; readonly oncoming: Oncoming; readonly bridges: readonly number[] } {
+export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, rng: Rng, list: readonly Junction[], ground: Ground, groundAt: GroundAt): { readonly parts: (LapProps | LapStrip)[]; readonly oncoming: Oncoming; readonly bridges: readonly number[]; /** For lights that burn by day as well. */
+  readonly flash: Material } {
   const { surfaces, scene } = ctx;
   const solid = surfaces.standard({ roughness: 0.75, vertexColors: true }, 'none', propExtension(c, uniforms), 'rigid');
   const lining = surfaces.standard({ roughness: 0.6, vertexColors: true, side: DoubleSide }, 'none', propExtension(c, uniforms), 'road');
   const panels = surfaces.standard({ roughness: 0.8, vertexColors: true, side: DoubleSide }, 'none', propExtension(c, uniforms, 'wall', WALL), 'road');
-  const glow = surfaces.standard(
+  const glowing = (always: boolean) => surfaces.standard(
     { color: 0, emissive: 0xffffff, roughness: 1, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false },
-    'none', glowExtension(uniforms), 'rigid',
+    'none', glowExtension(uniforms, always), 'rigid',
   );
+  const glow = glowing(false);
   const out: (LapProps | LapStrip)[] = [];
   const props = (name: string, reach: number, geometry: BufferGeometry, material: Material, placed: readonly Prop[], layer: number = LAYER.DETAIL_NO_REFLECT, length = 0) =>
     out.push(new LapProps(scene, c.lap, reach, geometry, material, layer, placed, name, length));
@@ -321,8 +352,12 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   const places: { s: number; exit: boolean }[] = [];
   for (let s = 700; s < c.lap - 200; s += 1400) places.push({ s, exit: false });
   for (const { opens } of list) places.push({ s: opens - 620, exit: true }, { s: opens + 60, exit: true });
+  const cameras = speedCameras(track.id);
+  const nearCamera = (s: number, room: number) => cameras.some((at) => Math.abs(at - s) < room);
   const inTheWay = (s: number) =>
-    onRiver(s, 40) || inTunnel(s, 60) ||
+    nearCamera(s, 160) ||
+    // Nothing stands across the view of the bridge on the way to it.
+    (s > RIVER.from - 750 && s < RIVER.to + 40) || inTunnel(s, 60) ||
     onRamp(list, s, c.rightMost + 1.3, 1.5) || places.some((q) => q.exit && Math.abs(q.s - s) < 500) || list.some((j) => Math.abs(j.middle - s) < 200);
   const kept = places.filter((p) => p.exit || !inTheWay(p.s)).sort((a, b) => a.s - b.s);
   const signs: Prop[][] = SIGNS.map(() => []);
@@ -336,7 +371,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     signs[through++ % 4]!.push({ s: s - 0.62, x: -3.6, y: 7.5 });
     if (exit) signs[4 + ((exits++ >> 1) % 4)]!.push({ s: s - 0.62, x: 6.2, y: 7.5 });
     // The other carriageway has its own; we see their backs.
-    if (onRiver(s + 310, 40) || inTunnel(s + 310, 60)) continue;
+    if (nearCamera(s + 310, 60) || onRiver(s + 310, 40) || inTunnel(s + 310, 60)) continue;
     gantries.push({ s: s + 310, x: farMiddle, scale: [(c.median - c.farEdge + 1.3) / span, 1, 1] });
     for (const x of [farMiddle - 4.4, farMiddle + 4.6]) backs.push({ s: s + 310.62, x, y: 7.5 });
   }
@@ -364,7 +399,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     // Clear of the gantries, so that signs stay readable.
     let at = Math.round(s / 8) * 8;
     while (gantries.some((g) => Math.abs(g.s - at) < 130)) at += 40;
-    if (!onRiver(at, 260) && !inTunnel(at, 260) && !list.some((j) => Math.abs(j.middle - at) < 900)) across(at);
+    if (!nearCamera(at, 160) && !onRiver(at, 260) && !inTunnel(at, 260) && !list.some((j) => Math.abs(j.middle - at) < 900)) across(at);
   }
   props('bridges', VIEW.ahead, overpass(c), solid, bridges, LAYER.DETAIL);
 
@@ -447,6 +482,22 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     props('valley', VIEW.ahead, valleyGeometry(track, c, side, groundAt).translate(0, 0, 620), ground.land, [{ s: valleyPlace, x: 0 }], LAYER.GROUND, 700);
   }
 
+  // Speed cameras, each announced by a plate well ahead of it; for the one after the tunnel that is before its mouth.
+  if (cameras.length > 0) {
+    const edge = track.edge(cameras[0]!, 1);
+    props('cameras', VIEW.ahead, cameraGantry(edge, track.lanes(cameras[0]!)), solid, cameras.map((s) => ({ s, x: edge + CAMERA.post })), LAYER.DETAIL);
+    const ready = new Color(1, 0.08, 0.04);
+    for (const s of cameras) for (const x of track.lanes(s)) lights.push({ s: s - 0.52, x: x + 0.19, y: CAMERA.housing + 0.1, scale: 0.16, color: ready });
+    const notices = cameras.map((s) => {
+      const at = inTunnel(s - 300, 60) ? TUNNEL.from - 110 : s - 300;
+      return { s: at, x: track.edge(at, 1) + 2.2 };
+    });
+    const picture = cameraPlate();
+    const plate = surfaces.standard({ map: picture, emissiveMap: picture, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.5 }, 'none', undefined, 'rigid');
+    props('camera-notices', 900, new PlaneGeometry(1.7, 1.7).translate(0, 3.1, 0.08), plate, notices);
+    props('camera-notice-posts', 900, merge([box(0.1, 4.4, 0.1, 0, 1.8, 0, STEEL), box(1.74, 1.74, 0.04, 0, 3.1, 0.03, DARK)]), solid, notices);
+  }
+
   // The tunnel: a hill over the road, a concrete face at each end, and two tubes.
   const tunnelLength = TUNNEL.to - TUNNEL.from;
   props('tunnel-hill', VIEW.ahead, tunnelLid(track, c), ground.verge, [{ s: TUNNEL.from, x: 0 }], LAYER.GROUND, tunnelLength);
@@ -458,5 +509,5 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   props('tunnel-portals', VIEW.ahead, face, solid, [{ s: TUNNEL.from, x: 0 }, { s: TUNNEL.to, x: 0, yaw: 0 }], LAYER.DETAIL);
 
   props('lights', VIEW.ahead, new PlaneGeometry(1.1, 1.1), glow, lights, LAYER.DETAIL);
-  return { parts: out, bridges: bridges.map((b) => b.s), oncoming: new Oncoming(scene, c, rng.fork('oncoming'), shapes, solid, glow) };
+  return { parts: out, flash: glowing(true), bridges: bridges.map((b) => b.s), oncoming: new Oncoming(scene, c, rng.fork('oncoming'), shapes, solid, glow) };
 }
