@@ -311,6 +311,16 @@ export interface UiView {
   readonly reputation?: number | null;
 }
 
+/** What is in a saved game. */
+export interface SaveSummary {
+  /** When it was written, as an ISO date. */
+  readonly saved: string | null;
+  readonly credits: number;
+  readonly reputation: number;
+  /** The names of the cars that have been bought. */
+  readonly cars: readonly string[];
+}
+
 /** Everything UI may ask for. Buying returns false when the rules refuse. */
 export interface UiActions {
   start(modeId: string): void;
@@ -342,6 +352,16 @@ export interface UiActions {
   /** Back to stock: one page, or everything. */
   resetTuning?(groupId?: string): void;
   selectCar?(model: VehicleModelId): void;
+  /** The career, best results, ghosts and preferences as the text of a file. */
+  exportSave?(): string;
+  /** What is in such a file, or a sentence on why it cannot be used. */
+  inspectSave?(text: string): SaveSummary | string;
+  /** Replaces the present save, which becomes the backup. True when it worked: reload the page then. */
+  importSave?(text: string): boolean;
+  /** What was there before the last import. */
+  inspectBackup?(): SaveSummary | null;
+  /** Swaps the backup and the present save. True when it worked: reload the page then. */
+  restoreBackup?(): boolean;
 }
 
 export interface GameUi {

@@ -1,0 +1,94 @@
+import { loadPreferences, parsePreferences, savePreferences, type Preferences } from '../core/preferences';
+import type { SaveSummary, UiActions } from '../core/ui';
+import { CARS } from './car/cars';
+import { loadSave, parseSave, SAVE_VERSION, storeSave, type Save } from './save';
+
+/** What was there before the last file was loaded, as the text of such a file. */
+const BACKUP = 'nsr-backup';
+const GAME = 'neon-street-racer';
+
+interface Contents {
+  readonly save: Save;
+  readonly preferences: Preferences;
+  readonly saved: string | null;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Everything the player has, as text. A list of numbers, such as a ghost, stays on one line. */
+export function writeSaveFile(save: Save, preferences: Preferences, now = new Date()): string {
+  const text = JSON.stringify({ game: GAME, saved: now.toISOString(), save, preferences }, null, 2);
+  return `${text.replace(/\[[^[\]{}]*\]/g, (list) => list.replace(/\n\s*/g, ' '))}\n`;
+}
+
+/** The contents of a file, or a sentence on why it cannot be used. */
+export function readSaveFile(text: string): Contents | string {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return 'This file is damaged, or not a saved game.';
+  }
+  // The parser turns anything into a valid save, so that it is one has to be settled first.
+  if (!isObject(raw) || raw['game'] !== GAME || !isObject(raw['save']) || typeof raw['save']['version'] !== 'number') return 'This is not a saved game of Neon Street Racer.';
+  if (raw['save']['version'] > SAVE_VERSION) return 'This file comes from a newer version of the game.';
+  const date = typeof raw['saved'] === 'string' && !Number.isNaN(Date.parse(raw['saved'])) ? raw['saved'] : null;
+  return { save: parseSave(raw['save']), preferences: parsePreferences(raw['preferences']), saved: date };
+}
+
+const summaryOf = ({ save, saved }: Contents): SaveSummary => ({
+  saved,
+  credits: save.credits,
+  reputation: save.reputation,
+  cars: CARS.filter((c) => save.cars[c.model]).map((c) => c.name),
+});
+
+/** Replaces what this browser remembers. False when the browser refuses; everything is as before then. */
+function replace({ save, preferences }: Contents, before: string): boolean {
+  try {
+    localStorage.setItem(BACKUP, before);
+  } catch {
+    return false;
+  }
+  const old = { save: loadSave(), preferences: loadPreferences() };
+  storeSave(save);
+  savePreferences(preferences);
+  if (JSON.stringify(loadSave()) === JSON.stringify(save) && JSON.stringify(loadPreferences()) === JSON.stringify(preferences)) return true;
+  storeSave(old.save);
+  savePreferences(old.preferences);
+  return false;
+}
+
+function readBackup(): Contents | null {
+  try {
+    const found = readSaveFile(localStorage.getItem(BACKUP) ?? '');
+    return typeof found === 'string' ? null : found;
+  } catch {
+    return null;
+  }
+}
+
+/** `save` and `preferences` are the ones the running game works with. After a change the page has to reload. */
+export function saveFiles(save: Save, preferences: Preferences): Required<Pick<UiActions, 'exportSave' | 'inspectSave' | 'importSave' | 'inspectBackup' | 'restoreBackup'>> {
+  const now = () => writeSaveFile(save, preferences);
+  return {
+    exportSave: now,
+    inspectSave(text) {
+      const found = readSaveFile(text);
+      return typeof found === 'string' ? found : summaryOf(found);
+    },
+    importSave(text) {
+      const found = readSaveFile(text);
+      return typeof found !== 'string' && replace(found, now());
+    },
+    inspectBackup() {
+      const found = readBackup();
+      return found && summaryOf(found);
+    },
+    // The present save becomes the backup, so that this can be undone as well.
+    restoreBackup() {
+      const found = readBackup();
+      return found !== null && replace(found, now());
+    },
+  };
+}
