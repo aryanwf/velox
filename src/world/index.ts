@@ -11,7 +11,7 @@ import { createKit, SLICES, type KitName } from './kit';
 import { AIR_ATTRIBUTES, airExtension, airGeometry, PEOPLE_ATTRIBUTES, peopleExtension, personGeometry } from './life';
 import { ChunkPlan, LAMP, LAMPS_PER_CHUNK, MAX_SIGN_LIGHTS, planChunk, SIGN_COLORS } from './layout';
 import { PART_ATTRIBUTES, partExtension } from './parts';
-import { Pool } from './pools';
+import { Pool, type InstanceList } from './pools';
 import { createRaceLine } from './road';
 import { glyphAtlas, SIGN_ATTRIBUTES, signExtension } from './signs';
 import { loadSurfaceTextures } from './surfaceTextures';
@@ -102,6 +102,9 @@ const PEOPLE_REACH = 160;
 /** Parts that join up along the road, so they have to bend with it. */
 const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'strip', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence', 'scaffold', 'rumble', 'tyreWall', 'catchFence']);
 
+/** With about 60 pools, a new chunk is complete after 8 frames. */
+const POOLS_PER_FRAME = 8;
+
 interface Slot {
   readonly plan: ChunkPlan;
   readonly lamps: LightEmitter[];
@@ -171,25 +174,43 @@ export function createWorld(ctx: GameContext): WorldModule {
 
   const parked: ParkedVehicle[] = [];
 
-  /** Copies every chunk in reach into the pools. Runs when a chunk is replaced or the origin moves. */
-  function pack(first: number): void {
-    const pools = [facades, signs, ...people, air, ...parts.values()];
-    for (const pool of pools) pool.begin();
-    parked.length = 0;
-    for (let i = 0; i < count; i++) {
-      const { plan } = slots[(((first + i) % count) + count) % count] as Slot;
-      const z = ctx.space.toZ(plan.index * CHUNK_LENGTH);
-      facades.append(plan.facades, z);
-      signs.append(plan.signs, z);
-      people.forEach((pool, k) => i < pool.reach && pool.append(plan.people[k]!, z));
-      if (i < air.reach) air.append(plan.air, z);
-      if (i < reach(PARKED_REACH)) for (const car of plan.parked) parked.push({ ...car, s: car.s + plan.index * CHUNK_LENGTH });
-      for (const [name, list] of plan.parts) {
-        const pool = parts.get(name)!;
-        if (i < pool.reach) pool.append(list, z);
+  /** Every pool with the list it takes from a chunk. */
+  const feeds: readonly (readonly [Pool, (plan: ChunkPlan) => InstanceList | undefined])[] = [
+    [facades, (plan) => plan.facades],
+    [signs, (plan) => plan.signs],
+    ...people.map((pool, k) => [pool, (plan: ChunkPlan) => plan.people[k]] as const),
+    [air, (plan) => plan.air],
+    ...[...parts].map(([name, pool]) => [pool, (plan: ChunkPlan) => plan.parts.get(name)] as const),
+  ];
+  const toZ = (s: number) => ctx.space.toZ(s);
+  const slotAt = (index: number) => slots[((index % count) + count) % count] as Slot;
+  /** Next pool to refill, and the first chunk it is filled for. */
+  let next = feeds.length;
+  let packed = 0;
+
+  /**
+   * Refills some pools with the chunks in reach. A chunk comes in behind the haze and leaves behind the player,
+   * so nobody sees that the pools change over several frames instead of all at once.
+   */
+  function pack(budget: number): void {
+    for (const end = Math.min(feeds.length, next + budget); next < end; next++) {
+      const [pool, listOf] = feeds[next]!;
+      pool.begin(packed * CHUNK_LENGTH);
+      for (let i = 0; i < pool.reach; i++) {
+        const list = listOf(slotAt(packed + i).plan);
+        if (list) pool.append(list, -i * CHUNK_LENGTH);
       }
+      pool.commit();
+      pool.placeFor(toZ);
     }
-    for (const pool of pools) pool.commit();
+  }
+
+  function gatherParked(first: number): void {
+    parked.length = 0;
+    for (let i = 0; i < reach(PARKED_REACH); i++) {
+      const { plan } = slotAt(first + i);
+      for (const car of plan.parked) parked.push({ ...car, s: car.s + plan.index * CHUNK_LENGTH });
+    }
   }
 
   function placeLights({ plan, lamps, signs: signLights }: Slot): void {
@@ -222,12 +243,20 @@ export function createWorld(ctx: GameContext): WorldModule {
   return {
     stats: { chunks: count },
     parked,
-    update({ sim }) {
+    update({ sim, dt }) {
       const first = Math.floor((sim.player.s - BEHIND) / CHUNK_LENGTH);
-      if (first === drawnFirst && ctx.space.originS === drawnOrigin) return;
+      // A frozen or stepped picture must be complete at once.
+      const live = dt > 0 && dt < 0.1;
+      if (first === drawnFirst && ctx.space.originS === drawnOrigin) {
+        pack(live ? POOLS_PER_FRAME : feeds.length);
+        return;
+      }
+      const moved = first !== drawnFirst;
+      // Finish the last chunk before its slots are used again.
+      if (moved) pack(feeds.length);
       // Driving makes at most one chunk stale per frame. A restart or stepTo makes many, and they must all be there at once.
       for (let index = first; index < first + count; index++) {
-        const slot = slots[((index % count) + count) % count] as Slot;
+        const slot = slotAt(index);
         if (slot.plan.index !== index) {
           // The same street on every lap.
           const place = ctx.track.chunk(index);
@@ -236,7 +265,14 @@ export function createWorld(ctx: GameContext): WorldModule {
         }
         placeLights(slot);
       }
-      pack(first);
+      if (moved) {
+        next = 0;
+        packed = first;
+        gatherParked(first);
+      }
+      for (const [pool] of feeds) pool.placeFor(toZ);
+      // Driving on: the plan was work enough for this frame. After a jump everything has to be there.
+      if (!live || first !== drawnFirst + 1) pack(feeds.length);
       raceLine.update(ctx.space.originS);
       placeZones(first);
       placeGround(ctx.space.toZ(first * CHUNK_LENGTH));
