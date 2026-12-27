@@ -20,8 +20,8 @@ const LAID = 30;
 const CLOSES = 9;
 /** Rows are dried in this many turns, one per frame. */
 const TURNS = 16;
-/** Changed rows with no more unchanged ones than this between them are sent in one piece: a call costs more than they do. */
-const BRIDGE = 4;
+/** Changed rows with up to this many unchanged ones between them are sent in one piece: a call costs as much as many rows. */
+const BRIDGE = 16;
 
 /** Sends `rows` rows from `first` on of `source`, which holds the same bytes as `target`, to the graphics card. */
 export type SendRows = (source: DataTexture, target: DataTexture, first: number, rows: number) => void;
