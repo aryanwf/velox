@@ -14,7 +14,7 @@ const share = (value: number, low: number, high: number) => Math.min(1, Math.max
 
 /** The bars of the garage, longer is better. The ends leave room for every planned car, from the hatch to a tuned hypercar. */
 export const statsOf = (f: Figures): CarStat[] => [
-  { label: 'Top speed', value: share(f.topSpeed, 45, 125), text: `${Math.round(f.topSpeed * 3.6)} km/h` },
+  { label: 'Top speed', value: share(f.topSpeed, 45, 125), text: `${Math.round(f.topSpeed * 3.6)} km/h`, speed: f.topSpeed },
   { label: '0 to 100 km/h', value: 1 - share(f.sprint, 1.6, 7), text: `${f.sprint.toFixed(1)} s` },
   { label: 'Cornering', value: share(f.cornering, 0.6, 1.7), text: `${f.cornering.toFixed(2)} g` },
   { label: 'Braking', value: 1 - share(f.braking, 20, 50), text: `${Math.round(f.braking)} m` },

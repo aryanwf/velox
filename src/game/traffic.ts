@@ -1,7 +1,7 @@
 import type { EventBus } from '../core/events';
 import type { Rng } from '../core/rng';
 import type { Track } from '../core/track';
-import { TRAFFIC_SPECS, TRAFFIC_WEIGHTS } from '../core/vehicleSpecs';
+import { HIGHWAY_TRAFFIC_WEIGHTS, TRAFFIC_SPECS, TRAFFIC_WEIGHTS } from '../core/vehicleSpecs';
 import { collide, collideOn, hitBarriers, type Body, type Contact } from './contact';
 import { lanesOf, type Lanes } from './lanes';
 import { TrafficCar } from './trafficCar';
@@ -350,8 +350,9 @@ export class Traffic {
 
   private spawn(car: TrafficCar, around: number, direction: 1 | -1 = 1): void {
     const { rng } = this;
-    let roll = rng.range(0, TRAFFIC_WEIGHTS.reduce((a, b) => a + b, 0));
-    car.type = Math.max(0, TRAFFIC_WEIGHTS.findIndex((w) => (roll -= w) < 0));
+    const weights = this.track?.map === 'highway' ? HIGHWAY_TRAFFIC_WEIGHTS : TRAFFIC_WEIGHTS;
+    let roll = rng.range(0, weights.reduce((a, b) => a + b, 0));
+    car.type = Math.max(0, weights.findIndex((w) => (roll -= w) < 0));
     car.variant = rng.next();
     const heavy = TRAFFIC_SPECS[car.type]!.mass > 5000;
     let s = around + rng.range(0, direction > 0 ? 40 : 4);
