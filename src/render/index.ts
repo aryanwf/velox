@@ -181,6 +181,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     }
     // Frozen pictures always have full resolution.
     if (frame.dt <= 0 || ctx!.params.t !== null || !ctx!.settings.dynamicResolution || Number.isNaN(ms)) return;
+    // A pause or a hidden tab says nothing about how fast the game runs.
+    if (frame.sim.mode === 'paused' || document.hidden) return governor.interrupt();
     if (governor.frame(ms)) sizeTargets();
   }
   let environment: MapEnvironment | null = null;
