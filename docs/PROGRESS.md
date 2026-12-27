@@ -54,7 +54,7 @@ Press I to see the frame rate in the top corner, in menus and races: frames per 
 
 ![White sports car sliding through a wet city corner at night, with 223 drift points and the word Good top right](images/progress/drift-mode.webp)
 
-Three new events score your slides: Copperyard drift, Market Loop drift and Frozen Lake drift. Turn into a bend and pull the handbrake. Angle, speed and closeness to the walls earn points, linked slides multiply them, and two seconds of clean driving bank them. Touching anything, spinning or resetting the car loses what is not banked. Nobody has played it yet, and the target scores come from a simulated driver. The picture was taken on the server, which has no graphics card.
+Three new events score your slides: Copperyard drift, Market Loop drift and Frozen Lake drift. Turn into a bend and pull the handbrake. Angle, speed and closeness to the walls earn points, linked slides multiply them, and two seconds of clean driving bank them. Touching anything, spinning or resetting the car loses what is not banked. Nobody has played it yet, and the target scores come from a simulated driver. Cars do not score evenly yet: on snow with the driving aids off, some score several times more than others. The picture was taken on the server, which has no graphics card.
 
 ## The game is online
 
@@ -74,19 +74,59 @@ A new player now starts with 50,000 credits instead of 4,000, and every prize is
 
 ## All graphics download first, with a bar
 
-27 December 2026, 21:30, waiting for review
+27 December 2026, 21:30
 
-![Loading screen: Neon Street Racer, a part-filled bar and the line Downloading graphics 20 of 55 MB](images/progress/loading-bar.webp)
+![Loading screen: the name Velox, a part-filled bar and the line Downloading graphics 39 of 55 MB](images/progress/loading-bar.webp)
 
 Opening the game now downloads all its graphics first, 55 MB, with a bar that counts them. They stay on your device, so later visits download only what has changed. Everything a race needs is also made ready before the start, so nothing is left to prepare while you drive. Whether that feels smoother still has to be tried on a real graphics card. The game itself still needs a connection to open.
 
 ## A notice when the wrong graphics chip is used
 
-27 December 2026, 21:16, in review
+27 December 2026, 21:16
 
 ![Title screen on a wet city street at night, with a box in the top right corner saying that graphics acceleration is off](images/progress/graphics-chip.webp)
 
 If the game is drawn without a graphics card, or by the one built into the processor, the title screen now says so and lists what to change. Settings, Graphics names the chip in use. The picture is from the server, which has no graphics card.
+
+## Bumpers and wing come loose
+
+27 December 2026, 21:00
+
+![Three views of a damaged white sports car in the garage, with its rear bumper, front bumper and wing knocked out of place](images/progress/loose-parts.webp)
+
+On your own car, a hard enough hit now works the bumpers and the rear wing loose. They hang from the mount that still holds and shake in the wind, and a restart puts them back. Opponents keep theirs, and nothing falls off onto the road. What it costs in frame rate has not been measured on a real graphics card.
+
+## Three open-class races
+
+27 December 2026, 20:59
+
+![Starting grid of the Boulevard Open on a rainy city street at night, with the six drivers and their cars listed](images/progress/open-class.webp)
+
+Boulevard Open (8 km in traffic), Ring Road Open (15 km of motorway) and Ringway Open Final (3 laps) have no rating limit, so the hypercar and fully upgraded cars get opponents their own size. They open after the finals. Nobody has driven them yet: a simulated driver in a standard hypercar wins on Relaxed and does not on Works drivers. In traffic an opponent can fall far behind.
+
+## The hypercar, the sixth car
+
+27 December 2026, 19:45
+
+![Silver hypercar with a rear wing on a wet city street at night](images/progress/hypercar.webp)
+
+The new top car, mid-engined with a big rear wing, is in the garage for 60,000 credits. It can be painted, striped and upgraded like the others.
+
+## Damage where the car was hit
+
+27 December 2026, 19:23
+
+![A dented and scratched white sports car in the garage, and the same damage in a race on a rainy city street](images/progress/car-damage.webp)
+
+Cars now show where they were hit, yours and your opponents’: bent metal, scraped paint, cracked glass and broken lamps. A restart gives you an intact car, a rewind takes the dents back, and a replay shows them as they happened. It costs a little frame time, even while every car is intact.
+
+## Real sparks
+
+27 December 2026, 19:20
+
+![Green sports car on a snowy motorway at night, with a burst of sparks along its right side](images/progress/sparks.webp)
+
+Scraping a wall or barrier leaves a steady trail of thin, white-hot sparks, and a hit throws a burst of them, in place of the flat orange shards. They stand still in the pause and in photo mode, and come back in a replay.
 
 ## Real snow from the wheels
 
@@ -96,13 +136,23 @@ If the game is drawn without a graphics card, or by the one built into the proce
 
 The wheels now throw real snow instead of a flat cloud.
 
-## Cracks in the windscreen
+## Lorries no longer block the view
 
-27 December 2026, 17:40, in progress
+27 December 2026, 18:51
 
-![White sports car in the garage, seen from above, with a cracked windscreen](images/progress/cracked-glass.webp)
+When a lorry or bus closes up from behind, the camera now moves in front of it, rises a little and looks down, so your car stays in sight. It goes back calmly afterwards.
 
-Hard hits will soon crack the glass.
+## The sound comes back by itself
+
+27 December 2026, 18:51
+
+If the sound device fails, is missing or changes, the game finds it again without waiting for a key press, so gamepad players are no longer left in silence. It was tried with simulated faults, not by unplugging real headphones.
+
+## No more freeze in the first race
+
+27 December 2026, 17:52
+
+The first race after opening the game could stand still for about a second during the countdown. On the laptop, the longest wait there fell to under a third of a second.
 
 ## Photo mode in traffic
 
@@ -120,14 +170,6 @@ The photo camera now stays out of the cars around you.
 
 The mirrors now show the road behind you properly.
 
-## A hypercar is coming
-
-27 December 2026, 17:30, in progress
-
-![Silver hypercar with a rear wing on a wet city street at night](images/progress/hypercar.webp)
-
-A new top car with a big rear wing is being built.
-
 ## The lighthouse on the frozen lake
 
 27 December 2026, 17:27
@@ -142,7 +184,21 @@ The lighthouse has a clean stripe, weathered paint and a proper keeper's house.
 
 ![White sports car with a green stripe on a winter motorway by day, seen from behind](images/progress/tessark-tail.webp)
 
-The Tessark 31 has new tail lamps, and its white paint now stays white.
+The Tessark 31 has new tail lamps, and its white paint now stays white. Later that afternoon the small dark tips at its two rear corners were fixed too.
+
+## Bumper camera while pushing
+
+27 December 2026, 16:50
+
+Pushing against the car ahead, the bumper camera no longer ends up inside your own nose: it moves back a little as a car or wall comes close.
+
+## Stickers on the rally saloon
+
+27 December 2026, 16:39
+
+![Blue rally saloon with number 24 and stickers, seen from the front and from behind in the garage](images/progress/saloon-stickers.webp)
+
+The rally saloon now carries plain-word stickers, like the rally hatch.
 
 ## Night on the motorway
 
@@ -152,6 +208,12 @@ The Tessark 31 has new tail lamps, and its white paint now stays white.
 
 Moorland Motorway has new lamps, a clearer road and a town on the horizon.
 
+## A hint when you are stuck
+
+27 December 2026, 16:00
+
+After three seconds of pushing against a wall, a line offers to reset the car and shows the key or button for it.
+
 ## The city gets its own look
 
 27 December 2026, 15:59
@@ -159,3 +221,9 @@ Moorland Motorway has new lamps, a clearer road and a town on the horizon.
 ![White sports car in heavy rain on a city street, with glowing rings over the road](images/progress/boulevard.webp)
 
 The city has new signs and colder light, and a giant model of the planets hangs over the Boulevard.
+
+## Before this page began
+
+27 December 2026, up to 15:59
+
+Most of the game was built earlier the same day: the city, the motorway and the frozen lake, races, police pursuits and the garage, changing weather, the view from the driver’s seat, rewind, replays, photo mode and save files. Just before the first entry here came a new body for the rally hatch and finals that can be won. These have no entries of their own.
