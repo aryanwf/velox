@@ -45,7 +45,9 @@ const summaryOf = ({ save, saved }: Contents): SaveSummary => ({
 
 /** Replaces what this browser remembers. False when the browser refuses; everything is as before then. */
 function replace({ save, preferences }: Contents, before: string): boolean {
+  let backup: string | null;
   try {
+    backup = localStorage.getItem(BACKUP);
     localStorage.setItem(BACKUP, before);
   } catch {
     return false;
@@ -54,6 +56,13 @@ function replace({ save, preferences }: Contents, before: string): boolean {
   storeSave(save);
   savePreferences(preferences);
   if (JSON.stringify(loadSave()) === JSON.stringify(save) && JSON.stringify(loadPreferences()) === JSON.stringify(preferences)) return true;
+  // The older backup first: it may be the very save that was to be restored.
+  try {
+    if (backup === null) localStorage.removeItem(BACKUP);
+    else localStorage.setItem(BACKUP, backup);
+  } catch {
+    // It fitted before, so this does not happen.
+  }
   storeSave(old.save);
   savePreferences(old.preferences);
   return false;

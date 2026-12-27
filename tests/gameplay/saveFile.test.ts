@@ -49,3 +49,49 @@ test('a browser that refuses changes nothing', () => {
   expect(saveFiles(mine, defaultPreferences()).importSave(writeSaveFile(rich(), defaultPreferences()))).toBe(false);
   expect(loadSave().credits).toBe(50);
 });
+
+test('a browser that gives up halfway loses neither the present save nor the backup', () => {
+  const mine = parseSave({ version: SAVE_VERSION, credits: 50 });
+  storeSave(mine);
+  const files = saveFiles(mine, defaultPreferences());
+  const big = parseSave({ version: SAVE_VERSION, credits: 99, ghosts: { ringway: { samples: Array.from({ length: 400 }, (_, i) => i) } } });
+  let room = Infinity;
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    removeItem: (key: string) => void stored.delete(key),
+    setItem(key: string, value: string) {
+      if (key === 'nsr-save' && value.length > room) throw new Error('full');
+      stored.set(key, value);
+    },
+  });
+  room = 1500;
+  expect(files.importSave(writeSaveFile(big, defaultPreferences()))).toBe(false);
+  expect(loadSave().credits).toBe(50);
+  expect(files.inspectBackup()).toBeNull();
+
+  room = Infinity;
+  expect(files.importSave(writeSaveFile(big, defaultPreferences()))).toBe(true);
+  // Now the big one is in use and the small one in the backup; swap them, and fail on the way back.
+  const next = saveFiles(loadSave(), defaultPreferences());
+  expect(next.restoreBackup()).toBe(true);
+  room = 1500;
+  const last = saveFiles(loadSave(), defaultPreferences());
+  expect(last.restoreBackup()).toBe(false);
+  expect(loadSave().credits).toBe(50);
+  expect(last.inspectBackup()!.credits).toBe(99);
+});
+
+test('damaged and foreign files never touch the present save or the backup', () => {
+  const mine = parseSave({ version: SAVE_VERSION, credits: 50 });
+  storeSave(mine);
+  const files = saveFiles(mine, defaultPreferences());
+  const good = writeSaveFile(rich(), defaultPreferences());
+  const before = JSON.stringify([...stored]);
+  const cut = [1, 40, good.length >> 1, good.length - 3].map((n) => good.slice(0, n));
+  const foreign = ['{"game":"other","save":{"version":6}}', good.replace('neon-street-racer', 'neon'), '{"game":"neon-street-racer"}', '{"game":"neon-street-racer","save":[]}', '{"game":"neon-street-racer","save":{"version":"6"}}', '\u0000\u0001PK'];
+  for (const text of [...cut, ...foreign]) {
+    expect(typeof files.inspectSave(text), text.slice(0, 40)).toBe('string');
+    expect(files.importSave(text)).toBe(false);
+  }
+  expect(JSON.stringify([...stored])).toBe(before);
+});
