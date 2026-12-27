@@ -4,6 +4,7 @@ import type { GameContext, GameModule } from '../core/types';
 import { createAudio } from './audio';
 import { assistLevels } from './car/aids';
 import { NOSE, updateCamera } from './chaseCamera';
+import { FollowingRoom, tooLong } from './followRoom';
 import { Input } from './controls';
 import { createFinishLine } from './finishLine';
 import { LookAround } from './lookAround';
@@ -41,6 +42,7 @@ export function createGame(ctx: GameContext): GameModule {
   // Pausing and starting are up to the menus in src/ui/.
   const input = new Input(window, ctx.preferences);
   const looking = new LookAround(window);
+  const following = new FollowingRoom();
   const photo = new PhotoCamera(window, session.photoCamera);
   const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 
@@ -105,7 +107,8 @@ export function createGame(ctx: GameContext): GameModule {
         const { dynamics } = sim;
         // The camera sits just in front of the nose, and would end up inside the car that is being pushed.
         const retreat = view === 'bumper' ? roomAtNose(ctx.track, dynamics, sim.everybody, dynamics.halfLength + NOSE) : 0;
-        updateCamera(ctx, frame, sim.camera, comfort(), { view, retreat, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
+        const room = (turn: number, arm: number, height: number) => following.update(frame.dt, tooLong(ctx.track, dynamics, sim.obstacles, turn, arm, height));
+        updateCamera(ctx, frame, sim.camera, comfort(), { view, retreat, room, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
       }
       placeFinish(session.finish);
       updateSparks(frame);

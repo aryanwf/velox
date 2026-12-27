@@ -3,6 +3,7 @@ import type { Track } from '../core/track';
 import type { VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
 import { lerpState, type FrameInfo, type GameContext, type Vec3 } from '../core/types';
+import { SHORTEST, smooth } from './followRoom';
 import type { CameraMotion } from './simulation';
 import { TUNING } from './tuning';
 
@@ -31,6 +32,11 @@ const LANDSCAPE: View = { fov: 52, widen: 8, widenLate: 7, gap: 4.65, stretch: 0
 /** Metres past the barrier the camera may go when it swings around the car, and the closest it then comes to the middle of the car. */
 const OVER_BARRIER = 1.5;
 const CLOSEST = 3.2;
+
+/** Metres higher when a lorry leaves hardly any room behind the car. */
+const LOOKING_DOWN = 1.9;
+/** And degrees wider, for the same reason. */
+const WIDER = 16;
 
 /** Behind the car, further away and higher. */
 const FAR = { gap: 2.6, height: 0.75 };
@@ -67,6 +73,8 @@ export interface Looking {
   readonly back: boolean;
   /** Metres that the camera at the bumper goes back, from roomAtNose. */
   readonly retreat?: number;
+  /** Metres by which the arm behind the car has to be shorter for a lorry, by its direction, length and height. */
+  readonly room?: (turn: number, arm: number, height: number) => number;
 }
 
 /** Metres between a car at `x` and the farthest place for a camera on one side of it, before the houses. */
@@ -128,11 +136,11 @@ function chase(ctx: GameContext, frame: FrameInfo, motion: CameraMotion, comfort
   const usual = view.height + (far ? FAR.height : 0) - view.drop * speed;
   const gap = Math.max(closestGap(camera.fov, usual), view.gap + (far ? FAR.gap : 0) + view.stretch * speed + mix(motion.prevPull, motion.pull));
   // Down to the height of the bumper, or up over the roof.
-  const height = looking.lift < 0 ? usual + (usual - 0.38) * looking.lift : usual + 3.4 * looking.lift;
+  let height = looking.lift < 0 ? usual + (usual - 0.38) * looking.lift : usual + 3.4 * looking.lift;
   // Swings around the middle of the car, so that the tail stays in the frame in a slide.
   const around = looking.yaw + (looking.back ? Math.PI : 0);
   /** 0 in the usual place .. 1 when looking at the car from elsewhere. */
-  const away = Math.min(1, 1 - Math.cos(around) + 2 * Math.abs(looking.lift));
+  let away = Math.min(1, 1 - Math.cos(around) + 2 * Math.abs(looking.lift));
   const yaw = mix(motion.prevYaw, motion.yaw) + around;
   const midX = mix(motion.prevX, motion.x);
   let arm = PLAYER_SPECS[looking.model].length / 2 + gap;
@@ -141,6 +149,13 @@ function chase(ctx: GameContext, frame: FrameInfo, motion: CameraMotion, comfort
   const room = sideRoom(ctx.track, midX, s - Math.cos(yaw) * arm, side);
   const across = Math.abs(Math.sin(yaw)) * arm;
   if (across > room) arm = Math.max(Math.min(CLOSEST, arm), (arm * room) / across);
+  // A lorry right behind: closer, a little higher, and looking down, so that the own car stays in the picture.
+  const cut = looking.room?.(yaw, arm, height) ?? 0;
+  const short = cut > 0 ? Math.min(1, cut / Math.max(0.1, arm - SHORTEST)) : 0;
+  arm -= cut;
+  height += LOOKING_DOWN * smooth(short);
+  away = Math.max(away, Math.min(1, 1.3 * short));
+  camera.fov += WIDER * smooth(short);
   // On a slope the camera climbs and tilts with the road.
   const behind = { x: 0, y: 0, z: space.toZ(s - Math.cos(yaw) * arm) };
   space.place(behind);
