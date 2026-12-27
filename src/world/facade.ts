@@ -1,5 +1,5 @@
 import type { SurfaceExtension } from '../core/types';
-import { around, bindZones, bindMaterialLayers, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
+import { around, bindZones, bindMaterialLayers, CITY_HASH, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
 import { SIGN_COLORS } from './layout';
 import { SHOPS } from './shops';
 import type { SurfaceTextures } from './surfaceTextures';
@@ -23,6 +23,7 @@ flat varying vec4 vLook;
 flat varying vec4 vSkin;
 flat varying vec4 vGlow;
 flat varying vec2 vWall;
+flat varying vec4 vHouse;
 `;
 
 const VERTEX_MAIN = /* glsl */ `
@@ -34,6 +35,9 @@ vLook = aLook;
 vSkin = aSkin;
 vGlow = aGlow;
 vWall = aWall.xy;
+// Rolls that hold for a whole front, made here once instead of for every pixel.
+float houseSide = aLook.x + normal.x * 3.0 + normal.z * 7.0;
+vHouse = vec4(cityHash(vec2(aLook.x, 71.0)), cityHash(vec2(aLook.x, 83.0)), cityHash(vec2(houseSide, 31.0)), cityHash(vec2(houseSide, 47.0)));
 `;
 
 const PALETTE = `const vec3 SIGN_COLORS[${SIGN_COLORS.length}] = vec3[](${SIGN_COLORS.map((c) => `vec3(${c.map((n) => n.toFixed(3)).join(',')})`).join(',')});`;
@@ -52,6 +56,7 @@ flat varying vec4 vLook;
 flat varying vec4 vSkin;
 flat varying vec4 vGlow;
 flat varying vec2 vWall;
+flat varying vec4 vHouse;
 ${PALETTE}
 const vec3 TOY[4] = vec3[](vec3(0.49, 0.2, 0.045), vec3(0.29, 0.082, 0.055), vec3(0.023, 0.133, 0.162), vec3(0.077, 0.1, 0.283));
 
@@ -179,7 +184,7 @@ void facade(vec3 toEye) {
   vec2 q = p - centre;
   float cover = opening ? rectCover(q, halfSize, fw) : 0.0;
   // Arched shop windows in half of the houses, and arched windows in half of those of brick and plaster.
-  float vaulted = cityHash(vec2(seed, 71.0));
+  float vaulted = vHouse.x;
   float arch = isGround ? (shop && vaulted < 0.5 ? 0.75 : 0.0) : (kind == 0.0 && vaulted > 0.35 && vaulted < 0.85 ? halfSize.x * 0.6 : 0.0);
   if (arch > 0.0) {
     float bow = q.x / halfSize.x;
@@ -188,7 +193,7 @@ void facade(vec3 toEye) {
 
   // One shop fills two bays. Its neighbour is never of the same kind.
   float shopPair = floor(cell.x * 0.5);
-  int shopKind = int(mod(floor(cityHash(vec2(sideSeed, 31.0)) * 8.0) + shopPair * (1.0 + 2.0 * floor(cityHash(vec2(sideSeed, 47.0)) * 3.0)), 8.0));
+  int shopKind = int(mod(floor(vHouse.z * 8.0) + shopPair * (1.0 + 2.0 * floor(vHouse.w * 3.0)), 8.0));
   float shopSeed = cityHash(vec2(shopPair + 3.0, sideSeed));
 
   // Lit windows come in clumps: neighbouring rooms, sometimes a whole floor.
@@ -233,7 +238,7 @@ void facade(vec3 toEye) {
   #endif
   #ifdef FACADE_PBR
     // Glazed tiles on the ground floor of every third house, with a band of another colour under the cornice.
-    float glazed = cityHash(vec2(seed, 83.0));
+    float glazed = vHouse.y;
     if (isGround && !works && glazed < 0.36 && abs(n.x) > 0.5) {
       vec2 tile = vec2(p.x + 0.15 * mod(floor(p.y / 0.15), 2.0), p.y) / vec2(0.3, 0.15);
       vec2 joint = (0.5 - abs(fract(tile) - 0.5)) * vec2(0.3, 0.15);
@@ -320,9 +325,10 @@ void facade(vec3 toEye) {
           float blind = step((halfSize.y - at.y) / (2.0 * halfSize.y), drop);
           if (lit) {
             vec4 rh = vec4(g4.y, h.yx, fract(h.w * 13.7));
-            vec3 inside = shop ? shopRoom(shopKind, fromCorner, rd, cellSize, shopSeed) : room(fromCorner, rd, cellSize, 3.8, rh);
             vec3 average = shop ? SHOP_LIGHT[shopKind] * 0.6 : vec3(0.75, 0.52, 0.28) * (g4.y > 0.86 ? vec3(0.6, 1.1, 2.4) : vec3(1.0));
-            inside = mix(inside, average, distant);
+            // Far away only the average is left, so the room need not be traced.
+            vec3 inside = average;
+            if (distant < 1.0) inside = mix(shop ? shopRoom(shopKind, fromCorner, rd, cellSize, shopSeed) : room(fromCorner, rd, cellSize, 3.8, rh), average, distant);
             vec3 cloth = average * mix(0.35, 0.95, curtain < 0.35 ? edge(abs(fract(at.y * 14.0) - 0.5) - 0.12, fw.y * 14.0) : 0.6 + 0.4 * sin(at.x * 38.0) * (1.0 - distant));
             inside = mix(inside, cloth, blind);
             col = inside * 0.5;
@@ -379,7 +385,7 @@ export function facadeExtension(look: FacadeLook, textures: SurfaceTextures): Su
   return {
     key: `city-facade-${look}`,
     patch(shader) {
-      shader.vertexShader = VERTEX + around(shader.vertexShader, 'begin_vertex', '', VERTEX_MAIN);
+      shader.vertexShader = CITY_HASH + VERTEX + around(shader.vertexShader, 'begin_vertex', '', VERTEX_MAIN);
       if (look === 'pbr') {
         bindMaterialLayers(shader, textures);
         bindZones(shader);

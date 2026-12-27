@@ -22,7 +22,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type RivalState } from '../core/types';
 import type { VehicleConfig } from '../core/vehicleConfig';
-import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
+import { PLAYER_SPECS } from '../core/vehicleSpecs';
 import { builtModel, flapSwing, flapPlace, perModel, snowAfter, tailOf, type BuiltModel } from './carModels';
 import { drawDecals } from './heroDecals';
 import { createRivalMaterials, FLEET, liveryIndex, paintZones, type RivalMaterials } from './heroMaterial';
@@ -175,7 +175,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     });
     color.set(config.glass);
     put(car, FLEET.glass, color.r, color.g, color.b, 1);
-    put(car, FLEET.tail, ...tailOf(PLAYER_ATTACH[builtModel(config.model)]), 0);
+    put(car, FLEET.tail, ...tailOf(builtModel(config.model)));
     g.save();
     g.translate((car % COLUMNS) * TILE, Math.floor(car / COLUMNS) * TILE);
     drawDecals(g, config, TILE);
