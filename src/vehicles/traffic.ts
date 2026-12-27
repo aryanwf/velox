@@ -209,7 +209,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       dress(type, variant, 0);
       look.brake = look.signal = look.siren = 0;
       look.lights = 1;
-      showStraight(type, x, 0, space.toZ(s), yaw, distanceFrom(player, s), -BLEND);
+      showStraight(type, x, 0, space.toZ(s), yaw, Math.abs(s - player), -BLEND);
     }
     for (const type of drawn) for (const fleet of type.all) fleet.end();
     wheels.end();
