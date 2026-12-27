@@ -44,6 +44,7 @@ const MIRROR_MARGIN = 1.12;
 /** Mirror pass, scene, volumetrics, bloom, output. One call draws one stage into one slice of the canvas. */
 export class Pipeline {
   private readonly size = new Vector2(1, 1);
+  private readonly canvas = new Vector2(1, 1);
   private readonly sceneTarget: WebGLRenderTarget;
   private readonly postTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
   private readonly blurTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
@@ -126,8 +127,10 @@ export class Pipeline {
     this.occlusion.useSun(shadows.uniforms);
   }
 
-  resize(width: number, height: number): void {
+  /** Size of the picture, and of the canvas that it is enlarged to. */
+  resize(width: number, height: number, canvasWidth: number, canvasHeight: number): void {
     this.size.set(width, height);
+    this.canvas.set(canvasWidth, canvasHeight);
     this.sceneTarget.setSize(width, height);
     this.postTarget.setSize(width, height);
     this.blurTarget.setSize(width, height);
@@ -205,7 +208,8 @@ export class Pipeline {
     renderer.setRenderTarget(null);
     const ratio = renderer.getPixelRatio();
     renderer.setScissorTest(true);
-    renderer.setScissor(slice.x / ratio, 0, slice.width / ratio, size.y / ratio);
+    const enlarge = this.canvas.x / size.x / ratio;
+    renderer.setScissor(slice.x * enlarge, 0, slice.width * enlarge, this.canvas.y / ratio);
     this.quad.material = this.antialias;
     this.quad.render(renderer);
     renderer.setScissorTest(false);
