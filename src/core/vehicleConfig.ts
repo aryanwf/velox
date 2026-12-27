@@ -168,17 +168,17 @@ export function parseVehicleConfig(input: unknown): VehicleConfig {
   return out;
 }
 
-/** Factory looks until save version 6: colours in the order of PAINT_ZONES. */
-const FORMER: Partial<Record<VehicleModelId, { readonly colors: readonly HexColor[]; readonly livery: LiveryId; readonly number: string }>> = {
-  h7: { colors: ['#e6ad0c', '#98a5ad', '#101214', '#14171a'], livery: 'works', number: '07' },
-  hatch: { colors: ['#e0641a', '#e9e6de', '#121416', '#14171a'], livery: 'works', number: '83' },
-  muscle: { colors: ['#6d111a', '#111315', '#e8e4da', '#14171a'], livery: 'stripes', number: '71' },
+/** Factory looks until save version 6: colours and finishes in the order of PAINT_ZONES. */
+const FORMER: Partial<Record<VehicleModelId, { readonly colors: readonly HexColor[]; readonly finishes: readonly PaintFinish[]; readonly livery: LiveryId; readonly number: string }>> = {
+  h7: { colors: ['#e6ad0c', '#98a5ad', '#101214', '#14171a'], finishes: ['satin', 'matte', 'satin', 'satin'], livery: 'works', number: '07' },
+  hatch: { colors: ['#e0641a', '#e9e6de', '#121416', '#14171a'], finishes: ['gloss', 'matte', 'matte', 'satin'], livery: 'works', number: '83' },
+  muscle: { colors: ['#6d111a', '#111315', '#e8e4da', '#14171a'], finishes: ['metallic', 'satin', 'gloss', 'satin'], livery: 'stripes', number: '71' },
 };
 
 /** For old saves: a car still in its former factory paint gets today's. Paint, lettering or a number of the player's own stay. */
 export function renewFactoryLook(config: VehicleConfig): VehicleConfig {
   const former = FORMER[config.model];
-  if (!former || config.livery !== former.livery || PAINT_ZONES.some((zone, i) => config.paint[zone].color !== former.colors[i])) return config;
+  if (!former || config.livery !== former.livery || PAINT_ZONES.some((zone, i) => config.paint[zone].color !== former.colors[i] || config.paint[zone].finish !== former.finishes[i])) return config;
   const { paint, livery, wear, number } = defaultVehicleConfig(config.model);
   return { ...config, paint, livery, wear, number: config.number === former.number ? number : config.number };
 }
