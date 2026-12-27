@@ -4,6 +4,16 @@ import layout from './heroDecals.json';
 
 type Cell = keyof typeof layout.cells;
 
+/** Stickers of the rally cars, each with its own colours. Plain words on purpose: made-up company names turned out to exist. */
+const STICKERS: readonly (readonly [cell: Cell, name: string, line: string, back: string, ink: string])[] = [
+  ['stickerA', 'TYRES', 'STUDDED FOR WINTER', '#e8e8e4', '#a3161a'],
+  ['stickerB', 'MOTOR OIL', 'COLD START', '#d8a912', '#14161a'],
+  ['stickerC', 'LAMPS', 'FOR LONG NIGHTS', '#15181c', '#e9e6dc'],
+  ['stickerD', 'BRAKES', 'DISCS AND PADS', '#1d4b8f', '#eef0f0'],
+  ['stickerE', 'MOUNTAIN', 'RESCUE FUND', '#e8e8e4', '#1b5a3c'],
+  ['stickerF', 'DAMPERS', 'GRAVEL AND SNOW', '#15181c', '#e06a1c'],
+];
+
 /** Every number has a plate of its own. */
 const plate = (number: string): string => `KV ${number.padStart(2, '0')}${10 + ((Number(number) * 37 + 23) % 90)}`;
 
@@ -126,6 +136,22 @@ export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, s
       g.fillRect(384, 14, 34, h - 28);
       g.fillRect(428, 14, 74, h - 28);
     });
+    if (config.model === 'hatch' || config.model === 'rally') {
+      for (const [cell, name, line, back, letters] of STICKERS) {
+        inCell(cell, (w, h) => {
+          g.fillStyle = back;
+          g.beginPath();
+          g.roundRect(2, 2, w - 4, h - 4, 8);
+          g.fill();
+          g.fillStyle = letters;
+          g.letterSpacing = '4px';
+          text(name, 'bold 50px "Bahnschrift", "Arial Narrow", sans-serif', w / 2, 32, w - 28, 'center');
+          g.letterSpacing = '6px';
+          text(line, '600 17px "Bahnschrift", "Arial Narrow", sans-serif', w / 2, 65, w - 40, 'center');
+        });
+      }
+      g.letterSpacing = '0px';
+    }
     // On black parts the lettering is pale.
     g.fillStyle = '#a9aeb0';
     inCell('maker', (w, h) => text(team, 'bold 42px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
