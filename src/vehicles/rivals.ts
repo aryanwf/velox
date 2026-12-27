@@ -1,5 +1,4 @@
 import {
-  BufferAttribute,
   BufferGeometry,
   CanvasTexture,
   Color,
@@ -9,8 +8,6 @@ import {
   FloatType,
   InstancedBufferAttribute,
   InstancedMesh,
-  InterleavedBufferAttribute,
-  MathUtils,
   Matrix4,
   Mesh,
   Quaternion,
@@ -28,6 +25,7 @@ import { PLAYER_SPECS } from '../core/vehicleSpecs';
 import { builtModel, flapSwing, flapPlace, perModel, snowAfter, tailOf, type BuiltModel } from './carModels';
 import { dentShape, LONGEST_EDGE, readyForDents } from './damage';
 import { drawDecals } from './heroDecals';
+import { plain } from './plainGeometry';
 import { createRivalMaterials, FLEET, liveryIndex, paintZones, type RivalMaterials } from './heroMaterial';
 
 /** Tiles in the shared lettering atlas, and so the largest grid. */
@@ -44,33 +42,6 @@ const WHEEL = /^(rims|tyres|disc|caliper|flap)_(?:[a-z]+_)?([FR])$/;
 /** Tyres each car comes with; every other slot is stock. */
 const TYRES: Readonly<Record<BuiltModel, string>> = { h7: 'stock', hatch: 'rally', muscle: 'stock', rally: 'rally', gt: 'stock', hyper: 'stock' };
 type Level = 'mid' | 'far';
-
-/** One geometry as plain floats, with exactly the attributes the paint reads. Compressed files store them packed. */
-export function plain(mesh: Mesh): BufferGeometry {
-  mesh.updateMatrix();
-  const out = new BufferGeometry();
-  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2], ['uv2', 2]] as const) {
-    const from = mesh.geometry.getAttribute(name);
-    const count = mesh.geometry.getAttribute('position').count;
-    const data = new Float32Array(count * size);
-    if (from) {
-      // Straight from the array: getComponent() for every number is several times slower.
-      const interleaved = from instanceof InterleavedBufferAttribute;
-      const array = interleaved ? from.data.array : from.array;
-      const stride = interleaved ? from.data.stride : from.itemSize;
-      const offset = interleaved ? from.offset : 0;
-      for (let i = 0; i < count; i++) {
-        for (let k = 0; k < size; k++) {
-          const value = array[i * stride + offset + k]!;
-          data[i * size + k] = from.normalized ? MathUtils.denormalize(value, array) : value;
-        }
-      }
-    }
-    out.setAttribute(name, new BufferAttribute(data, size));
-  }
-  out.setIndex(mesh.geometry.index!.clone());
-  return out.applyMatrix4(mesh.matrix);
-}
 
 /** The stock parts of one level, sorted into what is drawn together. */
 function pieces(id: BuiltModel, model: Object3D, level: Level) {
