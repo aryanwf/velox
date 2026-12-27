@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defaultPreferences, lightenForVisit, loadPreferences, parsePreferences, savePreferences } from '../../src/core/preferences';
+import { defaultPreferences, isLightened, lightenForVisit, loadPreferences, parsePreferences, savePreferences } from '../../src/core/preferences';
+import { loadSave } from '../../src/game/save';
+import { readSaveFile, saveFiles } from '../../src/game/saveFile';
 import { lacksChip } from '../../src/ui/noGpu';
 
 const store = () => {
@@ -87,6 +89,15 @@ describe('the lightest picture for one visit', () => {
     live.qualityChosen = true;
     savePreferences(live);
     expect(saved()).toMatchObject({ quality: 'medium', qualityChosen: true, dynamicResolution: true });
+  });
+
+  it('stays out of save files', () => {
+    vi.stubGlobal('localStorage', store());
+    const live = defaultPreferences();
+    lightenForVisit(live);
+    expect(isLightened(live)).toBe(true);
+    const file = readSaveFile(saveFiles(loadSave(), live).exportSave());
+    expect(typeof file === 'string' ? file : file.preferences).toMatchObject({ quality: 'high', qualityChosen: false });
   });
 
   it('leaves a quality the player has picked, also one from before it was noted', () => {

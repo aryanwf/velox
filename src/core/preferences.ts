@@ -215,7 +215,11 @@ export function lightenForVisit(preferences: Preferences): void {
   preferences.dynamicResolution = true;
 }
 
-function toSave(preferences: Preferences): Preferences {
+/** Whether the quality in use is the visit's, not the player's own. */
+export const isLightened = (preferences: Preferences): boolean => aside?.of === preferences && !preferences.qualityChosen;
+
+/** The choices as they are to be kept, in this browser or in a save file: without what this visit has changed. */
+export function toSave(preferences: Preferences): Preferences {
   if (aside?.of !== preferences) return preferences;
   return {
     ...preferences,
