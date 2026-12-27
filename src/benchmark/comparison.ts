@@ -148,7 +148,7 @@ export const NO_CARD = 'No card times: this browser offers no card timer, or it 
 
 export const optionsText = (): string => `Variants: ${TRIALS.map(({ name, about }) => `${name} = ${about}`).join('; ')}; all = all of them.`;
 
-const line = (name: string, values: readonly string[]) => `${name.padEnd(9)}${values.map((value) => value.padEnd(16)).join('')}`.trimEnd();
+const line = (name: string, values: readonly string[]) => `${name.padEnd(9)}${values.map((value) => `${value} `.padEnd(16)).join('')}`.trimEnd();
 
 export function comparisonText(machine: Machine, options: Options, results: readonly SceneResult[], startedOver: boolean, pictures: boolean): string {
   const lines = headerLines('Velox comparison', machine, options, startedOver);

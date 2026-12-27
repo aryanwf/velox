@@ -96,7 +96,7 @@ export function pictureViewer(sets: readonly PictureSet[], closed: () => void): 
       h('nav', {}, size, button('Close (Esc)', () => close())),
     ),
     label,
-    h('p', {}, '← → next variant, Space today and back, 1 to 3 the view, Z actual pixels, W A S D or the wheel to move. probe2 cannot be judged from a still: try ?trial=probe2 in a race.'),
+    h('p', {}, '← → next variant, Space today and back, 1 to 3 the view, Z actual pixels, W A S D or the wheel to move. probe2 cannot be judged from a still: try it in a race, with ', h('span', {}, '?trial=probe2'), ' in the address.'),
     stage,
   );
   // A click on the picture goes to actual pixels at that place.

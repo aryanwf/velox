@@ -94,6 +94,11 @@ describe('the text of a comparison', () => {
     expect(text).toContain('offers no card timer');
   });
 
+  it('keeps long numbers apart', () => {
+    const slow = blocks(() => 4040).map((block, i) => ({ ...block, card: 4040 + i * 140 }));
+    expect(comparisonText(machine, options, [scene('city', compare(slow))], false, true)).not.toMatch(/\)\d/);
+  });
+
   it('says when the card timed few of the frames', () => {
     const few = blocks(() => 8).map((block) => ({ ...block, cardFrames: 30 }));
     expect(comparisonText(machine, options, [scene('city', compare(few))], false, true)).toContain('less than half of the frames');

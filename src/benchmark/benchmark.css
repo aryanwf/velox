@@ -129,3 +129,7 @@
 .benchmark-viewer img[data-shown] { visibility: visible; }
 .benchmark-viewer .stage[data-actual] { display: grid; grid-template: max-content / max-content; overflow: auto; cursor: zoom-out; }
 .benchmark-viewer .stage[data-actual] img { height: auto; }
+
+.benchmark-viewer p span {
+  white-space: nowrap;
+}
