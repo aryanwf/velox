@@ -1,0 +1,67 @@
+# Latest progress
+
+Pictures from the game, newest first. Times are Indian time.
+
+## Cracks in the windscreen
+
+27 December 2026, 17:40, in progress
+
+![White sports car in the garage, seen from above, with a cracked windscreen](images/progress/cracked-glass.webp)
+
+Hard hits will soon crack the glass.
+
+## Photo mode in traffic
+
+27 December 2026, 17:39
+
+![White sports car on the motorway at night, just ahead of dense traffic](images/progress/photo-mode.webp)
+
+The photo camera now stays out of the cars around you.
+
+## Better mirrors
+
+27 December 2026, 17:31
+
+![View from the driver's seat of a blue car on a winter motorway by day, with traffic ahead](images/progress/mirrors.webp)
+
+The mirrors now show the road behind you properly.
+
+## A hypercar is coming
+
+27 December 2026, 17:30, in progress
+
+![Silver hypercar with a rear wing on a wet city street at night](images/progress/hypercar.webp)
+
+A new top car with a big rear wing is being built.
+
+## The lighthouse on the frozen lake
+
+27 December 2026, 17:27
+
+![Blue rally car sliding across a frozen lake, with a striped lighthouse and its reflection](images/progress/lighthouse.webp)
+
+The lighthouse has a clean stripe, weathered paint and a proper keeper's house.
+
+## A new tail for the Tessark 31
+
+27 December 2026, 17:19
+
+![White sports car with a green stripe on a winter motorway by day, seen from behind](images/progress/tessark-tail.webp)
+
+The Tessark 31 has new tail lamps, and its white paint now stays white.
+
+## Night on the motorway
+
+27 December 2026, 16:22
+
+![Green sports car crossing a lit bridge at night](images/progress/motorway-bridge.webp)
+
+Moorland Motorway has new lamps, a clearer road and a town on the horizon.
+
+## The city gets its own look
+
+27 December 2026, 15:59
+
+![White sports car in heavy rain on a city street, with glowing rings over the road](images/progress/boulevard.webp)
+
+The city has new signs and colder light, and a giant model of the planets hangs over the Boulevard.
