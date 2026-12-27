@@ -2,7 +2,7 @@
 
 ## What was built
 
-- **`districts.ts`:** downtown (26 chunks, 30 s at 200 km/h, unchanged from the reel's canyon), tunnel, elevated road, tunnel, industry, then downtown again. One round is 74 chunks, 4.7 km, about 85 s.
+- **`districts.ts`:** downtown (26 chunks, 30 s at 200 km/h, the street canyon as before), tunnel, elevated road, tunnel, industry, then downtown again. One round is 74 chunks, 4.7 km, about 85 s.
 - **Tunnel:** lined walls, ribs and ceiling lamps every 8 m, lane signals, jet fans, a portal in a building that spans the road.
 - **Elevated road:** the city stands 13 m lower and further back, with parapets, rooftop signs, direction signs over the lanes, and noise barriers on alternating sides.
 - **Industry:** sheds with loading doors, container yards, silos, tanks, chimneys, cranes, floodlights, pipe bridges.

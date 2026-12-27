@@ -45,7 +45,7 @@ const NIGHT: StageLook = {
   hemi: 0.3, sun: 0.05, lamps: 1, emissive: 1, night: 1, wetness: 1, reflection: 1, roadRoughness: 0.8,
 };
 
-/** Haze and rain: the reel. */
+/** Haze and rain, not graded yet. */
 export const HAZE: StageLook = {
   ...NIGHT, skyTop: 0x16222a, skyHorizon: 0x2a3034, fogColor: 0x20211f, fogDensity: 0.0015, ripple: 1, rain: 1,
   haze: 0.0075, mist: 0.01, scatter: 0.0022,

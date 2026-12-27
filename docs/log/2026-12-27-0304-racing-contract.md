@@ -1,6 +1,6 @@
 # UI contract for the wheeled racer
 
-The user wants a car with wheels and a circuit racer with the completeness of Forza Motorsport 6. This adds what the UI needs to `src/core/ui.ts` and `src/core/preferences.ts`. Nothing changes on screen.
+The user wants a car with wheels and a complete circuit racer, from event select to tuning. This adds what the UI needs to `src/core/ui.ts` and `src/core/preferences.ts`. Nothing changes on screen.
 
 | New | For |
 |---|---|
