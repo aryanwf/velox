@@ -2,7 +2,7 @@ import { Vector3, type BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ROAD } from '../../src/core/config';
 import { TUNNEL } from '../../src/world/districts';
-import { createKit, kitTriangles, LAMP_HEAD, type KitName } from '../../src/world/kit';
+import { createKit, kitTriangles, LAMP_HEAD, thinnedPart, type KitName } from '../../src/world/kit';
 
 const LIMITS: Record<KitName, number> = {
   box: 12,
@@ -183,5 +183,29 @@ describe('street kit', () => {
     const xs = lit.map((i) => position.getX(i));
     expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo(LAMP_HEAD[0], 5);
     expect(Math.min(...lit.map((i) => position.getY(i)))).toBeCloseTo(LAMP_HEAD[1], 5);
+  });
+});
+
+describe('a part thinned for the reflections', () => {
+  const kit = createKit();
+
+  it('loses its thin bars and keeps everything that gives light', () => {
+    const lit = (geometry: BufferGeometry) => {
+      const glow = geometry.getAttribute('kit');
+      return Array.from({ length: glow.count }, (_, i) => glow.getY(i)).filter((g) => g > 0).length;
+    };
+    for (const name of ['balcony', 'fireEscape'] as const) {
+      const thinned = thinnedPart(kit[name])!;
+      expect(kitTriangles(thinned), name).toBeLessThan(kitTriangles(kit[name]) * 0.7);
+      expect(thinned.boundingSphere!.radius, name).toBeCloseTo(kit[name].boundingSphere!.radius, 0);
+    }
+    for (const [name, geometry] of Object.entries(kit)) {
+      const thinned = geometry.getAttribute('kit') && thinnedPart(geometry);
+      if (thinned) expect(lit(thinned), name).toBe(lit(geometry));
+    }
+  });
+
+  it('leaves a part alone where there is little to take', () => {
+    for (const name of ['box', 'strip', 'beam', 'lightStrip'] as const) expect(thinnedPart(kit[name]), name).toBeNull();
   });
 });

@@ -1,8 +1,8 @@
 import type { SurfaceExtension } from '../core/types';
 import { around, bindZones, bindMaterialLayers, CITY_HASH, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
+import { WALL_METALNESS, type SurfaceTextures } from './surfaceTextures';
 import { SIGN_COLORS } from './layout';
-import { SHOPS } from './shops';
-import type { SurfaceTextures } from './surfaceTextures';
+import { SHOP_LIGHT, SHOPS } from './shops';
 
 /** Which look of the same facade: coloured blocks, untextured, or final. */
 export type FacadeLook = 'flat' | 'clay' | 'pbr';
@@ -408,6 +408,121 @@ export function facadeExtension(look: FacadeLook, textures: SurfaceTextures): Su
       fragment = around(fragment, 'normal_fragment_maps', '', 'normal = normalize((viewMatrix * vec4(nsrAlongRoad(facNormal), 0.0)).xyz);');
       fragment = around(fragment, 'emissivemap_fragment', 'totalEmissiveRadiance = facEmissive;');
       shader.fragmentShader = `#define FACADE_${look.toUpperCase()}\n${CITY_NOISE}\n${look === 'pbr' ? MATERIAL_LAYERS : ''}\n${FRAGMENT.replace('uniform float uNight;', () => `uniform float uNight;\n${LAMP_LIGHT}`)}\n${fragment}`;
+    },
+  };
+}
+
+/**
+ * The same front for the blurred pictures of the mirror and the street cube: the same windows lit in the same colours,
+ * but no textures, no rooms behind the glass and no frames. Constants stand for what those come to on average.
+ */
+const PLAIN_FRAGMENT = /* glsl */ `
+uniform float uNight;
+varying vec3 vBox;
+flat varying vec3 vBoxSize;
+flat varying vec3 vBoxNormal;
+flat varying vec4 vGrid;
+flat varying vec4 vLook;
+flat varying vec4 vSkin;
+flat varying vec4 vGlow;
+flat varying vec2 vWall;
+flat varying vec4 vHouse;
+${PALETTE}
+const float METAL[8] = float[](${WALL_METALNESS.map((n) => n.toFixed(3)).join(', ')});
+${LAMP_LIGHT}
+${SHOP_LIGHT}
+vec3 facAlbedo;
+vec3 facEmissive;
+
+float edge(float d, float w) { return clamp(d / max(w, 1e-4) + 0.5, 0.0, 1.0); }
+float rectCover(vec2 q, vec2 h, vec2 w) { return edge(h.x - abs(q.x), w.x) * edge(h.y - abs(q.y), w.y); }
+
+void facade(vec3 toEye) {
+  vec3 n = vBoxNormal;
+  float H = vBoxSize.y;
+  float seed = vLook.x;
+  float kind = floor(vLook.y);
+  float presence = fract(vLook.y) * 2.0;
+  float groundH = vLook.w;
+  facEmissive = vec3(0.0);
+  if (abs(n.y) > 0.5) {
+    facAlbedo = vec3(0.05);
+    return;
+  }
+${FRONT}
+  float ao = mix(0.55, 1.0, smoothstep(0.0, 1.4, p.y)) * mix(0.55, 1.0, smoothstep(0.0, 0.9, abs(p.y - groundH + (isGround ? 0.0 : -0.1))));
+  ao *= mix(0.6, 1.0, smoothstep(0.3, 1.8, H - p.y));
+  // Grime and stains take about this much.
+  vec3 wall = vSkin.rgb * 0.85;
+  float glazed = vHouse.y;
+  if (isGround && !works && glazed < 0.36 && abs(n.x) > 0.5) wall = 0.9 * (glazed < 0.12 ? vec3(0.035, 0.125, 0.12) : glazed < 0.24 ? vec3(0.15, 0.035, 0.025) : vec3(0.03, 0.06, 0.17));
+  wall *= ao;
+  // Metal gives back less light than this kind of surface can show.
+  facAlbedo = wall * (1.0 - 0.5 * METAL[int(vSkin.a)]);
+
+  if (cover > 0.0) {
+    vec2 side = (halfSize * sign(rd.xy) - q) / (rd.xy + 1e-5 * sign(rd.xy) + 1e-7);
+    float tGlass = recess / rd.z;
+    float tSide = min(side.x, side.y);
+    vec2 at = q + rd.xy * min(tGlass, tSide);
+    vec3 col;
+    vec3 emit = vec3(0.0);
+    if (tSide < tGlass && distant < 1.0) {
+      col = facAlbedo * mix(1.0, 0.45, tSide * rd.z / recess);
+    } else if (shutter > 0.5) {
+      col = mix(vec3(0.07, 0.075, 0.075), vec3(0.12, 0.07, 0.04), h.y) * (shutter > 1.5 ? 0.6 : 1.0);
+    } else {
+      col = vec3(0.012, 0.016, 0.02);
+      if (lit) {
+        vec3 inside = shop ? SHOP_LIGHT[shopKind] * 0.6 : vec3(0.75, 0.52, 0.28) * (g4.y > 0.86 ? vec3(0.6, 1.1, 2.4) : vec3(1.0));
+        float curtain = fract(h.y * 7.3);
+        float drop = shop ? 0.0 : curtain < 0.35 ? 0.25 + 0.6 * h.x : curtain < 0.5 ? 1.0 : 0.0;
+        inside *= mix(1.0, 0.65, step((halfSize.y - at.y) / (2.0 * halfSize.y), drop));
+        col = inside * 0.5;
+        emit = inside * (shop ? 1.4 : 1.25 * (0.45 + 0.75 * h.y)) * mix(6.0, 1.0, uNight);
+      } else {
+        emit = uNight * vec3(0.006, 0.0055, 0.0045) * (1.0 + 3.0 * h.x);
+      }
+      float fresnel = 0.04 + 0.5 * pow(1.0 - clamp(dot(toEye, n), 0.0, 1.0), 5.0);
+      emit += uNight * fresnel * 0.5 * mix(vec3(0.2, 0.245, 0.31), vec3(0.045, 0.06, 0.095), smoothstep(4.0, 26.0, p.y));
+      col += (1.0 - uNight) * fresnel * 0.5 * vec3(0.3, 0.38, 0.46);
+      // The share of frame and bars.
+      col = mix(col, vec3(0.025), 0.15);
+      emit *= 0.85;
+    }
+    facAlbedo = mix(facAlbedo, col, cover);
+    facEmissive = emit * cover;
+  }
+
+  if (vGlow.w > 0.0 && abs(n.x) > 0.5) {
+    vec2 away = vec2(vBox.z - vGlow.x, (vBox.y - vGlow.y) * 0.45);
+    facEmissive += facAlbedo * (1.0 - 0.8 * cover) * SIGN_COLORS[int(vGlow.z)] * vGlow.w * uNight * 5.0 / (1.6 + dot(away, away));
+  }
+  facEmissive += facAlbedo * cityLampLight(vNsrStraight, n, distance(vNsrWorld, cameraPosition));
+  float rise = exp(-max(p.y - groundH, 0.0) / 13.0);
+  facEmissive += facAlbedo * (1.0 - cover) * uNight * (vec3(0.135, 0.165, 0.21) * rise * (0.55 + 0.45 * abs(n.x)) + vec3(0.026, 0.036, 0.056));
+  if (opening && lit && !isGround && kind != 3.0) {
+    vec2 outside = max(abs(q) - halfSize, 0.0);
+    facEmissive += facAlbedo * (1.0 - cover) * uNight * vec3(0.9, 0.58, 0.28) * exp(-length(outside) * 3.2) * (1.0 - 0.6 * distant);
+  }
+  if (isGround && !works) facEmissive += facAlbedo * uNight * vec3(0.34, 0.22, 0.11) * (1.0 - cover);
+}
+`;
+
+export function plainFacadeExtension(): SurfaceExtension {
+  return {
+    key: 'city-facade-plain',
+    patch(shader) {
+      shader.vertexShader = CITY_HASH + VERTEX + around(shader.vertexShader, 'begin_vertex', '', VERTEX_MAIN);
+      bindZones(shader);
+      let fragment = around(
+        shader.fragmentShader,
+        'map_fragment',
+        /* glsl */ `facade(nsrStraighten(normalize(cameraPosition - vNsrWorld)));
+        diffuseColor.rgb = facAlbedo;`,
+      );
+      fragment = around(fragment, 'emissivemap_fragment', 'totalEmissiveRadiance = facEmissive;');
+      shader.fragmentShader = `${CITY_NOISE}\n${PLAIN_FRAGMENT}\n${fragment}`;
     },
   };
 }
