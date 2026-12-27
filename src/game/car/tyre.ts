@@ -1,4 +1,4 @@
-import type { Ground } from './ground';
+import type { CompoundId, Ground } from './ground';
 import type { TyreSpec } from './spec';
 
 /** Slip is capped here, in multiples of the peak, so that a spinning wheel recovers quickly. */
@@ -12,8 +12,14 @@ export const gripCurve = (rho: number, shape: number): number => Math.sin(shape 
 /** Slip that gives a wanted share of the friction, on the rising side of the curve. */
 export const slipFor = (share: number, shape: number): number => Math.tan(Math.asin(Math.min(1, Math.max(-1, share))) / shape) / stiffness(shape);
 
-/** Degrees Celsius between which a tyre grips best. */
-export const IDEAL_HEAT: readonly [from: number, to: number] = [70, 105];
+/** Degrees Celsius between which each compound grips best. Those for snow and ice are fine when cold. */
+export const WORKING_HEAT: Readonly<Record<CompoundId, readonly [from: number, to: number]>> = {
+  street: [50, 115], rain: [35, 90], slick: [65, 120], winter: [0, 75], studded: [-20, 70],
+};
+/** After a warm-up lap and the wait on the grid. */
+const AT_START = 45;
+/** J for one degree. */
+const CAPACITY = 4700;
 const AIR = 14;
 /** Slip energy that wears a tyre out, J. */
 const LIFE = 9e7;
@@ -30,14 +36,13 @@ export class Tyre {
   rho = 0;
   /** Most force it can give right now, N. */
   limit = 0;
-  /** Degrees Celsius. Races start on warm tyres. */
-  temperature = 72;
+  /** Degrees Celsius. */
+  temperature = AT_START;
   /** 0 new .. 1 worn out. */
   wear = 0;
 
   /** Share of the friction that heat and wear leave. */
-  get condition(): number {
-    const [cold, hot] = IDEAL_HEAT;
+  condition([cold, hot]: readonly [from: number, to: number]): number {
     const off = (degrees: number) => Math.min(1, Math.max(0, degrees / 50));
     return (1 - 0.06 * off(cold - this.temperature) - 0.09 * off(this.temperature - hot)) * (1 - 0.1 * this.wear);
   }
@@ -45,14 +50,14 @@ export class Tyre {
   /** Sliding heats and wears the tread; air and water cool it. `slipping` is the speed of the tread over the road. */
   age(dt: number, slipping: number, speed: number, load: number, wet: boolean): void {
     const work = Math.hypot(this.forward, this.right) * slipping;
-    const flex = 0.012 * load * speed;
-    const cooling = (0.006 + 0.0002 * speed) * (wet ? 1.5 : 1);
-    this.temperature += dt * ((0.7 * work + flex) / 9000 - (this.temperature - AIR) * cooling);
+    const flex = 0.023 * load * speed;
+    const cooling = (0.006 + 0.0002 * speed) * (wet ? 1.25 : 1);
+    this.temperature += dt * ((0.5 * work + flex) / CAPACITY - (this.temperature - AIR) * cooling);
     this.wear = Math.min(1, this.wear + (work * dt) / LIFE);
   }
 
   renew(): void {
-    this.temperature = 72;
+    this.temperature = AT_START;
     this.wear = 0;
   }
 

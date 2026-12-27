@@ -130,7 +130,7 @@ export function createTyreSmoke(
         made++;
         // Dragged along a little by the tyre.
         born.set([x + spread(0.618) * 0.3, 0.12, z + spread(0.755) * player.speed * frame.dt, frame.time], next * 4);
-        drift.set([spread(0.57) * 1.6, 0.5 + spread(0.33) * 0.5, -player.speed * 0.22 + spread(0.29), Math.min(1, 0.35 + heat)], next * 4);
+        drift.set([spread(0.57) * 1.6, 0.5 + spread(0.33) * 0.5, -player.speed * 0.22 + spread(0.29), Math.min(1, 0.35 + heat) * (1 - 0.8 * ground.water)], next * 4);
         next = (next + 1) % count;
         latest = frame.time;
         wrote = true;

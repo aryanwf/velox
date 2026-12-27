@@ -2,19 +2,20 @@ import type { FrameInfo, GameContext, VehiclesModule } from '../core/types';
 import type { GameUi, RaceSetup, SHIPPED } from '../core/ui';
 import { savePreferences, type Preferences } from '../core/preferences';
 import { Flag, h } from './dom';
-import { drivingHints, gearHints, keyLabel, padLabel } from './labels';
+import { drivingHints, gearHints, keyLabel, padLabel, viewHints } from './labels';
 import { Navigator } from './navigation';
 import { garageScreen } from './garage';
 import { depart, journey } from '../core/journey';
 import { eventsScreen, firstQuestion, gridScreen, mapsScreen, setupScreen, type Go } from './race';
-import { currentCondition, currentMap, currentTime, currentTrackId, type Plan } from './routes';
+import { currentCondition, currentMap, currentTime, currentTrackId, firstRace, type Plan } from './routes';
 import { layOut, outlineOf } from './trackMap';
 import { modesScreen, pauseScreen, resultsScreen, titleScreen, type MenuHost, type Press, type Screen } from './screens';
 import { settingsScreen } from './settings';
 import './menu.css';
 
 const HINT_SECONDS = 9;
-type Hint = 'keys' | 'aids' | 'gears';
+type Hint = 'keys' | 'aids' | 'gears' | 'view';
+const HINTS = { keys: drivingHints, gears: gearHints, view: viewHints };
 
 export interface Menus {
   readonly open: boolean;
@@ -137,7 +138,10 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
   screens.set('modes', modesScreen(host));
   screens.set('pause', pauseScreen(host));
   screens.set('results', resultsScreen(host));
-  screens.set('title', titleScreen(host, () => firstQuestion(host, plan)));
+  screens.set('title', titleScreen(host, () => firstQuestion(host, plan), () => firstRace(host.view)?.offer.event ?? null, () => {
+    Object.assign(plan, firstRace(host.view));
+    host.show('setup');
+  }));
   for (const { el } of screens.values()) {
     el.hidden = true;
     menu.append(el);
@@ -175,6 +179,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
     if (!preferences.hintSeen) {
       pending.push('keys');
       if (!manual && shipped.gearbox) pending.push('aids');
+      if (shipped.cameraViews && shipped.lookBack) pending.push('view');
     }
     if (manual && !preferences.gearHintSeen) pending.push('gears');
     if (pending.length === 0) return;
@@ -195,7 +200,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
       return;
     }
     drivingHint.replaceChildren(
-      ...(shownHint === 'gears' ? gearHints : drivingHints)(preferences.keys, preferences.pad, navigator.onPad).map(([keys, text]) => h('span', {}, ...keys.map((k) => h('kbd', {}, k)), text)),
+      ...HINTS[shownHint](preferences.keys, preferences.pad, navigator.onPad).map(([keys, text]) => h('span', {}, ...keys.map((k) => h('kbd', {}, k)), text)),
     );
   }
 
@@ -257,9 +262,12 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
         arrival = null;
       }
       mode = sim.mode;
+      // Alone at the start there is no field to look at.
+      if (view.session?.grid && view.session.grid.entrants.length < 2) actions.launch?.();
       const wanted = view.results ? 'results' : view.session?.grid ? 'grid' : mode === 'paused' ? 'pause' : mode === 'menu' ? 'title' : null;
       if (wanted !== base) {
         if (wanted === null) queueHints();
+        plan.difficultyId = view.results?.nextDifficulty ?? plan.difficultyId;
         base = wanted;
         stack.length = 0;
         present();

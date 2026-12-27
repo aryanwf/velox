@@ -108,8 +108,13 @@ export function eventsScreen(host: MenuHost, plan: Plan): Screen {
   return {
     el: h('section', { class: 'screen wide', 'aria-label': 'Choose a route' }, header, body),
     open() {
-      tabs = new Tabs();
       const routes = plan.map ? routesOf(plan.map, view) : [];
+      // A tab that was clicked keeps the focus, and no line below it has said yet what this route is.
+      tabs = new Tabs((name) => {
+        const route = routes.find((t) => t.name === name);
+        const first = route && offersOn(route, view)[0];
+        if (first) describe(first);
+      });
       for (const track of routes) tabs.add(track.name, h('nav', { class: 'list events' }, ...offersOn(track, view).map(line)));
       header.replaceChildren(heading(plan.map?.name ?? ''), tabs.bar);
       body.replaceChildren(tabs.body, detail);
@@ -186,7 +191,7 @@ export function setupScreen(host: MenuHost, vehicles: VehiclesModule, plan: Plan
       // A car that cannot be changed here is part of the heading, not of the choices.
       const only = cars.length <= 1 && car ? (garage.rating == null ? car.name : `${car.name}, ${ratingText(garage.rating)}`) : '';
       where.textContent = [`${map?.name ?? ''}, ${offer?.track.name ?? ''}`, only].filter(Boolean).join('. ');
-      const controls = [
+      const controls: Control[] = [
         ...conditions(),
         ...(cars.length > 1 && actions.selectCar
           ? [choice('Car', cars.map((c) => [c.model, c.rating == null ? c.name : `${c.name}, ${ratingText(c.rating)}`] as const), () => garage.config.model, (model) => {
@@ -198,10 +203,11 @@ export function setupScreen(host: MenuHost, vehicles: VehiclesModule, plan: Plan
         ...(difficulties.length > 0
           ? [choice('Opponents', difficulties.map((d) => [d.id, d.name] as const), () => plan.difficultyId ?? '', (id) => {
               plan.difficultyId = id;
+              controls.forEach((c) => c.refresh());
               sum();
             }, 'How hard they drive.', undefined, () => difficulties.find((d) => d.id === plan.difficultyId)?.summary ?? '')]
           : []),
-        ...assistControls(host, shipped, sum),
+        ...assistControls(host, shipped, sum, () => difficulties.find((d) => d.id === plan.difficultyId)?.rewinds),
       ];
       page.replaceChildren(...controls.map((c) => c.el));
       sum();

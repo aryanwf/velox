@@ -16,8 +16,8 @@
 - Pages with `t=` skip the shader warm-up: do not measure loading with them.
 - Single measurements vary by 2 ms on this laptop. Compare production builds, alternating, in one session.
 
-**Open**
+**Open** (28 December, 15:00)
 - #127: pause just after loading, in about one load in five. Leave it for now.
-- Lorry with trailer, coach and pickup from Vehicles, also for `oncoming.ts`, whose cars are plain boxes.
-- Speed cameras and pursuit spots for #115: ask Gameplay what the map has to provide.
-- Snowfall is requested in `light.ts` and not drawn yet.
+- Oncoming traffic: `MIX` in `oncoming.ts` sets the share of each type by lane. New types join by weight; one that is not ordinary traffic, like `police`, needs a row of zeros.
+- Vehicles at the services: `parkAtServices` in `service.ts`, at most 72.
+- Speed cameras: places in `src/core/speedCameras.ts`; gantries, lines and flashes follow.

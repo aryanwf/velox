@@ -18,6 +18,7 @@ export function speedTrap(): Rules {
     get finish() {
       return next();
     },
+    memory: { save: () => [...speeds], load: (memory) => void (speeds = [...(memory as number[])]) },
     start(sim, { track, seed }) {
       speeds = [];
       places = speedCameras(track.id);

@@ -61,7 +61,7 @@
 .gear[data-shift] { background: var(--yellow); color: var(--ink); text-shadow: none; }
 
 .lamps { position: absolute; top: calc(100% + 20 * var(--u)); display: flex; gap: var(--s3); font-size: calc(17 * var(--u)); font-weight: 700; line-height: 1; }
-.lamp { opacity: 0.5; }
+.lamp { opacity: 0.68; }
 .lamp[data-on] { opacity: 1; color: var(--yellow); }
 
 /* Upper left */
@@ -101,6 +101,8 @@
 .map .track-map { display: block; width: calc(210 * var(--u)); height: calc(210 * var(--u)); margin: calc(-16 * var(--u)); }
 
 .track-map { overflow: visible; }
+.track-map .edge { fill: none; stroke: rgb(4 6 8 / 0.7); stroke-width: 6; stroke-linejoin: round; }
+.hud .track-map .road { stroke: #d5d9db; }
 .track-map .road { fill: none; stroke: #8b9094; stroke-width: 2.6; stroke-linejoin: round; }
 .track-map .start { stroke: #fff; stroke-width: 1.8; }
 .track-map circle { stroke: var(--ink); stroke-width: 1.4; }
@@ -136,11 +138,14 @@
 .hud[data-only-speed] .unit { font-size: 2.2vh; }
 
 @media (orientation: portrait) {
+  /* The deep band of the wide picture would cover half the sky here. A light one stays, and the figures bring a shadow of their own. */
+  .hud::before { height: 17vh; background: linear-gradient(rgb(4 6 8 / 0.4), rgb(4 6 8 / 0.28) 50%, rgb(4 6 8 / 0.1) 80%, transparent); }
+  .hud-place, .hud-clock, .hud-score { text-shadow: 0 0 calc(3 * var(--u)) rgb(0 0 0 / 0.75), 0 0 calc(14 * var(--u)) rgb(0 0 0 / 0.6); }
   .hud-place, .hud-clock { top: 5vh; }
   .hud-call { top: calc(5vh + 94 * var(--u)); }
   .map .track-map { width: calc(160 * var(--u)); height: calc(160 * var(--u)); }
   .hud-score { top: calc(5vh + 100 * var(--u)); }
-  .hud-prompt, .hud-bust { top: 31vh; }
+  .hud-prompt, .hud-bust { top: 38vh; }
   /* Beside the speed there is only room for the car. */
-  .hud-state .map { position: fixed; right: var(--edge); top: calc(5vh + 200 * var(--u)); }
+  .hud-state .map { position: fixed; right: var(--edge); top: calc(5vh + 262 * var(--u)); }
 }

@@ -51,7 +51,7 @@ import { createWaveTexture } from './waves';
 export { QUALITY_PRESETS };
 
 /** Light on the edges of a car, as a multiple of the glow of the night sky. */
-const CAR_RIM = 0.9;
+const CAR_RIM = 2;
 /** Colour of the light from below. */
 const GROUND_BOUNCE = { night: new Color(0x3a3f48), day: new Color(0xa39c90) } as const;
 /** How much snow a tyre throws up and presses down. */

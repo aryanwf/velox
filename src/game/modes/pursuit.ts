@@ -1,5 +1,6 @@
 import { Rng } from '../../core/rng';
 import { defaultVehicleConfig } from '../../core/vehicleConfig';
+import { PATROL_CAR } from '../car/cars';
 import type { Rival, Simulation } from '../simulation';
 import type { Outcome, Rules } from './rules';
 
@@ -60,7 +61,7 @@ export function pursuit(): Rules {
     const at = ahead ? s + 330 : s - 150;
     const speed = ahead ? 18 : Math.max(30, sim.player.speed + 6);
     const side = rng.chance(0.5) ? -2 : 2;
-    const rival = sim.addRival({ name: `Unit ${patrol.length + 1}`, kind: 'police', style: { pace: 56 + heat * 5, caution: 1.5 - heat * 0.2, skill: PATROL[heat]!.skill, slips: 0.5, seed: patrol.length + 7 }, config: patrolCar() }, at, side, speed);
+    const rival = sim.addRival({ name: `Unit ${patrol.length + 1}`, kind: 'police', style: { pace: 56 + heat * 5, caution: 1.5 - heat * 0.2, skill: PATROL[heat]!.skill, slips: 0.5, seed: patrol.length + 7 }, spec: PATROL_CAR, config: patrolCar() }, at, side, speed);
     // They keep on the player's bumper instead of racing past.
     rival.racer.pilot.quarry = sim.dynamics;
     patrol.push(rival);
@@ -70,9 +71,10 @@ export function pursuit(): Rules {
     title: caught ? 'Busted' : hidden >= HIDE ? 'Escaped' : 'You gave up',
     won: hidden >= HIDE && !caught,
     place: null,
-    // An arrest costs most of what was at stake.
-    headline: { label: 'Bounty', value: Math.floor(caught ? bounty * 0.25 : bounty), unit: 'points' },
-    counts: hidden >= HIDE || caught,
+    // An arrest costs everything that was at stake.
+    headline: { label: 'Bounty', value: caught ? 0 : Math.floor(bounty), unit: 'points' },
+    // Getting caught is no result, however long it took.
+    counts: hidden >= HIDE,
     figures: [
       { label: 'Time on the run', value: time, unit: 'seconds' },
       { label: 'Heat', value: Math.floor(heat), unit: 'count' },

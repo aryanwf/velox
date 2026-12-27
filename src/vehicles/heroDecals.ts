@@ -46,12 +46,19 @@ export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, s
 
   function letter(): void {
     g.clearRect(0, 0, layout.size, layout.size);
-    const ink = config.paint.accent.color;
+    // Rally paint has too many colours for coloured lettering: black on it, and the number on a white plate.
+    const plated = config.livery === 'splinter';
+    const ink = plated ? '#101214' : config.paint.accent.color;
     g.fillStyle = ink;
     const works = config.livery !== 'none';
 
     inCell('number', (w, h) => {
       if (!config.number) return;
+      if (plated) {
+        g.fillStyle = '#eceeed';
+        g.fillRect(6, 6, w - 12, h - 12);
+        g.fillStyle = ink;
+      }
       g.translate(w / 2, h / 2);
       g.scale(0.82, 1.18);
       text(config.number, 'bold 190px "Bahnschrift", "DIN Condensed", "Arial Narrow", sans-serif', 0, 8, w * 1.14, 'center');

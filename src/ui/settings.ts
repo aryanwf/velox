@@ -4,7 +4,8 @@ import { assistControls } from './assists';
 import { bindButton, bindKey, clearSpareKey } from './bindings';
 import { choice, slider, Tabs, toggle, type Control } from './controls';
 import { h } from './dom';
-import { keyLabel, padLabel } from './labels';
+import { keyLabel, padLabel, VIEW_NAMES } from './labels';
+import { savePage } from './saves';
 import { heading, item, type MenuHost, type Press, type Screen } from './screens';
 
 const ACTION_NAMES: Readonly<Record<KeyAction, string>> = {
@@ -13,7 +14,6 @@ const ACTION_NAMES: Readonly<Record<KeyAction, string>> = {
   recover: 'Reset the car', pause: 'Pause', boost: 'Boost',
 };
 const VOLUME_NAMES = { master: 'Everything', engine: 'Engine', effects: 'Tyres and crashes', ambience: 'Rain and city', music: 'Music' } as const;
-const VIEW_NAMES = { chase: 'Behind the car', far: 'Further back', cockpit: 'Cockpit', hood: 'Hood', bumper: 'Bumper' } as const;
 
 export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED): Screen {
   const p = host.preferences;
@@ -56,7 +56,8 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED): Screen 
   document.addEventListener('fullscreenchange', () => controls.forEach((c) => c.refresh()));
 
   tabs.add('View', page(
-    shipped.cameraViews && choice('Camera', CAMERA_VIEWS.map((v) => [v, VIEW_NAMES[v]] as const), () => p.cameraView, save((v) => (p.cameraView = v))),
+    shipped.cameraViews && choice('Camera', CAMERA_VIEWS.map((v) => [v, VIEW_NAMES[v]] as const), () => p.cameraView, save((v) => (p.cameraView = v)), '', undefined,
+      () => (p.keys.camera[0] ? `${keyLabel(p.keys.camera[0])} changes it while driving` : 'Has no key yet: choose one under Controls')),
     choice('Speed in', [['kmh', 'km/h'], ['mph', 'mph']], () => p.units, save((v) => (p.units = v))),
     slider('Camera shake', () => p.cameraShake, save((v) => (p.cameraShake = v))),
     slider('Wider view at speed', () => p.fovEffect, save((v) => (p.fovEffect = v)), { note: 'Lower it if fast driving makes you dizzy.' }),
@@ -156,6 +157,9 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED): Screen 
   if (shipped.audio) {
     tabs.add('Sound', page(...VOLUMES.map((v) => slider(VOLUME_NAMES[v], () => p.volume[v], save((value) => (p.volume[v] = value))))));
   }
+
+  const saves = savePage(host);
+  if (saves) tabs.add('Save game', page(saves));
 
   const el = h('section', { class: 'screen wide', 'aria-label': 'Settings' }, h('header', {}, heading('Settings'), tabs.bar), tabs.body);
   tabs.show(0);

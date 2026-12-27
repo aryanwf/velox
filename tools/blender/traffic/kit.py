@@ -32,6 +32,7 @@ PALETTE = {
     'police_blue': (0x1B3F7A, 0.0, 0.30, 0.0, NONE),
     'siren_red': (0x8C0F0A, 0.0, 0.15, 0.0, SIREN_RED),
     'siren_blue': (0x0F2A8C, 0.0, 0.15, 0.0, SIREN_BLUE),
+    'curtain': (0xFFFFFF, 0.48, 0.62, 0.0, NONE),
     'gloss': (0x07080A, 0.0, 0.10, 0.0, NONE),
     'plastic': (0x15171A, 0.0, 0.62, 0.0, NONE),
     'rubber': (0x08090A, 0.0, 0.85, 0.0, NONE),
@@ -636,11 +637,15 @@ def flatten(objects):
 
 
 def split_lights(objects):
-    """(everything else, lamps): so that decimation cannot eat the light signature."""
+    """
+    (everything else, lamps, headlamps): so that decimation cannot eat the light signature. Headlamps are thin strips of
+    few triangles, and all that shows of a car far away at night. Either of the last two may be None.
+    """
     lamps = {MAT['tail'], MAT['brake'], MAT['amber'], MAT['siren_red'], MAT['siren_blue']}
     pos, nor, mat = flatten(objects)
+    lamp, head = np.isin(mat, list(lamps)), mat == MAT['white']
     out = []
-    for keep in (~np.isin(mat, list(lamps)), np.isin(mat, list(lamps))):
+    for keep in (~(lamp | head), lamp, head):
         p = pos[keep]
         out.append(to_object(p, np.arange(len(p)).reshape(-1, 3), mat[keep][::3], nor[keep]) if len(p) else None)
     return out

@@ -1,5 +1,5 @@
 import { LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
-import type { GameContext, WorldModule } from '../../core/types';
+import type { GameContext, ParkedVehicle, WorldModule } from '../../core/types';
 import { lerpState } from '../../core/types';
 // Files only, no code: both maps use the same asphalt pictures.
 import albedoUrl from '../assets/asphalt_albedo.webp';
@@ -35,6 +35,8 @@ async function load(url: string, srgb: boolean): Promise<Texture> {
   return texture;
 }
 
+/** Metres ahead at which the vehicles at the services appear, a few pixels in size. */
+const PARKED_REACH = 1500;
 /** Cars across the median whose headlights reach the road. */
 const ONCOMING_BEAMS = 5;
 
@@ -60,15 +62,28 @@ export function createWorld(ctx: GameContext): WorldModule {
   const forest = new Forest(ctx, c.lap, trees, conifers, light.environment.shadows ? { value: light.environment.sun.direction } : null);
   const moveLamps = createLamps(ctx, c, uniforms.uHwLamps.value);
 
+  const parked: ParkedVehicle[] = [];
+  let parkedLap = Number.NaN;
+
   return {
     stats: { chunks: ground.strips.length },
-    parked: [],
+    parked,
+    oncoming: roadside.oncoming.vehicles,
     environment: light.environment,
     drawDistance: VIEW.ahead,
     update({ sim, alpha, time }) {
       const player = lerpState(sim.player, alpha);
       light.turn(space.heading);
       forest.update(player.s);
+      // Those at the services, while they are in view: Vehicles draws whatever is on the list, however far away.
+      const nearby = roadside.parked[0];
+      const lapOf = nearby ? Math.round((player.s - nearby.s) / c.lap) : 0;
+      const inView = nearby && player.s < nearby.s + lapOf * c.lap + 400 && player.s > nearby.s + lapOf * c.lap - PARKED_REACH;
+      if ((inView ? lapOf : Number.NaN) !== parkedLap && !(Number.isNaN(parkedLap) && !inView)) {
+        parkedLap = inView ? lapOf : Number.NaN;
+        parked.length = 0;
+        if (inView) parked.push(...roadside.parked.map((vehicle) => ({ ...vehicle, s: vehicle.s + lapOf * c.lap })));
+      }
       moveLamps(player.s);
       flash(sim, alpha);
       const from = player.s - VIEW.behind;

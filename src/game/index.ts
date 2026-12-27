@@ -40,7 +40,7 @@ export function createGame(ctx: GameContext): GameModule {
   const looking = new LookAround(window);
 
   const degrees = (radians: number) => ((radians * 180) / Math.PI).toFixed(1);
-  const updatePanel = query.get('tune') === '1'
+  const updatePanel = import.meta.env.DEV && query.get('tune') === '1'
     ? createTunePanel(() => {
         const p = sim.player;
         const wheels = p.wheels.map((w) => `${w.load.toFixed(2)}${w.slip > 0.3 ? '*' : ' '}`);
@@ -66,6 +66,7 @@ export function createGame(ctx: GameContext): GameModule {
     ui: session,
     step(dt, still) {
       sim.assists = assistLevels(ctx.preferences.assists);
+      if (!still && !scripted && session.rewinding(input.holds('rewind'))) return input.read();
       sim.step(dt, input.controls, params.autodrive, still);
       input.read();
       if (!still) session.step(dt);

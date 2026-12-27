@@ -1,6 +1,6 @@
 import type { CarOffer, CarStat, GarageView, PartOffer, TuningGroup, UiActions, UpgradeTrack } from '../../core/ui';
 import { defaultVehicleConfig, PART_CATALOG, PART_SLOTS, type VehicleConfig, type VehicleModelId } from '../../core/vehicleConfig';
-import { carOf, CARS, H7 } from '../car/cars';
+import { carOf, CARS, H7, STRENGTHS } from '../car/cars';
 import { parseCar, storeSave, type Save } from '../save';
 import { measure, measureAhead, type Build, type Figures } from './performance';
 import { build, fit, lockOf, rangeOf, TUNING_GROUPS, TUNING_ITEMS, UPGRADES, type Fitted } from './upgrades';
@@ -14,7 +14,7 @@ const share = (value: number, low: number, high: number) => Math.min(1, Math.max
 
 /** The bars of the garage, longer is better. The ends leave room for every planned car, from the hatch to a tuned hypercar. */
 export const statsOf = (f: Figures): CarStat[] => [
-  { label: 'Top speed', value: share(f.topSpeed, 45, 125), text: `${Math.round(f.topSpeed * 3.6)} km/h` },
+  { label: 'Top speed', value: share(f.topSpeed, 45, 125), text: `${Math.round(f.topSpeed * 3.6)} km/h`, speed: f.topSpeed },
   { label: '0 to 100 km/h', value: 1 - share(f.sprint, 1.6, 7), text: `${f.sprint.toFixed(1)} s` },
   { label: 'Cornering', value: share(f.cornering, 0.6, 1.7), text: `${f.cornering.toFixed(2)} g` },
   { label: 'Braking', value: 1 - share(f.braking, 20, 50), text: `${Math.round(f.braking)} m` },
@@ -106,7 +106,7 @@ export function createGarage(save: Save, changed: (car: Build) => void): Garage 
   let parts = listParts();
 
   const cars = CARS.filter((c) => c.modelled).map(({ model, name, summary, price }): CarOffer => ({
-    model, name, summary,
+    model, name, summary, strength: STRENGTHS[model],
     get price() {
       return save.cars[model] ? null : price;
     },

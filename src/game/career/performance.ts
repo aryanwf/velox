@@ -3,6 +3,7 @@ import { DEFAULT_ASSISTS } from '../car/aids';
 import { Car } from '../car/car';
 import type { CompoundId } from '../car/ground';
 import { enginePower, type CarSpec } from '../car/spec';
+import { WORKING_HEAT } from '../car/tyre';
 import { neutral } from '../controls';
 import { pad } from '../surface';
 import { REFERENCE_LAPS } from './referenceLaps';
@@ -47,6 +48,8 @@ function onPad(build: Build, speed: number) {
   const car = new Car(player, build.spec);
   car.compound = build.compound;
   car.reset();
+  // Rated on warm tyres, whatever they are.
+  for (const tyre of car.tyres) tyre.temperature = WORKING_HEAT[build.compound][0] + 10;
   const ground = pad();
   return {
     player,
