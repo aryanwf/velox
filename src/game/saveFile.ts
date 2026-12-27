@@ -5,7 +5,9 @@ import { loadSave, parseSave, SAVE_VERSION, storeSave, type Save } from './save'
 
 /** What was there before the last file was loaded, as the text of such a file. */
 const BACKUP = 'nsr-backup';
-const GAME = 'neon-street-racer';
+const GAME = 'velox';
+/** The name the game had before. Its files, and the backups it left in browsers, still load. */
+const FORMER_GAME = 'neon-street-racer';
 
 interface Contents {
   readonly save: Save;
@@ -30,7 +32,7 @@ export function readSaveFile(text: string): Contents | string {
     return 'This file is damaged, or not a saved game.';
   }
   // The parser turns anything into a valid save, so that it is one has to be settled first.
-  if (!isObject(raw) || raw['game'] !== GAME || !isObject(raw['save']) || typeof raw['save']['version'] !== 'number') return 'This is not a saved game of Neon Street Racer.';
+  if (!isObject(raw) || (raw['game'] !== GAME && raw['game'] !== FORMER_GAME) || !isObject(raw['save']) || typeof raw['save']['version'] !== 'number') return 'This is not a saved game of Velox.';
   if (raw['save']['version'] > SAVE_VERSION) return 'This file comes from a newer version of the game.';
   const date = typeof raw['saved'] === 'string' && !Number.isNaN(Date.parse(raw['saved'])) ? raw['saved'] : null;
   return { save: parseSave(raw['save']), preferences: parsePreferences(raw['preferences']), saved: date };
