@@ -38,8 +38,11 @@ export async function loadSky(): Promise<Texture> {
 /** Colour that snow all around throws back up. */
 const FROM_BELOW = [0.2, 0.235, 0.31] as const;
 
-/** The sky as light for every material: a small panorama with the sun straight ahead (-Z). */
-export function skyLight(picture: Texture): Texture {
+/** Light from a closed cover of cloud: grey, from everywhere. */
+const OVERCAST = [0.52, 0.56, 0.62] as const;
+
+/** The sky as light for every material: a small panorama with the sun straight ahead (-Z). `cloud` 0..1 covers it. */
+export function skyLight(picture: Texture, cloud = 0): Texture {
   const w = 256;
   const h = 128;
   const canvas = document.createElement('canvas');
@@ -59,6 +62,7 @@ export function skyLight(picture: Texture): Texture {
         if (y >= h / 2) {
           const v = (pixels[((h - 1 - y) * w + column) * 4 + c]! / 255) ** 2;
           value = v / Math.max(1.004 - v, 0.004);
+          value += (OVERCAST[c]! - value) * cloud;
         }
         data[(y * w + x) * 4 + c] = DataUtils.toHalfFloat(value);
       }
@@ -144,6 +148,9 @@ void main() {
   float bright = max(c.r, max(c.g, c.b));
   float held = bright < 0.45 ? bright : 0.45 + 0.75 * (1.0 - exp((0.45 - bright) / 1.1));
   c *= held / max(bright, 0.001) * vec3(0.94, 0.98, 1.08);
+  // Thin evening cloud: pale blue between, pink where it is thick.
+  float veil = smoothstep(0.32, 0.95, held + 0.10 * d.y);
+  c = mix(c, mix(vec3(0.33, 0.44, 0.62), vec3(0.98, 0.84, 0.82), veil) * (0.55 + 0.55 * held), 0.7);
   if (uDark > 0.0) {
     // The same clouds, lit by the moon, with stars in the gaps.
     float cloud = smoothstep(0.25, 0.9, held);
@@ -288,7 +295,7 @@ void main() {
   color = mix(color, vec3(0.13, 0.15, 0.12) * uSkyLight + 0.05 * n3.g * light, trees * 0.8);
   vec3 d = normalize(vPlace);
   float air = mix(0.88, 0.30, smoothstep(0.02, 0.62, vMap.y)) * mix(0.8, 1.05, smoothstep(3.0, 6.5, length(vMap.xz)));
-  gl_FragColor = vec4(mix(color, airColor(d), clamp(air + 0.38 * uCloud, 0.0, 0.97)), 1.0);
+  gl_FragColor = vec4(mix(color, airColor(d), clamp(air + 0.6 * uCloud, 0.0, 0.97)), 1.0);
 }
 `;
 

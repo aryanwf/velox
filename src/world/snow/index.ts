@@ -42,8 +42,8 @@ interface Hour {
 
 /** The sun stands a little right of where the route ends, just above the mountains. */
 const EVENING: Hour = {
-  turn: 0.36, height: 0.17, light: [1, 0.66, 0.38], power: 7.5, shafts: 0.12, glow: [1, 0.72, 0.52],
-  sky: 1.2, skyLight: [0.3, 0.36, 0.5], air: [0.3, 0.37, 0.52], airSun: [0.82, 0.66, 0.54], density: 0.0014,
+  turn: 0.36, height: 0.17, light: [1, 0.71, 0.48], power: 7.2, shafts: 0.12, glow: [1, 0.72, 0.52],
+  sky: 1.2, skyLight: [0.3, 0.36, 0.5], air: [0.36, 0.4, 0.5], airSun: [0.8, 0.69, 0.63], density: 0.0014,
   exposure: 0.55, grade: 'goldenHour', night: 0, cloud: 0, snowfall: 0,
 };
 
@@ -56,8 +56,8 @@ const NIGHT: Hour = {
 
 /** A grey winter day: the sun is only a brighter patch, and the forest fades into the falling snow. */
 const SNOWFALL: Hour = {
-  turn: 0.36, height: 0.42, light: [1, 0.95, 0.9], power: 1.1, shafts: 0, glow: [0.95, 0.96, 1],
-  sky: 0.85, skyLight: [0.4, 0.44, 0.51], air: [0.47, 0.51, 0.57], airSun: [0.56, 0.57, 0.6], density: 0.0042,
+  turn: 0.36, height: 0.42, light: [1, 0.95, 0.9], power: 0.4, shafts: 0, glow: [0.95, 0.96, 1],
+  sky: 1.15, skyLight: [0.4, 0.44, 0.51], air: [0.47, 0.51, 0.57], airSun: [0.56, 0.57, 0.6], density: 0.0058,
   exposure: 0.72, grade: 'day', night: 0, cloud: 1, snowfall: 1,
 };
 
@@ -73,7 +73,7 @@ export function createWorld(ctx: GameContext): WorldModule {
   const hour = HOURS[new URLSearchParams(location.search).get('weather') ?? ''] ?? EVENING;
   const environment = createEnvironment({
     sky: sky.dome,
-    light: skyLight(skyTexture),
+    light: skyLight(skyTexture, hour.cloud),
     shadows: { reach: [70, 260], mapSize: 2048, softness: 0.12 },
     precipitation: { kind: hour.snowfall > 0 ? 'snow' : 'none', amount: hour.snowfall },
   });

@@ -26,7 +26,7 @@ await withGame({ width, height }, async (context, base) => {
     await click(/Snow rally/);
     await click(/Whitepine rally/);
     await shot('setup');
-    await Promise.all([page.waitForURL(/track=whitepine/, { timeout: 60_000 }), click(/^Start/)]);
+    await Promise.all([page.waitForURL(/track=whitepine/, { timeout: 60_000 }), click(/^To the grid/)]);
     await page.waitForFunction(() => window.__game?.state.ready === true, null, { timeout: 90_000 });
     await page.waitForTimeout(2500);
     await shot('grid');

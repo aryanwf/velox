@@ -270,7 +270,7 @@ export function createGround(ctx: GameContext, field: SnowField, sun: SunUniform
     key: 'snow-ground',
     patch(shader) {
       shape(shader);
-      shader.fragmentShader = FIELD_GLSL + SNOW_LIGHT_GLSL.head + softenCarLight(shader.fragmentShader, 'mix(0.09, 0.4, snowIce)')
+      shader.fragmentShader = FIELD_GLSL + SNOW_LIGHT_GLSL.head + softenCarLight(shader.fragmentShader, 'mix(mix(0.045, 0.09, uCarNight), 0.4, snowIce)')
         .replace('void main() {', `${FRAGMENT_HEAD}\nvoid main() {`)
         .replace('#include <map_fragment>', FRAGMENT_SURFACE.replace('SNOW_LAKE', FRAGMENT_LAKE))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = snowRough;')
