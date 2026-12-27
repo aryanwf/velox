@@ -8,7 +8,7 @@ export type TimeOfDay = (typeof TIMES_OF_DAY)[number];
 
 /**
  * What the player may change while the game runs. Render reads it every frame, so a menu only has to assign.
- * Weather and time of day apply to stages 5 and 6; the stages below keep the look of the reel.
+ * Weather and time of day apply to stages 5 and 6; the stages below have a fixed look.
  */
 export interface GraphicsSettings {
   /** 0 off .. 1 full. */
@@ -21,7 +21,7 @@ export interface GraphicsSettings {
   timeOfDay: TimeOfDay;
 }
 
-/** Defaults are the look of the reel. URL: blur=0..1, drops=0, dynres=0, weather=, time=. */
+/** Defaults are a rainy night with every effect on. URL: blur=0..1, drops=0, dynres=0, weather=, time=. */
 export function parseSettings(search: string): GraphicsSettings {
   const q = new URLSearchParams(search);
   const blur = Number(q.get('blur') || 1);
