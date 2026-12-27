@@ -101,7 +101,7 @@ it.each(['drop', 'short'] as const)('asks again for a file whose download is int
   const page = await open(files, cache, {}, true, trouble);
   const retrying = vi.fn();
   const seen: number[] = [];
-  await page.downloadFiles(list(files), { progress: (got) => seen.push(got), retrying });
+  await page.downloadFiles(list(files), { progress: (got) => seen.push(got), retrying, notKept() {} });
   expect(retrying).toHaveBeenCalledOnce();
   expect(seen).toEqual([...seen].sort((a, b) => a - b));
   expect(await [...cache.values()][0]!.text()).toBe('aaaa');
