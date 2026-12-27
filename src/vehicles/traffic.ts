@@ -4,7 +4,7 @@ import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type ParkedVehicle, type TrafficCarState, type VehicleSpec, type WheelSpec, type WheelState } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { TRAFFIC_MODELS } from './assets/traffic';
-import { createTrafficMaterials, Fleet, WheelFleet, withBlurRing, type BlurRing, type Look } from './trafficMaterial';
+import { createTrafficMaterials, Fleet, SIREN_STEADY, WheelFleet, withBlurRing, type BlurRing, type Look } from './trafficMaterial';
 
 /** Metres from the player's car. */
 const NEAR = 20;
@@ -17,8 +17,8 @@ export const MAX_PARKED = 72;
 const PARKED_SAG = 0.7;
 /** Half the distance over which two levels of detail fade into each other. */
 const BLEND = 2;
-/** Even the longest vehicle has left the view of the chase camera when its middle is this far back. */
-const BEHIND = 16;
+/** Traffic further behind than this is not drawn. The player can look back, so it reaches as far as the simulation keeps it. */
+const BEHIND = 95;
 
 const CARS = [0x0b0c0e, 0x16191d, 0x3a3f44, 0x6d7276, 0x8f9394, 0xb9bab4, 0x12233a, 0x1d3a52, 0x5a1512, 0x2a3329, 0x4a3b2c];
 /** Paint by type; anything else picks from CARS. */
@@ -82,6 +82,13 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
   const drawn = [...types, ...[...trailers.values()].map((t) => t.type)].filter((t) => t !== null);
 
   const patrol = types.find((type) => type?.spec.name === 'police');
+  const prefersCalm = matchMedia('(prefers-reduced-motion: reduce)');
+  /** For Look.siren. */
+  const sirenOf = (level: number): number => {
+    const { reducedMotion } = ctx.preferences;
+    const calm = reducedMotion === 'on' || (reducedMotion === 'system' && prefersCalm.matches);
+    return calm && level > 0 ? level + SIREN_STEADY : level;
+  };
 
   const matrix = new Matrix4();
   const one = new Vector3(1, 1, 1);
@@ -132,7 +139,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
 
       dress(type, car.variant, car.damage);
       look.brake = car.brake;
-      look.siren = car.siren ?? 0;
+      look.siren = sirenOf(car.siren ?? 0);
       const lit = fraction(frame.time * FLASHES_PER_SECOND + noise(car.id)) < 0.5;
       look.signal = !lit ? 0 : car.wrecked ? 3 : car.indicator < 0 ? 1 : car.indicator > 0 ? 2 : 0;
       look.lights = !car.wrecked ? 1 : noise(Math.floor(frame.time * 13) + car.id * 31) > 0.6 ? 0.9 : 0.06;
@@ -161,7 +168,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       look.brake = car.brake;
       look.signal = 0;
       look.lights = car.wrecked ? 0 : 1;
-      look.siren = car.wrecked ? 0 : (car.siren ?? 1);
+      look.siren = car.wrecked ? 0 : sirenOf(car.siren ?? 1);
       // They come from behind, where a camera may be looking: no short cuts there.
       const distance = Math.abs(s - player);
       if (distance < NEAR + BLEND) wheels.addDriven(patrol.spec, matrix, car.wheels, car.speed, look, inside(distance, NEAR));
