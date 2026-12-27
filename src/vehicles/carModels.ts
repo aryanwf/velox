@@ -5,6 +5,7 @@ import { LAYER } from '../core/stages';
 import type { PlayerState, Vec3, VehicleSpec } from '../core/types';
 import type { PartSlot, VehicleConfig, VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
+import { LooseParts } from './looseParts';
 import h7Url from './assets/h7.glb?url';
 import hatchUrl from './assets/hatch.glb?url';
 import muscleUrl from './assets/muscle.glb?url';
@@ -74,6 +75,8 @@ export interface FittedCar {
   choose(config: VehicleConfig): void;
   /** Moves wheels, flaps and steering wheel. `s` is the distance driven. Returns the heat of the hottest brake disc. */
   move(player: PlayerState, s: number, time: number): number;
+  /** Bumpers and wing come loose where `hits`, as in PlayerState, are bad enough. */
+  loosen(hits: readonly number[], speed: number, time: number): void;
 }
 
 /** Takes the meshes out of the loaded model, so it can be called once per model. */
@@ -145,9 +148,12 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
     }
   }
 
+  const looseParts = new LooseParts(parts);
+
   return {
     group,
     spec,
+    loosen: (hits, speed, time) => looseParts.update(hits, speed, time),
     choose(config) {
       for (const [name, nodes] of parts) {
         const [, slot, option] = /^(?:decal_)?([a-zA-Z]+)_([a-z]+)/.exec(name) ?? [];

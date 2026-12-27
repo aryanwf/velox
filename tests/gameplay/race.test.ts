@@ -4,7 +4,9 @@ import { EventBus } from '../../src/core/events';
 import { loadTrack } from '../../src/core/tracks';
 import type { SessionView } from '../../src/core/ui';
 import { neutral } from '../../src/game/controls';
-import { DIFFICULTIES } from '../../src/game/events';
+import { HYPER } from '../../src/game/car/cars';
+import { fit } from '../../src/game/career/upgrades';
+import { DIFFICULTIES, EVENTS } from '../../src/game/events';
 import { race, type RaceFormat } from '../../src/game/modes/race';
 import type { Mutable, Outcome } from '../../src/game/modes/rules';
 import { Simulation } from '../../src/game/simulation';
@@ -108,4 +110,37 @@ describe('Race', () => {
     // It was about nine per race before opponents left each other room at the start.
     expect(hard).toBeLessThan(10);
   }, 60_000);
+});
+
+describe('Open class', () => {
+  // Ringway has the highest speeds and no traffic to hold anybody back.
+  it.each(DIFFICULTIES.map((d) => [d.id, d.level] as const))('keeps the fastest field on the road to the finish: %s', (id, level) => {
+    const track = loadTrack('ringway');
+    const bus = new EventBus();
+    const sim = new Simulation(1, bus, new TrackSurface(track, () => 0));
+    sim.fit(fit(HYPER, {}));
+    // The test driver may use what the car has; at its usual cruising speed it could not.
+    sim.me.pilot.style.pace = 90;
+    const rules = EVENTS.find((e) => e.id === 'ringway-open')!.rules({ load: () => null, store: () => {} });
+    rules.start(sim, { track, seed: 1, level });
+    sim.mode = 'playing';
+    rules.launch!();
+    let wall = 0;
+    bus.on('game:contact', ({ impact, x, s, player }) => {
+      if (!player && impact > 3.5 && Math.min(...([-1, 1] as const).map((side) => Math.abs(x - track.edge(s, side) - side * track.runoff))) < 0.3) wall++;
+    });
+    let beyond = 0;
+    let outcome: Outcome | null = null;
+    for (let i = 0; i < 600 / SIM_DT && !outcome; i++) {
+      sim.step(SIM_DT, neutral(), true);
+      outcome = rules.step(sim, SIM_DT);
+      for (const { s, x } of sim.rivals) beyond = Math.max(beyond, x - track.edge(s, 1), track.edge(s, -1) - x);
+    }
+    expect(outcome?.counts).toBe(true);
+    expect(beyond).toBe(0);
+    // Seven cars over three laps: a few scrapes on the upper levels.
+    expect(wall).toBeLessThan(40);
+    if (id === 'relaxed') expect(outcome!.won).toBe(true);
+    if (id === 'works') expect(outcome!.won).toBe(false);
+  }, 300_000);
 });

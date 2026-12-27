@@ -2,7 +2,7 @@ import { loadTrack, TRACKS } from '../core/tracks';
 import type { Difficulty, TrackInfo } from '../core/ui';
 import type { Fitted } from './career/upgrades';
 import { freeRun } from './modes/freeRun';
-import { race } from './modes/race';
+import { race, type RaceFormat } from './modes/race';
 import { pursuit } from './modes/pursuit';
 import type { Rules } from './modes/rules';
 import { scoreAttack } from './modes/scoreAttack';
@@ -51,6 +51,8 @@ const CLUB: Fitted = { engine: 'street', tyres: 'wide', weight: 'light' };
 const WORKS: Fitted = { engine: 'race', gearbox: 'race', differential: 'sport', tyres: 'wide', brakes: 'race', suspension: 'race', weight: 'lighter', aero: 'race' };
 /** For the finals on Ringway: with race engines on its long straights nobody could catch them with the kits a player has by then. */
 const NIGHT: Fitted = { ...WORKS, engine: 'sport', weight: 'light', aero: 'street' };
+/** Open class: everything fitted to the other cars, against hypercars as they are sold. */
+const OPEN = { kit: { ...WORKS, weight: 'race' }, kits: { hyper: {} } } satisfies Partial<RaceFormat>;
 
 /** The same on every circuit; `par` is a good lap in the stock car. */
 const trial = (trackId: string, name: string, par: number, minutes: number): EventDef => ({
@@ -126,6 +128,21 @@ const ALL: readonly EventDef[] = [
   {
     id: 'varnmoor-pursuit', name: 'Motorway pursuit', summary: 'Four lanes, four patrol cars, no exits.',
     modeId: 'pursuit', trackId: 'varnmoor', laps: null, opponents: 0, ...pay(2.3, 2), reputation: 180, par: 8000, rules: pursuit,
+  },
+  {
+    id: 'boulevard-open', name: 'Boulevard Open', summary: 'Open class: eight kilometres through evening traffic, against hypercars.',
+    modeId: 'race', trackId: 'boulevard', laps: null, opponents: 5, ...pay(3.2, 3), reputation: 500,
+    rules: () => race({ metres: 8000, opponents: 5, traffic: 10, ...OPEN, cars: ['hyper', 'hyper', 'gt', 'rally', 'h7'] }),
+  },
+  {
+    id: 'varnmoor-open', name: 'Ring Road Open', summary: 'Open class: fifteen kilometres of motorway traffic, as fast as anything goes.',
+    modeId: 'race', trackId: 'varnmoor', laps: null, opponents: 5, ...pay(5.4, 3), reputation: 600,
+    rules: () => race({ metres: 15_000, opponents: 5, traffic: 26, ...OPEN, cars: ['hyper', 'hyper', 'gt', 'hyper', 'muscle'] }),
+  },
+  {
+    id: 'ringway-open', name: 'Ringway Open Final', summary: 'Open class: three laps of Ringway against the fastest cars there are.',
+    modeId: 'race', trackId: 'ringway', laps: 3, opponents: 7, ...pay(6.2, 3), reputation: 750,
+    rules: () => race({ laps: 3, opponents: 7, traffic: 0, ...OPEN, ease: -0.03, cars: ['hyper', 'hyper', 'gt', 'hyper', 'h7', 'gt', 'rally'] }),
   },
 ];
 

@@ -121,6 +121,7 @@ export function createHero(ctx: GameContext): Hero {
       const hits = hitsFixed ?? player.hits;
       for (let i = 0; i < 6; i++) uHits.value[i] = hits?.[i] ?? 0;
       uDentMore.value.y = Math.max(...uHits.value);
+      car.loosen(uHits.value, player.speed, time);
       // A pure function of the distance since the start, so a stepped frame looks like a live one.
       if (snowSince === null || s < snowSince) snowSince = s;
       uSnow.value = snowFixed ?? (ctx.track.map === 'snow' ? snowAfter(s - snowSince) : 0);

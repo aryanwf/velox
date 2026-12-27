@@ -2,6 +2,7 @@ import { COCKPIT_HEAD, COCKPIT_MIRRORS, COCKPIT_VERTEX_HEAD, cockpitPaint, cockp
 import { Color, DoubleSide, Matrix4, Vector2, Vector4, type IUniform, type MeshStandardMaterial, type Texture } from 'three';
 import type { GameContext, SurfaceExtension } from '../core/types';
 import { DENTS } from './damage';
+import { LOOSEST } from './looseParts';
 import { LIVERIES, type PaintFinish, type VehicleConfig } from '../core/vehicleConfig';
 
 /** Same order as ZONES in tools/blender/carlib.py: the second UV set holds the index. */
@@ -123,8 +124,8 @@ vCar = position;
 vPlace = (uCarInverse * modelMatrix * vec4(position, 1.0)).xyz;
 vCarNormal = normal;
 vStreetNormal = mat3(modelMatrix) * normal;
-// Wheels, brakes and the steering wheel have an origin of their own, and stay as they are.
-if (dentMore().y > 0.0 && distance(vPlace, position) < 0.02) {
+// Wheels, brakes and the steering wheel have an origin of their own, and stay as they are. A loose bumper moves less.
+if (dentMore().y > 0.0 && distance(vPlace, position) < ${LOOSEST.toFixed(2)}) {
   int zone = int(vZone);
   transformed += dentMove(position, dentFold(position).x, ${IN_CABIN} ? 1.0 : 0.0);
 }
@@ -275,7 +276,7 @@ vec4 carSurface = uZoneSurface[zone];
 vec3 carBase = uZoneColor[zone];
 vec3 carGlow = vec3(0.0);
 vec3 masks = ${decal ? 'vec3(1.0, 0.0, 0.0)' : 'clamp(vMasks, 0.0, 1.0)'};
-bool bent = dentMore().y > 0.0 && distance(vCar, vPlace) < 0.02;
+bool bent = dentMore().y > 0.0 && distance(vCar, vPlace) < ${LOOSEST.toFixed(2)};
 float carHurt = 0.0;
 vec2 carFold = vec2(0.5, 0.0);
 if (bent) {

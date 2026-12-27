@@ -5,7 +5,9 @@ import { roadCondition } from '../../src/core/roadCondition';
 import type { Weather } from '../../src/core/settings';
 import { loadTrack } from '../../src/core/tracks';
 import { neutral } from '../../src/game/controls';
-import { WORKING_HEAT } from '../../src/game/car/tyre';
+import { H7 } from '../../src/game/car/cars';
+import { GROUND } from '../../src/game/car/ground';
+import { Tyre, WORKING_HEAT } from '../../src/game/car/tyre';
 import { Simulation } from '../../src/game/simulation';
 import { TrackSurface } from '../../src/game/surface';
 
@@ -38,5 +40,16 @@ describe('Tyre temperature', () => {
 
   it('is no matter on snow', () => {
     expect(warmUp('whitepine', 'clear', 0.2).warm).toBeLessThan(0.02);
+  });
+});
+
+describe('Tyre under load', () => {
+  it('still works against its slip when a hard landing puts many times the usual weight on it', () => {
+    const tyre = new Tyre();
+    // Sliding to the right with the tread 2 m/s slower than the road.
+    for (let i = 0; i < 100; i++) tyre.update(SIM_DT, H7.tyres, 40, 4, 38, 60_000, 3000, 1.2, GROUND.asphalt);
+    expect(tyre.forward).toBeLessThan(0);
+    expect(tyre.right).toBeLessThan(0);
+    expect(tyre.limit).toBeGreaterThan(0);
   });
 });
