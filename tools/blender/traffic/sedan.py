@@ -1,6 +1,6 @@
 """Upright four-door sedan. Light signature: a bracket on each side, opening inwards, with a dotted line between them."""
 from common import Vehicle, above, back, back_line, both, dashes, move_arches, nose, nose_line, side_line, sides, top_line
-from kit import curve, loft, prism, rect, ribbon, rounded, symmetric
+from kit import curve, prism, rect, ribbon, rounded, symmetric
 
 STATIONS = [-2.45, -2.30, -2.05, -1.7, -1.4, -1.05, -0.5, 0.0, 0.3, 0.68, 1.05, 1.32, 1.7, 2.05, 2.30, 2.45]
 
@@ -35,10 +35,10 @@ LINES = move_arches(LINES, {1.7: 1.5, -1.7: -1.4})
 
 def build(spec, lod):
     v = Vehicle(spec, lod)
-    s = v.shell(*loft(STATIONS, LINES, rear_shape, front_shape,
+    s = v.body(STATIONS, LINES, rear_shape, front_shape,
                       creases={'shoulder': 0.75, 'belt': [(-2.45, 0.55), (-1.4, 0.35), (0.8, 0.3), (1.2, 0.55)], 'sill': 0.5, 'floorE': 0.6,
                                'low': [(-1.4, 0.2), (-1.0, 0.6), (1.0, 0.6), (1.4, 0.2)], 'rail': [(-2.45, 0.2), (-1.0, 0.3), (0.2, 0.3), (0.9, 0.1)]},
-                      ring_creases={2: 0.25, 11: 0.2}, level=v.level, bounds=v.bounds))
+                      ring_creases={2: 0.25, 11: 0.2}, bounds=v.bounds)
     # ----- glass house: three side panes with a chrome waistline -----
     outer = rounded([(0.90, 1.055), (0.78, 1.17), (0.34, 1.475), (0.0, 1.565), (-0.5, 1.57), (-1.02, 1.505), (-1.36, 1.35), (-1.62, 1.115), (-0.5, 1.09)], [0.02, 0.2, 0.3, 0.3, 0.5, 0.4, 0.1, 0.03, 0.5], 4)
     s.carve(sides(outer, 0.42), 0.003, 'gloss')

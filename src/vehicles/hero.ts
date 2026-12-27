@@ -3,14 +3,11 @@ import { trackPoint } from '../core/track';
 import type { AttachPoint, GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
 import { PLAYER_ATTACH } from '../core/vehicleSpecs';
-import { builtModel, fitCar, type BuiltModel, type FittedCar } from './carModels';
+import { builtModel, fitCar, snowAfter, tailOf, type BuiltModel, type FittedCar } from './carModels';
 import { createContactShadow } from './contactShadow';
 import { createDecalAtlas } from './heroDecals';
 import { createHeroMaterials } from './heroMaterial';
 import { standOnRoad } from './stance';
-
-/** Metres of snow road until a clean car is about two thirds caked. */
-const SNOW_BUILDS = 1400;
 
 export interface Hero {
   readonly group: Group;
@@ -55,7 +52,7 @@ export function createHero(ctx: GameContext): Hero {
     attach = PLAYER_ATTACH[id];
     for (const [key, { group: body }] of Object.entries(cars)) body.visible = key === id;
     materials.apply(config);
-    materials.uniforms.uTail.value.set(attach.tail_R[0] + 0.09, attach.tail_R[1] + 0.03, attach.tail_R[2] + 0.03);
+    materials.uniforms.uTail.value.set(...tailOf(attach));
     atlas.draw(config);
     wash.color.set(config.lights);
     car.choose(config);
@@ -97,8 +94,7 @@ export function createHero(ctx: GameContext): Hero {
       uDamage.value = player.damage;
       // A pure function of the distance since the start, so a stepped frame looks like a live one.
       if (snowSince === null || s < snowSince) snowSince = s;
-      const built = ctx.track.map === 'snow' ? 1 - Math.exp(-(s - snowSince) / SNOW_BUILDS) : 0;
-      uSnow.value = snowFixed ?? 0.9 * built;
+      uSnow.value = snowFixed ?? (ctx.track.map === 'snow' ? snowAfter(s - snowSince) : 0);
       wash.intensity = 9 * player.brake;
       wash.position.set(x, group.position.y + attach.tail_R[1], z + attach.tail_R[2] + 0.85);
     },

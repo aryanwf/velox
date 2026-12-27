@@ -48,6 +48,8 @@ SPECS = {
     'suv': dict(length=4.8, width=2.0, height=1.75, clearance=0.20, model=(0.35, 1.95), axles=((1.44, 1.68, 0.375, 0.255, 'suv'), (-1.4, 1.68, 0.375, 0.255, 'suv'))),
     'bus': dict(length=11, width=2.55, height=3.2, clearance=0.27, model=(0.40, 3.50), axles=((2.95, 2.14, 0.49, 0.29, 'heavy'), (-2.85, 1.88, 0.49, 0.60, 'dual'))),
 }
+# Near model with its four wheels.
+NEAR_TRIANGLES = 15000
 LOD1_TRIANGLES = 3700
 LOD2_TRIANGLES, LOD2_LAMPS = 420, 110
 
@@ -68,9 +70,10 @@ def main():
             meshes = module.build()
         else:
             meshes = {}
+            wheel_triangles = sum(2 * kit.triangles(wheels_module.design(axle[4])) for axle in SPECS[name]['axles'])
             for lod in lods:
                 start = time.time()
-                spec = dict(SPECS[name], name=name)
+                spec = dict(SPECS[name], name=name, budget=NEAR_TRIANGLES - wheel_triangles)
                 vehicle = module.build(spec, lod)
                 objects, wheels = vehicle.objects()
                 if lod == 1:
@@ -88,6 +91,9 @@ def main():
                     print('  ', ', '.join(f'{list(kit.PALETTE)[i]} {c}' for c, i in sorted(zip(n.tolist(), ids.tolist()), reverse=True)[:9]))
                 size = f"{(m['pos'].min(0)).round(2)} {(m['pos'].max(0)).round(2)}"
                 print(f'== {name} lod{lod}: {len(m["index"]) // 3} tris, {len(m["pos"])} verts, {time.time() - start:.1f} s, {size}', flush=True)
+        if name in SPECS and f'{name}_0' in meshes:
+            total = wheel_triangles + sum(len(meshes[k]['index']) // 3 for k in (f'{name}_0', f'{name}_0_glass') if k in meshes)
+            print(f'== {name} near total: {total} tris with {wheel_triangles} in wheels (goal {NEAR_TRIANGLES})', flush=True)
         for key, m in meshes.items():
             if key.endswith('_glass'):
                 print(f'== {key}: {len(m["index"]) // 3} tris', flush=True)

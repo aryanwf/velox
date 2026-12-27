@@ -1,9 +1,12 @@
+import { CAMERA_VIEWS, savePreferences } from '../core/preferences';
+import { roadCondition } from '../core/roadCondition';
 import type { GameContext, GameModule } from '../core/types';
 import { createAudio } from './audio';
 import { assistLevels } from './car/aids';
-import { updateChaseCamera } from './chaseCamera';
+import { updateCamera } from './chaseCamera';
 import { Input } from './controls';
 import { createFinishLine } from './finishLine';
+import { LookAround } from './lookAround';
 import { createSession } from './session';
 import { Simulation } from './simulation';
 import { createSparks } from './sparks';
@@ -13,6 +16,9 @@ import { createTunePanel } from './tunePanel';
 export function createGame(ctx: GameContext): GameModule {
   const { params, bus, stage } = ctx;
   const road = new TrackSurface(ctx.track, (x, s) => ctx.wetness.puddleAt(x, s));
+  /** Read once per run, so that nothing changes the grip on the way. The first two stages of the reel have no rain yet. */
+  const setRoad = () => (road.condition = roadCondition(ctx.track.map, stage.current >= 3 ? ctx.settings.weather : 'clear'));
+  setRoad();
   const sim = new Simulation(params.seed, bus, road, params.start);
   const query = new URLSearchParams(location.search);
   const held = Number(query.get('speed'));
@@ -27,10 +33,11 @@ export function createGame(ctx: GameContext): GameModule {
   });
   const placeFinish = createFinishLine(ctx);
   const updateSparks = createSparks(ctx);
-  const session = createSession(ctx, sim);
+  const session = createSession(ctx, sim, setRoad);
 
   // Pausing and starting are up to the menus in src/ui/.
   const input = new Input(window, ctx.preferences);
+  const looking = new LookAround(window);
 
   const degrees = (radians: number) => ((radians * 180) / Math.PI).toFixed(1);
   const updatePanel = query.get('tune') === '1'
@@ -58,8 +65,6 @@ export function createGame(ctx: GameContext): GameModule {
     sim,
     ui: session,
     step(dt, still) {
-      // The road is wet from stage 3 on, and grips accordingly.
-      road.wet = stage.current >= 3 ? 1 : 0;
       sim.assists = assistLevels(ctx.preferences.assists);
       sim.step(dt, input.controls, params.autodrive, still);
       input.read();
@@ -67,7 +72,16 @@ export function createGame(ctx: GameContext): GameModule {
     },
     update(frame) {
       input.poll();
-      updateChaseCamera(ctx, frame, sim.camera, comfort());
+      const playing = sim.mode === 'playing' && !scripted;
+      if (input.took('camera') && playing) {
+        const { preferences } = ctx;
+        preferences.cameraView = CAMERA_VIEWS[(CAMERA_VIEWS.indexOf(preferences.cameraView) + 1) % CAMERA_VIEWS.length]!;
+        savePreferences(preferences);
+      }
+      if (!scripted) looking.update(frame.time, input.look.x, input.look.y, Math.abs(sim.player.speed) > 4);
+      // Behind the menus the car is always seen from outside.
+      const view = playing || sim.mode === 'paused' ? ctx.preferences.cameraView : 'chase';
+      updateCamera(ctx, frame, sim.camera, comfort(), { view, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
       placeFinish(session.finish);
       updateSparks(frame);
       updateAudio(frame);
@@ -80,6 +94,7 @@ export function createGame(ctx: GameContext): GameModule {
       updatePanel();
     },
     reset(seed) {
+      setRoad();
       sim.reset(seed);
       if (scripted) sim.mode = 'playing';
       bus.emit('game:reset', { seed });

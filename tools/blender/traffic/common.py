@@ -5,7 +5,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 from wheels import DESIGNS, far_wheel
-from kit import Parts, Shell, drop_faces, prism, rect, ribbon, rounded, thin_panels
+from kit import Parts, Shell, drop_faces, fit, loft, prism, rect, ribbon, rounded, triangles
 
 FAR = 9.0
 
@@ -54,6 +54,9 @@ def move_arches(lines, moves):
     return [(name, [(moves.get(k[0], k[0]) if name in low else k[0], *k[1:]) for k in keys]) for name, keys in lines]
 
 
+GLASS_TRIANGLES = 800
+
+
 class Vehicle:
     """
     Bodies are drawn in model space, in which floor and roof have the round numbers of `model`. objects() lowers them
@@ -66,6 +69,8 @@ class Vehicle:
         self.stretch = (self.top - self.clearance) / (self.height - self.floor)
         # Front and rear axle: (y, track, tyre radius, tyre width, wheel design).
         self.axles = spec['axles']
+        # Triangles of the near model without its wheels.
+        self.budget = spec.get('budget', 11000)
         self.lod = lod
         self.near = lod == 0
         self.level = 2 if self.near else 1
@@ -79,6 +84,13 @@ class Vehicle:
     def shell(self, verts, faces, sharp=(), mat='paint'):
         s = Shell(verts, faces, sharp, mat)
         self.shells.append(s)
+        return s
+
+    def body(self, stations, lines, rear, front, boxy=False, **shape):
+        """The main shell. A boxy one gets by with half the grid; its smooth normals still come from the round cage."""
+        s = self.shell(*loft(stations, lines, rear, front, level=1 if boxy else self.level, **shape))
+        if self.near and not boxy:
+            s.coarse = Shell(*loft(stations, lines, rear, front, level=1, **shape))
         return s
 
     def window(self, shell, solids, lit=False, depth=0.007):
@@ -107,10 +119,14 @@ class Vehicle:
         for s in self.shells:
             s.flush()
         out = [drop_faces(p) for s in self.shells for p in s.parts]
+        small = [self.d.object()] if self.d.faces else []
         if self.near:
-            out = [thin_panels(out)]
-        if self.d.faces:
-            out.append(self.d.object())
+            loose = triangles(small) + (triangles([self.r.object()]) if self.r.faces else 0)
+            if self.glass:
+                self.glass = [fit(self.glass, GLASS_TRIANGLES, 'glass')]
+            out = [fit(out, max(4000, self.budget - GLASS_TRIANGLES - loose), 'body')]
+            print(f'   small parts: {loose} tris', flush=True)
+        out += small
         lower = Matrix.Translation((0, 0, self.clearance)) @ Matrix.Scale(self.stretch, 4, (0, 0, 1)) @ Matrix.Translation((0, 0, -self.floor))
         for ob in out + self.glass:
             ob.data.transform(lower)
@@ -160,11 +176,10 @@ class Vehicle:
                 continue
             q = rim * (0.78 if k == 0 else 0.72)
             self.r.lathe([(q, -0.012), (q, 0.012), (q * 0.55, 0.012), (q * 0.52, 0.004)], (x, y, r), 'brake_disc', 28, rot=(0, math.pi / 2, 0), mirror=True)
-            self.r.lathe([(q * 0.52, 0.004), (q * 0.50, 0.03), (0, 0.03)], (x, y, r), 'under', 16, rot=(0, math.pi / 2, 0), mirror=True)
             back = -0.80 if k == 0 else 0.80
-            for a in (-0.32, 0.0, 0.32):
+            for a in (-0.22, 0.22):
                 t = math.pi / 2 + back * 1.5 + a
-                self.r.box((0.050, q * 0.36, q * 0.30), (x + 0.004, y + math.cos(t) * q * 0.86, r + math.sin(t) * q * 0.86), caliper, 0.006, 1, rot=(t - math.pi / 2, 0, 0), mirror=True)
+                self.r.box((0.050, q * 0.48, q * 0.30), (x + 0.004, y + math.cos(t) * q * 0.86, r + math.sin(t) * q * 0.86), caliper, 0.006, 1, rot=(t - math.pi / 2, 0, 0), mirror=True)
 
     def underbody(self, exhaust=((0.55, 0.26),), pipe=0.036, beam=True, tips='chrome'):
         """Silencer, pipes with hollow tips, rear axle and suspension arms, in road space."""
