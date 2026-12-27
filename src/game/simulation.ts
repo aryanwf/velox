@@ -128,6 +128,7 @@ export class Simulation implements SimState {
     this.held = false;
     this.field.length = this.rivals.length = 0;
     this.racers = [this.me];
+    this.me.pilot.finish = null;
     this.dynamics.compound = this.compoundFor(this.dynamics.spec, this.fitted);
     this.player.s = s;
     this.measureGrip();
@@ -295,7 +296,7 @@ export class Simulation implements SimState {
     if (this.held) return;
     const controls = racer.pilot.drive(racer.car, this.bodies);
     // Wedged against a wall or each other: after a moment they do what the player does with the reset key.
-    racer.still = Math.abs(racer.state.speed) < 3 && !racer.pilot.quarry ? racer.still + dt : 0;
+    racer.still = Math.abs(racer.state.speed) < 3 && !racer.pilot.quarry && !racer.pilot.finished(racer.car) ? racer.still + dt : 0;
     controls.recover = racer.still > 2.5;
     racer.draft(this.bodies, dt);
     const [hit, shock] = racer.step(dt, controls, DEFAULT_ASSISTS, this.road);
