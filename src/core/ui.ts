@@ -66,6 +66,8 @@ export interface EventInfo {
   /** Credits for first place; null until there is an economy. */
   readonly reward: number | null;
   readonly best: Figure | null;
+  /** Reputation that opens it. */
+  readonly reputation?: number;
   /** Why it cannot be entered yet, as a sentence. Null when it can. */
   readonly locked: string | null;
 }
@@ -293,6 +295,8 @@ export interface UiView {
   /** Set from the end of a run until the next one starts or the player quits. */
   readonly results: ResultsView | null;
   readonly garage: GarageView;
+  /** What the player has earned so far. It opens events; null or absent without a career. */
+  readonly reputation?: number | null;
 }
 
 /** Everything UI may ask for. Buying returns false when the rules refuse. */
@@ -341,7 +345,7 @@ export const SHIPPED = {
   /** Graphics: GraphicsSettings that change the picture. */
   motionBlur: true,
   lensDrops: true,
-  dynamicResolution: false,
+  dynamicResolution: true,
   /** Gameplay: sound that follows Preferences.volume. */
   audio: true,
   /** Vehicles: the parts of VehicleConfig that are visible on the car. */
@@ -351,7 +355,7 @@ export const SHIPPED = {
   livery: true,
   number: true,
   parts: false,
-  models: false,
+  models: true,
   /** Gameplay: driving aids and controls that do something. UI hides the switch and the key until then. */
   abs: true,
   traction: true,
