@@ -4,11 +4,27 @@ Pictures from the game, newest first. Times are Indian time.
 
 ## The game is now called Velox
 
-27 December 2026, 22:47
+27 December 2026, 23:20
 
 ![Title screen with the large name Velox over the tail light, above the menu, on a wet city street at night](images/progress/velox.webp)
 
 The title and loading screens, the browser tab and the files you save now say Velox. Your progress stays as it is, and save files made under the old name still load.
+
+## The frame rate on screen
+
+27 December 2026, 23:16
+
+![City race at night with the frame rate, 1 % low, frame time and drawn resolution in small figures in the top right corner](images/progress/frame-rate.webp)
+
+Press I to see the frame rate in the top corner, in menus and races: frames per second, the 1 % low and the time per frame, or also the resolution really drawn and the graphics chip. It is off until you choose it, under the key or in Settings, Graphics. The numbers in the picture mean nothing: the server has no graphics card.
+
+## Drift mode
+
+27 December 2026, 23:10
+
+![White sports car sliding through a wet city corner at night, with 223 drift points and the word Good top right](images/progress/drift-mode.webp)
+
+Three new events score your slides: Copperyard drift, Market Loop drift and Frozen Lake drift. Turn into a bend and pull the handbrake. Angle, speed and closeness to the walls earn points, linked slides multiply them, and two seconds of clean driving bank them. Touching anything, spinning or resetting the car loses what is not banked. Nobody has played it yet, and the target scores come from a simulated driver. The picture was taken on the server, which has no graphics card.
 
 ## The game is online
 

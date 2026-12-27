@@ -76,6 +76,8 @@ export class Racer {
   readonly car: Car;
   /** Seconds it has not got anywhere. */
   still = 0;
+  /** How often the car has been put back on the road. */
+  resets = 0;
   /** Seconds until the driver can act again after a hard hit. */
   private stunned = 0;
   /** 0..1 share of the slipstream it is in. */
@@ -94,7 +96,7 @@ export class Racer {
   place(s: number, x: number, speed: number): void {
     Object.assign(this.state, atRest(), { s, x, speed });
     this.state.hits?.fill(0);
-    this.stunned = this.recoverTimer = this.tow = 0;
+    this.stunned = this.recoverTimer = this.tow = this.resets = 0;
     this.car.airShare = 1;
     this.car.reset();
     this.car.renewTyres();
@@ -160,6 +162,7 @@ export class Racer {
   private recover(): void {
     const p = this.state;
     this.recoverTimer = 1.5;
+    this.resets++;
     const lanes = this.lanes(p.s);
     const { s, damage } = p;
     Object.assign(p, atRest(), { s, x: lanes[nearestLane(lanes, p.x)]!, speed: 8, damage });

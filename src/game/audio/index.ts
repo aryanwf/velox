@@ -100,7 +100,8 @@ export function createAudio(ctx: GameContext, volumes: () => Volumes, weather: (
   let sim: FrameInfo['sim'] | null = null;
   ctx.bus.on('game:contact', (e) => sim && speaker.current?.scene.contact(e, sim));
   ctx.bus.on('game:honk', (e) => sim && speaker.current?.scene.honk(e, sim));
-  ctx.bus.on('game:nearMiss', (e) => speaker.current?.scene.nearMiss(e));
+  ctx.bus.on('game:nearMiss', ({ combo }) => speaker.current?.scene.chime(combo));
+  ctx.bus.on('game:banked', ({ times }) => speaker.current?.scene.chime(2 * times));
 
   return (frame) => {
     sim = frame.sim;
