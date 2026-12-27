@@ -86,40 +86,56 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
         float axle = other < 0.75 ? wheels.z + 0.25 : wheels.y + 0.25;
         // Metres per second as seen from the car: outwards, up, and left behind.
         vec3 kick = mist
-          ? vec3(side * (0.3 + 1.6 * seed) * pace, (0.6 + 1.3 * other) * pace, speed * (hero ? 0.09 + 0.13 * seed : 0.32 + 0.2 * seed))
+          ? vec3(side * (0.2 + 1.5 * seed) * pace, (0.25 + 0.75 * other) * pace, speed * (0.12 + 0.16 * seed))
           : vec3(side * (3.2 * seed * seed - 0.5) * pace, (0.7 + 3.4 * other * other) * pace, speed * (0.25 + 0.4 * seed));
-        vec3 local = vec3(side * wheels.x + (seed - 0.5) * 0.3, mist ? 0.16 : 0.05 + 0.25 * other * other, axle) + kick * t;
+        vec3 local = vec3(side * wheels.x + (seed - 0.5) * 0.3, mist ? 0.1 + 0.12 * powder : 0.05 + 0.25 * other * other, axle) + kick * t;
         // Snow comes off the tyre in a higher fan, and powder hangs in the air.
-        local += vec3(side * 0.8 * seed, 1.6 * other, 0.0) * pace * t * powder;
+        local += vec3(side * 0.8 * seed, (mist ? 2.0 : 1.6) * other, 0.0) * pace * t * powder;
         if (!mist) local.y -= 4.9 * t * t;
         vec3 p = vec3(place.x, uGroundY[id], place.y) + turned(local, place);
         vec4 view = viewMatrix * vec4(p, 1.0);
         float far = -view.z;
         vCorner = vec2(position.x, position.y * 2.0 - 1.0);
         vMist = mist ? 1.0 : 0.0;
-        vWisp = vec2(seed * 7.0, other * 5.0 - age * 0.12);
+        vWisp = vec2(seed * 7.0, other * 5.0);
 
         // Light of the street on this side and above, very blurred.
         vec3 sky = textureLod(uStreetB, vec3(side * 0.8, 0.5, -0.35), 5.0).rgb + textureLod(uStreetB, vec3(side * 0.25, 0.45, -1.0), 4.0).rgb;
         vec3 tail = vec3(1.0, 0.16, 0.06) * exp(-3.0 * max(local.z - box.z, 0.0)) * smoothstep(-0.05, 0.3, local.z - box.z) * smoothstep(1.1, 0.3, abs(local.y - 0.5));
         vLight = min(sky, vec3(2.5)) * 0.9 + vec3(0.1, 0.105, 0.1) + tail * (hero ? 0.35 : 0.55);
 
+        // Mist scatters what falls on it from all around, and most of all what shines through it towards the eye.
+        if (mist) {
+          vec3 through = textureLod(uStreetB, normalize(p - cameraPosition) + vec3(0.0, 0.12, 0.0), 3.0).rgb;
+          vec3 around = textureLod(uStreetB, vec3(side * 0.4, 1.0, -0.3), 6.0).rgb;
+          vLight = 0.6 * min(around, vec3(2.0)) + 0.3 * min(sky, vec3(3.0)) + 0.25 * min(through, vec3(3.0)) + tail * 0.25;
+        }
         // White and rough, snow scatters everything that falls on it.
         vLight = mix(vLight, min(sky, vec3(3.0)) * 0.34 + vec3(0.03, 0.034, 0.04) + tail * 0.3, powder);
-        // Mist is thin, but lit from all sides and from behind.
-        if (mist) {
-          vLight *= mix(2.1, 1.0, powder);
-          // Under a lamp many puffs lie over each other: without a limit they glow like one solid cloud.
-          vLight /= 1.0 + 0.75 * max(vLight.r, max(vLight.g, vLight.b));
-        }
         float water = uWet[id] * mix(pace * pace, min(1.0, 1.4 * pace), powder);
         float fade = smoothstep(0.0, 0.1, age) * (1.0 - age);
         float seen = smoothstep(120.0, 45.0, far);
         if (mist) {
-          float radius = 0.16 + age * (hero ? 0.75 : 1.15) * (0.6 + 0.8 * seed) * (1.0 + 0.5 * powder);
-          view.xy += vCorner * vec2(radius * 1.25, radius);
-          gl_Position = projectionMatrix * view;
-          vAlpha = water * fade * (1.0 - age) * seen * smoothstep(1.2, 3.0, far) * (hero ? 0.65 + 0.6 * uFeel : 0.5) * (1.0 + 0.7 * powder);
+          // A veil torn off the tyre: long in the direction of travel, low, and a little wider the older it is.
+          float width = (0.14 + 0.5 * age * (0.5 + seed)) * (1.0 + 0.7 * powder);
+          float half_ = (0.35 + speed * 0.028 * (0.5 + age) * (0.6 + 0.8 * other)) * mix(1.0, 0.5, powder);
+          vec3 back = turned(normalize(vec3(kick.x * 0.6, kick.y * 0.5, max(kick.z, 0.5))), place) * half_;
+          vec4 a = projectionMatrix * viewMatrix * vec4(p - back, 1.0);
+          vec4 b = projectionMatrix * viewMatrix * vec4(p + back, 1.0);
+          // Near the eye the far end could lie behind it.
+          if (min(a.w, b.w) < 0.5) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            return;
+          }
+          vec2 path = (b.xy / b.w - a.xy / a.w) * uResolution;
+          float size = width * projectionMatrix[1][1] * uResolution.y;
+          vec2 along = normalize(path + vec2(0.001, 0.0));
+          vec4 clip = mix(a, b, position.y);
+          clip.xy += (vec2(-along.y, along.x) * position.x + along * vCorner.y * 0.7) * size / uResolution;
+          gl_Position = clip;
+          // Seen from the end, many lie behind each other; close to the eye one alone would fill the picture.
+          float thin = clamp(length(path) / (size / far) * 0.5, 0.35, 1.0) * smoothstep(1.2, 3.4, min(a.w, b.w));
+          vAlpha = water * fade * (1.0 - 0.5 * age) * seen * thin * (hero ? 0.95 + 0.5 * uFeel : 1.0) * (1.0 + 0.9 * powder);
         } else {
           // A streak along the path that the camera sees while its shutter is open.
           vec3 drift = turned(kick - vec3(0.0, 9.8 * t, 0.0), place) + vec3(0.0, 0.0, uBox[0].w - box.w);
@@ -152,11 +168,12 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
       void main() {
         float shape;
         if (vMist > 0.5) {
-          float r = dot(vCorner, vCorner);
-          // Torn edges and gaps: two scales of the same noise.
-          float wisp = texture2D(uPuddleMap, vCorner * 0.11 + vWisp).r * 0.65 + texture2D(uPuddleMap, vCorner * 0.29 - vWisp).r * 0.35;
-          float rim = max(1.0 - r, 0.0);
-          shape = 1.2 * rim * rim * smoothstep(0.12, 0.8, wisp * 0.9 + 0.22 * rim) * softness(0.3);
+          // Torn threads: noise that is stretched along the veil, cut hard enough to leave gaps.
+          float across = 1.0 - vCorner.x * vCorner.x;
+          float along = 1.0 - vCorner.y * vCorner.y;
+          float threads = texture2D(uPuddleMap, vec2(vCorner.x * 0.16, vCorner.y * 0.05) + vWisp).r * 0.6 + texture2D(uPuddleMap, vec2(vCorner.x * 0.42, vCorner.y * 0.13) - vWisp.yx).r * 0.4;
+          float body = across * across * along;
+          shape = body * smoothstep(0.2, 0.68, threads + 0.3 * body) * softness(0.35);
         } else {
           shape = (1.0 - vCorner.x * vCorner.x) * (1.0 - vCorner.y * vCorner.y) * softness(0.04);
         }
