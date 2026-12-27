@@ -62,13 +62,15 @@ export function bindMaterialLayers(shader: Patchable, textures: SurfaceTextures)
   shader.uniforms['uWallDetail'] = { value: textures.wallDetail };
 }
 
-export const CITY_NOISE = /* glsl */ `
+export const CITY_HASH = /* glsl */ `
 float cityHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
   q += dot(q, q.yzx + 33.33);
   return fract((q.x + q.y) * q.z);
 }
-vec4 cityHash4(vec2 p) {
+`;
+export const CITY_NOISE = /* glsl */ `
+${CITY_HASH}vec4 cityHash4(vec2 p) {
   vec4 q = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
   q += dot(q, q.wzxy + 33.33);
   return fract((q.xxyz + q.yzzw) * q.zywx);

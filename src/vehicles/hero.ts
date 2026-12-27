@@ -1,4 +1,4 @@
-import { Color, Group, Vector3, type IUniform, type Matrix4 } from 'three';
+import { Group, Vector3, type IUniform, type Matrix4 } from 'three';
 import { trackPoint } from '../core/track';
 import type { AttachPoint, GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
@@ -46,11 +46,6 @@ export function createHero(ctx: GameContext): Hero {
   const shadows = perModel((id) => createContactShadow(ctx, cars[id].spec));
   group.add(...Object.values(shadows));
 
-  // Red light on the road and on whatever is behind, only while braking.
-  const wash = ctx.lights.add({
-    kind: 'vehicle', position: new Vector3(), color: new Color(), intensity: 0, range: 14, volumetric: 0, priority: 50, enabled: true,
-  });
-
   let config = defaultVehicleConfig();
   const applyConfig = (next: VehicleConfig) => {
     config = structuredClone(next);
@@ -59,13 +54,12 @@ export function createHero(ctx: GameContext): Hero {
     attach = PLAYER_ATTACH[id];
     for (const [key, { group: body }] of Object.entries(cars)) body.visible = key === id;
     materials.apply(config);
-    materials.uniforms.uTail.value.set(...tailOf(attach));
+    materials.uniforms.uTail.value.set(...tailOf(id));
     const [halfWidth, halfLength, front, rear, radius] = dentShape(car.spec);
     materials.uniforms.uDentBox.value.set(halfWidth, halfLength, front, rear);
     materials.uniforms.uDentMore.value.x = radius;
     cockpit.choose(id, attach.cockpit);
     atlas.draw(config);
-    wash.color.set(config.lights);
     car.choose(config);
   };
   applyConfig(config);
@@ -122,8 +116,6 @@ export function createHero(ctx: GameContext): Hero {
       // A pure function of the distance since the start, so a stepped frame looks like a live one.
       if (snowSince === null || s < snowSince) snowSince = s;
       uSnow.value = snowFixed ?? (ctx.track.map === 'snow' ? snowAfter(s - snowSince) : 0);
-      wash.intensity = 9 * player.brake;
-      wash.position.set(x, group.position.y + attach.tail_R[1], z + attach.tail_R[2] + 0.85);
     },
   };
 }

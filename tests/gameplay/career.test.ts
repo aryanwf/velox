@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ASSISTS, defaultPreferences, type Assists } from '../../src/core/preferences';
 import { SIM_DT } from '../../src/core/config';
 import { EventBus } from '../../src/core/events';
@@ -282,6 +282,28 @@ describe('Upgrades', () => {
       expect(Math.abs(times[i]! / real - 1), track).toBeLessThan(0.05);
     });
   });
+
+  it('measures ahead in the menus, and leaves the frames alone while somebody drives', async () => {
+    // The garages of other tests have left work behind.
+    vi.resetModules();
+    const { measureAhead } = await import('../../src/game/career/performance');
+    vi.useFakeTimers();
+    let asked = 0;
+    let driving = true;
+    const builds = (function* () {
+      for (const lock of [0.41, 0.42]) {
+        asked++;
+        yield fit({ ...H7, lock }, {});
+      }
+    })();
+    measureAhead(builds, stock, () => driving);
+    vi.advanceTimersByTime(20_000);
+    expect(asked).toBe(0);
+    driving = false;
+    vi.advanceTimersByTime(60_000);
+    expect(asked).toBe(2);
+    vi.useRealTimers();
+  }, 60_000);
 
   it('keeps every event with a limit open to the stock car', () => {
     for (const { limit } of EVENTS) if (limit !== undefined) expect(limit).toBeGreaterThan(base.rating);

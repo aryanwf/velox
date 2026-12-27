@@ -1,5 +1,5 @@
 import { COCKPIT_HEAD, COCKPIT_MIRRORS, COCKPIT_VERTEX_HEAD, cockpitPaint, cockpitUniforms, cockpitVertex, type CockpitUniforms } from './cockpit';
-import { Color, DoubleSide, Matrix4, Vector2, Vector3, Vector4, type IUniform, type MeshStandardMaterial, type Texture } from 'three';
+import { Color, DoubleSide, Matrix4, Vector2, Vector4, type IUniform, type MeshStandardMaterial, type Texture } from 'three';
 import type { GameContext, SurfaceExtension } from '../core/types';
 import { DENTS } from './damage';
 import { LIVERIES, type PaintFinish, type VehicleConfig } from '../core/vehicleConfig';
@@ -65,7 +65,7 @@ export function paintZones(config: VehicleConfig, set: (zone: number, color: Col
   });
 }
 
-const H7_TAIL = new Vector3(0.85, 0.79, 2.27);
+const H7_TAIL = new Vector4(0.81, 0.73, 2.18, 0.46);
 
 export interface HeroUniforms extends CockpitUniforms {
   readonly uZoneColor: IUniform<Color[]>;
@@ -83,7 +83,7 @@ export interface HeroUniforms extends CockpitUniforms {
   readonly uSnow: IUniform<number>;
   readonly uStudio: IUniform<number>;
   /** Half width, height and place along the car of its light bar, for the glow on the panels around it. */
-  readonly uTail: IUniform<Vector3>;
+  readonly uTail: IUniform<Vector4>;
   /** World to car, so that turning wheels are lit and dirtied by where they are on the car. */
   readonly uCarInverse: IUniform<Matrix4>;
   readonly uLivery: IUniform<number>;
@@ -234,7 +234,7 @@ uniform float uZoneLight[6];
 uniform float uBrakeHeat;
 uniform float uSnow;
 uniform float uStudio;
-uniform vec3 uTail;
+uniform vec4 uTail;
 uniform float uWear;
 uniform float uLivery;
 uniform float uNight;
@@ -439,22 +439,25 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   }
   // Light from the street as a whole, so the car never sinks into the dark.
   vec3 around = streetReflection(vNsrStraight, normalize(worldNormal + vec3(0.0, 0.25, 0.0)), 1.0, uNight);
-  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * mix(mix(0.10, 0.35, smoothstep(0.15, 0.85, vPlace.y)) * (zone == 6 ? 5.0 : 1.0), 0.25, uStudio);
+  // Dark paint needs this help and the key below; pale paint would burn out and lose its shape.
+  float help = mix(1.0, 0.34, smoothstep(0.12, 0.62, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))));
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * mix(help, 1.0, uStudio) * mix(mix(0.10, 0.35, smoothstep(0.15, 0.85, vPlace.y)) * (zone == 6 ? 5.0 : 1.0), 0.25, uStudio);
   // Soft key from above and behind, as if the street behind the camera lit the car.
   float key = pow(clamp(dot(worldNormal, vec3(0.10, 0.93, 0.35)) * 0.72 + 0.28, 0.0, 1.0), 1.7) * smoothstep(-0.35, 0.92, vPlace.y);
   if (uStudio > 0.5) reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * roomLight(vPlace, worldNormal) * mix(ao, 1.0, 0.15);
   // Spill of the car's own lights on the panels around them.
-  vec2 toBar = vec2(max(abs(vPlace.x) - uTail.x, 0.0), length(vec2(vPlace.y - uTail.y, vPlace.z - uTail.z)));
-  reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[8] * uZoneLight[0] * 0.055 * exp(-dot(toBar, toBar) * 90.0) * (bent ? 1.0 - dentLamp(vPlace) : 1.0);
+  // Red falls off within a hand's width of the lamps, so that pale paint stays pale.
+  float aside = abs(vPlace.x);
+  vec3 toBar = vec3(max(max(aside - uTail.x, uTail.w - aside), 0.0), max(abs(vPlace.y - uTail.y) - 0.03, 0.0), vPlace.z - uTail.z);
+  reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[8] * uZoneLight[0] * 0.016 * exp(-dot(toBar, toBar) * 260.0) * (bent ? 1.0 - dentLamp(vPlace) : 1.0);
   // What the wet road throws back up: without it tyres and valance are a black hole behind the lamps.
   vec3 bounce = vec3(0.95, 0.80, 0.58) * (0.10 + 0.06 * uWetness) * (0.65 - 0.35 * worldNormal.y) * smoothstep(0.75, 0.05, vPlace.y);
-  vec3 toLamp = vec3(clamp(vPlace.x, 0.05 - uTail.x, uTail.x - 0.05), uTail.y - 0.03, uTail.z + 0.09) - vPlace;
-  float lampAt = dot(toLamp, toLamp) + 0.06;
-  bounce += uZoneColor[8] * uZoneLight[0] * 0.022 * max(dot(worldNormal, toLamp) / sqrt(lampAt) + 0.35, 0.0) / lampAt * smoothstep(uTail.z - 1.67, uTail.z - 0.87, vPlace.z);
+  // The lamps in the road reach only what lies well below them: valance, diffuser, the backs of the tyres.
+  bounce += uZoneColor[8] * uZoneLight[0] * 0.012 * smoothstep(uTail.y - 0.22, uTail.y - 0.55, vPlace.y) * (0.6 - 0.4 * worldNormal.y) * smoothstep(uTail.z - 0.9, uTail.z - 0.1, vPlace.z);
   reflectedLight.directDiffuse += diffuseColor.rgb * bounce * mix(0.4, 1.0, ao) * uNight * (1.0 - uStudio);
   // Underglow, if the owner fitted any.
   reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[10] * 1.2 * smoothstep(0.45, 0.05, vPlace.y) * (0.6 - 0.4 * worldNormal.y);
-  reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * vec3(1.0, 0.95, 0.84) * key * ao * 0.52 * uNight * (1.0 - uStudio);
+  reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * mix(vec3(0.94, 0.97, 1.0), vec3(1.0, 0.95, 0.84), smoothstep(0.34, 1.0, help)) * key * ao * 0.52 * help * uNight * (1.0 - uStudio);
 }
 `;
 
@@ -516,7 +519,7 @@ const glassExtension = ({ uStudio, uSnow, uTail, uHits, uDentBox, uDentMore }: P
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = position;\nvZone = uv1.x * 32.0;\nvStreetNormal = mat3(modelMatrix) * normal;\nif (dentMore().y > 0.0) transformed += dentMove(position, dentFold(position).x, 0.0);');
     // FRAGMENT_HEAD of surfaces.ts comes first and declares nsrHash.
     shader.fragmentShader =
-      `${DENT_PLAYER}${DENTS}varying float vZone;\nvarying vec3 vPlace;\nvarying vec3 vStreetNormal;\nuniform float uNight;\nuniform float uStudio;\nuniform float uSnow;\nuniform vec3 uTail;\n${FROST_NOISE}${STREET_REFLECTION}\n` +
+      `${DENT_PLAYER}${DENTS}varying float vZone;\nvarying vec3 vPlace;\nvarying vec3 vStreetNormal;\nuniform float uNight;\nuniform float uStudio;\nuniform float uSnow;\nuniform vec4 uTail;\n${FROST_NOISE}${STREET_REFLECTION}\n` +
       shader.fragmentShader.replace('#include <metalnessmap_fragment>', FROST).replace(
         '#include <opaque_fragment>',
         /* glsl */ `{

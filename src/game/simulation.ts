@@ -116,6 +116,11 @@ export class Simulation implements SimState {
     return this.street.cars;
   }
 
+  /** Every car on the road that can be touched. */
+  get everybody(): readonly Body[] {
+    return [...this.racers.map((r) => r.car), ...this.traffic];
+  }
+
   get dynamics(): Car {
     return this.me.car;
   }

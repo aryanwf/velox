@@ -219,7 +219,7 @@ export function createWorld(ctx: GameContext): WorldModule {
       pool.begin(packed * CHUNK_LENGTH);
       for (let i = 0; i < pool.reach; i++) {
         const list = listOf(slotAt(packed + i).plan);
-        if (list) pool.append(list, -i * CHUNK_LENGTH);
+        if (list) pool.appendChunk(i, list, -i * CHUNK_LENGTH);
       }
       pool.commit();
       pool.placeFor(toZ);
