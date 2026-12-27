@@ -26,6 +26,7 @@ import type { SurfaceKind, SurfaceSample } from '../core/track';
 import type { FrameInfo, GameContext, RenderModule, SharedUniforms } from '../core/types';
 import type { WetnessField } from '../core/wetness';
 import { CityConditions } from './conditions';
+import { useDrawOrder } from './drawOrder';
 import type { GroundSampler } from './ground';
 import { selectFaded, type PooledLight } from './lightPool';
 import { STAGE_LOOKS } from './looks';
@@ -47,6 +48,7 @@ import { createTyreSmoke } from './tyreSmoke';
 import { TyreTracks } from './tyreTracks';
 import { VehicleBoxes } from './vehicleBoxes';
 import { VehicleLights } from './vehicleLights';
+import { STREET_GLOW } from './volumetrics';
 import { createWaveTexture } from './waves';
 
 export { QUALITY_PRESETS };
@@ -62,6 +64,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   const quality = QUALITY_PRESETS[params.quality];
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.info.autoReset = false;
+  useDrawOrder(renderer);
   const gl = renderer.getContext();
   const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
   const gpu = String(gl.getParameter(debugInfo ? debugInfo.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
@@ -197,7 +200,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uniforms.uRain.value = look.rain;
     uniforms.uRipple.value = look.ripple;
     uniforms.uRoadRoughness.value = look.roadRoughness;
-    road.uStreetGlow.value.setRGB(0.66, 0.54, 0.41).multiplyScalar(Math.min(1, look.haze * 90));
+    road.uStreetGlow.value.copy(STREET_GLOW).multiplyScalar(Math.min(1, look.haze * 130));
     pool.forEach((light, i) => {
       const e = selected[i];
       light.intensity = e ? e.emitter.intensity * e.weight * look.lamps : 0;
@@ -275,6 +278,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       ctx = context;
       uniforms.uPath.value = new DataTexture(ctx.space.path, PATH_SAMPLES, 2, RGBAFormat, FloatType);
       ctx.scene.fog = fog;
+      // render() does it once per frame; three.js would go through every object again for each pass.
+      ctx.scene.matrixWorldAutoUpdate = false;
       ctx.scene.add(hemi, sun, ...pool);
       const particles = new Particles(uniforms.uResolution);
       pipeline = new Pipeline(renderer, ctx, road, boxes, particles);
@@ -287,6 +292,26 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       tracks = new TyreTracks(ctx, ground);
       moveSnow = createSnowfall(ctx, particles, road);
       sky = createSky(ctx);
+    },
+
+    prepareShaders() {
+      applyStage(stage.current);
+      pipeline!.compile();
+      // Missing in the types of three.js. Without the browser's help it always answers yes.
+      const programs = [...(renderer.info.programs ?? [])] as unknown as { isReady(): boolean; getUniforms(): unknown }[];
+      let before = 0;
+      let still = 0;
+      return () => {
+        const waiting = programs.filter((p) => !p.isReady());
+        still = waiting.length === before ? still + 1 : 0;
+        before = waiting.length;
+        // Only asking can take much longer than insisting, so now and then this waits for one of them.
+        if (still >= 3 && waiting.length > 0) {
+          waiting[0]!.getUniforms();
+          still = 0;
+        }
+        return programs.length === 0 ? 1 : 1 - waiting.length / programs.length;
+      };
     },
 
     setEnvironment(next) {

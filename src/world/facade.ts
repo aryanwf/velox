@@ -1,5 +1,5 @@
 import type { SurfaceExtension } from '../core/types';
-import { around, bindZones, bindMaterialLayers, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
+import { around, bindZones, bindMaterialLayers, CITY_HASH, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
 import { SIGN_COLORS } from './layout';
 import { SHOPS } from './shops';
 import type { SurfaceTextures } from './surfaceTextures';
@@ -23,6 +23,7 @@ flat varying vec4 vLook;
 flat varying vec4 vSkin;
 flat varying vec4 vGlow;
 flat varying vec2 vWall;
+flat varying vec4 vHouse;
 `;
 
 const VERTEX_MAIN = /* glsl */ `
@@ -34,6 +35,9 @@ vLook = aLook;
 vSkin = aSkin;
 vGlow = aGlow;
 vWall = aWall.xy;
+// Rolls that hold for a whole front, made here once instead of for every pixel.
+float houseSide = aLook.x + normal.x * 3.0 + normal.z * 7.0;
+vHouse = vec4(cityHash(vec2(aLook.x, 71.0)), cityHash(vec2(aLook.x, 83.0)), cityHash(vec2(houseSide, 31.0)), cityHash(vec2(houseSide, 47.0)));
 `;
 
 const PALETTE = `const vec3 SIGN_COLORS[${SIGN_COLORS.length}] = vec3[](${SIGN_COLORS.map((c) => `vec3(${c.map((n) => n.toFixed(3)).join(',')})`).join(',')});`;
@@ -52,6 +56,7 @@ flat varying vec4 vLook;
 flat varying vec4 vSkin;
 flat varying vec4 vGlow;
 flat varying vec2 vWall;
+flat varying vec4 vHouse;
 ${PALETTE}
 const vec3 TOY[4] = vec3[](vec3(0.49, 0.2, 0.045), vec3(0.29, 0.082, 0.055), vec3(0.023, 0.133, 0.162), vec3(0.077, 0.1, 0.283));
 
@@ -67,7 +72,7 @@ float rectCover(vec2 q, vec2 h, vec2 w) { return edge(h.x - abs(q.x), w.x) * edg
 ${SHOPS}
 /** Light arriving from a room. g: point on the glass, from the room's lower left corner. d: ray, z into the room. */
 vec3 room(vec2 g, vec3 d, vec2 size, float depth, vec4 h) {
-  vec3 warm = h.x < 0.62 ? vec3(1.0, 0.62, 0.27) : h.x < 0.86 ? vec3(1.0, 0.82, 0.56) : vec3(0.62, 0.8, 1.0);
+  vec3 warm = h.x < 0.66 ? vec3(1.0, 0.61, 0.25) : h.x < 0.93 ? vec3(1.0, 0.8, 0.52) : vec3(0.62, 0.8, 1.0);
   vec2 wall = (mix(vec2(0.0), size, step(0.0, d.xy)) - g) / (abs(d.xy) + 1e-4) * sign(d.xy + 1e-6);
   float tBack = depth / d.z;
   float t = min(tBack, min(wall.x, wall.y));
@@ -178,10 +183,17 @@ void facade(vec3 toEye) {
   }
   vec2 q = p - centre;
   float cover = opening ? rectCover(q, halfSize, fw) : 0.0;
+  // Arched shop windows in half of the houses, and arched windows in half of those of brick and plaster.
+  float vaulted = vHouse.x;
+  float arch = isGround ? (shop && vaulted < 0.5 ? 0.75 : 0.0) : (kind == 0.0 && vaulted > 0.35 && vaulted < 0.85 ? halfSize.x * 0.6 : 0.0);
+  if (arch > 0.0) {
+    float bow = q.x / halfSize.x;
+    cover *= edge(halfSize.y - arch * bow * bow - q.y, fw.y + 2.0 * arch * abs(bow) / halfSize.x * fw.x);
+  }
 
   // One shop fills two bays. Its neighbour is never of the same kind.
   float shopPair = floor(cell.x * 0.5);
-  int shopKind = int(mod(floor(cityHash(vec2(sideSeed, 31.0)) * 8.0) + shopPair * (1.0 + 2.0 * floor(cityHash(vec2(sideSeed, 47.0)) * 3.0)), 8.0));
+  int shopKind = int(mod(floor(vHouse.z * 8.0) + shopPair * (1.0 + 2.0 * floor(vHouse.w * 3.0)), 8.0));
   float shopSeed = cityHash(vec2(shopPair + 3.0, sideSeed));
 
   // Lit windows come in clumps: neighbouring rooms, sometimes a whole floor.
@@ -225,6 +237,21 @@ void facade(vec3 toEye) {
     }
   #endif
   #ifdef FACADE_PBR
+    // Glazed tiles on the ground floor of every third house, with a band of another colour under the cornice.
+    float glazed = vHouse.y;
+    if (isGround && !works && glazed < 0.36 && abs(n.x) > 0.5) {
+      vec2 tile = vec2(p.x + 0.15 * mod(floor(p.y / 0.15), 2.0), p.y) / vec2(0.3, 0.15);
+      vec2 joint = (0.5 - abs(fract(tile) - 0.5)) * vec2(0.3, 0.15);
+      float near = 1.0 - smoothstep(0.01, 0.05, max(fw.x, fw.y));
+      vec3 glaze = glazed < 0.12 ? vec3(0.035, 0.125, 0.12) : glazed < 0.24 ? vec3(0.15, 0.035, 0.025) : vec3(0.03, 0.06, 0.17);
+      vec3 band = glazed < 0.12 ? vec3(0.3, 0.27, 0.21) : glazed < 0.24 ? vec3(0.3, 0.27, 0.21) : vec3(0.3, 0.15, 0.02);
+      glaze = mix(glaze, band, step(abs(p.y - groundH + 0.78), 0.075) + step(abs(p.y - 0.6), 0.075));
+      glaze *= mix(1.0, (0.8 + 0.4 * cityHash(floor(tile) + sideSeed)) * mix(0.4, 1.0, smoothstep(0.003, 0.009, min(joint.x, joint.y))), near);
+      wallColor = glaze * grime * ao;
+      wallNormal = n;
+      facRough = 0.28;
+      facMetal = 0.0;
+    }
     // Old posters on blank ground-floor walls.
     if (isGround && !opening && !works && h.y > 0.35) {
       vec2 sheet = vec2((p.x - cell.x * cellSize.x) / 0.82, (p.y - 0.9) / 1.15);
@@ -298,9 +325,10 @@ void facade(vec3 toEye) {
           float blind = step((halfSize.y - at.y) / (2.0 * halfSize.y), drop);
           if (lit) {
             vec4 rh = vec4(g4.y, h.yx, fract(h.w * 13.7));
-            vec3 inside = shop ? shopRoom(shopKind, fromCorner, rd, cellSize, shopSeed) : room(fromCorner, rd, cellSize, 3.8, rh);
             vec3 average = shop ? SHOP_LIGHT[shopKind] * 0.6 : vec3(0.75, 0.52, 0.28) * (g4.y > 0.86 ? vec3(0.6, 1.1, 2.4) : vec3(1.0));
-            inside = mix(inside, average, distant);
+            // Far away only the average is left, so the room need not be traced.
+            vec3 inside = average;
+            if (distant < 1.0) inside = mix(shop ? shopRoom(shopKind, fromCorner, rd, cellSize, shopSeed) : room(fromCorner, rd, cellSize, 3.8, rh), average, distant);
             vec3 cloth = average * mix(0.35, 0.95, curtain < 0.35 ? edge(abs(fract(at.y * 14.0) - 0.5) - 0.12, fw.y * 14.0) : 0.6 + 0.4 * sin(at.x * 38.0) * (1.0 - distant));
             inside = mix(inside, cloth, blind);
             col = inside * 0.5;
@@ -315,7 +343,7 @@ void facade(vec3 toEye) {
           float grazing = 1.0 - clamp(dot(toEye, n), 0.0, 1.0);
           float fresnel = 0.04 + 0.5 * pow(grazing, 5.0);
           float wave = cityNoise(vec2(at.x * 0.7 + h.x * 30.0, at.y * 1.3 + p.y));
-          emit += uNight * fresnel * wave * mix(vec3(0.34, 0.24, 0.13), vec3(0.05, 0.07, 0.08), smoothstep(4.0, 26.0, p.y));
+          emit += uNight * fresnel * wave * mix(vec3(0.2, 0.245, 0.31), vec3(0.045, 0.06, 0.095), smoothstep(4.0, 26.0, p.y));
           col += (1.0 - uNight) * fresnel * wave * vec3(0.3, 0.38, 0.46);
         #endif
         float keepFrame = frame * mix(1.0, 0.35, distant);
@@ -341,7 +369,7 @@ void facade(vec3 toEye) {
     facEmissive += facAlbedo * cityLampLight(vNsrStraight, facNormal, distance(vNsrWorld, cameraPosition));
     // Light from the street rises along the walls and the overcast sky returns a little, so the upper floors keep their shape.
     float rise = exp(-max(p.y - groundH, 0.0) / 13.0);
-    facEmissive += facAlbedo * (1.0 - cover) * uNight * (vec3(0.24, 0.17, 0.09) * rise * (0.55 + 0.45 * abs(n.x)) + vec3(0.03, 0.042, 0.046));
+    facEmissive += facAlbedo * (1.0 - cover) * uNight * (vec3(0.135, 0.165, 0.21) * rise * (0.55 + 0.45 * abs(n.x)) + vec3(0.026, 0.036, 0.056));
     // A lit window catches its own reveal, sill and the wall next to it.
     if (opening && lit && !isGround && kind != 3.0) {
       vec2 outside = max(abs(q) - halfSize, 0.0);
@@ -357,7 +385,7 @@ export function facadeExtension(look: FacadeLook, textures: SurfaceTextures): Su
   return {
     key: `city-facade-${look}`,
     patch(shader) {
-      shader.vertexShader = VERTEX + around(shader.vertexShader, 'begin_vertex', '', VERTEX_MAIN);
+      shader.vertexShader = CITY_HASH + VERTEX + around(shader.vertexShader, 'begin_vertex', '', VERTEX_MAIN);
       if (look === 'pbr') {
         bindMaterialLayers(shader, textures);
         bindZones(shader);

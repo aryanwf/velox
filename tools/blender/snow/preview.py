@@ -239,8 +239,10 @@ def boulders():
 
 
 def roadside():
-    row('roadside.glb', 'roadside_a', 0.8, 50, (0, 4.5, 1.5, 6), 8, lambda k: k not in ('arch_start', 'arch_finish'))
-    row('roadside.glb', 'roadside_arch', 2.0, 50, (0, 3, 3, 6), 8, lambda k: k in ('arch_start', 'arch_finish'))
+    large = ('gate_start', 'gate_finish', 'lighthouse', 'jetty', 'boat_a', 'boat_b')
+    row('roadside.glb', 'roadside_a', 0.8, 50, (0, 4.5, 1.5, 6), 8, lambda k: k not in large and not k.startswith('birch'))
+    row('roadside.glb', 'roadside_large', 2.0, 50, (0, 3, 3, 6), 3, lambda k: k in large and k != 'gate_finish')
+    row('roadside.glb', 'roadside_birch', 1.0, 50, (0, 3, 3, 6), 8, lambda k: k.startswith('birch'))
 
 
 def spectators():

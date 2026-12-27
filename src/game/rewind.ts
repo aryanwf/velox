@@ -25,7 +25,7 @@ const STATEFUL = new Set<unknown>([Simulation, Racer, Car, Aids, Drivetrain, Tyr
 type Bag = Record<string, unknown>;
 
 /** Everything reachable from the simulation, field by field. Objects keep their identity when it is put back. */
-class Snapshot {
+export class Snapshot {
   private readonly objects: { target: Bag; keys: string[]; values: unknown[] }[] = [];
   private readonly lists: { target: unknown[]; values: unknown[] }[] = [];
   private readonly buffers: { target: Float32Array; values: Float32Array }[] = [];
