@@ -59,7 +59,7 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
   }
   const events = EVENTS.map((event): Mutable<EventInfo> => ({
     id: event.id, name: event.name, summary: event.summary, modeId: event.modeId, trackId: event.trackId, laps: event.laps, opponents: event.opponents,
-    ratingLimit: event.limit ?? null, reward: event.reward, locked: lockOf(event, save), best: bestOf(event.id, event.rules(ghosts)),
+    ratingLimit: event.limit ?? null, reward: event.reward, reputation: event.reputation, locked: lockOf(event, save), best: bestOf(event.id, event.rules(ghosts)),
   }));
   const garage = createGarage(save, (car) => sim.fit(car));
   sim.fit(garage.current());
@@ -68,6 +68,9 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     session: null as Mutable<SessionView> | null,
     results: null as ResultsView | null,
     garage: garage.view,
+    get reputation() {
+      return save.reputation;
+    },
   } satisfies UiView;
 
   const dashboard = createDashboard(() => sim.dynamics);
