@@ -114,7 +114,7 @@ export class TyreTracks {
       const slip = slipOf(i);
       if (slip >= 0) {
         this.sample(ws, at, this.ground);
-        const rubber = placed ? 0 : Math.min(1, Math.max(0, slip - 0.25) * 1.4) * this.ground.rubber;
+        const rubber = placed ? 0 : Math.min(1, Math.max(0, slip - 0.22) * 1.9) * this.ground.rubber;
         this.press(placed ? ws - LAID : last[i * 2]!, placed ? at : last[i * 2 + 1]!, ws, at, wheel.width, rubber);
       }
       last[i * 2] = ws;
