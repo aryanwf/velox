@@ -4,7 +4,7 @@ Pictures from the game, newest first. Times are Indian time.
 
 ## The game is now called Velox
 
-27 December 2026, 22:47, waiting for review
+27 December 2026, 22:47
 
 ![Title screen with the large name Velox over the tail light, above the menu, on a wet city street at night](images/progress/velox.webp)
 
