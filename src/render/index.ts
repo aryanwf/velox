@@ -31,11 +31,12 @@ import { STAGE_LOOKS, type StageLook } from './looks';
 import { MapShadows } from './mapShadows';
 import { Particles } from './particles';
 import { Pipeline } from './pipeline';
-import { QUALITY_PRESETS } from './quality';
+import { BASE_SCALE, FULL_PIXELS, QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
 import { createSky } from './sky';
 import { StreetProbe } from './streetProbe';
 import { StageManager } from './stageManager';
+import { ResolutionGovernor } from './resolution';
 import { createSplashes } from './splashes';
 import { createSpray } from './spray';
 import { createSurfaces, type RoadUniforms, type StreetUniforms } from './surfaces';
@@ -134,7 +135,36 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     return out;
   };
   let probe: StreetProbe | null = null;
+  const governor = new ResolutionGovernor();
+  let lastFrame = Number.NaN;
+  let adaptive = true;
   let warm = false;
+
+  /** Sizes everything but the canvas. */
+  function sizeTargets(): void {
+    const canvasSize = renderer.getDrawingBufferSize(new Vector2());
+    // Drawing larger than the canvas is only worth it on a small one.
+    const spare = Math.max(1, Math.sqrt(FULL_PIXELS[quality.name] / (canvasSize.x * canvasSize.y)));
+    const scale = Math.min(BASE_SCALE[quality.name], spare) * (ctx?.settings.dynamicResolution === false ? 1 : governor.scale);
+    const size = uniforms.uResolution.value;
+    size.set(Math.max(1, Math.round(canvasSize.x * scale)), Math.max(1, Math.round(canvasSize.y * scale)));
+    pipeline?.resize(size.x, size.y, canvasSize.x, canvasSize.y);
+  }
+
+  /** The one place that looks at the clock: how sharp the picture is may depend on the machine, what it shows may not. */
+  function adaptResolution(frame: FrameInfo): void {
+    const now = performance.now();
+    const ms = now - lastFrame;
+    lastFrame = now;
+    // Switched off or on in the menu: a lowered picture gets its full size back at once.
+    if (ctx!.settings.dynamicResolution !== adaptive) {
+      adaptive = ctx!.settings.dynamicResolution;
+      sizeTargets();
+    }
+    // Frozen pictures always have full resolution.
+    if (frame.dt <= 0 || ctx!.params.t !== null || !ctx!.settings.dynamicResolution || Number.isNaN(ms)) return;
+    if (governor.frame(ms)) sizeTargets();
+  }
   let environment: MapEnvironment | null = null;
   let shadows: MapShadows | null = null;
   let setSky: (look: StageLook) => void = () => {};
@@ -235,11 +265,15 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       pipeline.setShadows(shadows);
     },
 
+    setParked(vehicles) {
+      boxes.parked = vehicles;
+    },
+
     resize(width, height) {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.pixelRatioCap));
+      const enough = Math.max(1, Math.sqrt(FULL_PIXELS[quality.name] / (width * height)));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, enough));
       renderer.setSize(width, height, false);
-      const size = renderer.getDrawingBufferSize(uniforms.uResolution.value);
-      pipeline?.resize(size.x, size.y);
+      sizeTargets();
       if (ctx) {
         ctx.camera.aspect = width / height;
         ctx.camera.updateProjectionMatrix();
@@ -249,6 +283,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     render(frame) {
       if (!ctx || !pipeline) return;
       renderer.info.reset();
+      adaptResolution(frame);
       stage.update(frame.dt);
       uniforms.uTime.value = frame.time;
       uniforms.uPath.value!.needsUpdate = true;
@@ -257,8 +292,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       uniforms.uBendZ.value = ctx.space.pivotZ;
       // Wheels need to know how wet it is, in the very first frame too.
       applyStage(stage.current);
-      boxes.update(frame, ctx.space);
-      vehicleLights.update(frame, boxes);
+      boxes.update(frame, ctx.space, ctx.camera.position);
+      vehicleLights.update(boxes);
       moveRain(frame);
       moveSplashes(frame);
       moveSpray(frame);

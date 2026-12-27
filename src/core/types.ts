@@ -426,6 +426,8 @@ export interface RenderModule {
   attach(ctx: GameContext): void;
   /** The map's light and air. Call once, before the first frame; null is the city. */
   setEnvironment(environment: MapEnvironment | null): void;
+  /** Hands over the live list of parked vehicles, for their shade. Call once. */
+  setParked(vehicles: readonly ParkedVehicle[]): void;
   resize(width: number, height: number): void;
   render(frame: FrameInfo): void;
   readonly stats: { drawCalls: number; triangles: number; textures: number; programs: number };

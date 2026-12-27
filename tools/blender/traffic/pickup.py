@@ -87,10 +87,10 @@ def build(spec, lod):
         cell = [(0.775, 0.79), (0.99, 0.79), (0.99, 1.17), (0.775, 1.17)]
         s.carve([back(rounded([(sign * a, b) for a, b in cell][::sign], 0.02), -2.3)], 0.034, 'gloss', 'gloss')
         v.cover(s, [back(rounded([(sign * a, b) for a, b in cell][::sign], 0.02), -2.3)])
-        ring = rounded([(sign * a, b) for a, b in ((0.805, 0.825), (0.925, 0.825), (0.925, 1.135), (0.805, 1.135))], 0.03)
-        s.slab([ribbon('y', ring, 0.020, -9, -2.3, True)], 0.012, 0.032, 'tail')
-        stop = [(0.835, 0.88), (0.895, 0.88), (0.895, 1.08), (0.835, 1.08)]
-        s.slab([back([(sign * a, b) for a, b in stop][::sign], -2.3)], 0.016, 0.032, 'brake')
+        ring = rounded([(sign * a, b) for a, b in ((0.80, 0.825), (0.88, 0.825), (0.88, 1.135), (0.80, 1.135))], 0.03)
+        s.slab([ribbon('y', ring, 0.020, -9, -2.55, True)], 0.012, 0.032, 'tail')
+        stop = [(0.825, 0.88), (0.855, 0.88), (0.855, 1.08), (0.825, 1.08)]
+        s.slab([back([(sign * a, b) for a, b in stop][::sign], -2.55)], 0.016, 0.032, 'brake')
     s.carve([back(rounded(symmetric([(1.1, 0.30), (1.1, 0.725)]), 0.01), -2.3)], 0.003, 'plastic', 'plastic')
     s.slab([back(rounded(symmetric([(0.86, 0.56), (0.86, 0.70)]), 0.02), -2.3)], -0.035, 0.01, 'alu')
     v.plate(s, 0.63)

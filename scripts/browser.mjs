@@ -3,7 +3,8 @@ import { createServer } from 'vite';
 
 /** Starts a private dev server and installed Chrome, runs `use`, then always cleans up. */
 export async function withGame({ width, height, headed = false }, use) {
-  const server = await createServer({ logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false } });
+  // Worktrees may share node_modules, where vite would keep its cache: two runs at once would spoil it for each other.
+  const server = await createServer({ logLevel: 'error', cacheDir: 'shots/.vite', server: { host: '127.0.0.1', port: 0, hmr: false } });
   await server.listen();
   const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
   let browser;

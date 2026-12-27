@@ -7,7 +7,7 @@ import { Navigator } from './navigation';
 import { garageScreen } from './garage';
 import { depart, journey } from '../core/journey';
 import { eventsScreen, firstQuestion, gridScreen, mapsScreen, setupScreen, type Go } from './race';
-import { currentCondition, currentMap, currentTrackId, type Plan } from './routes';
+import { currentCondition, currentMap, currentTime, currentTrackId, type Plan } from './routes';
 import { layOut, outlineOf } from './trackMap';
 import { modesScreen, pauseScreen, resultsScreen, titleScreen, type MenuHost, type Press, type Screen } from './screens';
 import { settingsScreen } from './settings';
@@ -99,14 +99,14 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
     },
   );
 
-  const plan: Plan = { map: null, offer: null, difficultyId: null, condition: null };
+  const plan: Plan = { map: null, offer: null, difficultyId: null, condition: null, time: null };
   plan.map = currentMap();
   const start = (setup: RaceSetup) => {
     if (actions.enter) actions.enter(setup);
     else actions.start(setup.modeId);
   };
   const go: Go = (setup, track, map) => {
-    if (track.id === currentTrackId() && setup.condition === currentCondition()) {
+    if (track.id === currentTrackId() && setup.condition === currentCondition() && setup.time === currentTime()) {
       start(setup);
       return;
     }
@@ -130,7 +130,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
   });
   screens.set('maps', mapsScreen(host, plan));
   screens.set('events', eventsScreen(host, plan));
-  screens.set('setup', setupScreen(host, plan, shipped, go));
+  screens.set('setup', setupScreen(host, vehicles, plan, shipped, go));
   screens.set('grid', gridScreen(host));
   if (vehicles.garage) screens.set('garage', garageScreen(host, vehicles, ctx.camera, shipped, calm));
   screens.set('settings', settingsScreen(host, shipped));

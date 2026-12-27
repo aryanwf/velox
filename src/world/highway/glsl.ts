@@ -1,5 +1,7 @@
-import { ShaderChunk, Vector4, type IUniform } from 'three';
+import { ShaderChunk, Vector2, Vector4, type IUniform } from 'three';
 import type { SurfaceExtension } from '../../core/types';
+import { TUNNEL_LIGHT } from './landmarks';
+import { f } from './num';
 import { LAMP, type CrossSection } from './section';
 
 export type Patchable = Parameters<SurfaceExtension['patch']>[0];
@@ -13,6 +15,10 @@ export interface HighwayUniforms {
   /** Cars whose lamps light the road, the player first: offset, render z, brake 0..1, and 1 driving away or -1 towards us. */
   readonly uHwCars: IUniform<Vector4[]>;
   readonly uHwCarCount: IUniform<number>;
+  /** Distance within the lap of the speed camera whose line is painted on the road. */
+  readonly uHwCamera: IUniform<number>;
+  /** Speed camera that is flashing: render z, and 0..1. */
+  readonly uHwFlash: IUniform<Vector2>;
   /** 0 daylight .. 1 lamps on. */
   readonly uHwLamps: IUniform<number>;
 }
@@ -22,9 +28,11 @@ export const createUniforms = (): HighwayUniforms => ({
   uHwCars: { value: Array.from({ length: MAX_CARS }, () => new Vector4()) },
   uHwCarCount: { value: 0 },
   uHwLamps: { value: 1 },
+  uHwCamera: { value: -1000 },
+  uHwFlash: { value: new Vector2() },
 });
 
-export const f = (n: number) => n.toFixed(5);
+export { f };
 
 /** Puts code around a three.js include, which stays in place for the render team's own patch. */
 export function around(source: string, include: string, before: string, after = ''): string {
@@ -42,7 +50,16 @@ const POOL_TOKEN = '#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )';
 export function withoutPool(fragment: string): string {
   const chunk = ShaderChunk.lights_fragment_begin;
   if (!chunk.includes(POOL_TOKEN)) throw new Error('three.js lights_fragment_begin has changed; src/world/highway needs an update');
-  return fragment.replace('#include <lights_fragment_begin>', () => chunk.replace(POOL_TOKEN, '#if 0'));
+  // Neither sun nor sky reaches far into the tunnel.
+  const dark = /* glsl */ `#include <lights_fragment_end>
+    float hwDaylight = 1.0 - 0.95 * hwInside(vNsrStraight, hwLap(vNsrStraight.z));
+    reflectedLight.directDiffuse *= hwDaylight;
+    reflectedLight.directSpecular *= hwDaylight;
+    reflectedLight.indirectDiffuse *= hwDaylight;
+    reflectedLight.indirectSpecular *= hwDaylight;`;
+  return fragment
+    .replace('#include <lights_fragment_begin>', () => chunk.replace(POOL_TOKEN, '#if 0'))
+    .replace('#include <lights_fragment_end>', () => dark);
 }
 
 export const NOISE = /* glsl */ `
@@ -81,11 +98,13 @@ float hwStripe(float x, float period, float len, float w) {
 export const lightCode = (c: CrossSection) => /* glsl */ `
 uniform float uHwOrigin;
 uniform float uHwLamps;
+uniform vec2 uHwFlash;
 uniform vec4 uHwCars[${MAX_CARS}];
 uniform int uHwCarCount;
 
 float hwLap(float z) { return mod(uHwOrigin - z, ${f(c.lap)}); }
 
+${TUNNEL_LIGHT}
 const vec3 HW_WARM = vec3(1.0, 0.8, 0.54);
 const vec3 HW_COOL = vec3(0.8, 0.92, 1.0);
 
@@ -102,7 +121,10 @@ void hwHead(vec3 d, vec3 n, vec3 v, float shine, vec3 color, inout vec3 light, i
 
 vec3 hwLamps(vec3 p, vec3 n, vec3 v, float shine, inout vec3 gloss) {
   vec3 light = vec3(0.0);
-  float phase = hwLap(p.z) / ${f(c.lampSpacing)};
+  float lapS = hwLap(p.z);
+  float inside = hwInside(p, lapS);
+  if (inside >= 1.0) return hwTunnelLamps(lapS, n);
+  float phase = lapS / ${f(c.lampSpacing)};
   // Only the post before and the one after each point, and of the twin arms the one over this carriageway:
   // everything further away adds less than can be seen.
   float arm = p.x > ${f(c.median)} ? ${f(c.median + LAMP.medianArm)} : ${f(c.median - LAMP.medianArm)};
@@ -114,8 +136,15 @@ vec3 hwLamps(vec3 p, vec3 n, vec3 v, float shine, inout vec3 gloss) {
     hwHead(vec3(arm - p.x, ${f(LAMP.height)} - p.y, median), n, v, shine, HW_WARM, light, gloss);
     hwHead(vec3(side - p.x, ${f(LAMP.height)} - p.y, verge), n, v, shine, HW_COOL, light, gloss);
   }
-  gloss *= uHwLamps;
-  return light * uHwLamps * 260.0;
+  gloss *= uHwLamps * (1.0 - inside);
+  light = light * uHwLamps * 260.0;
+  if (uHwFlash.y > 0.0) {
+    // The cameras hang in a row over our lanes; one light in their middle will do.
+    vec3 d = vec3(clamp(p.x, -7.2, 3.6) - p.x, 6.4 - p.y, uHwFlash.x - p.z);
+    float r2 = dot(d, d);
+    light += vec3(0.86, 0.93, 1.0) * uHwFlash.y * 420.0 * max(dot(n, d) / sqrt(r2), 0.0) / (r2 + 12.0);
+  }
+  return mix(light, hwTunnelLamps(lapS, n), inside);
 }
 
 /** Head and tail lamps of nearby cars on the road. */

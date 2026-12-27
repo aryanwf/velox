@@ -1,10 +1,11 @@
-import type { MapOffer } from '../core/maps';
+import type { Condition, MapOffer } from '../core/maps';
+import type { VehiclesModule } from '../core/types';
 import type { RaceSetup, SHIPPED, TrackInfo } from '../core/ui';
 import { assistControls } from './assists';
 import { choice, Tabs, type Control } from './controls';
 import { h } from './dom';
 import { figure, longDistance, ratingText, thousands } from './format';
-import { currentCondition, currentMap, currentTrackId, mapsOf, type Offer, offersOn, type Plan, routesOf } from './routes';
+import { currentCondition, currentMap, currentTime, currentTrackId, mapsOf, type Offer, offersOn, pick, type Plan, routesOf } from './routes';
 import { heading, item, type MenuHost, type Screen } from './screens';
 import { TrackMap } from './trackMap';
 
@@ -85,7 +86,7 @@ export function eventsScreen(host: MenuHost, plan: Plan): Screen {
         ...(event?.laps != null ? [['Laps', String(event.laps)] as const] : []),
         ...(event && event.opponents > 0 ? [['Opponents', String(event.opponents)] as const] : []),
         ...(event?.ratingLimit != null ? [['Cars up to', ratingText(event.ratingLimit)] as const] : []),
-        ...(event?.reward != null ? [['First prize', `${thousands(event.reward)} cr`] as const] : []),
+        ...(event?.reward != null ? [[event.opponents > 0 ? 'First prize' : 'Prize', `${thousands(event.reward)} cr`] as const] : []),
         ...(best ? [[best.label, figure(best, units)] as const] : []),
       ]),
     );
@@ -119,8 +120,10 @@ export function eventsScreen(host: MenuHost, plan: Plan): Screen {
   };
 }
 
+const raced = (offer: Offer | null) => (offer?.event?.opponents ?? 0) > 0;
+
 /** Conditions, car, opponents and driving aids for what was chosen. */
-export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED, begin: Go): Screen {
+export function setupScreen(host: MenuHost, vehicles: VehiclesModule, plan: Plan, shipped: typeof SHIPPED, begin: Go): Screen {
   const { view, actions } = host;
   const title = heading('');
   const where = h('p', { class: 'where' });
@@ -133,6 +136,7 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
     trackId: offer.track.id,
     difficultyId: plan.difficultyId,
     condition: plan.condition,
+    time: plan.time,
   });
   const go = item('Start', () => {
     if (plan.offer && plan.map) begin(setup(plan.offer), plan.offer.track, plan.map);
@@ -147,7 +151,7 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
       ? `This event is for cars up to ${ratingText(limit)}. Yours is ${ratingText(rating)}.`
       : bonus !== null && bonus > 0
         ? plan.offer?.event?.reward != null
-          ? `First prize ${thousands(plan.offer.event.reward * (1 + bonus))} cr (+${Math.round(bonus * 100)} %)`
+          ? `${raced(plan.offer) ? 'First prize' : 'Prize'} ${thousands(plan.offer.event.reward * (1 + bonus))} cr (+${Math.round(bonus * 100)} %)`
           : `These settings pay ${Math.round(bonus * 100)} % extra`
         : '';
     note.toggleAttribute('data-bad', tooFast);
@@ -155,13 +159,17 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
     go.toggleAttribute('disabled', tooFast);
   };
 
-  /** Keeps the last choice if this map offers it. */
+  /** Keeps the last choice if this map offers it. With a single condition there is nothing to choose. */
   const conditions = (): Control[] => {
-    const offered = plan.map?.conditions ?? [];
-    const here = plan.map === currentMap() ? currentCondition() : null;
-    plan.condition = [plan.condition, here].find((id) => offered.some((c) => c.id === id)) ?? offered[0]?.id ?? null;
-    if (offered.length < 2) return [];
-    return [choice('Weather and light', offered.map((c) => [c.id, c.name] as const), () => plan.condition!, (id) => (plan.condition = id))];
+    const { conditions: skies = [], times = [] } = plan.map ?? {};
+    const here = plan.map === currentMap();
+    plan.condition = pick(skies, plan.condition, here ? currentCondition() : null);
+    plan.time = pick(times, plan.time, here ? currentTime() : null);
+    const names = (offers: readonly Condition[]) => offers.map((c) => [c.id, c.name] as const);
+    return [
+      ...(skies.length > 1 ? [choice(times.length > 0 ? 'Weather' : 'Weather and light', names(skies), () => plan.condition!, (id) => (plan.condition = id))] : []),
+      ...(times.length > 1 ? [choice('Time of day', names(times), () => plan.time!, (id) => (plan.time = id))] : []),
+    ];
   };
 
   return {
@@ -169,10 +177,9 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
     open() {
       const { garage } = view;
       const { offer, map } = plan;
-      const raced = (offer?.event?.opponents ?? 0) > 0;
-      const difficulties = raced ? (view.difficulties ?? []) : [];
+      const difficulties = raced(offer) ? (view.difficulties ?? []) : [];
       title.textContent = offer?.event?.name ?? offer?.mode?.name ?? '';
-      go.firstElementChild!.textContent = raced ? 'To the grid' : 'Start';
+      go.firstElementChild!.textContent = raced(offer) ? 'To the grid' : 'Start';
       plan.difficultyId = difficulties.find((d) => d.id === plan.difficultyId)?.id ?? difficulties.find((d) => d.standard)?.id ?? difficulties[0]?.id ?? null;
       const car = garage.cars.find((c) => c.model === garage.config.model);
       const cars = garage.cars.filter((c) => c.price === null);
@@ -184,6 +191,7 @@ export function setupScreen(host: MenuHost, plan: Plan, shipped: typeof SHIPPED,
         ...(cars.length > 1 && actions.selectCar
           ? [choice('Car', cars.map((c) => [c.model, c.rating == null ? c.name : `${c.name}, ${ratingText(c.rating)}`] as const), () => garage.config.model, (model) => {
               actions.selectCar!(model);
+              vehicles.applyConfig(view.garage.config);
               sum();
             })]
           : []),

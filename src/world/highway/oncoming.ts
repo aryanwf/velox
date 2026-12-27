@@ -56,6 +56,8 @@ export class Oncoming {
       const mesh = new InstancedMesh(geometry, material, max);
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.setColorAt(0, HEADLIGHT);
+      // Across the median nobody sees whether they throw a shadow, and there are hundreds of them.
+      mesh.receiveShadow = true;
       mesh.name = `highway-${name}`;
       mesh.frustumCulled = false;
       mesh.layers.set(LAYER.DETAIL_NO_REFLECT);

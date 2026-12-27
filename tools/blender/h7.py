@@ -2,7 +2,6 @@
 
 The body is one subdivision surface cut into panels, so highlights run on across the gaps.
 """
-import json
 import math
 import os
 import sys
@@ -13,7 +12,6 @@ sys.path.insert(0, HERE)
 import bmesh  # noqa: E402
 import bpy  # noqa: E402
 from mathutils import Vector  # noqa: E402
-from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import carlib as c  # noqa: E402
 import road  # noqa: E402
@@ -627,59 +625,10 @@ def build():
     c.report()
 
 
-def paint_decals():
-    """Patches that follow the panels. Cells are in src/vehicles/heroDecals.json; the game draws the atlas."""
-    with open(os.path.join(HERE, "../../src/vehicles/heroDecals.json"), encoding="utf8") as f:
-        layout = json.load(f)
-    size = layout["size"]
-    painted = [ob for ob in bpy.data.objects if ob.type == "MESH" and ob.get("part", "glass") != "glass" and ob.data.materials and ob.data.materials[0].name in ("primary", "secondary", "accent", "trim", "plate")]
-    groups = {}
-    for d in layout["placements"]:
-        part = d.get("part", "body")
-        for name in ("hood_stock", "hood_vented", "hood_scoop") if part == "hood_stock" else (part,):
-            groups.setdefault(name, []).append(d)
-    for part, items in groups.items():
-        bm = bmesh.new()
-        for ob in painted:
-            if ob["part"] in ("body", part):
-                bm.from_mesh(ob.data)
-        tree = BVHTree.FromBMesh(bm)
-        bm.free()
-        bm = bmesh.new()
-        uv = bm.loops.layers.uv.new("UVMap")
-        for d in items:
-            x0, y0, w, h = layout["cells"][d["cell"]]
-            at, right, up = Vector(d["at"]), Vector(d["right"]).normalized(), Vector(d["up"]).normalized()
-            into = -right.cross(up)
-            sx, sy = d["size"]
-            nx, ny = max(2, round(sx / .025)), max(2, round(sy / .025))
-            grid = []
-            for i in range(nx + 1):
-                line = []
-                for j in range(ny + 1):
-                    p = at + right * (i / nx - .5) * sx + up * (j / ny - .5) * sy
-                    point, normal, _, _ = tree.ray_cast(G(*(p - into * .15)), G(*into), .4)
-                    line.append((bm.verts.new(point + normal * .0014), i / nx, j / ny) if point else None)
-                grid.append(line)
-            for i in range(nx):
-                for j in range(ny):
-                    quad = [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]]
-                    if None in quad:
-                        continue
-                    if max((a[0].co - b[0].co).length for a in quad for b in quad) > .07:
-                        continue  # spans a gap or a step
-                    f = bm.faces.new([q[0] for q in quad])
-                    for loop, q in zip(f.loops, quad):
-                        loop[uv].uv = ((x0 + q[1] * w) / size, 1 - (y0 + (1 - q[2]) * h) / size)
-        ob = c.new_object("decals", bm, "accent", "decal_" + part, 60)
-        bpy.context.scene.collection.objects.link(ob)
-        c.HELD.remove(ob)
-
-
 def export():
     out = os.path.abspath(os.path.join(HERE, "../../src/vehicles/assets"))
     os.makedirs(out, exist_ok=True)
-    paint_decals()
+    c.paint_decals(os.path.join(HERE, "../../src/vehicles/heroDecals.json"))
     c.export_car("h7", out)
 
 
