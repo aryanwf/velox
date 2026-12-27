@@ -519,11 +519,12 @@ function fromFleet(code: string): string {
     .replace(/\buSnow\b/g, `fleetAt(${FLEET.lights + 2}).y`)
     .replace(/\buLivery\b/g, `fleetAt(${FLEET.lights + 2}).z`)
     // The road turns and tilts the car after this shader's own vertex code; vNormal has that already.
-    .replace(/normalize\(vStreetNormal\)/g, 'normalize(inverseTransformDirection(vNormal, viewMatrix))')
-    .replace('#include <color_fragment>', `#include <color_fragment>
-      float solid = fleetAt(${FLEET.lights + 2}).w;
-      if (solid < 0.99 && nsrHash(gl_FragCoord.xy) > solid) discard;`);
+    .replace(/normalize\(vStreetNormal\)/g, 'normalize(inverseTransformDirection(vNormal, viewMatrix))');
 }
+
+/** Leaves out pixels. Only for ghosts: a shader with `discard` makes the GPU shade hidden surfaces too, on every car that uses it. */
+const SEE_THROUGH = `#include <color_fragment>
+if (nsrHash(gl_FragCoord.xy) > fleetAt(${FLEET.lights + 2}).w) discard;`;
 
 /** aHub: centre of the wheel in the car, and its side: 1 right, -1 left, doubled for calipers, 0 for the body. aTurn: steer, camber, spin. */
 const RIVAL_VERTEX = /* glsl */ `
@@ -582,14 +583,15 @@ export interface RivalMaterials {
   readonly body: MeshStandardMaterial;
   /** For cars further away and for the mirror. */
   readonly light: MeshStandardMaterial;
+  readonly ghost: MeshStandardMaterial;
   readonly decals: MeshStandardMaterial;
   readonly glass: MeshStandardMaterial;
 }
 
 export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Texture, tiles: readonly [columns: number, rows: number]): RivalMaterials {
   const uniforms = { uFleet: { value: fleet }, uDecals: { value: atlas }, uStudio: { value: 0 } };
-  const paint = (decal: boolean, light = false): SurfaceExtension => ({
-    key: decal ? 'rival-decal' : light ? 'rival-light' : 'rival-body',
+  const paint = (decal: boolean, light = false, ghost = false): SurfaceExtension => ({
+    key: decal ? 'rival-decal' : ghost ? 'rival-ghost' : light ? 'rival-light' : 'rival-body',
     patch(shader) {
       const own = { uniforms: {}, vertexShader: '', fragmentShader: shader.fragmentShader };
       if (light) own.fragmentShader = own.fragmentShader.replace('#include <normal_fragment_maps>', '');
@@ -597,7 +599,8 @@ export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Te
       if (light) own.fragmentShader = lighter(own.fragmentShader);
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = rivalVertex(shader.vertexShader, decal ? tiles : null);
-      shader.fragmentShader = FLEET_READ + fromFleet(own.fragmentShader);
+      const code = fromFleet(own.fragmentShader);
+      shader.fragmentShader = FLEET_READ + (ghost ? code.replace('#include <color_fragment>', SEE_THROUGH) : code);
     },
   });
   const pane: SurfaceExtension = {
@@ -614,6 +617,7 @@ export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Te
   return {
     body: ctx.surfaces.standard({ roughness: 1, metalness: 0, side: DoubleSide }, 'surface', paint(false), 'vehicle'),
     light: ctx.surfaces.standard({ roughness: 1, metalness: 0, side: DoubleSide }, 'surface', paint(false, true), 'vehicle'),
+    ghost: ctx.surfaces.standard({ roughness: 1, metalness: 0, side: DoubleSide }, 'surface', paint(false, true, true), 'vehicle'),
     decals: ctx.surfaces.standard(
       { roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 },
       'surface', paint(true), 'vehicle',
