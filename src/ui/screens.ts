@@ -78,8 +78,8 @@ function standing(view: UiView): string {
   return next ? `${have}. ${next.name} opens at ${thousands(next.reputation!)}.` : have;
 }
 
-/** `ask` names the first screen of a race, or null when there is no map or route to choose. `first` is a new player's first race, and `begin` leads to it. */
-export function titleScreen(host: MenuHost, ask: () => string | null, first: () => EventInfo | null, begin: () => void): Screen {
+/** `ask` names the first screen of a race, or null when there is no map or route to choose. `first` is a new player's first race, and `begin` leads to it. `warning` is a line in the corner that may hide itself. */
+export function titleScreen(host: MenuHost, ask: () => string | null, first: () => EventInfo | null, begin: () => void, warning: { readonly el: HTMLElement; refresh(): void } | null = null): Screen {
   const best = h('p', { class: 'note' });
   const drive = item('Drive', () => {
     const { modes } = host.view;
@@ -94,9 +94,12 @@ export function titleScreen(host: MenuHost, ask: () => string | null, first: () 
   if (host.has('garage')) list.append(item('Garage', () => host.show('garage')));
   if (host.has('settings')) list.append(item('Settings', () => host.show('settings')));
   const el = h('section', { class: 'screen title', 'aria-label': 'Title' }, h('header', {}, h('h1', {}, 'Neon Street Racer'), tailLight()), h('div', {}, best, list));
+  // Outside the list and after it, so that it is not highlighted by itself; Up from the first line reaches it.
+  if (warning) el.append(warning.el);
   return {
     el,
     open() {
+      warning?.refresh();
       const only = host.view.modes.length === 1 ? host.view.modes[0]!.best : null;
       const event = first();
       start.hidden = event === null;

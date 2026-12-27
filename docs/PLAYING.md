@@ -27,3 +27,7 @@ Everything can be changed in the settings. The car shifts gears itself unless yo
 Choose map, track and event in the menu. A race has three to seven rivals in four difficulties. The free run has no finish line: it gives points for speed and for passing cars closely.
 
 Progress is kept in the browser, on this computer only. The finished game and `npm run dev` keep separate progress.
+
+## If it runs slowly
+
+Settings, Graphics shows the chip the browser draws with. When that is no chip at all, or the one built into the processor, the title screen says so and lists the steps. On Windows with a separate graphics card: Settings > System > Display > Graphics, choose the browser, Options > High performance, then close the browser completely and open it again.

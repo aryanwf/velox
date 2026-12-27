@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## A notice when the wrong graphics chip is used
+
+27 December 2026, 21:16, in review
+
+![Title screen on a wet city street at night, with a box in the top right corner saying that graphics acceleration is off](images/progress/graphics-chip.webp)
+
+If the game is drawn without a graphics card, or by the one built into the processor, the title screen now says so and lists what to change. Settings, Graphics names the chip in use. The picture is from the server, which has no graphics card.
+
 ## Real snow from the wheels
 
 27 December 2026, 19:06
