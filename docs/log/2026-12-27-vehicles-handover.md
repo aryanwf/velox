@@ -7,7 +7,7 @@ Owner of `src/vehicles/`, `tools/blender/`, `tests/vehicles/`. A second agent, t
 **Branches and worktrees** (`C:\Users\xd\dev\neon-street-racer-…`)
 | Worktree | Branch | State |
 |---|---|---|
-| `vehicles` | `feat/rally-hatch` | PR #129 to main |
+| `vehicles` | `feat/rally-hatch` | merged (#129); the hatch is on sale |
 | `rivals` | `feat/rally-rivals` | hatches as rivals, on top of the hatch branch; its picture job (`shots/rally.mjs`) waits in lane 2. The change in `src/game/index.ts` there is a test hook for that job: never commit it, discard it afterwards |
 | `muscle` | `feat/muscle` | muscle coupe, on top of `feat/rally-rivals`; the script is written, not built yet |
 | `traffic` | `feat/traffic-trim` | traffic builder: export waits in lane 2 and writes new models into the worktree, then a look in the game, then the PR |
@@ -15,7 +15,7 @@ Owner of `src/vehicles/`, `tools/blender/`, `tests/vehicles/`. A second agent, t
 | – | `feat/parts` | parked hovercar parts, not needed |
 `node_modules` in `rivals` and `muscle` is a junction to the one in `vehicles`: never delete it with `-Recurse`.
 
-**Next, in order:** rally rivals PR (`RALLY_RIVALS`: blue, white, green); trimmed traffic PR; police car for the pursuit mode (`TrafficCarState.siren`, 0 to 1); lorry, coach, pickup; classic muscle coupe, then `rally`, `gt`, `hyper` (sizes in `PLAYER_SPECS`). Later: exposed-engine rear, exhaust heat, optional parts beyond rims and tyres.
+**Next, in order:** rally rivals PR (`RALLY_RIVALS`: blue, white, green); trimmed traffic PR; police car for the pursuit mode (`TrafficCarState.siren`, 0 to 1); lorry, coach, pickup; classic muscle coupe, then `rally`, `gt`, `hyper` (sizes in `PLAYER_SPECS`). Later: the hatch looks slightly flat in the showroom, so more wear and dirt on paint and arches, and decals of invented sponsors; exposed-engine rear, exhaust heat, optional parts beyond rims and tyres.
 
 **Building a car:** `blender --background --factory-startup --python tools/blender/h7.py -- [--views chase,front34,side,cockpit] [--export]`, the same with `hatch.py`. Previews go to `%TEMP%\opencode\<car>`, the GLB to `src/vehicles/assets/`. Shared: `carlib.py` (panels, GPU check, masks, lighter copies, export), `road.py` (wheels, arches, brakes, cockpit). A new car needs its script, a decals JSON, an entry in `carModels.ts` and points in `PLAYER_ATTACH`. Cycles runs on the GPU only (`require_gpu`), by the user's order.
 
@@ -28,10 +28,8 @@ Owner of `src/vehicles/`, `tools/blender/`, `tests/vehicles/`. A second agent, t
 **Traps:** look at a picture before describing it. Check that a push arrived; reviewers commit to our branches. After `stepTo`, draw counts include six probe faces. Physics roll, pitch and travel are relative to the road plane (`stance.ts`).
 
 **Open faults**
-- Ghost rivals have never been seen on screen, nor has a wreck.
+- A wreck has never been seen on screen. The ghost was noise; it is now a pale shell, on `feat/rally-rivals`.
 - The accent colour also paints splitter and diffuser of the H7: use zone `trim` there at the next export.
 - Rivals always have stock parts and are always H7s. Physics per model comes with #121.
 - Trailer tail may float or sink by about 15 cm where the slope changes quickly.
-- Whichever of #121 and #129 merges second sets `modelled: true` for the hatch in `src/game/car/cars.ts`.
-- Rivals' lamps shine by day since #124 (`ownLights`), but nobody has seen that on screen yet.
 - `tests/gameplay/race.test.ts` can pass its 30 s limit when the laptop is busy; rerun it alone. If it happens regularly, ask Gameplay to shorten the race in the test.
