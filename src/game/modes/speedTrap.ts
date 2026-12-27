@@ -16,6 +16,7 @@ export function speedTrap(): Rules {
     get finish() {
       return next();
     },
+    memory: { save: () => [...speeds], load: (memory) => void (speeds = [...(memory as number[])]) },
     start(sim, { seed }) {
       speeds = [];
       sim.reset(seed);

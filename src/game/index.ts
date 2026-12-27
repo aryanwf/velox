@@ -34,7 +34,6 @@ export function createGame(ctx: GameContext): GameModule {
   // Pausing and starting are up to the menus in src/ui/.
   const input = new Input(window, ctx.preferences);
   const looking = new LookAround(document.querySelector<HTMLElement>('#view')!);
-  let switching = false;
 
   const degrees = (radians: number) => ((radians * 180) / Math.PI).toFixed(1);
   const updatePanel = query.get('tune') === '1'
@@ -67,22 +66,21 @@ export function createGame(ctx: GameContext): GameModule {
       sim.assists = assistLevels(ctx.preferences.assists);
       if (!still && !scripted && session.rewinding(input.holds('rewind'))) return;
       sim.step(dt, input.controls, params.autodrive, still);
+      input.read();
       if (!still) session.step(dt);
     },
     update(frame) {
       input.poll();
       const playing = sim.mode === 'playing' && !scripted;
-      const press = playing && input.holds('camera');
-      if (press && !switching) {
+      if (input.took('camera') && playing) {
         const { preferences } = ctx;
         preferences.cameraView = CAMERA_VIEWS[(CAMERA_VIEWS.indexOf(preferences.cameraView) + 1) % CAMERA_VIEWS.length]!;
         savePreferences(preferences);
       }
-      switching = press;
       if (!scripted) looking.update(frame.time, input.look.x, input.look.y, Math.abs(sim.player.speed) > 4);
       // Behind the menus the car is always seen from outside.
       const view = playing || sim.mode === 'paused' ? ctx.preferences.cameraView : 'chase';
-      updateCamera(ctx, frame, sim.camera, comfort(), { view, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
+      updateCamera(ctx, frame, sim.camera, comfort(), { view, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
       placeFinish(session.finish);
       updateSparks(frame);
       updateAudio(frame);

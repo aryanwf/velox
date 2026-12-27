@@ -1,12 +1,12 @@
 import type { PlayerState, WheelState } from '../../core/types';
-import { HERO_SPEC } from '../../core/vehicleSpecs';
 import type { Body } from '../contact';
 import type { Controls } from '../controls';
 import { TUNING } from '../tuning';
 import { Aids, type AssistLevels } from './aids';
 import { Drivetrain, type Wheels } from './drivetrain';
+import { H7 } from './cars';
 import { mixGround, type CompoundId, type Patch } from './ground';
-import { H7, type CarSpec } from './spec';
+import type { CarSpec } from './spec';
 import { Tyre } from './tyre';
 
 const G = 9.81;
@@ -39,8 +39,6 @@ export interface Surface {
 
 /** A car on four wheels. Forces come only from the tyres, the air and gravity. */
 export class Car implements Body {
-  readonly halfLength = HERO_SPEC.length / 2;
-  readonly halfWidth = HERO_SPEC.width / 2;
   /** Velocity across the road, m/s, + is right. The velocity along it is player.speed. */
   vx = 0;
   /** + turns the nose left. */
@@ -99,6 +97,12 @@ export class Car implements Body {
   }
   set speed(v: number) {
     this.state.speed = v;
+  }
+  get halfLength(): number {
+    return this.spec.halfLength;
+  }
+  get halfWidth(): number {
+    return this.spec.halfWidth;
   }
   get mass(): number {
     return this.spec.mass;

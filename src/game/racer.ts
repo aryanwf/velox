@@ -3,7 +3,8 @@ import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig'
 import { HERO_SPEC } from '../core/vehicleSpecs';
 import { DEFAULT_ASSISTS, type AssistLevels } from './car/aids';
 import { Car, type Surface } from './car/car';
-import { H7, type CarSpec } from './car/spec';
+import { H7 } from './car/cars';
+import type { CarSpec } from './car/spec';
 import { hitBarriers, type Body, type Contact } from './contact';
 import { neutral, type Controls } from './controls';
 import { nearestLane, type Lanes } from './lanes';

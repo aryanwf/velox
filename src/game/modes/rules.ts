@@ -37,6 +37,8 @@ export interface Memory {
 /** One game mode or event. It sets up the road, watches the run and says when it is over. */
 export interface Rules {
   readonly best: { readonly label: string; readonly unit: Figure['unit']; readonly better: 'higher' | 'lower' };
+  /** Best results in seconds below this are impossible on the track, and dropped from saves. */
+  least?(track: Track): number;
   /** Distance of the next finish line, for the arch over the road. */
   readonly finish: number | null;
   /** Absent when going back in time would be cheating. */

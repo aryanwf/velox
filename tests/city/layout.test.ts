@@ -3,7 +3,8 @@ import { CHUNK_LENGTH, ROAD } from '../../src/core/config';
 import { Rng } from '../../src/core/rng';
 import { loadTrack } from '../../src/core/tracks';
 import { CYCLE_CHUNKS, districtAt, findStretch } from '../../src/world/districts';
-import { ChunkPlan, planChunk } from '../../src/world/layout';
+import { straightWall, wallFitter } from '../../src/world/wall';
+import { ChunkPlan, planChunk, planSteps } from '../../src/world/layout';
 
 const plan = (index: number, density = 1) => planChunk(new ChunkPlan(), index, new Rng(1).fork('chunk', index), density);
 const rows = (list: { data: Float32Array; count: number; stride: number }) =>
@@ -17,6 +18,19 @@ describe('planChunk', () => {
     expect(rows(reused.facades)).toEqual(rows(fresh.facades));
     expect(rows(reused.signs)).toEqual(rows(fresh.signs));
     expect(rows(fresh.facades)).not.toEqual(rows(plan(8).facades));
+  });
+
+  it('gives the same street when it is planned in steps between other chunks', () => {
+    const [a, b] = [new ChunkPlan(), new ChunkPlan()];
+    const steps = [planSteps(a, 4, new Rng(1).fork('chunk', 4), 1), planSteps(b, 5, new Rng(1).fork('chunk', 5), 1)];
+    let count = 0;
+    while (steps.map((s) => s.next().done).includes(false) || count === 0) count++;
+    expect(count).toBeGreaterThan(5);
+    for (const [stepped, index] of [[a, 4], [b, 5]] as const) {
+      expect(rows(stepped.facades)).toEqual(rows(plan(index).facades));
+      expect(rows(stepped.signs)).toEqual(rows(plan(index).signs));
+      expect([...stepped.parts].map(([k, l]) => [k, rows(l)])).toEqual([...plan(index).parts].map(([k, l]) => [k, rows(l)]));
+    }
   });
 
   it('keeps the same buildings at every density, and only leaves things out', () => {
@@ -87,6 +101,28 @@ describe('planChunk', () => {
         if (list) for (const r of rows(list)) expect(Math.abs(r[12]!), name).toBeGreaterThan(ROAD.halfWidth + 0.4);
       }
     }
+  });
+
+  it('spaces windows in drawn metres on both sides of a tight bend', () => {
+    const track = loadTrack('proving');
+    const corner = track.corners.find((c) => c.radius < 20)!;
+    const place = Math.floor(corner.apex / CHUNK_LENGTH);
+    const fit = wallFitter(track, place);
+    const z = place * CHUNK_LENGTH - corner.apex;
+    const inside = Math.sign(corner.angle);
+    const [near, far] = [fit(inside, 10, z, 12), fit(-inside, 10, z, 12)];
+    expect(near.real).toBeLessThan(8);
+    expect(far.real).toBeGreaterThan(16);
+    for (const wall of [near, far, fit(1, 10, z - 14, 16), straightWall(1, 10, z, 12)]) {
+      let last = wall.at(0);
+      for (let i = 1; i <= 10; i++) {
+        const next = wall.at((i / 10) * wall.real);
+        expect(next).toBeGreaterThan(last);
+        last = next;
+      }
+    }
+    expect(far.at(0)).toBeCloseTo(z - 6, 5);
+    expect(far.at(far.real)).toBeCloseTo(z + 6, 5);
   });
 
   it('is fast enough to run while driving', () => {

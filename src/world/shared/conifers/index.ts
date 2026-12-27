@@ -21,7 +21,7 @@ export interface ConiferOptions {
 }
 
 /** Metres at which a tree drops to the next level. The last one is the impostor. */
-const LEVELS = { low: [0, 18, 55], medium: [14, 34, 75], high: [22, 50, 95], ultra: [40, 95, 200] } as const;
+const LEVELS = { low: [0, 18, 55], medium: [14, 34, 75], high: [18, 42, 85], ultra: [40, 95, 200] } as const;
 /** Fills everything again after this many metres. */
 const REFILL = 6;
 const BEHIND = { seen: 14, shading: 60 } as const;

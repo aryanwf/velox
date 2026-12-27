@@ -1,0 +1,217 @@
+import {
+  BufferAttribute,
+  BufferGeometry,
+  CanvasTexture,
+  Color,
+  DataTexture,
+  DynamicDrawUsage,
+  Euler,
+  FloatType,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  Quaternion,
+  RGBAFormat,
+  SRGBColorSpace,
+  Vector3,
+  type Material,
+  type Object3D,
+} from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { LAYER } from '../core/stages';
+import { lerpState, type FrameInfo, type GameContext, type RivalState } from '../core/types';
+import type { VehicleConfig } from '../core/vehicleConfig';
+import { HERO_SPEC } from '../core/vehicleSpecs';
+import { drawDecals } from './heroDecals';
+import { createRivalMaterials, FLEET, liveryIndex, paintZones, type RivalMaterials } from './heroMaterial';
+
+/** Tiles in the shared lettering atlas, and so the largest grid. */
+const COLUMNS = 4;
+const ROWS = 2;
+const TILE = 512;
+export const MAX_RIVALS = COLUMNS * ROWS;
+
+/** Metres: the middle version up to here, the far one beyond. */
+const NEAR = 20;
+
+/** Meshes of the model that move with a wheel; the rest is one piece. */
+const WHEEL = /^(rims|tyres|disc|caliper)_(?:stock_)?([FR])$/;
+type Level = 'mid' | 'far';
+
+/** One geometry as plain floats, with exactly the attributes the paint reads. Compressed files store them packed. */
+function plain(mesh: Mesh): BufferGeometry {
+  mesh.updateMatrix();
+  const out = new BufferGeometry();
+  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2], ['uv2', 2]] as const) {
+    const from = mesh.geometry.getAttribute(name);
+    const count = mesh.geometry.getAttribute('position').count;
+    const data = new Float32Array(count * size);
+    if (from) for (let i = 0; i < count; i++) for (let k = 0; k < size; k++) data[i * size + k] = from.getComponent(i, k);
+    out.setAttribute(name, new BufferAttribute(data, size));
+  }
+  out.setIndex(mesh.geometry.index!.clone());
+  return out.applyMatrix4(mesh.matrix);
+}
+
+/** The stock parts of one level, sorted into what is drawn together. */
+function pieces(model: Object3D, level: Level) {
+  const sorted: Record<string, BufferGeometry[]> = {};
+  for (const node of model.children) {
+    if (!(node instanceof Mesh) || !node.name.startsWith(`${level}_`)) continue;
+    const name = node.name.slice(level.length + 1);
+    const wheel = WHEEL.exec(name);
+    const option = /^(?:decal_)?(?:rims|tyres|spoiler|hood|frontBumper|rearBumper|sideSkirts)_([a-z]+)/.exec(name)?.[1];
+    if (option && option !== 'stock') continue;
+    const key = wheel ? `${wheel[1] === 'caliper' ? 'caliper' : 'wheel'}${wheel[2]}` : name === 'glass' ? 'glass' : name.startsWith('decal') ? 'decals' : 'body';
+    (sorted[key] ??= []).push(plain(node));
+  }
+  return Object.fromEntries(Object.entries(sorted).map(([key, list]) => [key, mergeGeometries(list) as BufferGeometry]));
+}
+
+/** An instanced mesh plus what each instance tells the shader: which car it is, and where its wheel is. */
+class Batch {
+  readonly mesh: InstancedMesh;
+  private readonly car: InstancedBufferAttribute;
+  private readonly hub: InstancedBufferAttribute;
+  private readonly turn: InstancedBufferAttribute;
+
+  constructor(geometry: BufferGeometry, material: Material, max: number, name: string) {
+    // Its own attributes, so the same geometry can serve the picture and the mirror with different counts.
+    const own = new BufferGeometry();
+    for (const [key, value] of Object.entries(geometry.attributes)) own.setAttribute(key, value);
+    own.setIndex(geometry.index);
+    const add = (key: string, size: number) => {
+      const attribute = new InstancedBufferAttribute(new Float32Array(max * size), size).setUsage(DynamicDrawUsage);
+      own.setAttribute(key, attribute);
+      return attribute;
+    };
+    this.car = add('aCar', 1);
+    this.hub = add('aHub', 4);
+    this.turn = add('aTurn', 3);
+    this.mesh = new InstancedMesh(own, material, max);
+    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.name = name;
+    this.mesh.count = 0;
+  }
+
+  add(car: number, matrix: Matrix4, hub: readonly number[], turn: readonly number[]): void {
+    const i = this.mesh.count++;
+    this.mesh.setMatrixAt(i, matrix);
+    this.car.setX(i, car);
+    this.hub.set(hub, i * 4);
+    this.turn.set(turn, i * 3);
+  }
+
+  finish(): void {
+    this.mesh.visible = this.mesh.count > 0;
+    if (this.mesh.count === 0) return;
+    for (const attribute of [this.mesh.instanceMatrix, this.car, this.hub, this.turn]) attribute.needsUpdate = true;
+  }
+}
+
+const STILL = [0, 0, 0] as const;
+const NO_WHEEL = [0, 0, 0, 0] as const;
+
+/**
+ * Up to MAX_RIVALS cars like the player's, each with its own paint, wear, number and moving wheels, in a few draw calls.
+ * All that differs from car to car is in one small texture (`fleet`), a row per car; see FLEET in heroMaterial.ts.
+ */
+export function createRivals(ctx: GameContext, model: Object3D): (frame: FrameInfo) => void {
+  const data = new Float32Array(FLEET.width * MAX_RIVALS * 4);
+  const fleet = new DataTexture(data, FLEET.width, MAX_RIVALS, RGBAFormat, FloatType);
+  const canvas = document.createElement('canvas');
+  canvas.width = COLUMNS * TILE;
+  canvas.height = ROWS * TILE;
+  const g = canvas.getContext('2d')!;
+  const atlas = new CanvasTexture(canvas);
+  atlas.flipY = false;
+  atlas.colorSpace = SRGBColorSpace;
+  atlas.anisotropy = 4;
+  const materials: RivalMaterials = createRivalMaterials(ctx, fleet, atlas, [COLUMNS, ROWS]);
+
+  const batches = {} as Record<Level | 'mirror', Record<string, Batch>>;
+  for (const [place, level, layer] of [
+    ['mid', 'mid', LAYER.DETAIL_NO_REFLECT],
+    ['far', 'far', LAYER.DETAIL_NO_REFLECT],
+    ['mirror', 'far', LAYER.REFLECTION_ONLY],
+  ] as const) {
+    batches[place] = {};
+    for (const [key, geometry] of Object.entries(pieces(model, level))) {
+      if (place === 'mirror' && key === 'glass') continue;
+      const material = key === 'glass' ? materials.glass : key === 'decals' ? materials.decals : materials.body;
+      const batch = new Batch(geometry, material, key.startsWith('wheel') || key.startsWith('caliper') ? MAX_RIVALS * 2 : MAX_RIVALS, `rivals-${place}-${key}`);
+      batch.mesh.layers.set(layer);
+      if (key === 'glass') batch.mesh.renderOrder = 2;
+      else if (key === 'decals') batch.mesh.renderOrder = 1;
+      ctx.scene.add(batch.mesh);
+      batches[place][key] = batch;
+    }
+  }
+  const all = Object.values(batches).flatMap((group) => Object.values(group));
+
+  const shown: (VehicleConfig | null)[] = Array.from({ length: MAX_RIVALS }, () => null);
+  const color = new Color();
+  const put = (car: number, column: number, x: number, y: number, z: number, w: number) => data.set([x, y, z, w], (car * FLEET.width + column) * 4);
+
+  /** Paint and lettering change only when a car takes a new place in the list. */
+  function dress(car: number, config: VehicleConfig): void {
+    if (shown[car] === config) return;
+    shown[car] = config;
+    paintZones(config, (zone, zoneColor, surface) => {
+      put(car, zone, zoneColor.r, zoneColor.g, zoneColor.b, 1);
+      put(car, FLEET.surface + zone, ...surface);
+    });
+    color.set(config.glass);
+    put(car, FLEET.glass, color.r, color.g, color.b, 1);
+    g.save();
+    g.translate((car % COLUMNS) * TILE, Math.floor(car / COLUMNS) * TILE);
+    drawDecals(g, config, TILE);
+    g.restore();
+    atlas.needsUpdate = true;
+  }
+
+  const matrix = new Matrix4();
+  const position = new Vector3();
+  const one = new Vector3(1, 1, 1);
+  const rotation = new Quaternion();
+  const euler = new Euler();
+
+  function add(rival: RivalState, car: number, alpha: number, playerS: number, playerX: number): void {
+    dress(car, rival.config);
+    const { s, x, yaw } = lerpState(rival, alpha);
+    // The shared vertex shader lays this along the track and tilts it with the road ('vehicle' placement).
+    matrix.compose(position.set(x, rival.bob, ctx.space.toZ(s)), rotation.setFromEuler(euler.set(rival.pitch, yaw, -rival.roll, 'YXZ')), one);
+    const level: Level = Math.hypot(s - playerS, x - playerX) < NEAR ? 'mid' : 'far';
+    let heat = 0;
+    for (const group of [batches[level], batches.mirror]) {
+      group['body']!.add(car, matrix, NO_WHEEL, STILL);
+      group['glass']?.add(car, matrix, NO_WHEEL, STILL);
+      group['decals']?.add(car, matrix, NO_WHEEL, STILL);
+      HERO_SPEC.wheels.forEach(({ position: at }, i) => {
+        const wheel = rival.wheels[i]!;
+        const side = at[0] < 0 ? -1 : 1;
+        const end = i < 2 ? 'F' : 'R';
+        const turn = [wheel.steer, wheel.camber, wheel.spin % (2 * Math.PI)];
+        heat = Math.max(heat, wheel.brakeHeat);
+        group[`wheel${end}`]!.add(car, matrix, [at[0], at[1] + wheel.travel, at[2], side], turn);
+        group[`caliper${end}`]?.add(car, matrix, [at[0], at[1] + wheel.travel, at[2], side * 2], turn);
+      });
+    }
+    // A wreck's lamps are dead.
+    const lamps = rival.wrecked ? 0 : 1;
+    put(car, FLEET.lights, (2.6 + 5 * rival.brake) * lamps, 4 * lamps, 6, 6 * lamps);
+    put(car, FLEET.lights + 1, 0.8 * lamps, rival.reversing ? 5 * lamps : 0, rival.config.wear, rival.damage);
+    put(car, FLEET.lights + 2, heat, 0, liveryIndex(rival.config), rival.kind === 'ghost' ? 0.4 : 1);
+  }
+
+  return ({ sim, alpha }) => {
+    for (const batch of all) batch.mesh.count = 0;
+    const player = lerpState(sim.player, alpha);
+    const count = Math.min(MAX_RIVALS, sim.rivals.length);
+    for (let i = 0; i < count; i++) add(sim.rivals[i]!, i, alpha, player.s, player.x);
+    for (const batch of all) batch.finish();
+    if (count > 0) fleet.needsUpdate = true;
+  };
+}
