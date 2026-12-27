@@ -19,6 +19,8 @@ describe('Photo mode', () => {
     actions.pause();
     actions.photo!(true);
     expect(view.photo).toBe(true);
+    actions.setPhoto!({ distance: 99, tilt: 0.1, lens: Number.NaN });
+    expect(view.photoCamera).toEqual({ distance: 14, lens: 38, tilt: 0.1 });
     const { s } = sim.player;
     actions.takePhoto!();
     expect(session.shot()).toBe(true);
@@ -38,11 +40,10 @@ describe('Photo mode', () => {
     const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 1000);
     const space = new RoadSpace(track);
     space.follow(200);
-    const photo = new PhotoCamera(new EventTarget() as Window);
-    photo.open();
+    const photo = new PhotoCamera(new EventTarget(), { distance: 6, lens: 38, tilt: 0 });
     for (const distance of [2.9, 14]) for (const lens of [14, 80]) for (const lift of [-1, 0, 1]) {
       for (let yaw = 0; yaw < 6.2; yaw += 0.4) {
-        Object.assign(photo, { distance, lens });
+        Object.assign(photo.settings, { distance, lens });
         photo.place({ camera, space, track } as unknown as GameContext, { time: 0, dt: 0, alpha: 1, sim } as FrameInfo, yaw, lift);
         camera.updateMatrixWorld();
         const seen = new Vector3(sim.player.x, 0.6, space.toZ(200)).project(camera);

@@ -296,6 +296,18 @@ export interface GarageView {
   readonly tuning?: readonly TuningGroup[];
 }
 
+/** The camera of photo mode. Turning around the car is not part of it: that follows the mouse and the right stick directly. */
+export interface PhotoSettings {
+  /** Metres from the middle of the car. */
+  readonly distance: number;
+  /** Degrees from top to bottom of the picture. */
+  readonly lens: number;
+  /** Radians. */
+  readonly tilt: number;
+}
+
+export const PHOTO_RANGE = { distance: [2.9, 14], lens: [14, 80], tilt: [-0.6, 0.6] } as const satisfies Record<keyof PhotoSettings, readonly [number, number]>;
+
 export interface UiView {
   readonly modes: readonly ModeInfo[];
   /** With events, UI leads through track, event, car, assists and grid. Without, it lists the modes. */
@@ -309,6 +321,8 @@ export interface UiView {
   readonly garage: GarageView;
   /** True while the player takes pictures of the paused run: UI hides everything but its hints. */
   readonly photo?: boolean;
+  /** How the camera of photo mode stands. */
+  readonly photoCamera?: PhotoSettings;
   /** What the player has earned so far. It opens events; null or absent without a career. */
   readonly reputation?: number | null;
 }
@@ -338,8 +352,10 @@ export interface UiActions {
   /** Held down to go back in time. */
   rewind?(on: boolean): void;
   pause(): void;
-  /** From the pause into photo mode and back. The game moves the camera: drag, wheel, arrows, Q and E. */
+  /** From the pause into photo mode and back. Drag and the right stick turn the camera, the wheel moves it; everything else comes from `setPhoto`. */
   photo?(on: boolean): void;
+  /** Values outside PHOTO_RANGE stop at its ends. */
+  setPhoto?(change: Partial<PhotoSettings>): void;
   /** Saves the picture on screen as a file, without the interface. */
   takePhoto?(): void;
   resume(): void;

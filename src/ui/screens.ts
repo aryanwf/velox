@@ -13,17 +13,23 @@ export interface Screen {
   /** What to highlight when the screen appears, if not its first control. */
   focus?(): void;
   tab?(step: -1 | 1): void;
+  /** Sees every key and button first. True when it was used. */
+  press?(press: Press): boolean;
+  /** Names its keys again, for the device in use. */
+  deviceChanged?(): void;
   /** Every frame while it is open. `stick` is the right stick, -1..1. */
   update?(now: number, seconds: number, stick: { readonly x: number; readonly y: number }): void;
 }
 
 /** A key or gamepad button, as handed to a screen that waits for one. */
-export type Press = { readonly key: string } | { readonly button: number };
+export type Press = { readonly key: string; readonly repeat?: boolean } | { readonly button: number };
 
 export interface MenuHost {
   readonly view: UiView;
   readonly actions: UiActions;
   readonly preferences: Preferences;
+  /** The gamepad was used last. */
+  readonly onPad: boolean;
   /** What selects: Enter, or the button of the gamepad in use. */
   readonly selectKey: string;
   /** After what Enter does has changed. `data-enter` on a control names it; empty means nothing. */
@@ -119,6 +125,7 @@ export function pauseScreen(host: MenuHost): Screen {
   const list = h('nav', { class: 'list' },
     item('Resume', () => actions.resume()),
     item('Restart', () => actions.restart()),
+    ...(host.has('photo') ? [item('Photo', () => actions.photo!(true))] : []),
     ...(host.has('settings') ? [item('Settings', () => host.show('settings'))] : []),
     end,
   );

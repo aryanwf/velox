@@ -3,7 +3,7 @@ import type { MapId } from '../core/track';
 import type { GameContext } from '../core/types';
 import type { Assists } from '../core/preferences';
 import { TRACKS } from '../core/tracks';
-import type { EventInfo, Figure, GameUi, MapMarker, RaceSetup, ResultsView, SessionView, UiView } from '../core/ui';
+import { PHOTO_RANGE, type EventInfo, type Figure, type GameUi, type MapMarker, type RaceSetup, type ResultsView, type SessionView, type UiView, type PhotoSettings } from '../core/ui';
 import { bonusOf, gainOf, lockOf, mostHelp, reward } from './career/career';
 import { createGarage } from './career/garage';
 import { createDashboard } from './dashboard';
@@ -18,6 +18,8 @@ import { COMBO_SECONDS, type Simulation } from './simulation';
 const FREE_RUN = MODES[0].id;
 const STANDARD = 'steady';
 
+const PHOTO_START: PhotoSettings = { distance: 6, lens: 38, tilt: 0 };
+
 export interface Session extends GameUi {
   /** After each simulation step. */
   step(dt: number): void;
@@ -25,6 +27,8 @@ export interface Session extends GameUi {
   rewinding(wanted: boolean): boolean;
   /** Distance of the finish line of the running mode. */
   readonly finish: number | null;
+  /** The camera of photo mode, as the interface has set it. */
+  readonly photoCamera: { -readonly [K in keyof PhotoSettings]: PhotoSettings[K] };
   /** Whether the player has asked for a picture since the last call. */
   shot(): boolean;
 }
@@ -92,6 +96,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
   const levelOf = (id: string | null) => DIFFICULTIES.findIndex((d) => d.id === id);
   if (levelOf(save.level) < 0) save.level = raced ? STANDARD : DIFFICULTIES[0]!.id;
   let photo = false;
+  const photoCamera = { ...PHOTO_START };
   /** A picture is to be saved with the next frame. */
   let shutter = false;
   const view = {
@@ -103,6 +108,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     session: null as Mutable<SessionView> | null,
     results: null as ResultsView | null,
     garage: garage.view,
+    photoCamera,
     get photo() {
       return photo && sim.mode === 'paused';
     },
@@ -257,6 +263,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     get finish() {
       return view.session && run ? run.rules.finish : null;
     },
+    photoCamera,
     shot() {
       const taken = shutter;
       shutter = false;
@@ -310,6 +317,14 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       },
       photo(on) {
         photo = on;
+        Object.assign(photoCamera, PHOTO_START);
+      },
+      setPhoto(change) {
+        for (const name of ['distance', 'lens', 'tilt'] as const) {
+          const value = change[name];
+          const [least, most] = PHOTO_RANGE[name];
+          if (value !== undefined && Number.isFinite(value)) photoCamera[name] = Math.min(most, Math.max(least, value));
+        }
       },
       takePhoto() {
         shutter = view.photo;

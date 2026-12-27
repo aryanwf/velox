@@ -39,7 +39,7 @@ export function createGame(ctx: GameContext): GameModule {
   // Pausing and starting are up to the menus in src/ui/.
   const input = new Input(window, ctx.preferences);
   const looking = new LookAround(window);
-  const photo = new PhotoCamera(window);
+  const photo = new PhotoCamera(window, session.photoCamera);
   const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 
   const degrees = (radians: number) => ((radians * 180) / Math.PI).toFixed(1);
@@ -84,7 +84,6 @@ export function createGame(ctx: GameContext): GameModule {
       }
       if (!scripted) looking.update(frame.time, input.look.x, input.look.y, playing && Math.abs(sim.player.speed) > 4);
       if (session.view.photo && !photo.active) {
-        photo.open();
         // From behind is what everybody has just seen.
         if (Math.abs(looking.yaw) < 0.2) looking.yaw = 0.65;
       }
