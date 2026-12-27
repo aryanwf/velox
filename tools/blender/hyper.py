@@ -98,7 +98,7 @@ def build_body():
         solid[name + "_R"] = panel(name + "_R", right, "primary", thick=.022, dents=.0008, seed=2)
     for side in (-1, 1):
         for y, z, r in ARCHES:
-            road.arch_liner(f"liner{side}{z}", side, y, z, r - .003, .50, .895 if z < 0 else .95)
+            road.arch_liner(f"liner{side}{z}", side, y, z, r - .003, .715 if z < 0 else .50, .895 if z < 0 else .95)
     return solid
 
 
@@ -402,7 +402,7 @@ def build_details(solid):
         panel(f"sill{side}", panels["sill"], "trim", "sideSkirts_stock", gap=0, thick=.01)
         prism(f"sillfin{side}", [(-.004, 0), (.004, 0), (.003, .11), (-.003, .11)], .16, (side * .925, .104, .70), "trim", "sideSkirts_stock", edge=.002)
         for a in (FRONT, REAR):
-            box(f"inner{side}{a['z']}", (.03, .52, .78), (side * .490, .42, a["z"]), "rubber", edge=0)
+            box(f"inner{side}{a['z']}", (.03, .44 if a is FRONT else .52, .78), (side * .490, .38 if a is FRONT else .42, a["z"]), "rubber", edge=0)
     box("floor", (1.40, .03, 2.00), (0, .095, 0), "trim", edge=.008)
     box("floorF", (.96, .24, 1.15), (0, .30, -1.46), "rubber", edge=.02)
     box("floorR", (.96, .20, .95), (0, .30, 1.38), "rubber", edge=.02)
