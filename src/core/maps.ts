@@ -1,6 +1,6 @@
 import type { MapId } from './track';
 
-/** Weather and light of a map, chosen together. The map reads the id from `?weather=` while it loads. */
+/** Weather and light of a map, read from `?weather=` while it loads. With MapOffer.times it is the weather alone, and the light comes from `?time=`. */
 export interface Condition {
   readonly id: string;
   readonly name: string;
@@ -17,6 +17,8 @@ export interface MapOffer {
   readonly routes: readonly (readonly [trackId: string, summary: string])[];
   /** Conditions the map can really show, the standard one first. With fewer than two the menu does not ask. */
   readonly conditions: readonly Condition[];
+  /** Times of day that go with every one of the conditions, the standard one first. Left out when the conditions name the light as well. */
+  readonly times?: readonly Condition[];
 }
 
 export const MAP_OFFERS: readonly MapOffer[] = [

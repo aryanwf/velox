@@ -1,4 +1,4 @@
-import { MAP_OFFERS, type MapOffer } from '../core/maps';
+import { MAP_OFFERS, type Condition, type MapOffer } from '../core/maps';
 import { DEFAULT_TRACK, loadTrack, TRACKS } from '../core/tracks';
 import type { EventInfo, ModeInfo, TrackInfo, UiView } from '../core/ui';
 
@@ -15,6 +15,7 @@ export interface Plan {
   offer: Offer | null;
   difficultyId: string | null;
   condition: string | null;
+  time: string | null;
 }
 
 const OUTLINE_POINTS = 160;
@@ -51,11 +52,16 @@ export function currentMap(): MapOffer | null {
   return offered.find((m) => m.id === id) ?? null;
 }
 
-export function currentCondition(): string | null {
-  const conditions = currentMap()?.conditions ?? [];
-  const asked = new URLSearchParams(location.search).get('weather');
-  return (conditions.find((c) => c.id === asked) ?? conditions[0])?.id ?? null;
-}
+const loadedWith = (key: 'weather' | 'time', offers: readonly Condition[] = []): string | null => {
+  const asked = new URLSearchParams(location.search).get(key);
+  return (offers.find((c) => c.id === asked) ?? offers[0])?.id ?? null;
+};
+export const currentCondition = () => loadedWith('weather', currentMap()?.conditions);
+export const currentTime = () => loadedWith('time', currentMap()?.times);
+
+/** The first of the wanted ids that is on offer, or else the standard one. */
+export const pick = (offers: readonly Condition[], ...wanted: (string | null)[]): string | null =>
+  wanted.find((id) => offers.some((c) => c.id === id)) ?? offers[0]?.id ?? null;
 
 /** Routes of a map that exist. Gameplay may describe them itself; otherwise the track says it all. */
 export function routesOf(map: MapOffer, view: UiView): readonly TrackInfo[] {

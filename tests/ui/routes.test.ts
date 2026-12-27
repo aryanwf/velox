@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { MAP_OFFERS } from '../../src/core/maps';
 import type { EventInfo, ModeInfo, UiView } from '../../src/core/ui';
-import { firstRace, mapsOf, offersOn, routesOf } from '../../src/ui/routes';
+import { firstRace, mapsOf, offersOn, pick, routesOf } from '../../src/ui/routes';
 
 const mode = (id: string): ModeInfo => ({ id, name: id, summary: '', best: null });
 const view = (events?: readonly EventInfo[]): UiView => ({
@@ -38,4 +38,11 @@ test('a new player is led to the first open race with opponents, and nobody else
   expect([first?.map.id, first?.offer.event?.id, first?.offer.track.id]).toEqual(['city', 'opener', 'copperyard']);
   expect(firstRace({ ...view(events), reputation: 12 })).toBe(null);
   expect(firstRace(view(events))).toBe(null);
+});
+
+test('a condition is kept where the map offers it, and is the standard one elsewhere', () => {
+  const city = [{ id: 'rain', name: 'Rain' }, { id: 'clear', name: 'Clear' }];
+  expect(pick(city, 'clear', 'rain')).toBe('clear');
+  expect(pick(city, 'cloudyNight', null)).toBe('rain');
+  expect(pick([], 'clear')).toBe(null);
 });

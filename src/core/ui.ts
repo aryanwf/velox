@@ -89,6 +89,8 @@ export interface RaceSetup {
   readonly difficultyId: string | null;
   /** Id of a MapOffer.conditions entry, or null when the map offers no choice. The map has loaded with it already. */
   readonly condition: string | null;
+  /** The same for MapOffer.times. */
+  readonly time: string | null;
 }
 
 export interface Entrant {
