@@ -321,7 +321,11 @@ carSurface.z *= 1.0 - dirt;
 if (uSnow > 0.0 && zone != ${ZONES.indexOf('interior')} && zone != ${ZONES.indexOf('leather')} && zone != ${ZONES.indexOf('screen')}) {
   float thrown = smoothstep(0.95, 0.25, vPlace.y) * (0.45 + 0.55 * smoothstep(-0.6, 2.0, vPlace.z)) + 0.55 * smoothstep(uTail.z - 0.37, uTail.z - 0.02, vPlace.z);
   float settled = smoothstep(0.55, 0.95, vCarNormal.y) * 0.5;
-  float cake = max(thrown, settled) + 0.45 * (big - 0.5) + 0.35 * (fine - 0.5) + 0.35 * seam;
+  // Torn into patches of a hand's width, with crumbs around them; it holds best in corners.
+  float patches = carFbm(vCar * 7.0 + 60.0);
+  float cake = max(thrown, settled) * 0.82 + 0.7 * (big - 0.5) + 1.5 * (patches - 0.5) + 0.7 * (fine - 0.5) + 0.35 * seam;
+  // Lamps melt it, the plate gets wiped, turning tyres throw it off.
+  cake -= zone >= ${FIRST_LIGHT} && zone < ${FIRST_LIGHT + 5} ? 0.42 : zone == ${ZONES.indexOf('plate')} ? 0.25 : zone == 6 || zone == ${ZONES.indexOf('rim')} ? 0.30 : 0.0;
   float snow = smoothstep(1.0 - uSnow * 0.95, 1.12 - uSnow * 0.95, cake) * smoothstep(0.0, 0.08, uSnow);
   carBase = mix(carBase, vec3(0.78, 0.82, 0.88) * (0.86 + 0.2 * fine), snow);
   carSurface = mix(carSurface, vec4(0.92, 0.0, 0.0, 0.0), snow);
