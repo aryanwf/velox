@@ -27,4 +27,23 @@ describe('parsePreferences', () => {
     expect(loaded.keys.camera).toEqual([]);
     expect(loaded.keys.lookBack).toEqual(['KeyV']);
   });
+
+  it('keeps the music choice, and takes preferences from before there was one', () => {
+    const p = defaultPreferences();
+    p.music = 'hoarfrost';
+    expect(parsePreferences(JSON.parse(JSON.stringify(p))).music).toBe('hoarfrost');
+    const old = JSON.parse(JSON.stringify(p));
+    delete old.music;
+    delete old.keys.nextTrack;
+    expect(parsePreferences(old)).toEqual(defaultPreferences());
+    expect(parsePreferences({ music: 'no such track' }).music).toBe('drive');
+  });
+
+  it('leaves the player his N', () => {
+    const p = defaultPreferences();
+    p.keys.handbrake = ['KeyN'];
+    const old = JSON.parse(JSON.stringify(p));
+    delete old.keys.nextTrack;
+    expect(parsePreferences(old).keys.nextTrack).toEqual([]);
+  });
 });

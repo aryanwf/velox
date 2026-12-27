@@ -166,6 +166,7 @@ export function mockView(real: UiView): UiView {
     get photo() {
       return real.photo ?? false;
     },
+    music: real.music ?? null,
     ...(real.photoCamera ? { photoCamera: real.photoCamera } : {}),
     events,
     tracks,

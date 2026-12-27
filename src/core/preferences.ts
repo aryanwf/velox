@@ -1,4 +1,5 @@
 import type { QualityName } from './config';
+import { MUSIC_CHOICES, type MusicChoice } from './music';
 
 /** The player's choices, kept in this browser. Saves of races and cars belong to Gameplay and live elsewhere. */
 
@@ -7,7 +8,7 @@ const STORE = 'nsr-preferences';
 
 /** Held or pressed while driving. Steering on a gamepad is always the left stick or the d-pad. */
 export const KEY_ACTIONS = [
-  'throttle', 'brake', 'left', 'right', 'handbrake', 'shiftUp', 'shiftDown', 'clutch', 'camera', 'lookBack', 'rewind', 'recover', 'pause', 'boost', 'frameRate',
+  'throttle', 'brake', 'left', 'right', 'handbrake', 'shiftUp', 'shiftDown', 'clutch', 'camera', 'lookBack', 'rewind', 'recover', 'pause', 'boost', 'frameRate', 'nextTrack',
 ] as const;
 export type KeyAction = (typeof KEY_ACTIONS)[number];
 export const PAD_ACTIONS = [
@@ -36,6 +37,7 @@ export const defaultKeys = (): KeyBindings => ({
   pause: ['Escape', 'KeyP'],
   boost: ['ShiftLeft', 'ShiftRight'],
   frameRate: ['KeyI'],
+  nextTrack: ['KeyN'],
 });
 
 export const defaultPad = (): PadBindings => ({
@@ -71,6 +73,8 @@ export interface Preferences {
   version: typeof PREFERENCES_VERSION;
   /** Takes effect when the page loads. */
   quality: QualityName;
+  /** The player has picked a quality in the settings, so no visit may pick another one for them. */
+  qualityChosen: boolean;
   units: 'kmh' | 'mph';
   /** 0..1 */
   cameraShake: number;
@@ -84,6 +88,7 @@ export interface Preferences {
   reducedMotion: 'system' | 'on' | 'off';
   /** 0..1 each */
   volume: Record<Volume, number>;
+  music: MusicChoice;
   assists: Assists;
   cameraView: CameraView;
   frameRate: FrameRateShown;
@@ -109,6 +114,7 @@ export function defaultPreferences(): Preferences {
   return {
     version: PREFERENCES_VERSION,
     quality: 'high',
+    qualityChosen: false,
     units: 'kmh',
     cameraShake: 1,
     fovEffect: 1,
@@ -117,6 +123,7 @@ export function defaultPreferences(): Preferences {
     dynamicResolution: true,
     reducedMotion: 'system',
     volume: { master: 0.8, engine: 0.8, effects: 0.8, ambience: 0.8, music: 0.6 },
+    music: 'drive',
     assists: {
       abs: 'on', traction: 'on', stability: 'on', braking: 'off', steering: 'assisted', line: 'braking', gearbox: 'automatic', damage: 'looks', rewind: 'on',
     },
@@ -151,6 +158,8 @@ export function parsePreferences(input: unknown): Preferences {
   const raw = record(input);
   const out = defaultPreferences();
   out.quality = oneOf(raw['quality'], ['low', 'medium', 'high', 'ultra'], out.quality);
+  // Saves from before it was noted: anything but the standard was picked by the player.
+  out.qualityChosen = flag(raw['qualityChosen'], out.quality !== 'high');
   out.units = oneOf(raw['units'], ['kmh', 'mph'], out.units);
   out.reducedMotion = oneOf(raw['reducedMotion'], ['system', 'on', 'off'], out.reducedMotion);
   for (const key of ['cameraShake', 'fovEffect', 'motionBlur'] as const) out[key] = between(raw[key], 1, out[key]);
@@ -159,6 +168,7 @@ export function parsePreferences(input: unknown): Preferences {
   for (const key of ['steeringSensitivity', 'steeringCurve', 'vibration'] as const) out[key] = between(raw[key], 1, out[key]);
   out.cameraView = oneOf(raw['cameraView'], CAMERA_VIEWS, out.cameraView);
   out.frameRate = oneOf(raw['frameRate'], FRAME_RATES, out.frameRate);
+  out.music = oneOf(raw['music'], MUSIC_CHOICES, out.music);
   const assists = record(raw['assists']);
   for (const name of Object.keys(ASSISTS) as Assist[]) {
     (out.assists as Record<Assist, string>)[name] = oneOf(assists[name], ASSISTS[name] as readonly string[], out.assists[name]);
@@ -194,9 +204,34 @@ export function loadPreferences(): Preferences {
   }
 }
 
+/** The saved choices that this visit has put aside, and whose they are. */
+let aside: { of: Preferences; quality: QualityName; dynamicResolution: boolean } | null = null;
+
+/** The lightest picture for this visit only, unless the player has picked a quality. What is saved stays as it was. */
+export function lightenForVisit(preferences: Preferences): void {
+  if (preferences.qualityChosen) return;
+  aside = { of: preferences, quality: preferences.quality, dynamicResolution: preferences.dynamicResolution };
+  preferences.quality = 'low';
+  preferences.dynamicResolution = true;
+}
+
+/** Whether the quality in use is the visit's, not the player's own. */
+export const isLightened = (preferences: Preferences): boolean => aside?.of === preferences && !preferences.qualityChosen;
+
+/** The choices as they are to be kept, in this browser or in a save file: without what this visit has changed. */
+export function toSave(preferences: Preferences): Preferences {
+  if (aside?.of !== preferences) return preferences;
+  return {
+    ...preferences,
+    quality: preferences.qualityChosen ? preferences.quality : aside.quality,
+    // Turned off during the visit is the player's own word.
+    dynamicResolution: preferences.dynamicResolution && aside.dynamicResolution,
+  };
+}
+
 export function savePreferences(preferences: Preferences): void {
   try {
-    localStorage.setItem(STORE, JSON.stringify(preferences));
+    localStorage.setItem(STORE, JSON.stringify(toSave(preferences)));
   } catch {
     // Private windows may refuse storage; the choices then last until the page closes.
   }

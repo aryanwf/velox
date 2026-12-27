@@ -39,7 +39,7 @@ export function chipName(renderer: string): string {
 }
 
 export function chipKind(renderer: string): ChipKind {
-  if (/swiftshader|llvmpipe|softpipe|swrast|basic render|software (adapter|rasterizer)/i.test(renderer)) return 'software';
+  if (/swiftshader|llvmpipe|softpipe|swrast|basic render|software (adapter|rasterizer|renderer)/i.test(renderer)) return 'software';
   const name = chipName(renderer);
   if (/nvidia|geforce|quadro/i.test(name)) return 'separate';
   if (/intel/i.test(name)) {

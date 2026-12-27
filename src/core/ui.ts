@@ -340,7 +340,16 @@ export interface ReplayView {
   readonly speed: number;
 }
 
+export interface MusicView {
+  /** The name of the track that is on. */
+  readonly track: string;
+  /** False while the music is muted or turned all the way down. */
+  readonly on: boolean;
+}
+
 export interface UiView {
+  /** Null or absent without sound. */
+  readonly music?: MusicView | null;
   readonly modes: readonly ModeInfo[];
   /** With events, UI leads through track, event, car, assists and grid. Without, it lists the modes. */
   readonly events?: readonly EventInfo[];
@@ -386,6 +395,8 @@ export interface UiActions {
   /** Held down to go back in time. */
   rewind?(on: boolean): void;
   pause(): void;
+  /** On to another music track. */
+  nextTrack?(): void;
   /** From the pause into photo mode and back. Drag and the right stick turn the camera, the wheel moves it; everything else comes from `setPhoto`. */
   photo?(on: boolean): void;
   /** Values outside PHOTO_RANGE stop at its ends. */
