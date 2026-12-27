@@ -3,6 +3,7 @@ import type { Rules } from './rules';
 export const freeRun = (): Rules => ({
   best: { label: 'Best score', unit: 'points', better: 'higher' },
   finish: null,
+  memory: { save: () => null, load: () => {} },
   start(sim, { seed }) {
     sim.reset(seed);
   },

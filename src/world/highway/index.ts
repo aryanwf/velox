@@ -63,6 +63,7 @@ export function createWorld(ctx: GameContext): WorldModule {
   return {
     stats: { chunks: ground.strips.length },
     parked: [],
+    oncoming: roadside.oncoming.vehicles,
     environment: light.environment,
     drawDistance: VIEW.ahead,
     update({ sim, alpha, time }) {
