@@ -1,4 +1,4 @@
-// node scripts/start-profile.mjs <folder with a build> [runs]: where the time goes until the first picture, cold and warm.
+// node scripts/start-profile.mjs <folder with a build> [runs] [label] [track]: where the time goes until the first picture, cold and warm.
 import { execSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 
-const [folder, runs = '1', label = folder] = process.argv.slice(2);
+const [folder, runs = '1', label = folder, track = 'boulevard'] = process.argv.slice(2);
 const report = `start-${label.replace(/\W+/g, '-')}.txt`;
 writeFileSync(report, '');
 const say = (text) => { appendFileSync(report, `${text}\n`); console.log(text); };
@@ -41,7 +41,7 @@ async function visit(context, kind, detail) {
   await cdp.send('Profiler.enable');
   await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
   await cdp.send('Profiler.start');
-  await page.goto(`${base}?track=boulevard`);
+  await page.goto(`${base}?track=${track}`);
   await page.waitForFunction(() => window.done > 0, null, { timeout: 150_000, polling: 500 });
   const { profile } = await cdp.send('Profiler.stop');
   const { steps, done, files } = await page.evaluate(() => ({

@@ -301,17 +301,19 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       // Missing in the types of three.js. Without the browser's help it always answers yes.
       const programs = [...(renderer.info.programs ?? [])] as unknown as { isReady(): boolean; getUniforms(): unknown }[];
       let before = 0;
-      let still = 0;
+      let since = performance.now();
       return () => {
         const waiting = programs.filter((p) => !p.isReady());
-        still = waiting.length === before ? still + 1 : 0;
+        if (location.hash === '#ask') for (const p of programs) if (!waiting.includes(p)) p.getUniforms();
+        if (location.hash === '#insist' && performance.now() - since > 300 && waiting.length > 0) { waiting[0]!.getUniforms(); since = performance.now(); }
+        if (waiting.length !== before) since = performance.now();
         before = waiting.length;
-        // Only asking can take much longer than insisting, so now and then this waits for one of them.
-        if (still >= 3 && waiting.length > 0) {
+        // Waiting for one holds up the page, so only if the driver never says that anything is done.
+        if (performance.now() - since > 10_000 && waiting.length > 0) {
           waiting[0]!.getUniforms();
-          still = 0;
+          since = performance.now();
         }
-        return programs.length === 0 ? 1 : 1 - waiting.length / programs.length;
+        return [programs.length - waiting.length, programs.length];
       };
     },
 

@@ -61,6 +61,7 @@ let context = await open();
 const problems = [];
 const outward = [];
 let served = 0;
+const graphics = [];
 const watch = async () => {
   // Every file is loaded at any quality, and this is no test of the picture.
   await context.addInitScript(() => {
@@ -78,6 +79,7 @@ const watch = async () => {
     served++;
     if (r.status() !== 200) problems.push(`${r.status()} ${r.url()}`);
   });
+  context.on('request', (r) => /\.(glb|webp)(\?|$)/.test(r.url()) && r.url().startsWith(ADDRESS) && graphics.push(r.url()));
   context.on('requestfailed', (r) => r.url().startsWith(ADDRESS) && problems.push(`failed ${r.url()}`));
   context.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
   context.on('weberror', (e) => problems.push(String(e.error())));
@@ -90,6 +92,7 @@ const visit = async (query) => {
   return page;
 };
 
+let firstVisit = 0;
 for (const track of ['boulevard', 'whitepine', 'varnmoor']) {
   const before = problems.length;
   const began = Date.now();
@@ -99,7 +102,9 @@ for (const track of ['boulevard', 'whitepine', 'varnmoor']) {
   check(`${track} loads`, failed === 0 && problems.length === before, problems.slice(before).join(' | ') || `${served} files so far, ${((Date.now() - began) / 1000).toFixed(0)} s`);
   await page.screenshot({ path: join('dist-release', `check-${track}.png`) });
   await page.close();
+  firstVisit ||= graphics.length;
 }
+check('the graphics are downloaded once', firstVisit > 0 && graphics.length === firstVisit, `first visit ${firstVisit} files, later ones ${graphics.length - firstVisit}`);
 
 const page = await visit('?track=copperyard&tune=1&stage=0&wipe=0.5&mock=1&start=900&speed=300&autodrive=1&t=5&car=hyper&garage=1');
 check('the address keeps only what players need', new URL(page.url()).search === '?track=copperyard', new URL(page.url()).search);

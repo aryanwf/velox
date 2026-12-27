@@ -1,25 +1,30 @@
-/** Real loading progress, shown by the loading screen: files that arrived first, then the work that follows. */
+/** Real loading progress, shown by the loading screen: the graphics that arrive, then the work that follows. */
 
-const FILES_SHARE = 0.55;
-/** On a first start, files fill the bar up to here. How many there will be is not known, so each one takes a part of what is left. */
-const FIRST_FILES_SHARE = 0.4;
-const PER_FILE = 0.05;
-/** Then the driver builds the shaders, which takes longest. */
-const SHADERS_FROM = 0.55;
-const SHADERS_TO = 0.97;
+/** On a first visit the download fills the bar up to here. With less to download it takes less, with nothing none. */
+const DOWNLOAD_SHARE = 0.5;
+/** The graphics driver builds the shaders between these shares of the work after the download. */
+const SHADERS_FROM = 0.4;
+const SHADERS_TO = 0.9;
 /** Milliseconds after which they are plainly being built and not just read back from the browser's memory. */
 const FIRST_TIME_AFTER = 1500;
 const STARTS_KEY = 'nsr-starts';
+/** While something is waited for, the bar comes this much closer to the next step, so often. */
+const CREEP = 0.04;
+const CREEP_EVERY = 200;
+const CHECK_EVERY = 50;
 
 type Listener = (share: number, label: string) => void;
+
+const megabytes = (bytes: number, total: number): string => (bytes / 1e6).toFixed(total < 9.5e6 ? 1 : 0);
 
 class LoadProgress {
   private listener: Listener | null = null;
   private shown = 0;
-  private expected = 0;
-  private arrived = 0;
-  private files = 0;
-  private observer: PerformanceObserver | null = null;
+  private label = '';
+  /** Where the bar stands when everything has arrived. */
+  private from = 0;
+  private creeping: ReturnType<typeof setInterval> | undefined;
+  private first = false;
   private remember: (() => void) | null = null;
 
   listen(listener: Listener): void {
@@ -28,7 +33,7 @@ class LoadProgress {
 
   /**
    * Whether this build of the game has never got as far as a picture here with the same map and quality, so that the
-   * graphics driver has yet to build the shaders. From then on the bar follows every file.
+   * graphics driver has yet to build the shaders.
    */
   isFirst(build: string, place: string): boolean {
     this.remember = () => localStorage.setItem(STARTS_KEY, JSON.stringify({ build, places: [...places, place] }));
@@ -39,12 +44,9 @@ class LoadProgress {
     } catch {
       // Without storage every start counts as the first.
     }
-    if (places.includes(place)) {
-      this.remember = null;
-      return false;
-    }
-    if (this.listener) this.watchFiles();
-    return true;
+    this.first = !places.includes(place);
+    if (!this.first) this.remember = null;
+    return this.first;
   }
 
   /** The first picture is there. */
@@ -56,53 +58,65 @@ class LoadProgress {
     }
   }
 
-  /** Counts a download. Start them together, so that the total is known from the beginning. */
-  track<T>(download: Promise<T>): Promise<T> {
-    this.expected++;
-    return download.then((result) => {
-      this.arrived++;
-      if (!this.observer) this.show(FILES_SHARE * (this.arrived / this.expected), 'Loading the road');
-      return result;
-    });
+  /** `received` of the `total` bytes that were missing here, out of `everything` the game has. */
+  download(received: number, total: number, everything: number): void {
+    this.from = (DOWNLOAD_SHARE * total) / everything;
+    this.show((DOWNLOAD_SHARE * received) / everything, `Downloading graphics ${megabytes(received, total)} of ${megabytes(total, total)} MB`);
   }
 
-  /** The bar never goes back: news that comes late, such as another file, is left out. */
+  /** Says something without moving the bar. */
+  note(label: string): void {
+    this.show(this.shown, label);
+  }
+
+  /** The bar never goes back: news that comes late is left out. */
   private show(share: number, label: string): void {
-    if (share < this.shown) return;
-    this.shown = share;
-    this.listener?.(share, label);
+    const next = Math.max(share, this.shown);
+    if (next === this.shown && label === this.label) return;
+    this.shown = next;
+    this.label = label;
+    this.listener?.(next, label);
   }
 
-  private watchFiles(): void {
-    this.observer = new PerformanceObserver((list) => {
-      for (let i = list.getEntries().length; i > 0; i--) this.files += (FIRST_FILES_SHARE - this.files) * PER_FILE;
-      this.show(this.files, 'Loading the road');
-    });
-    this.observer.observe({ type: 'resource', buffered: true });
+  /** A share of the work after the download as a share of the whole bar. */
+  private after(share: number): number {
+    return this.from + (1 - this.from) * share;
   }
 
-  /** `share` returns how much of the shaders is ready, 0..1. Resolves when all are. */
-  async shaders(share: () => number): Promise<void> {
+  /**
+   * Announces the next piece of work and lets the screen show it first. With `next` the bar creeps towards that while
+   * the work lasts and the page is free.
+   */
+  async step(label: string, share: number, next = share): Promise<void> {
     if (!this.listener) return;
-    const start = performance.now();
-    for (let ready = share(); ready < 1; ready = share()) {
-      const text = performance.now() - start < FIRST_TIME_AFTER ? 'Preparing graphics' : 'Preparing graphics for the first time. Later starts are faster.';
-      this.show(SHADERS_FROM + (SHADERS_TO - SHADERS_FROM) * ready, text);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-  }
-
-  /** Announces work that blocks the page, and lets the screen show it first. */
-  async step(label: string, share: number): Promise<void> {
-    if (!this.listener) return;
-    // The files are there; later ones, such as sounds, are no progress.
-    this.observer?.disconnect();
-    this.show(share, label);
+    clearInterval(this.creeping);
+    const text = share < 1 ? `Preparing graphics: ${label}` : label;
+    this.show(this.after(share), text);
+    if (next > share) this.creeping = setInterval(() => this.show(this.shown + (this.after(next) - this.shown) * CREEP, text), CREEP_EVERY);
     // A page in the background gets no animation frames, but should go on loading.
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       setTimeout(resolve, 100);
     });
+  }
+
+  /** `count` returns how many of the shaders are ready, and of how many. Resolves when all are. */
+  async shaders(count: () => readonly [ready: number, of: number]): Promise<void> {
+    if (!this.listener) return;
+    clearInterval(this.creeping);
+    const start = performance.now();
+    const at = (ready: number, of: number) => this.after(SHADERS_FROM + (SHADERS_TO - SHADERS_FROM) * (of > 0 ? ready / of : 1));
+    let crept = start;
+    for (let [ready, of] = count(); ready < of; [ready, of] = count()) {
+      const slow = this.first && performance.now() - start >= FIRST_TIME_AFTER;
+      let share = at(ready, of);
+      if (performance.now() - crept >= CREEP_EVERY) {
+        crept = performance.now();
+        share = Math.max(share, this.shown + (at(ready + 1, of) - this.shown) * CREEP);
+      }
+      this.show(share, `Preparing graphics${slow ? ' for the first time, later starts are faster' : ''}: shader ${ready + 1} of ${of}`);
+      await new Promise((resolve) => setTimeout(resolve, CHECK_EVERY));
+    }
   }
 }
 
