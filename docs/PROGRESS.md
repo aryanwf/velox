@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## All graphics download first, with a bar
+
+27 December 2026, 21:30, waiting for review
+
+![Loading screen: Neon Street Racer, a part-filled bar and the line Downloading graphics 20 of 55 MB](images/progress/loading-bar.webp)
+
+Opening the game now downloads all its graphics first, 55 MB, with a bar that counts them. They stay on your device, so later visits download only what has changed. Everything a race needs is also made ready before the start, so nothing is left to prepare while you drive. Whether that feels smoother still has to be tried on a real graphics card. The game itself still needs a connection to open.
+
 ## A notice when the wrong graphics chip is used
 
 27 December 2026, 21:16, in review

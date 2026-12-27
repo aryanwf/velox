@@ -1,3 +1,5 @@
+// First: the models and pictures below are read while these modules load.
+import './core/downloadedFiles';
 import { PerspectiveCamera, Scene } from 'three';
 import { SIM_DT } from './core/config';
 import { captureErrors, type DebugState } from './core/debug';
@@ -64,11 +66,11 @@ const MAPS: Partial<Record<MapId, () => Promise<{ createWorld(ctx: GameContext):
 // The address of this file changes with every build.
 const first = params.t === null && loading.isFirst(import.meta.url, `${track.map} ${params.quality}`);
 const { createWorld } = await (MAPS[track.map] ?? MAPS.city!)();
-await loading.step('Building the road', first ? 0.42 : 0.58);
+await loading.step('building the road', 0.15);
 const world = createWorld(ctx);
 render.setEnvironment(world.environment ?? null);
 if (world.drawDistance !== undefined) ctx.camera.far = world.drawDistance + 200;
-await loading.step('Fuelling the car', first ? 0.48 : 0.68);
+await loading.step('fuelling the car', 0.22);
 const vehicles = createVehicles(ctx);
 vehicles.setParked(world.parked);
 if (world.oncoming) vehicles.setOncoming(world.oncoming);
@@ -162,6 +164,9 @@ if (import.meta.env.DEV) window.__game = {
     return state();
   },
   stepTo,
+  drive(on) {
+    (params as { autodrive: boolean }).autodrive = on;
+  },
   resume() {
     frozen = false;
     lastReal = performance.now();
@@ -192,11 +197,12 @@ if (import.meta.env.DEV) window.__game = {
 };
 
 resize();
-await loading.step('Preparing graphics', first ? 0.55 : 0.76);
+await loading.step('setting up the shaders', 0.32);
 if (params.t !== null) stepTo(params.t);
 else {
   // Without this the very first picture would wait for the driver, and the page would stand still for as long.
   if (first) await loading.shaders(render.prepareShaders());
+  await loading.step('first picture', 0.9);
   drawFrame();
   loading.finished();
 }

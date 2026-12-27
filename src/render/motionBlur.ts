@@ -213,6 +213,13 @@ export class MotionBlur {
     this.draw(this.gatherMaterial, color);
   }
 
+  /** Builds both shaders and the targets before the car first moves. */
+  warm(color: WebGLRenderTarget, spare: WebGLRenderTarget): void {
+    this.draw(this.velocityMaterial, this.velocity);
+    this.gatherMaterial.uniforms['tColor']!.value = color.texture;
+    this.draw(this.gatherMaterial, spare);
+  }
+
   private draw(material: ShaderMaterial, target: WebGLRenderTarget): void {
     this.quad.material = material;
     this.renderer.setRenderTarget(target);

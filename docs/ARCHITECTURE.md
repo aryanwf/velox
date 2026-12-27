@@ -132,6 +132,21 @@ A track names its map: `city`, `snow` or `highway` (`MapId` in `src/core/track.t
 - Set `drawDistance` on the world if the map ends elsewhere than `quality.drawDistance`.
 - Render height 0 is the height of the centre line at the player, so the world sinks as the car climbs.
 
+## Downloads
+
+`src/core/download.ts` downloads every `.glb`, `.webp`, `.ktx2` and `.bin` file under `src/` before the game is loaded, and keeps them in Cache Storage under their content hash. The list is made at build time (`virtual:game-files` in `vite.config.ts`), so a new file needs nothing but its usual import. Later visits download only what has changed. Sounds are synthesised, so there are none to download.
+
+Read such a file through a three.js loader, or through `fetch(fileUrl(url))`, and have it read before `main.ts` has finished loading: afterwards `releaseFiles()` lets go of the copies in memory.
+
+## Nothing new during a race
+
+Shapes and pictures go to the graphics card when they are first drawn, and shaders are built then. Render therefore draws everything once into one pixel before the first picture, whether it is visible or not, and again after `scene:changed` (`src/render/allShown.ts`).
+
+- **`userData.cold = true`** on an object leaves it and all that hangs on it out. That is how only the chosen map and cars take up graphics memory: the player's other cars, opponents that are not in the field and the garage are cold.
+- Whoever takes a cold object into use clears the flag and emits `scene:changed`. Dispose what goes cold.
+- Allocate render targets and use each pass material once in a `warm()` method, so that none waits for the first drive.
+- Check with `node scripts/gpu-count.mjs`: during a race it should count no new textures, buffers, targets or programs. `NSR_SOFTWARE=1` runs it without a graphics card.
+
 ## Frame order
 
 ```
@@ -267,7 +282,7 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - **A null or empty part of the view is not drawn.** A mode with laps sets `session.lap`; when the economy ships, `garage.credits` becomes a number. No UI change is needed.
 - `SHIPPED` in the same file lists systems that UI cannot detect, such as motion blur or liveries. Flip yours in the PR that ships it and its controls appear.
 - The state of the game picks the menu: `menu` shows the title, `paused` the pause menu, and a non-null `results` the results. UI alone handles Enter, Escape, the pause key and the gamepad in menus.
-- `src/boot.ts` runs first and shows real progress from `src/core/progress.ts`. Wrap downloads in `loading.track()`; `main.ts` announces the blocking steps after them. On the first start of a build with a map and quality, the bar follows every file and every shader that the graphics driver finishes.
+- `src/boot.ts` runs first and shows real progress from `src/core/progress.ts`: the download in bytes (see Downloads), then the steps that `main.ts` announces. On the first start of a build with a map and quality, the bar also follows every shader that the graphics driver finishes.
 - Races: `view.events`, `tracks` and `difficulties` fill the screens before a race, `session.grid` the starting grid, `session.dashboard`, `timing` and `map` the instruments, `results.standings` the final order. Assists, gearbox and camera view are in `ctx.preferences`.
 - Ratings run from 0 to 1000 in the classes of `RATING_CLASSES`.
 - **Maps in the menus** come from `src/core/maps.ts`: names, the routes offered, and the conditions (weather and light together) a map can really show. The map reads the chosen one from `?weather=` while it loads, so changing it reloads the page like changing the route. A map with `shipped: false` does not appear anywhere. Length, corners and outline are measured on the track.

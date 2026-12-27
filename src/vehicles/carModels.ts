@@ -161,7 +161,10 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
         // Until an option is modelled, the stock part stays on.
         const wanted = config.parts[slot as PartSlot];
         const exists = [...parts.keys()].some((key) => key.startsWith(`${slot}_${wanted}`));
-        for (const node of nodes) node.visible = option === (exists ? wanted : 'stock');
+        for (const node of nodes) {
+          node.visible = option === (exists ? wanted : 'stock');
+          node.userData['cold'] = !node.visible;
+        }
       }
     },
     move(player, s, time) {
