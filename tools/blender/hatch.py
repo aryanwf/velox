@@ -83,6 +83,8 @@ def build_body():
     if inside_out:
         bmesh.ops.reverse_faces(whole, faces=whole.faces)
     bmesh.ops.delete(whole, geom=[f for f in whole.faces if abs(f.calc_center_median().x) < .69 and -.70 < -f.calc_center_median().y < 1.82], context="FACES")
+    # Thinned out, the inner skin would show beside the hood in the tight curve of the front corners.
+    bmesh.ops.delete(whole, geom=[f for f in whole.faces if -f.calc_center_median().y < -1.60 and f.calc_center_median().z > .66], context="FACES")
     road.cut_arches(whole, ARCHES, flare=.034)
     whole.normal_update()
     for v in whole.verts:
@@ -284,7 +286,7 @@ def build_front(part):
 
 def build_tail(part):
     rows = ((.982, 0), (.968, .010), (.884, .016), (.694, .022), (.668, .045), (.592, .092), (.458, .100), (.418, .086), (.305, .058), (.280, .008))
-    grid = face(1, rows, (0, .30, .50, .73, .93, 1), .826, .680)
+    grid = face(1, rows, (0, .30, .50, .73, .93, 1), .831, .680)
 
     def ids(i, j):
         if i == 2 and 2 <= j <= 3:
