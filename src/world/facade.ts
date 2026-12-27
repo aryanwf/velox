@@ -1,5 +1,5 @@
 import type { SurfaceExtension } from '../core/types';
-import { around, bindZones, bindMaterialLayers, CITY_ASIDE, CITY_HASH, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
+import { around, bindZones, bindMaterialLayers, CITY_HASH, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
 import { SIGN_COLORS } from './layout';
 import { SHOPS } from './shops';
 import type { SurfaceTextures } from './surfaceTextures';
@@ -141,8 +141,7 @@ void facade(vec3 toEye) {
   vec3 ray = -toEye;
   vec3 rd = vec3(dot(ray, T), ray.y, max(-dot(ray, n), 0.02));
   float sideSeed = seed + n.x * 3.0 + n.z * 7.0;
-  bool aside = ${CITY_ASIDE};
-  float distant = aside ? 1.0 : smoothstep(0.12, 0.45, max(fw.x, fw.y));
+  float distant = smoothstep(0.12, 0.45, max(fw.x, fw.y));
 
   // Industrial buildings have loading doors where others have shops.
   bool works = vLook.z >= 2.0;
@@ -209,13 +208,8 @@ void facade(vec3 toEye) {
   #ifndef FACADE_FLAT
     float grime = 1.0;
     #ifdef FACADE_PBR
-      float streaks = 0.5;
-      grime = 0.89;
-      facRough = 0.85;
-      facMetal = CITY_METAL[int(vSkin.a)];
-      if (!aside) {
       vec2 w = p + seed * 1.7;
-      streaks = cityNoise(vec2(w.x * 2.6, w.y * 0.09)) * 0.6 + cityNoise(vec2(w.x * 7.0, w.y * 0.23)) * 0.4;
+      float streaks = cityNoise(vec2(w.x * 2.6, w.y * 0.09)) * 0.6 + cityNoise(vec2(w.x * 7.0, w.y * 0.23)) * 0.4;
       float blotch = cityNoise(w * 0.35);
       grime = mix(1.0, 0.45 + 0.9 * streaks, 0.6) * mix(0.75, 1.15, blotch);
       vec2 bump;
@@ -231,7 +225,7 @@ void facade(vec3 toEye) {
       float under = opening && !isGround ? smoothstep(1.4, 0.0, -halfSize.y - q.y) * step(q.y, -halfSize.y) * edge(halfSize.x - abs(q.x), 0.2) : 0.0;
       grime *= 1.0 - 0.4 * under * cityNoise(vec2(w.x * 9.0, w.y * 0.4));
       facRough = wallTexture.a * mix(0.85, 1.05, blotch);
-      }
+      facMetal = CITY_METAL[int(vSkin.a)];
     #endif
     float ao = mix(0.55, 1.0, smoothstep(0.0, 1.4, p.y)) * mix(0.55, 1.0, smoothstep(0.0, 0.9, abs(p.y - groundH + (isGround ? 0.0 : -0.1))));
     ao *= mix(0.6, 1.0, smoothstep(0.3, 1.8, H - p.y));
@@ -259,7 +253,7 @@ void facade(vec3 toEye) {
       facMetal = 0.0;
     }
     // Old posters on blank ground-floor walls.
-    if (!aside && isGround && !opening && !works && h.y > 0.35) {
+    if (isGround && !opening && !works && h.y > 0.35) {
       vec2 sheet = vec2((p.x - cell.x * cellSize.x) / 0.82, (p.y - 0.9) / 1.15);
       vec2 id = floor(sheet);
       vec4 roll = cityHash4(id + vec2(cell.x * 5.0, sideSeed));
@@ -382,7 +376,7 @@ void facade(vec3 toEye) {
       facEmissive += facAlbedo * (1.0 - cover) * uNight * vec3(0.9, 0.58, 0.28) * exp(-length(outside) * 3.2) * (1.0 - 0.6 * distant);
     }
     // Shop light spilling back onto the piers and the cornice.
-    if (isGround && !works) facEmissive += facAlbedo * uNight * vec3(0.5, 0.32, 0.16) * (aside ? 0.675 : 0.35 + 0.65 * cityNoise(vec2(p.x * 0.35 + seed, 0.0))) * (1.0 - cover);
+    if (isGround && !works) facEmissive += facAlbedo * uNight * vec3(0.5, 0.32, 0.16) * (0.35 + 0.65 * cityNoise(vec2(p.x * 0.35 + seed, 0.0))) * (1.0 - cover);
   #endif
 }
 `;
