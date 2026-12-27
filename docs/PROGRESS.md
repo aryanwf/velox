@@ -2,6 +2,12 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Slow graphics cards get a smaller picture until it helps
+
+27 December 2026, 23:30
+
+With "Adjust resolution" on, a computer whose graphics card cannot keep up now draws a smaller picture step by step until the game runs faster, instead of giving up after one step; measured in a simulation only, not yet on a real slow card.
+
 ## The game is online
 
 27 December 2026, 22:40
