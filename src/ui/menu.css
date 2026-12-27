@@ -118,6 +118,8 @@ kbd {
 .tab { position: relative; padding: calc(6 * var(--u)) 0; border: 0; background: none; color: rgb(255 255 255 / 0.66); font: inherit; font-size: calc(22 * var(--u)); font-weight: 600; cursor: pointer; }
 .tab[aria-selected='true'] { color: #fff; }
 .tab[aria-selected='true']::after { content: ''; position: absolute; inset: auto 0 0; height: max(2px, calc(4 * var(--u))); background: #fff; }
+.tab[aria-selected='true']:focus { color: var(--ink); }
+.tab[aria-selected='true']:focus::after { background: var(--ink); }
 .tab:focus { outline: none; background: var(--yellow); color: var(--ink); box-shadow: 0 0 0 calc(7 * var(--u)) var(--yellow); }
 
 /* The focused stripe starts at the edge of the screen here as well, so the list scrolls inside a box that reaches it. */
