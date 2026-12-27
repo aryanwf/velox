@@ -1,7 +1,7 @@
 import type { Preferences } from '../core/preferences';
 import type { Figure, ModeInfo, ResultsView, UiActions, UiView } from '../core/ui';
 import { h, Ticks } from './dom';
-import { delta, figure, lapTime, ordinal } from './format';
+import { delta, figure, lapTime, ordinal, thousands } from './format';
 
 /** One full-screen menu. */
 export interface Screen {
@@ -55,6 +55,19 @@ export function tailLight(): HTMLElement {
   return h('div', { class: 'tail-light', 'aria-hidden': 'true' }, ...banks.map((bank) => bank.el));
 }
 
+/** Events that reputation above `from` and up to `to` opens, the next one first. */
+const opens = (view: UiView, from: number, to: number) =>
+  (view.events ?? []).filter((e) => (e.reputation ?? 0) > from && (e.reputation ?? 0) <= to).sort((a, b) => a.reputation! - b.reputation!);
+
+/** Credits, reputation and what it opens next. */
+function standing(view: UiView): string {
+  const { reputation, garage } = view;
+  if (reputation == null) return '';
+  const next = opens(view, reputation, Infinity)[0];
+  const have = [...(garage.credits === null ? [] : [`${thousands(garage.credits)} cr`]), `${thousands(reputation)} reputation`].join(', ');
+  return next ? `${have}. ${next.name} opens at ${thousands(next.reputation!)}.` : have;
+}
+
 /** `ask` names the first screen of a race, or null when there is no map or route to choose. */
 export function titleScreen(host: MenuHost, ask: () => string | null): Screen {
   const best = h('p', { class: 'note' });
@@ -74,7 +87,7 @@ export function titleScreen(host: MenuHost, ask: () => string | null): Screen {
     el,
     open() {
       const only = host.view.modes.length === 1 ? host.view.modes[0]!.best : null;
-      best.textContent = only ? `${only.label} ${figure(only, host.preferences.units)}` : '';
+      best.textContent = standing(host.view) || (only ? `${only.label} ${figure(only, host.preferences.units)}` : '');
     },
   };
 }
@@ -142,13 +155,18 @@ export function resultsScreen(host: MenuHost): Screen {
     }
     // Reputation comes with the credits but is not part of their sum.
     rows.push(...r.rewards.filter((f) => f.unit !== 'credits').map(row));
+    const gained = r.rewards.find((f) => f.label === 'Reputation')?.value ?? 0;
+    const now = host.view.reputation ?? 0;
+    const opened = gained > 0 ? opens(host.view, now - gained, now) : [];
+    if (opened.length > 0) rows.push(h('div', { class: 'total' }, h('dt', {}, 'Now open'), h('dd', {}, opened.map((e) => e.name).join(', '))));
     // Whoever did not finish has no place worth a headline.
     const out = r.standings?.find((c) => c.player)?.seconds === null;
     const placed = r.place !== null && !out;
     summary.replaceChildren(
       ...(placed ? [h('p', { class: 'note' }, r.title)] : []),
       heading(r.place && placed ? `${ordinal(r.place.now)} of ${r.place.of}` : r.title),
-      h('p', { class: 'headline' }, h('small', {}, r.headline.label), h('span', {}, r.headline.unit === 'seconds' ? lapTime(r.headline.value) : figure(r.headline, units)), ...(r.headline.record ? [h('b', {}, 'New best')] : [])),
+      // A trial without a finished lap has no time to show.
+      ...(r.headline.unit === 'seconds' && r.headline.value <= 0 ? [] : [h('p', { class: 'headline' }, h('small', {}, r.headline.label), h('span', {}, r.headline.unit === 'seconds' ? lapTime(r.headline.value) : figure(r.headline, units)), ...(r.headline.record ? [h('b', {}, 'New best')] : []))]),
       ...order(r),
       h('dl', {}, ...rows),
     );

@@ -103,6 +103,9 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   let controls: Control[] = [];
   let draft: VehicleConfig = structuredClone(view.garage.config);
   let purchase: (() => boolean) | null = null;
+  /** The car on screen is only being looked at. */
+  let previewing = false;
+  let settled = 0;
   /** Buys what is on offer. True when something was on offer, bought or not. */
   const buyNow = (): boolean => {
     if (!purchase) return false;
@@ -133,6 +136,12 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   };
   const showStats = (next: UpgradeOption | null = null) =>
     stats.show(view.garage.rating ?? null, view.garage.stats ?? [], next);
+
+  /** Measuring the car takes a moment, so it waits until the slider rests. */
+  const measureSoon = () => {
+    clearTimeout(settled);
+    settled = window.setTimeout(showStats, 250);
+  };
 
   /** The first part on the car that is not paid for. */
   const unpaid = () => view.garage.parts.find((p) => p.price !== null && draft.parts[p.slot] === p.id);
@@ -175,8 +184,10 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       const cost = car.price === null ? 'yours' : `${thousands(car.price)} cr${missing > 0 ? `, ${thousands(missing)} more than you have` : ''}`;
       el.append(h('small', {}, [car.rating == null ? '' : ratingText(car.rating), cost].filter(Boolean).join(', ')));
       if (missing > 0) el.setAttribute('aria-disabled', 'true');
+      el.setAttribute('data-enter', car.price === null ? 'Select' : missing > 0 ? '' : 'Buy');
       el.addEventListener('focus', () => {
-        vehicles.applyConfig(car.model === draft.model ? draft : defaultVehicleConfig(car.model));
+        previewing = car.model !== draft.model;
+        vehicles.applyConfig(previewing ? defaultVehicleConfig(car.model) : draft);
         stats.show(car.rating ?? null, car.stats, null);
       });
       return { el, refresh() {} };
@@ -267,8 +278,9 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       const reset = item('Reset to stock', () => {
         actions.resetTuning?.(at);
         fill();
+        measureSoon();
       });
-      holder.replaceChildren(...group.items.map((i) => tuningLine(i, () => showStats())), ...(actions.resetTuning ? [reset] : []));
+      holder.replaceChildren(...group.items.map((i) => tuningLine(i, measureSoon)), ...(actions.resetTuning ? [reset] : []));
     };
     const pick = choice('Setting', groups.map((g) => [g.id, g.label] as const), () => at, (id) => {
       at = id;
@@ -290,6 +302,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   }
 
   function build(): void {
+    clearTimeout(settled);
     const before = tabs.names.length > 0 ? tabs.current : '';
     const focused = tabs.focusedIndex();
     draft = structuredClone(view.garage.config);
@@ -301,6 +314,8 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       stats.el.hidden = name === 'Paint' || name === 'Livery' || (view.garage.rating == null && !view.garage.stats?.length);
       frame();
       showStats();
+      if (previewing) vehicles.applyConfig(draft);
+      previewing = false;
       if (unpaid()) apply();
     });
     page('Cars', carPage());
@@ -354,6 +369,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     },
     focus: () => tabs.focus(),
     close() {
+      clearTimeout(settled);
       window.removeEventListener('resize', frame);
       camera.clearViewOffset();
       vehicles.garage?.exit();
