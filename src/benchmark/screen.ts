@@ -1,6 +1,6 @@
 /** What the benchmark shows: a small box while it drives, and the result. */
 import { h } from '../ui/dom';
-import { cells, comparisonText, HEADINGS, noiseCells, sceneNotes } from './comparison';
+import { cells, comparisonText, HEADINGS, noiseCells, sceneNotes, WHICH_IS_BETTER } from './comparison';
 import { gamepads, hearEscape, hearKeys } from './input';
 import { SCENES, type Carry, type Options } from './plan';
 import { biggest, cardText, remarks, reportText, triangleText, type Machine, type SceneResult } from './report';
@@ -113,7 +113,7 @@ export function resultScreen(machine: Machine, options: Options, { results, star
   const compare = viewer && button('Compare pictures', () => viewer.open());
   const table = options.compare ? comparisonTable(machine, results) : measurementTable(machine, results);
   const intro = options.compare
-    ? `Press Copy result and paste it into the chat.${viewer ? ' Then press Compare pictures.' : ''} Card and processor time: the mean per frame without the slowest hundredth.`
+    ? `Press Copy result and paste it into the chat.${viewer ? ' Then press Compare pictures.' : ''} Card and processor time: the mean per frame without the slowest hundredth. ${WHICH_IS_BETTER}`
     : 'Press Copy result and paste it into the chat. Times are the middle one and the one that 95 % of frames stay under.';
   const buttons = [copy, ...(compare ? [compare] : []), button('Run again', actions.again), button('Back to the game', actions.back)];
   const el = h('section', { class: 'benchmark-result', 'aria-label': 'Benchmark result' },

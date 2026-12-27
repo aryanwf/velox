@@ -125,9 +125,12 @@ export function cells(row: Row, today: Row): string[] {
 /** How far today's two blocks lie apart. */
 export const noiseCells = (today: Row): string[] => MEASURES.map(([measure, , digits]) => today.apart[measure]?.toFixed(digits) ?? '-');
 
-/** The variants whose frames waited for the screen, so that their frame rate says nothing. */
+/**
+ * The variants whose frames waited for the screen, so that their frame rate says nothing. Up to 6 refreshes a frame: on a
+ * fast screen even 4 or more are an ordinary frame time.
+ */
 export const tied = ({ rows }: Comparison, refresh: number | null): string[] =>
-  rows.filter((row) => row.frames.some((frame) => refreshSteps(frame, refresh) !== null)).map((row) => row.name);
+  rows.filter((row) => row.frames.some((frame) => refreshSteps(frame, refresh, 6) !== null)).map((row) => row.name);
 
 export function sceneNotes(result: SceneResult, refresh: number | null): string[] {
   const out: string[] = [];
@@ -143,6 +146,7 @@ export function sceneNotes(result: SceneResult, refresh: number | null): string[
 }
 
 export const EXPLANATION = 'In brackets: the difference to today. ~ means within noise: no larger than what the two runs of today, or of that variant, differ by. noise: how far the two runs of today lie apart.';
+export const WHICH_IS_BETTER = 'Choose by card and processor time (lower is better). fps and 1% low (higher is better) can be limited by the screen\'s refresh.';
 export const CLOCK_NOTE = 'On a lightly loaded card the clock may drop, which can make savings look smaller.';
 export const NO_CARD = 'No card times: this browser offers no card timer, or it gave none. Go by processor time and fps.';
 
@@ -152,7 +156,7 @@ const line = (name: string, values: readonly string[]) => `${name.padEnd(9)}${va
 
 export function comparisonText(machine: Machine, options: Options, results: readonly SceneResult[], startedOver: boolean, pictures: boolean): string {
   const lines = headerLines('Velox comparison', machine, options, startedOver);
-  lines.push(optionsText(), EXPLANATION);
+  lines.push(optionsText(), EXPLANATION, WHICH_IS_BETTER);
   if (!isStandard(options)) lines.push(`Testing run: ${options.settle} s settling before each block.`);
   for (const result of results) {
     const scene = SCENES.find((s) => s.id === result.id);

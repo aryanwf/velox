@@ -110,6 +110,20 @@ describe('the text of a comparison', () => {
     expect(text).toContain('fps and 1% low say nothing there');
   });
 
+  it('sees frames that wait for several refreshes of a fast screen', () => {
+    for (const steps of [1, 2, 3, 4, 5, 6]) {
+      const found = comparisonText({ ...machine, refresh: 240 }, options, [scene('city', compare(blocks(() => 8, (steps * 1000) / 240)))], false, true);
+      expect(found).toContain('tied to the 240 Hz screen');
+    }
+    expect(comparisonText({ ...machine, refresh: 240 }, options, [scene('city', compare(blocks(() => 8, 7 * 1000 / 240)))], false, true)).not.toContain('tied to');
+  });
+
+  it('always says which way is better', () => {
+    const line = 'Choose by card and processor time (lower is better). fps and 1% low (higher is better) can be limited';
+    expect(comparisonText(machine, options, [scene('city', usual)], false, true)).toContain(line);
+    expect(comparisonText({ ...machine, refresh: null }, options, [], false, false)).toContain(line);
+  });
+
   it('says what is missing and marks a testing run', () => {
     const text = comparisonText(machine, readOptions('?benchmark=compare&size=320x180&seconds=0.3&settle=0.1'), [scene('city', null, { problem: 'no race' })], true, false);
     expect(text).toContain('City (rain, night)\nnot measured\nnote: no race');
