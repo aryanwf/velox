@@ -2,6 +2,8 @@ import type { Preferences } from '../core/preferences';
 import type { FrameInfo, GameContext, VehiclesModule } from '../core/types';
 import { usePreferences } from '../core/settings';
 import { SHIPPED, type GameUi } from '../core/ui';
+import { chipName } from './chipKind';
+import { slowChip } from './chipNotice';
 import { createHud } from './hud';
 import { createMenus } from './menus';
 import { offerEveryMap } from './routes';
@@ -17,7 +19,7 @@ const mock = import.meta.env.DEV && new URLSearchParams(location.search).get('mo
 
 const prefersCalm = matchMedia('(prefers-reduced-motion: reduce)');
 
-export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, vehicles: VehiclesModule, preferences: Preferences): UiModule {
+export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, vehicles: VehiclesModule, preferences: Preferences, gpu: string): UiModule {
   const { params } = ctx;
   if (params.hud === 'off') return { update() {} };
   if (mock) offerEveryMap();
@@ -40,7 +42,9 @@ export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, vehi
     hud.relabel();
     usePreferences(ctx.settings, preferences, location.search);
   };
-  const menus = scripted ? null : createMenus(ctx, vehicles, root, { view, actions: mock ? mock.mockActions(game.actions) : game.actions }, preferences, shipped, calm, changed);
+  // Scripts that drive the browser draw in software on some machines, and their menus and pictures are to stay as they are.
+  const chip = { name: chipName(gpu), slow: navigator.webdriver ? null : slowChip(gpu) };
+  const menus = scripted ? null : createMenus(ctx, vehicles, root, { view, actions: mock ? mock.mockActions(game.actions) : game.actions }, preferences, shipped, calm, changed, chip);
 
   // Screenshots keep the standard car.
   if (!scripted) vehicles.applyConfig(game.view.garage.config);
