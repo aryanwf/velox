@@ -95,9 +95,9 @@ export function race(format: RaceFormat): Rules {
       return { place: i + 1, name: e.name, car: CAR, rating: null, player: e.player, seconds: at !== null && at < limit ? at : null, bestLap: circuit ? e.bestLap : null };
     });
     return {
-      title: !done ? 'Retired' : place.now === 1 ? 'You win' : place.now <= 3 ? 'On the podium' : 'Race finished',
+      title: !done ? 'Retired' : entries.length === 1 ? 'Stage complete' : place.now === 1 ? 'You win' : place.now <= 3 ? 'On the podium' : 'Race finished',
       won: done && place.now === 1,
-      place,
+      place: entries.length > 1 ? place : null,
       headline: done ? { label: 'Race time', value: time, unit: 'seconds' } : { label: 'Distance', value: Math.max(0, sim.player.s), unit: 'metres' },
       counts: done,
       figures: [
@@ -185,7 +185,7 @@ export function race(format: RaceFormat): Rules {
       const now = Math.max(0, sim.time - green);
       const running = countdown === 0;
       const { player } = sim;
-      view.place = placeNow();
+      view.place = entries.length > 1 ? placeNow() : null;
       view.startsIn = countdown;
       view.distance = { now: Math.max(0, player.s), of: distance };
       view.lap = circuit ? { now: Math.min(format.laps!, track.lap(Math.max(0, player.s)) + 1), of: format.laps! } : null;

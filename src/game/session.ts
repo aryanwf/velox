@@ -3,6 +3,7 @@ import type { CarOffer, EventInfo, Figure, GameUi, MapMarker, RaceSetup, Results
 import { createDashboard } from './dashboard';
 import { DIFFICULTIES, EVENTS, MODES, TRACK_INFOS } from './events';
 import type { Mutable, Outcome, Rules } from './modes/rules';
+import { validGhost, type GhostStore } from './modes/timeTrial';
 import { loadSave, storeSave } from './save';
 import { COMBO_SECONDS, type Simulation } from './simulation';
 
@@ -37,8 +38,15 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
   };
   const modes = MODES.map(({ id, name, summary, rules }) => ({ id: id as string, name: name as string, summary: summary as string, best: bestOf(id, rules()) }));
   const events = EVENTS.map(({ rules, ...event }): Mutable<EventInfo> => ({
-    ...event, ratingLimit: null, reward: null, locked: null, best: bestOf(event.id, rules()),
+    ...event, ratingLimit: null, reward: null, locked: null, best: bestOf(event.id, rules(ghosts)),
   }));
+  const ghosts: GhostStore = {
+    load: (id) => validGhost(save.ghosts[id], track),
+    store(id, ghost) {
+      save.ghosts[id] = ghost;
+      storeSave(save);
+    },
+  };
   const cars: CarOffer[] = [
     { model: 'h7', name: 'H7', summary: 'Mid-engined, rear-wheel drive, yellow and weathered.', stats: [], price: null },
   ];
@@ -64,6 +72,11 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     dashboard: dashboard.view, map: trackInfo && { track: trackInfo, markers },
   });
 
+  const placeMarkers = () => {
+    markers.length = 0;
+    markers.push({ at: 0, kind: 'player' }, ...sim.rivals.map(({ kind }) => ({ at: 0, kind: kind === 'racer' ? ('rival' as const) : kind })));
+  };
+
   const show = () => {
     const { session } = view;
     if (!session || !run) return;
@@ -71,6 +84,8 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     session.comboLeft = Math.max(0, sim.comboTimer / COMBO_SECONDS);
     dashboard.update(sim.assists);
     run.rules.show(sim, session);
+    // Patrol cars come and go.
+    if (markers.length !== sim.rivals.length + 1) placeMarkers();
     const spot = (s: number) => track.wrap(Math.max(0, s)) / track.length;
     markers[0]!.at = spot(sim.player.s);
     sim.rivals.forEach((rival, i) => (markers[i + 1]!.at = spot(rival.s)));
@@ -81,8 +96,7 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     next.rules.start(sim, { track, seed: ctx.params.seed, level: next.level });
     sim.mode = 'playing';
     topSpeed = bestCombo = 0;
-    markers.length = 0;
-    markers.push({ at: 0, kind: 'player' }, ...sim.rivals.map(({ kind }) => ({ at: 0, kind: kind === 'racer' ? ('rival' as const) : kind })));
+    placeMarkers();
     view.session = blank(next.modeId);
     const entrants = next.rules.entrants?.();
     if (entrants && next.event) view.session.grid = { event: next.event, entrants };
@@ -103,7 +117,7 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     if (!event) return start(setup.modeId);
     last = setup;
     const level = (DIFFICULTIES.find((d) => d.id === difficultyId) ?? DIFFICULTIES.find((d) => d.id === STANDARD)!).level;
-    begin({ id: event.id, modeId: event.modeId, event, level, rules: EVENTS.find((e) => e.id === eventId)!.rules() });
+    begin({ id: event.id, modeId: event.modeId, event, level, rules: EVENTS.find((e) => e.id === eventId)!.rules(ghosts) });
   };
 
   const end = (outcome: Outcome) => {
