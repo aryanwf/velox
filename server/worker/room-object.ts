@@ -81,9 +81,13 @@ export class RoomObject extends DurableObject<Env> {
   override async webSocketMessage(socket: WebSocket, data: string | ArrayBuffer): Promise<void> {
     const id = idOf(socket);
     if (!id || !this.sockets.has(id)) return;
+    const now = Date.now();
+    // A `create` that the room would refuse, for example a late one, asks no ledger and takes none of the day's rooms.
     // Nothing else is let in while the ledger is asked.
-    if (!this.made && typeof data === 'string' && isCreate(data)) return this.ctx.blockConcurrencyWhile(() => this.create(id, data));
-    await this.apply(this.room.message(id, data, Date.now()), id);
+    if (!this.made && typeof data === 'string' && isCreate(data) && this.room.admits(id, now)) {
+      return this.ctx.blockConcurrencyWhile(() => this.create(id, data, now));
+    }
+    await this.apply(this.room.message(id, data, now), id);
     await this.tally();
   }
 
@@ -111,7 +115,7 @@ export class RoomObject extends DurableObject<Env> {
     return this.env.LEDGER.get(this.env.LEDGER.idFromName('ledger'));
   }
 
-  private async create(id: string, data: string): Promise<void> {
+  private async create(id: string, data: string, now: number): Promise<void> {
     let granted = false;
     try {
       granted = await this.ledger.grant(this.ctx.id.name!);
@@ -123,8 +127,8 @@ export class RoomObject extends DurableObject<Env> {
       this.hangUp(id);
       return this.apply(this.room.disconnect(id, Date.now()));
     }
-    await this.apply(this.room.message(id, data, Date.now()), id);
-    if (!this.made) await this.report(this.take({ messages: 0, connections: 0 }), true);
+    // With the time at which it was admitted: the answer of the ledger must not make it late.
+    await this.apply(this.room.message(id, data, now), id);
   }
 
   private async gone(socket: WebSocket): Promise<void> {

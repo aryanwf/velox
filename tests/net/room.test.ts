@@ -528,6 +528,30 @@ describe('Keeping the room cheap', () => {
     expect(host.view().players).toHaveLength(1);
   });
 
+  it('admits a create only if it would make the room, so that nothing is asked for one that will not', () => {
+    const create = JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'a', car: car(), settings: SETTINGS });
+    const host = new Host();
+    host.connect('late');
+    host.connect('flood');
+    for (let i = 0; i < ROOM.burst; i++) host.send('flood', { t: 'ping', at: i });
+    expect(host.room.admits('flood', host.now)).toBe(false);
+    expect(host.room.admits('nobody', host.now)).toBe(false);
+    host.now += ROOM.join - 1;
+    expect(host.room.admits('late', host.now)).toBe(true);
+    host.now += 1;
+    expect(host.room.admits('late', host.now)).toBe(false);
+    host.send('late', create);
+    expect(host.error('late')).toBe('idle');
+    expect(host.room.save()).toBeNull();
+
+    host.connect('a');
+    expect(host.room.admits('a', host.now)).toBe(true);
+    host.send('a', create);
+    expect(host.room.save()).not.toBeNull();
+    host.connect('b');
+    expect(host.room.admits('b', host.now)).toBe(false);
+  });
+
   /** A minute of a client doing its worst: what it costs in stored rows. */
   function abuse(act: (host: Host, i: number) => void) {
     const host = new Host();
