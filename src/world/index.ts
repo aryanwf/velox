@@ -213,8 +213,6 @@ export function createWorld(ctx: GameContext): WorldModule {
     if (planning?.index !== index) {
       const slot = slotAt(index);
       if (slot.plan.index === index) return;
-      // Its lights are those of the chunk that was left behind.
-      for (const light of [...slot.lamps, ...slot.signs]) light.enabled = false;
       // The same street on every lap.
       const place = ctx.track.chunk(index);
       planning = { index, steps: planSteps(slot.plan, place, ctx.rng.fork('chunk', place), quality.propDensity, ctx.track) };
@@ -282,6 +280,9 @@ export function createWorld(ctx: GameContext): WorldModule {
         plan(index, true);
         placeLights(slotAt(index));
       }
+      // The spare slot is not drawn, and its lights would stay where its last chunk was.
+      const spare = slotAt(first + count);
+      for (const light of [...spare.lamps, ...spare.signs]) light.enabled = false;
       if (moved) {
         next = 0;
         packed = first;
