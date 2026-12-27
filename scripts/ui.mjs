@@ -10,10 +10,11 @@ const { values: opt, positionals } = parseArgs({
 });
 let failed = false;
 await mkdir('shots', { recursive: true });
-for (const size of opt.size.split(',')) {
-  const [width, height] = size.split('x').map(Number);
-  await withGame({ width, height }, async (context, base) => {
+const sizes = opt.size.split(',').map((size) => size.split('x').map(Number));
+await withGame({ width: sizes[0][0], height: sizes[0][1] }, async (context, base) => {
+  for (const [width, height] of sizes) {
     const { page, errors } = await openGame(context, base, new URLSearchParams(opt.params));
+    await page.setViewportSize({ width, height });
     if (opt.calm) await page.emulateMedia({ reducedMotion: 'reduce' });
     for (const step of errors.length > 0 ? [] : positionals.join(' ').split(' ').filter(Boolean)) {
       const at = step.indexOf(':');
@@ -24,14 +25,15 @@ for (const size of opt.size.split(',')) {
       else if (verb === 'click') await page.click(value.replaceAll('_', ' '), { timeout: 5000 });
       else if (verb === 'eval') console.log(await page.evaluate(value));
       else if (verb === 'shot') {
-        await page.screenshot({ path: `shots/${value}-${size}.png` });
-        console.log(`shots/${value}-${size}.png`);
+        await page.screenshot({ path: `shots/${value}-${width}x${height}.png` });
+        console.log(`shots/${value}-${width}x${height}.png`);
       } else await page.keyboard.press(value);
     }
     if (errors.length > 0) {
       failed = true;
       console.error([...new Set(errors)].join('\n'));
     }
-  });
-}
+    await page.close();
+  }
+});
 process.exit(failed ? 1 : 0);
