@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Real snow from the wheels
+
+27 December 2026, 19:06
+
+![Blue rally car sliding across a frozen lake, throwing snow from its wheels, with a striped lighthouse behind](images/progress/wheel-snow.webp)
+
+The wheels now throw real snow instead of a flat cloud.
+
 ## Cracks in the windscreen
 
 27 December 2026, 17:40, in progress
