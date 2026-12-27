@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { ASSISTS, defaultPreferences, type Assists } from '../../src/core/preferences';
 import { SIM_DT } from '../../src/core/config';
 import { EventBus } from '../../src/core/events';
+import { LAP_CAR, racingLine } from '../../src/core/racingLine';
 import { loadTrack } from '../../src/core/tracks';
 import { H7, HATCH } from '../../src/game/car/cars';
 import { bonusOf, lockOf, reward } from '../../src/game/career/career';
 import { createGarage } from '../../src/game/career/garage';
-import { measure } from '../../src/game/career/performance';
+import { laps, measure } from '../../src/game/career/performance';
+import { REFERENCE_LAPS } from '../../src/game/career/referenceLaps';
 import { fit, UPGRADES } from '../../src/game/career/upgrades';
 import { EVENTS } from '../../src/game/events';
 import type { Outcome } from '../../src/game/modes/rules';
@@ -164,6 +166,17 @@ describe('Upgrades', () => {
       }
     }
   }, 60_000);
+
+  it('rates on stored laps that still match the circuits', () => {
+    // Fails after a circuit was rebuilt: store its racing line again then.
+    const grip = 1;
+    const spec = { ...H7, aero: { ...H7.aero, frontLift: 0, rearLift: 0 } };
+    const times = laps({ spec, compound: 'street' }, grip);
+    REFERENCE_LAPS.forEach(({ track }, i) => {
+      const real = racingLine(loadTrack(track)).for({ ...LAP_CAR, grip: grip * 0.85, power: 210, brakes: 8.4, drag: spec.aero.drag / spec.mass, downforce: 0 }).time;
+      expect(Math.abs(times[i]! / real - 1), track).toBeLessThan(0.05);
+    });
+  });
 
   it('keeps every event with a limit open to the stock car', () => {
     for (const { limit } of EVENTS) if (limit !== undefined) expect(limit).toBeGreaterThan(base.rating);

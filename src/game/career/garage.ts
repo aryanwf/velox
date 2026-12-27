@@ -2,7 +2,7 @@ import type { CarOffer, CarStat, GarageView, PartOffer, TuningGroup, UiActions, 
 import { defaultVehicleConfig, PART_CATALOG, PART_SLOTS, type VehicleConfig, type VehicleModelId } from '../../core/vehicleConfig';
 import { carOf, CARS, H7 } from '../car/cars';
 import { parseCar, storeSave, type Save } from '../save';
-import { measure, type Build, type Figures } from './performance';
+import { measure, measureAhead, type Build, type Figures } from './performance';
 import { build, fit, lockOf, rangeOf, TUNING_GROUPS, TUNING_ITEMS, UPGRADES, type Fitted } from './upgrades';
 
 /** Body parts are looks only, so they cost little. */
@@ -56,7 +56,16 @@ export function createGarage(save: Save, changed: (car: Build) => void): Garage 
     upgrades = tuning = null;
     store();
     changed(current());
+    prepare();
   };
+
+  /** The cars the garage is about to show: this one, the others, and this one with every other kit. */
+  function* soon(): Generator<Build> {
+    yield current();
+    for (const { model } of CARS) yield buildOf(model);
+    for (const { id, kits } of UPGRADES) for (const kit of kits) yield build(base(), { ...car().fitted, [id]: kit.id }, car().tuning);
+  }
+  const prepare = () => measureAhead(soon(), STOCK);
 
   const listUpgrades = (): UpgradeTrack[] =>
     UPGRADES.map(({ id, label, summary, kits }) => ({
@@ -141,6 +150,8 @@ export function createGarage(save: Save, changed: (car: Build) => void): Garage 
       return (tuning ??= listTuning());
     },
   };
+
+  prepare();
 
   return {
     view,
