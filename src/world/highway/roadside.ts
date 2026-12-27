@@ -18,7 +18,7 @@ import { Oncoming } from './oncoming';
 import {
   bridgeTower, inTunnel, onRiver, portalBoxes, RIVER, TOWERS, TUBE_GLOW, TUBE_SURFACE, tubes, TUNNEL, tunnelLid, tunnelTube, valleyGeometry, valleyPlace,
 } from './landmarks';
-import { LAMP, VIEW, type CrossSection } from './section';
+import { LAMP, LAMPLIGHT, VIEW, type CrossSection } from './section';
 import { cameraPlate, servicesBoard, signAtlas, SIGN_COLORS, SIGN_GRID, SIGN_SIZE, SIGNS } from './signs';
 import { groundHeight, type GroundAt } from './terrain';
 
@@ -295,8 +295,8 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     out.push(new LapProps(scene, c.lap, reach, geometry, material, layer, placed, name, length));
 
   const lights: Prop[] = [];
-  const warm = new Color(1, 0.8, 0.52);
-  const cool = new Color(0.82, 0.93, 1);
+  const warm = new Color(...LAMPLIGHT.median);
+  const cool = new Color(...LAMPLIGHT.verge);
   const twins: Prop[] = [];
   const singles: Prop[] = [];
   const lamps = Math.round(c.lap / c.lampSpacing);

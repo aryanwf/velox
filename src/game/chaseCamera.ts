@@ -43,11 +43,14 @@ const MOUNTED = {
 } as const;
 type Mounted = keyof typeof MOUNTED;
 
+/** Metres from the nose to the camera at the bumper. */
+export const NOSE = 0.05;
+
 /** Where the camera sits on a car, in its own space. */
 export function eyeOf(model: VehicleModelId, view: Mounted): Vec3 {
   const { length, height } = PLAYER_SPECS[model];
   if (view === 'hood') return [0, height + 0.04, -0.35];
-  if (view === 'bumper') return [0, 0.44, -length / 2 - 0.05];
+  if (view === 'bumper') return [0, 0.44, -length / 2 - NOSE];
   return (model in PLAYER_ATTACH ? PLAYER_ATTACH[model as keyof typeof PLAYER_ATTACH] : PLAYER_ATTACH.h7).cockpit;
 }
 const NEAR = 0.3;
@@ -62,6 +65,8 @@ export interface Looking {
   readonly yaw: number;
   readonly lift: number;
   readonly back: boolean;
+  /** Metres that the camera at the bumper goes back, from roomAtNose. */
+  readonly retreat?: number;
 }
 
 /** Metres between a car at `x` and the farthest place for a camera on one side of it, before the houses. */
@@ -99,7 +104,7 @@ function mount(ctx: GameContext, frame: FrameInfo, motion: CameraMotion, comfort
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);
   // Pressed into the seat on the throttle, forward on the brakes.
-  const [ex, ey, ez] = [eye[0], eye[1], eye[2] + 0.05 * feel.accel];
+  const [ex, ey, ez] = [eye[0], eye[1], eye[2] + 0.05 * feel.accel + (view === 'bumper' ? (looking.retreat ?? 0) : 0)];
   camera.position.set(
     x + ex * cos + ez * sin,
     ey + player.bob - Math.sin(player.pitch) * ez - Math.sin(player.roll) * ex + 0.35 * mix(motion.prevShake, motion.shake) * comfort.shake,
