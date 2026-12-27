@@ -78,6 +78,8 @@ export interface Difficulty {
   readonly id: string;
   readonly name: string;
   readonly summary: string;
+  /** How often the player may go back in time in one event; null is as often as wanted. */
+  readonly rewinds?: number | null;
 }
 
 /** What the player chooses before a race. Assists are in Preferences. */
@@ -197,6 +199,8 @@ export interface ResultsView {
   readonly place: { readonly now: number; readonly of: number } | null;
   /** The figure that decides the mode, shown large. */
   readonly headline: Figure;
+  /** How often the player went back in time. More than zero is never a best result. */
+  readonly rewinds?: number;
   /** Final order. Seconds are null for a car that did not finish. */
   readonly standings?: readonly (Entrant & { readonly seconds: number | null; readonly bestLap: number | null })[];
   readonly figures: readonly Figure[];
@@ -219,6 +223,8 @@ export interface CarOffer {
   readonly model: VehicleModelId;
   readonly name: string;
   readonly summary: string;
+  /** What it is for, in two or three words. */
+  readonly strength?: string | undefined;
   readonly stats: readonly CarStat[];
   readonly rating?: number | null;
   /** Null once owned. */

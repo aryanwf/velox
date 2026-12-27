@@ -1,7 +1,7 @@
 import type { Preferences } from '../core/preferences';
 import type { EventInfo, Figure, ModeInfo, ResultsView, UiActions, UiView } from '../core/ui';
 import { h, Ticks } from './dom';
-import { delta, figure, lapTime, ordinal, thousands } from './format';
+import { delta, figure, lapTime, ordinal, rewindsText, thousands } from './format';
 
 /** One full-screen menu. */
 export interface Screen {
@@ -122,10 +122,13 @@ export function pauseScreen(host: MenuHost): Screen {
     ...(host.has('settings') ? [item('Settings', () => host.show('settings'))] : []),
     end,
   );
-  return { el: h('section', { class: 'screen', 'aria-label': 'Paused' }, heading('Paused'), list),
+  const left = h('p', { class: 'note' });
+  return { el: h('section', { class: 'screen', 'aria-label': 'Paused' }, heading('Paused'), h('div', {}, left, list)),
     open() {
+      const { session } = host.view;
+      left.textContent = session?.rewind ? `${rewindsText(session.rewind.left)}${session.rewind.left === null ? '' : ' left'}` : '';
       // In a race this gives up the place.
-      end.firstElementChild!.textContent = host.view.session?.place ? 'Retire' : 'End run';
+      end.firstElementChild!.textContent = session?.place ? 'Retire' : 'End run';
     },
   };
 }
@@ -134,6 +137,7 @@ export function resultsScreen(host: MenuHost): Screen {
   const { actions } = host;
   const summary = h('div', { class: 'results' });
   const list = h('nav', { class: 'list' }, item('Drive again', () => actions.restart()), item('Title screen', () => actions.quit()));
+  const next = h('p', { class: 'note', 'data-next': '' });
   /** The winner's time, then the distance behind the winner. */
   const order = (r: ResultsView) => {
     const cars = r.standings ?? [];
@@ -177,14 +181,16 @@ export function resultsScreen(host: MenuHost): Screen {
       ...(placed ? [h('p', { class: 'note' }, r.title)] : []),
       heading(r.place && placed ? `${ordinal(r.place.now)} of ${r.place.of}` : r.title),
       // A trial without a finished lap has no time to show.
-      ...(r.headline.unit === 'seconds' && r.headline.value <= 0 ? [] : [h('p', { class: 'headline' }, h('small', {}, r.headline.label), h('span', {}, r.headline.unit === 'seconds' ? lapTime(r.headline.value) : figure(r.headline, units)), ...(r.headline.record ? [h('b', {}, 'New best')] : []))]),
+      ...(r.headline.unit === 'seconds' && r.headline.value <= 0 ? [] : [h('p', { class: 'headline' }, h('small', {}, r.headline.label), h('span', {}, r.headline.unit === 'seconds' ? lapTime(r.headline.value) : figure(r.headline, units)), ...(r.headline.record ? [h('b', {}, 'New best')] : []), ...(r.rewinds ? [h('em', {}, `With rewind, not a best ${r.headline.unit === 'seconds' ? 'time' : r.headline.unit === 'points' ? 'score' : 'result'}`)] : []))]),
       ...order(r),
       h('dl', {}, ...rows),
     );
+    const level = host.view.difficulties?.find((d) => d.id === r.nextDifficulty);
+    next.textContent = level ? `You won. Try ${level.name} next: ${level.summary.charAt(0).toLowerCase()}${level.summary.slice(1)}` : '';
     summary.toggleAttribute('data-race', race);
   };
   return {
-    el: h('section', { class: 'screen', 'aria-label': 'Results' }, summary, list),
+    el: h('section', { class: 'screen', 'aria-label': 'Results' }, summary, h('div', {}, next, list)),
     open: () => host.view.results && fill(host.view.results),
   };
 }
