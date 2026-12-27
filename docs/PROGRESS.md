@@ -4,7 +4,7 @@ Pictures from the game, newest first. Times are Indian time.
 
 ## Drift mode
 
-27 December 2026, 23:10, waiting for review
+27 December 2026, 23:10
 
 ![White sports car sliding through a wet city corner at night, with 223 drift points and the word Good top right](images/progress/drift-mode.webp)
 
