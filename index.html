@@ -4,7 +4,28 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Neon Street Racer</title>
-    <link rel="icon" href="data:," />
+    <meta name="description" content="Velox is a street racing game that runs in your browser, played with a keyboard or a gamepad." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2305070a'/%3E%3Cpath d='M4 11h24' stroke='%2363e6a5' stroke-width='3'/%3E%3Cpath d='M4 20h11M17 20h11' stroke='%2363e6a5' stroke-width='8' stroke-dasharray='2 1'/%3E%3C/svg%3E" />
+    <script>
+      // The game's own code did not arrive, as when a newer version was put online just as this page was opened. Before
+      // the module below, so that nothing can fail unheard. Later parts are handled by src/boot.ts.
+      addEventListener('error', (event) => {
+        if (!(event.target instanceof HTMLScriptElement)) return;
+        const tell = () => {
+          const boot = document.querySelector('#boot');
+          const status = boot.querySelector('[role="status"]');
+          boot.toggleAttribute('data-failed', true);
+          status.textContent = 'Velox could not be loaded. Check the connection and try again.';
+          const retry = document.createElement('button');
+          retry.className = 'item';
+          retry.textContent = 'Try again';
+          retry.addEventListener('click', () => location.reload());
+          status.after(retry);
+        };
+        if (document.readyState === 'loading') addEventListener('DOMContentLoaded', tell);
+        else tell();
+      }, true);
+    </script>
     <link rel="preload" href="/src/ui/assets/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #05070a; }
