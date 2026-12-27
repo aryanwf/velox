@@ -74,7 +74,7 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   laneSignal: { max: 1, reach: 512, reflect: true },
   exitDoor: { max: 1, reach: 512, reflect: true },
   sosPoint: { max: 1, reach: 512, reflect: true },
-  jetFan: { max: 1, reach: 256 },
+  jetFan: { max: 2, reach: 256 },
   parapet: { max: 32, reach: 384 },
   noiseWall: { max: 32, reach: 448, reflect: true },
   scaffold: { max: 48, reach: 256, reflect: true },
