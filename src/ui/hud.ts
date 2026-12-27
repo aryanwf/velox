@@ -4,7 +4,7 @@ import type { GameContext, SimState } from '../core/types';
 import type { SessionView, TyreView } from '../core/ui';
 import { Digits, Flag, h, Reading, Ticks } from './dom';
 import { clock, delta, lapTime, longDistance, speedUnit, speedValue, thousands } from './format';
-import { keyLabel, padLabel } from './labels';
+import { keyLabel, padLabel, VIEW_NAMES } from './labels';
 import { TrackMap } from './trackMap';
 import './hud.css';
 
@@ -157,6 +157,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   let bigText = '';
   let goUntil = 0;
   let shownPrompt = '';
+  let viewSeen = preferences.cameraView;
 
   const setBig = (text: string) => {
     if (text === bigText) return;
@@ -356,6 +357,10 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     update(sim, session, visible, onPad) {
       away.set(!visible);
       shown = visible;
+      if (preferences.cameraView !== viewSeen) {
+        viewSeen = preferences.cameraView;
+        if (visible && mode === 'full') announce(VIEW_NAMES[viewSeen]);
+      }
       if (!visible) return;
       speed.set(speedValue(sim.player.speed, preferences.units));
       if (mode !== 'full') return;

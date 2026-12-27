@@ -2,7 +2,7 @@ import type { FrameInfo, GameContext, VehiclesModule } from '../core/types';
 import type { GameUi, RaceSetup, SHIPPED } from '../core/ui';
 import { savePreferences, type Preferences } from '../core/preferences';
 import { Flag, h } from './dom';
-import { drivingHints, gearHints, keyLabel, padLabel } from './labels';
+import { drivingHints, gearHints, keyLabel, padLabel, viewHints } from './labels';
 import { Navigator } from './navigation';
 import { garageScreen } from './garage';
 import { depart, journey } from '../core/journey';
@@ -14,7 +14,8 @@ import { settingsScreen } from './settings';
 import './menu.css';
 
 const HINT_SECONDS = 9;
-type Hint = 'keys' | 'aids' | 'gears';
+type Hint = 'keys' | 'aids' | 'gears' | 'view';
+const HINTS = { keys: drivingHints, gears: gearHints, view: viewHints };
 
 export interface Menus {
   readonly open: boolean;
@@ -175,6 +176,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
     if (!preferences.hintSeen) {
       pending.push('keys');
       if (!manual && shipped.gearbox) pending.push('aids');
+      if (shipped.cameraViews && shipped.lookBack) pending.push('view');
     }
     if (manual && !preferences.gearHintSeen) pending.push('gears');
     if (pending.length === 0) return;
@@ -195,7 +197,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
       return;
     }
     drivingHint.replaceChildren(
-      ...(shownHint === 'gears' ? gearHints : drivingHints)(preferences.keys, preferences.pad, navigator.onPad).map(([keys, text]) => h('span', {}, ...keys.map((k) => h('kbd', {}, k)), text)),
+      ...HINTS[shownHint](preferences.keys, preferences.pad, navigator.onPad).map(([keys, text]) => h('span', {}, ...keys.map((k) => h('kbd', {}, k)), text)),
     );
   }
 
