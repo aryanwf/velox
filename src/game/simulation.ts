@@ -7,7 +7,7 @@ import { DEFAULT_ASSISTS, type AssistLevels } from './car/aids';
 import { FEWER_SUBSTEPS, type Car, type Surface } from './car/car';
 import { mixGround, type Patch } from './car/ground';
 import { enginePower, H7 } from './car/spec';
-import { type Body, type Contact } from './contact';
+import type { Body, Contact } from './contact';
 import type { Controls } from './controls';
 import { cornerSpeeds } from './cornerSpeeds';
 import { lanesOf, type Lanes } from './lanes';

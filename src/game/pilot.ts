@@ -127,7 +127,7 @@ export class Pilot {
     let wanted = Math.min(this.speed, pace);
     // Running wide in or after a bend: wait with the throttle until the car is back on its line.
     if (route.closed && Math.abs(line!.curvature(self.s - 8)) > 0.004) {
-      const wide = (this.lanesAt(self.s)[this.goal]! - self.x) * Math.sign(line!.curvature(self.s - 8));
+      const wide = (this.goalAt(self.s) - self.x) * Math.sign(line!.curvature(self.s - 8));
       wanted *= 1 - clamp((wide - 0.4) * 0.09, 0, 0.2);
     }
     // Last resort: something is right in front and the plan did not see it coming.
@@ -153,7 +153,7 @@ export class Pilot {
 
     const c = this.controls;
     const ahead = self.s + self.speed * (route.closed ? 0.2 : 0.12);
-    const off = (contact && Math.abs(lead) < 28 && lead !== 0 ? quarry.x : alone ? line!.offset(ahead) : this.lanesAt(ahead)[this.goal]!) - self.x;
+    const off = (contact && Math.abs(lead) < 28 && lead !== 0 ? quarry.x : alone ? line!.offset(ahead) : this.goalAt(ahead)) - self.x;
     // Sideways speed from which it can still stop in the lane.
     const sure = Math.sqrt(this.grip / 11.5);
     c.across = Math.sign(off) * Math.min((route.closed ? 3 : 6) * sure, Math.abs(off) * (route.closed ? 1.4 : 1.7) * sure * sure, Math.sqrt(0.5 * this.grip * sure * Math.abs(off)));
@@ -167,6 +167,12 @@ export class Pilot {
     c.throttle = clamp((wanted - self.speed) * 0.4 + 0.5, 0, 1);
     c.brake = clamp((self.speed - wanted - 1) * 0.3, 0, 1);
     return c;
+  }
+
+  /** Where the lane it is heading for lies at `s`. The plan may count on one that opens further on, or that ends before there. */
+  private goalAt(s: number): number {
+    const lanes = this.lanesAt(s);
+    return lanes[Math.min(this.goal, lanes.length - 1)]!;
   }
 
   private decide(self: Body, others: readonly Obstacle[]): void {
@@ -193,6 +199,8 @@ export class Pilot {
   /** Fewest lane changes that keep the car clear for the longest time at a given speed. */
   private plan(self: Body, others: readonly Obstacle[], speed: number): Plan {
     const lanes = this.lanesAt(self.s + 20);
+    // The lane it is heading for may end before there.
+    this.goal = Math.min(this.goal, lanes.length - 1);
     this.predict(self, others, speed);
     const { taken } = this;
     const here = nearestLane(lanes, self.x);
