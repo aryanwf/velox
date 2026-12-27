@@ -4,13 +4,14 @@ import { LAYER } from '../core/stages';
 import type { GameContext, SurfaceExtension } from '../core/types';
 import { around, bindZones, CITY_NOISE, LAMP_LIGHT } from './glsl';
 import { DASH } from './layout';
-import { roadExtension } from './road';
+import { roadExtension, type createRaceLine } from './road';
 import type { SurfaceTextures } from './surfaceTextures';
 
 /** Short enough for the road bend to look smooth, and a divisor of the chunk length. */
-const SEGMENT = 8;
+const SEGMENT = 2;
 /** The ground carries on under the buildings and into the side streets. */
 const OUTER = 60;
+const INNER = 26;
 
 class Strips {
   private readonly position: number[] = [];
@@ -84,7 +85,7 @@ const pavementExtension = (textures: SurfaceTextures): SurfaceExtension => ({
       '',
       `if (vNsrStraight.y > ${(ROAD.kerbHeight - 0.01).toFixed(2)}) {
         vec2 slabSlope = (slabDetail.rg * 2.0 - 1.0) * (1.0 - kerbStone);
-        normal = normalize((viewMatrix * vec4(slabSlope.y, 1.0, slabSlope.x, 0.0)).xyz);
+        normal = normalize((viewMatrix * vec4(nsrAlongRoad(vec3(slabSlope.y, 1.0, slabSlope.x)), 0.0)).xyz);
       }`,
     );
     shader.fragmentShader = `uniform float uNight;\nuniform sampler2D uPavementAlbedo;\nuniform sampler2D uPavementDetail;\n${CITY_NOISE}\n${LAMP_LIGHT}\n${fragment}`;
@@ -92,7 +93,7 @@ const pavementExtension = (textures: SurfaceTextures): SurfaceExtension => ({
 });
 
 /** Road, markings and pavement in one piece that moves on a chunk at a time with the player. */
-export function createGround(ctx: GameContext, chunks: number, textures: SurfaceTextures): (z: number) => void {
+export function createGround(ctx: GameContext, chunks: number, textures: SurfaceTextures, line: ReturnType<typeof createRaceLine>): (z: number) => void {
   const { surfaces, stageMaterials } = ctx;
   const length = chunks * CHUNK_LENGTH;
   const group = new Group();
@@ -114,15 +115,18 @@ export function createGround(ctx: GameContext, chunks: number, textures: Surface
   add(road, {
     flat: surfaces.flat(0x454f5e),
     clay: surfaces.standard({ color: 0x454c56, roughness: 0.95 }, 'none'),
-    pbr: surfaces.standard({ roughness: 1 }, 'road', roadExtension(textures)),
+    pbr: surfaces.standard({ roughness: 1 }, 'road', roadExtension(textures, line)),
   });
 
   const walk = new Strips();
   const { halfWidth: kerb, kerbHeight: top } = ROAD;
-  walk.run(-OUTER, top, -kerb - 0.02, top, length);
+  // Behind the buildings it falls away, so that it never covers another part of the track.
+  walk.run(-OUTER, -1.5, -INNER, top, length);
+  walk.run(-INNER, top, -kerb - 0.02, top, length);
   walk.run(-kerb - 0.02, top, -kerb, 0, length);
   walk.run(kerb, 0, kerb + 0.02, top, length);
-  walk.run(kerb + 0.02, top, OUTER, top, length);
+  walk.run(kerb + 0.02, top, INNER, top, length);
+  walk.run(INNER, top, OUTER, -1.5, length);
   add(walk, {
     flat: surfaces.flat(0x6b7288),
     clay: surfaces.standard({ color: 0x6a7078, roughness: 0.95 }, 'none'),

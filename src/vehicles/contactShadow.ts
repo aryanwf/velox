@@ -27,6 +27,7 @@ export function createContactShadow(ctx: GameContext, spec: VehicleSpec): Mesh {
 
   const material = ctx.surfaces.bend(
     new MeshBasicMaterial({ color: 0x000000, map: new CanvasTexture(canvas), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+    'fixed',
   );
   const mesh = new Mesh(new PlaneGeometry(width, length).rotateX(-Math.PI / 2), material);
   mesh.layers.set(LAYER.DETAIL_NO_REFLECT);

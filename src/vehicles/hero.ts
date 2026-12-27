@@ -2,6 +2,7 @@ import { Color, Group, type Matrix4, Mesh, Vector3, type IUniform, type Object3D
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LAYER } from '../core/stages';
+import { trackPoint } from '../core/track';
 import type { AttachPoint, GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type PartSlot, type VehicleConfig } from '../core/vehicleConfig';
 import { HERO_ATTACH, HERO_SPEC } from '../core/vehicleSpecs';
@@ -9,6 +10,7 @@ import modelUrl from './assets/h7.glb?url';
 import { createContactShadow } from './contactShadow';
 import { createDecalAtlas } from './heroDecals';
 import { createHeroMaterials } from './heroMaterial';
+import { standOnRoad } from './stance';
 
 // Loaded before createVehicles runs, so a frozen screenshot never misses the car.
 const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl);
@@ -61,6 +63,7 @@ export function createHero(ctx: GameContext): Hero {
     steering.position.copy(marker.position);
     steering.quaternion.copy(marker.quaternion);
   }
+  const road = trackPoint();
   const column = new Group();
   steering.add(column);
   group.add(steering);
@@ -131,13 +134,15 @@ export function createHero(ctx: GameContext): Hero {
     },
     applyConfig,
     attachPoint(name, out) {
-      return out.fromArray(HERO_ATTACH[name]).applyEuler(group.rotation).add(group.position);
+      return out.fromArray(HERO_ATTACH[name]).applyQuaternion(group.quaternion).add(group.position);
     },
     update(player, x, z, yaw, s) {
-      group.position.set(x, player.bob, z);
-      group.rotation.set(player.pitch, yaw, -player.roll, 'YXZ');
+      const { grade, bank } = ctx.track.sample(s, road);
+      standOnRoad(group, x, z, grade, bank, { yaw, pitch: player.pitch, roll: player.roll, bob: player.bob });
       // Stays flat on the ground whatever the body does.
       shadow.position.y = 0.012 - player.bob;
+      // On the street, render draws the shade under every car.
+      shadow.visible = materials.uniforms.uStudio.value > 0.5;
       shadow.rotation.set(-player.pitch, 0, player.roll);
       group.updateMatrixWorld();
       materials.uniforms.uCarInverse.value.copy(group.matrixWorld).invert();
@@ -154,7 +159,8 @@ export function createHero(ctx: GameContext): Hero {
         const side = position[0] < 0 ? -1 : 1;
         hub.position.y = position[1] + travel;
         hub.rotation.set(0, -steer, -side * (wheel?.camber ?? -0.018), 'YXZ');
-        spinner.rotation.set(-side * (spin % (2 * Math.PI)), side < 0 ? Math.PI : 0, 0, 'XYZ');
+        // Turns about the axle of the hub, which points right on both sides, so the sign is the same.
+        spinner.rotation.set(-(spin % (2 * Math.PI)), side < 0 ? Math.PI : 0, 0, 'XYZ');
         heat = Math.max(heat, wheel?.brakeHeat ?? 0);
       });
       column.rotation.z = -(player.wheels?.[0]?.steer ?? player.podSteer) * 7;
@@ -165,7 +171,7 @@ export function createHero(ctx: GameContext): Hero {
       uBrakeHeat.value = heat;
       uDamage.value = player.damage;
       wash.intensity = 9 * player.brake;
-      wash.position.set(x, 0.75, z + 3.1);
+      wash.position.set(x, group.position.y + 0.75, z + 3.1);
     },
   };
 }

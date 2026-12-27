@@ -5,7 +5,7 @@ const KEYS: Readonly<Record<string, string>> = {
   ShiftLeft: 'Shift', ShiftRight: 'Right Shift', ControlLeft: 'Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Alt', AltRight: 'Right Alt',
   Backspace: 'Backspace', Tab: 'Tab', CapsLock: 'Caps Lock',
 };
-const XBOX = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick', 'Right stick', 'Up', 'Down', 'Left', 'Right', 'Guide'];
+const XBOX = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick press', 'Right stick press', 'Up', 'Down', 'Left', 'Right', 'Guide'];
 const PLAYSTATION = ['Cross', 'Circle', 'Square', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right', 'PS'];
 
 type LayoutMap = { get(code: string): string | undefined };
@@ -33,16 +33,14 @@ export function drivingHints(keys: KeyBindings, pad: PadBindings, onPad: boolean
         [['Left stick'], 'Steer'],
         [[padLabel(pad.throttle)], 'Accelerate'],
         [[padLabel(pad.brake)], 'Brake'],
-        [[padLabel(pad.boost)], 'Boost'],
-        [[padLabel(pad.handbrake)], 'Slide'],
+        [[padLabel(pad.handbrake)], 'Handbrake'],
         [[padLabel(pad.recover)], 'Reset car'],
       ]
     : [
         [[key('left'), key('right')], 'Steer'],
         [[key('throttle')], 'Accelerate'],
         [[key('brake')], 'Brake'],
-        [[key('boost')], 'Boost'],
-        [[key('handbrake')], 'Slide'],
+        [[key('handbrake')], 'Handbrake'],
         [[key('recover')], 'Reset car'],
       ];
 }

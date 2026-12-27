@@ -23,7 +23,7 @@ const FINISH: Record<PaintFinish, [number, number, number, number]> = {
 const FIXED: Partial<Record<Zone, [color: number, ...surface: [number, number, number, number]]>> = {
   metal: [0x35383b, 0.45, 0.85, 0, 0],
   steel: [0x5e5f5e, 0.36, 1, 0, 0],
-  rubber: [0x1d1e20, 0.62, 0, 0.12, 0],
+  rubber: [0x232527, 0.62, 0, 0.12, 0],
   rust: [0x5a2c14, 0.9, 0.2, 0, 0],
   interior: [0x1c1a18, 0.8, 0, 0, 0],
   plate: [0xb4bba8, 0.5, 0, 0.2, 0],
@@ -344,17 +344,22 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   }
   vec3 mirrored = reflect(-toEye, coatNormal);
   float open_ = ao * ao;
-  float coat = max(carSurface.z, uWetness * (1.0 - uStudio) * 0.6 * (1.0 - 0.5 * dirt) * (zone == 6 || zone == ${ZONES.indexOf('interior')} || zone == ${ZONES.indexOf('leather')} ? 0.0 : 1.0));
+  float coat = max(carSurface.z, uWetness * (1.0 - uStudio) * 0.6 * (1.0 - 0.5 * dirt) * (zone == 6 ? 0.55 : zone == ${ZONES.indexOf('interior')} || zone == ${ZONES.indexOf('leather')} ? 0.0 : 1.0));
   // A worn, satin surface scatters most of the sheen at shallow angles.
   float grazing = pow(1.0 - clamp(dot(coatNormal, toEye), 0.0, 1.0), 5.0) * mix(0.12, 0.8, coat * coat);
   vec3 base = streetReflection(vNsrStraight, reflect(-toEye, worldNormal), roughnessFactor, uNight);
   vec3 f0 = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor);
   reflectedLight.indirectSpecular += base * (f0 + (1.0 - f0) * grazing * (1.0 - roughnessFactor)) * open_ * (1.0 - 0.5 * roughnessFactor);
   vec3 lacquer = streetReflection(vNsrStraight, mirrored, 0.02 + 0.10 * (1.0 - coat), uNight);
-  reflectedLight.indirectSpecular += lacquer * coat * (mix(0.05 + 0.08 * uWetness, 0.10, uStudio) + 0.87 * grazing) * open_;
+  reflectedLight.indirectSpecular += lacquer * coat * (mix(0.05 + 0.16 * uWetness, 0.10, uStudio) + 0.87 * grazing) * open_;
+  // Wet rubber catches the street on its shoulders, which keeps the tyres apart from the shade they stand in.
+  if (zone == 6) {
+    float shoulder = pow(1.0 - abs(dot(smoothNormal, toEye)), 2.0);
+    reflectedLight.indirectSpecular += vec3(0.95, 0.86, 0.72) * (0.02 + 0.22 * shoulder) * (0.4 + 0.6 * uWetness) * uNight * (1.0 - uStudio);
+  }
   // Light from the street as a whole, so the car never sinks into the dark.
   vec3 around = streetReflection(vNsrStraight, normalize(worldNormal + vec3(0.0, 0.25, 0.0)), 1.0, uNight);
-  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * mix(mix(0.10, 0.35, smoothstep(0.15, 0.85, vPlace.y)), 0.25, uStudio);
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * mix(mix(0.10, 0.35, smoothstep(0.15, 0.85, vPlace.y)) * (zone == 6 ? 5.0 : 1.0), 0.25, uStudio);
   // Soft key from above and behind, as if the street behind the camera lit the car.
   float key = pow(clamp(dot(worldNormal, vec3(0.10, 0.93, 0.35)) * 0.72 + 0.28, 0.0, 1.0), 1.7) * smoothstep(-0.35, 0.92, vPlace.y);
   if (uStudio > 0.5) reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * roomLight(vPlace, worldNormal) * mix(ao, 1.0, 0.15);
@@ -362,11 +367,11 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   vec2 toBar = vec2(max(abs(vPlace.x) - 0.85, 0.0), length(vec2(vPlace.y - 0.79, vPlace.z - 2.27)));
   reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[8] * uZoneLight[0] * 0.055 * exp(-dot(toBar, toBar) * 90.0);
   // What the wet road throws back up: without it tyres and valance are a black hole behind the lamps.
-  vec3 bounce = vec3(0.95, 0.80, 0.58) * (0.16 + 0.10 * uWetness) * (0.65 - 0.35 * worldNormal.y) * smoothstep(0.75, 0.05, vPlace.y);
+  vec3 bounce = vec3(0.95, 0.80, 0.58) * (0.10 + 0.06 * uWetness) * (0.65 - 0.35 * worldNormal.y) * smoothstep(0.75, 0.05, vPlace.y);
   vec3 toLamp = vec3(clamp(vPlace.x, -0.8, 0.8), 0.76, 2.36) - vPlace;
   float lampAt = dot(toLamp, toLamp) + 0.06;
   bounce += uZoneColor[8] * uZoneLight[0] * 0.022 * max(dot(worldNormal, toLamp) / sqrt(lampAt) + 0.35, 0.0) / lampAt * smoothstep(0.6, 1.4, vPlace.z);
-  reflectedLight.directDiffuse += (diffuseColor.rgb + (zone == 6 ? 0.035 : 0.0)) * bounce * mix(0.4, 1.0, ao) * uNight * (1.0 - uStudio);
+  reflectedLight.directDiffuse += diffuseColor.rgb * bounce * mix(0.4, 1.0, ao) * uNight * (1.0 - uStudio);
   // Underglow, if the owner fitted any.
   reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[10] * 1.2 * smoothstep(0.45, 0.05, vPlace.y) * (0.6 - 0.4 * worldNormal.y);
   reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * vec3(1.0, 0.95, 0.84) * key * ao * 0.52 * uNight * (1.0 - uStudio);
@@ -408,7 +413,7 @@ const glassExtension = (uStudio: IUniform<number>): SurfaceExtension => ({
           vec3 n = normalize(vStreetNormal) * (gl_FrontFacing ? 1.0 : -1.0);
           float fresnel = 0.13 + 0.87 * pow(1.0 - clamp(dot(n, toEye), 0.0, 1.0), 5.0);
           vec3 seen = streetReflection(vNsrStraight, reflect(-toEye, n), 0.01, uNight);
-          outgoingLight = outgoingLight * 0.4 + min(seen * fresnel * 1.5, vec3(uStudio > 0.5 ? 0.16 : 4.0));
+          outgoingLight = outgoingLight * 0.4 + min(seen * fresnel * 2.2, vec3(uStudio > 0.5 ? 0.16 : 4.0));
           diffuseColor.a = clamp(opacity + fresnel, 0.0, 1.0);
         }
         #include <opaque_fragment>`,
@@ -438,13 +443,14 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
     uLivery: { value: 0 },
     uDecals: { value: decals },
   };
-  const body = ctx.surfaces.standard({ roughness: 1, metalness: 0, side: DoubleSide }, 'surface', extension(uniforms, false));
+  const body = ctx.surfaces.standard({ roughness: 1, metalness: 0, side: DoubleSide }, 'surface', extension(uniforms, false), 'fixed');
   const ink = ctx.surfaces.standard(
     { roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 },
     'surface',
     extension(uniforms, true),
+    'fixed',
   );
-  const glass = ctx.surfaces.standard({ roughness: 0.05, transparent: true, opacity: 0.8, depthWrite: false }, 'none', glassExtension(uniforms.uStudio));
+  const glass = ctx.surfaces.standard({ roughness: 0.05, transparent: true, opacity: 0.8, depthWrite: false }, 'none', glassExtension(uniforms.uStudio), 'fixed');
   const zoneColor = (zone: Zone) => uniforms.uZoneColor.value[ZONES.indexOf(zone)]!;
 
   return {
