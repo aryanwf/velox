@@ -3,7 +3,8 @@ import { KEY_ACTIONS, PAD_ACTIONS, type KeyAction, type KeyBindings, type PadAct
 /**
  * Puts a key on an action. A key does one thing only: whoever had it gets the key that was replaced,
  * or loses its spare. No action in use ever ends up without a key: the one that would is returned, and nothing changes.
- * `unused` are the actions that do nothing yet; they simply lose the key, and so does the frame rate, which the settings can show as well.
+ * `unused` are the actions that do nothing yet; they simply lose the key, and so do the frame rate and the next track,
+ * which the settings and the pause menu offer as well.
  */
 export function bindKey(keys: KeyBindings, action: KeyAction, slot: 0 | 1, code: string, unused: readonly KeyAction[] = []): KeyAction | null {
   const mine = keys[action];
@@ -18,7 +19,7 @@ export function bindKey(keys: KeyBindings, action: KeyAction, slot: 0 | 1, code:
     const at = keys[other].indexOf(code);
     if (at < 0) continue;
     if (replaced !== undefined && !unused.includes(other)) keys[other][at] = replaced;
-    else if (keys[other].length > 1 || unused.includes(other) || other === 'frameRate') keys[other].splice(at, 1);
+    else if (keys[other].length > 1 || unused.includes(other) || other === 'frameRate' || other === 'nextTrack') keys[other].splice(at, 1);
     else return other;
   }
   mine[Math.min(slot, mine.length)] = code;
