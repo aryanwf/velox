@@ -2,6 +2,12 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Less work for every frame
+
+28 December 2026, 00:36
+
+The game now sends the graphics card only the tyre tracks and car data that changed, and no longer works out what is hidden; the picture is the same, and the gain in speed has not been measured on a real graphics card.
+
 ## A one-click speed test
 
 27 December 2026, 23:50

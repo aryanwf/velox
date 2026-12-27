@@ -164,6 +164,8 @@ Render       render.render(frame)
 - Animate from `frame.time`. `frame.dt` is 0 when frozen and can be many seconds after `stepTo`, so do not integrate with it.
 - **Never use `Math.random()`, `Date` or `performance.now()`** for anything visible. Use `ctx.rng.fork('my-label', index)`: a fork does not depend on how often other code drew numbers.
 - `frame.time` keeps running while the game is paused, so rain goes on falling. `sim.time` stops.
+- **Hidden objects get no matrices.** Render works out those of what is shown, once, just before drawing (`render/shownMatrices.ts`). Set `visible` before `render.render`, and call `updateWorldMatrix(true, false)` before you read the matrix of an object that may be hidden.
+- **Instance data that is rewritten every frame** is written through `vehicles/trackedAttribute.ts`, which sends only what changed. Setting `needsUpdate` for only the values of this frame would lose older ones of a mesh that was not drawn.
 
 ## Building the world
 
@@ -234,7 +236,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 
 ## Tyre tracks
 
-`uTyreTracks` remembers where every car's tyres went, over 20 m across and 128 m along the road. In a standard surface, `nsrTracks(vNsrStraight.xz)` returns the depth pressed into snow, the place across the tyre, rubber from sliding, and water pushed aside, each 0..1. What a tyre leaves depends on `track.surface().kind`. The city road already uses rubber and water. Do not draw tracks yourself.
+`uTyreTracks` remembers where every car's tyres went, over 20 m across and 128 m along the road. In a standard surface, `nsrTracks(vNsrStraight.xz)` returns the depth pressed into snow, the place across the tyre, rubber from sliding, and water pushed aside, each 0..1. What a tyre leaves depends on `track.surface().kind`. The city road already uses rubber and water. Do not draw tracks yourself. Only the rows of the picture that changed are sent to the graphics card, so code in `render/tyreTracks.ts` that writes a row has to mark it.
 
 ## Reflections and wetness
 
