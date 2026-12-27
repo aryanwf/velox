@@ -155,7 +155,10 @@ export function resultsScreen(host: MenuHost): Screen {
   const fill = (r: ResultsView) => {
     const { units } = host.preferences;
     const row = (f: Figure) => h('div', {}, h('dt', {}, f.label), h('dd', {}, figure(f, units)));
-    const rows = [...r.figures, ...r.rewards.filter((f) => f.unit === 'credits')].map(row);
+    const race = (r.standings?.length ?? 0) > 0;
+    // The table has the times already, and beside it only what happened is worth a line.
+    const figures = race ? r.figures.filter((f) => f.unit !== 'seconds' && f.value !== 0) : r.figures;
+    const rows = [...figures, ...r.rewards.filter((f) => f.unit === 'credits')].map(row);
     const paid = r.rewards.filter((f) => f.unit === 'credits');
     if (paid.length > 1) {
       const value = paid.reduce((sum, f) => sum + f.value, 0);
@@ -178,7 +181,7 @@ export function resultsScreen(host: MenuHost): Screen {
       ...order(r),
       h('dl', {}, ...rows),
     );
-    summary.toggleAttribute('data-race', (r.standings?.length ?? 0) > 0);
+    summary.toggleAttribute('data-race', race);
   };
   return {
     el: h('section', { class: 'screen', 'aria-label': 'Results' }, summary, list),

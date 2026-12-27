@@ -314,3 +314,5 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
 }
 /* Touch and small windows: larger targets, no key hints. */
 @media (pointer: coarse) { .hints { display: none; } .item { padding-block: calc(13 * var(--u)); } }
+/* Beside the table of a race there is no height left for one long list. */
+@media (orientation: landscape) { .results[data-race] dl { columns: 2; column-gap: var(--s4); } .results[data-race] dl > div { break-inside: avoid; } }
