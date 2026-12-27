@@ -286,12 +286,12 @@ export class SnowSpray {
           float rim = max(1.0 - dot(vCorner, vCorner), 0.0);
           float wisp = powder(vCorner * 2.6 + vLook.xy * 9.0);
           // Torn from the rim inwards, so that no two puffs have the same outline.
-          float shape = smoothstep(0.0, 0.8, rim) * smoothstep(0.62, 0.95, wisp + 0.55 * rim);
+          float shape = smoothstep(0.0, 1.0, rim) * smoothstep(0.45, 1.1, wisp + 0.5 * rim);
           // Billows are bright on the side of the sun and dim behind.
           vec2 toSun = (mat3(viewMatrix) * uSunDirection).xy;
           float side = clamp(0.75 + 0.45 * dot(vCorner, toSun) + 1.1 * (wisp - 0.5), 0.3, 1.4);
           // The thin edge of a cloud passes more light than its middle.
-          gl_FragColor = vec4(0.9 * (vSky * 1.1 + vSun * sunlit() * side * (1.25 - 0.5 * rim)), 0.75 * (1.0 - exp(-1.5 * shape * vAlpha)) * softness(0.4));
+          gl_FragColor = vec4(0.9 * (vSky * 1.1 + vSun * sunlit() * side * (1.25 - 0.5 * rim)), 0.7 * (1.0 - exp(-1.9 * shape * vAlpha)) * softness(0.4));
         }
       `,
     });
