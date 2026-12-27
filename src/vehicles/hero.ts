@@ -48,6 +48,7 @@ export function createHero(ctx: GameContext): Hero {
   for (const shadow of Object.values(shadows)) shadow.userData['cold'] = true;
 
   let config = defaultVehicleConfig();
+  let shapes = '';
   const applyConfig = (next: VehicleConfig) => {
     config = structuredClone(next);
     const id = builtModel(config.model);
@@ -67,7 +68,10 @@ export function createHero(ctx: GameContext): Hero {
     cockpit.choose(id, attach.cockpit);
     atlas.draw(config);
     car.choose(config);
-    ctx.bus.emit('scene:changed', {});
+    // Paint and lettering need no new shapes.
+    const fitted = `${id} ${Object.values(config.parts).join(' ')}`;
+    if (fitted !== shapes) ctx.bus.emit('scene:changed', {});
+    shapes = fitted;
   };
   applyConfig(config);
 
