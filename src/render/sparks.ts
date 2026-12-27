@@ -123,6 +123,7 @@ export function createSparks(ctx: GameContext, particles: Particles): (frame: Fr
   let pending = 0;
   let latest = -1000;
   let written = false;
+  let seen = 0;
   let sim: FrameInfo['sim'] | null = null;
 
   /** `burst` is 0 for scraping and up to 1 for a hard hit. */
@@ -163,6 +164,16 @@ export function createSparks(ctx: GameContext, particles: Particles): (frame: Fr
 
   return (frame) => {
     sim = frame.sim;
+    // A new run, a replay or a rewind puts time back. What flew off later has not happened, and must not return.
+    if (sim.time < seen) {
+      latest = -1000;
+      for (let i = 3; i < born.length; i += 4) {
+        if (born[i]! > sim.time + 0.001) born[i] = -1000;
+        else latest = Math.max(latest, born[i]!);
+      }
+      written = true;
+    }
+    seen = sim.time;
     uNow.value = sim.time;
     uShutter.value = shutterAt(frame, ctx.settings.motionBlur);
     // Nothing is drawn while none glows. Time also runs backwards, when a replay starts or the player rewinds.

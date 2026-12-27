@@ -50,4 +50,13 @@ describe('sparks', () => {
     touch(12, 0);
     expect(at(2.1)).toBeGreaterThan(0);
   });
+
+  it('do not come back when a new run reaches the time of an old contact', () => {
+    const { at, touch } = scene();
+    at(10);
+    touch(12, 0);
+    at(10.1);
+    at(0);
+    expect(at(10.1)).toBe(0);
+  });
 });
