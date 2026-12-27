@@ -60,8 +60,13 @@ export function createFrameRate(
   document.addEventListener('visibilitychange', () => meter.skip());
   // Not in the capture phase: a key that is being bound in the settings never gets here.
   window.addEventListener('keydown', (e) => {
-    const next = frameRateAfter(preferences.frameRate, e, preferences.keys.frameRate);
-    if (next === null || away() || (e.target as Element | null)?.closest?.('input, select, textarea')) return;
+    const target = e.target as Element | null;
+    if (away() || target?.closest?.('input, select, textarea')) return;
+    const keys = preferences.keys.frameRate;
+    const next = frameRateAfter(preferences.frameRate, e, keys);
+    // A key such as F3 or F5 is not to reach the browser too, even when held; Enter and Space still press a focused button.
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && keys.includes(e.code) && !target?.closest?.('button')) e.preventDefault();
+    if (next === null) return;
     preferences.frameRate = next;
     savePreferences(preferences);
     document.dispatchEvent(new Event(FRAME_RATE_CHANGED));
