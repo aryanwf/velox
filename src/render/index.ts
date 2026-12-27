@@ -32,7 +32,7 @@ import { STAGE_LOOKS } from './looks';
 import { MapShadows } from './mapShadows';
 import { Particles } from './particles';
 import { Pipeline } from './pipeline';
-import { BASE_SCALE, QUALITY_PRESETS } from './quality';
+import { BASE_SCALE, FULL_PIXELS, QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
 import { createSky, type CitySky } from './sky';
 import { createSnowfall } from './snowfall';
@@ -143,7 +143,9 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   /** Sizes everything but the canvas. */
   function sizeTargets(): void {
     const canvasSize = renderer.getDrawingBufferSize(new Vector2());
-    const scale = BASE_SCALE[quality.name] * (ctx?.settings.dynamicResolution === false ? 1 : governor.scale);
+    // Drawing larger than the canvas is only worth it on a small one.
+    const spare = Math.max(1, Math.sqrt(FULL_PIXELS[quality.name] / (canvasSize.x * canvasSize.y)));
+    const scale = Math.min(BASE_SCALE[quality.name], spare) * (ctx?.settings.dynamicResolution === false ? 1 : governor.scale);
     const size = uniforms.uResolution.value;
     size.set(Math.max(1, Math.round(canvasSize.x * scale)), Math.max(1, Math.round(canvasSize.y * scale)));
     pipeline?.resize(size.x, size.y, canvasSize.x, canvasSize.y);
@@ -272,7 +274,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     },
 
     resize(width, height) {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.pixelRatioCap));
+      const enough = Math.max(1, Math.sqrt(FULL_PIXELS[quality.name] / (width * height)));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, enough));
       renderer.setSize(width, height, false);
       sizeTargets();
       if (ctx) {

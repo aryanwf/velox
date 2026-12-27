@@ -4,7 +4,7 @@ import { lerpState, type FrameInfo, type GameContext } from '../core/types';
 import { PROBE_EVERY } from './quality';
 import type { StreetUniforms } from './surfaces';
 
-const SIZES = { low: 64, medium: 128, high: 256, ultra: 256 } as const;
+const SIZES = { low: 64, medium: 128, high: 256, ultra: 512 } as const;
 /** Height at which the street is captured: that of a car's shoulder line. */
 const EYE = 1.1;
 
