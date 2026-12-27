@@ -27,13 +27,13 @@ vec3 paintLight = vec3(0.0);
     float row = abs(fract(h / 0.62) - 0.5) * 0.62;
     paint *= 1.0 - 0.28 * close_ * smoothstep(0.022, 0.0, row);
     // Flaked paint, rust that ran down from the gallery, dirt above the footing.
-    paint = mix(paint, vec3(0.21, 0.20, 0.19), 0.7 * smoothstep(0.66, 0.74, blotch * 0.62 + grain * 0.38));
+    paint = mix(paint, vec3(0.21, 0.20, 0.19), 0.55 * close_ * smoothstep(0.74, 0.80, blotch * 0.5 + grain * 0.5));
     paint = mix(paint, vec3(0.16, 0.065, 0.028), 0.55 * smoothstep(13.5, 18.0, h) * smoothstep(0.58, 0.85, streak));
     paint *= mix(0.72, 1.0, smoothstep(3.0, 5.5, h + 1.5 * blotch));
     // Snow and frost blown against the windward side.
-    float wind = dot(around, vec2(-0.62, 0.78));
-    float frost = smoothstep(0.42, 0.95, wind * 0.72 + (blotch - 0.5) * 0.8 + (grain - 0.5) * 0.35 + 0.12);
-    diffuseColor.rgb = mix(paint, vec3(0.80, 0.84, 0.90), 0.82 * frost);
+    float wind = dot(around, vec2(-0.88, -0.48));
+    float frost = smoothstep(0.35, 1.05, wind + (streak - 0.5) * 0.22 + (grain - 0.5) * 0.25);
+    diffuseColor.rgb = mix(paint, vec3(0.78, 0.82, 0.88), 0.75 * frost);
     paintRough = mix(0.72, 0.92, frost);
   } else if (vZone > 0.65) {
     // Overlapping boards, each with a tone of its own and a shadow under its edge.
