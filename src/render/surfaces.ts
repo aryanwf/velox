@@ -349,12 +349,17 @@ const VEHICLE_LIGHT = /* glsl */ `
       }
     }
     float behind = local.y - shine.y;
-    if (behind > -0.4 && behind < 14.0) {
+    // Tail lamps reach a few metres, brake lights further.
+    float reach = 4.5 + 6.5 * shine.w;
+    if (behind > 0.0 && behind < reach) {
       float across = max(abs(local.x) - shine.x * 0.8, 0.0);
-      vec3 l = vec3(0.0, 0.8 - vNsrWorld.y + uCarGround[i], -behind - 0.2);
+      vec3 l = vec3(0.0, 0.8 - vNsrWorld.y + uCarGround[i], -behind);
       l = vec3(-sign(local.x) * across * place.w + l.z * place.z, l.y, sign(local.x) * across * place.z + l.z * place.w);
       float facing = max(dot(normal, normalize(mat3(viewMatrix) * l)), 0.0);
-      nsrSum += vec3(1.0, 0.09, 0.03) * shine.w * facing * 26.0 / (dot(l, l) + 0.6) * smoothstep(14.0, 5.0, behind) * smoothstep(-0.4, 0.3, behind);
+      // The lamps look backwards: nothing straight below or beside them, so the light starts softly at the bumper.
+      float r2 = dot(l, l) + across * across * 0.5;
+      float lobe = behind * behind / r2;
+      nsrSum += vec3(1.0, 0.09, 0.03) * shine.w * facing * lobe * 60.0 / (r2 + 0.6) * smoothstep(reach, reach * 0.3, behind);
     }
   }
   reflectedLight.directDiffuse += nsrSum * BRDF_Lambert(diffuseColor.rgb);

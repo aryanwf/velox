@@ -142,6 +142,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   let probe: StreetProbe | null = null;
   const governor = new ResolutionGovernor();
   let lastFrame = Number.NaN;
+  let adaptive = true;
   let warm = false;
 
   /** Sizes everything but the canvas. */
@@ -160,6 +161,11 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     const now = performance.now();
     const ms = now - lastFrame;
     lastFrame = now;
+    // Switched off or on in the menu: a lowered picture gets its full size back at once.
+    if (ctx!.settings.dynamicResolution !== adaptive) {
+      adaptive = ctx!.settings.dynamicResolution;
+      sizeTargets();
+    }
     // Frozen pictures always have full resolution.
     if (frame.dt <= 0 || ctx!.params.t !== null || !ctx!.settings.dynamicResolution || Number.isNaN(ms)) return;
     if (governor.frame(ms)) sizeTargets();

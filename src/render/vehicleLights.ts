@@ -3,6 +3,8 @@ import type { VehicleBoxes } from './vehicleBoxes';
 
 /** Vehicles whose lights fall on the road: the player and the nearest others. */
 export const LIT_VEHICLES = 6;
+/** Tail lamps as a share of full brake lights. */
+const TAIL = 0.07;
 
 /** Headlight pools and the red glow behind each car, computed in the surface shaders. Real lights are too few for this. */
 export class VehicleLights {
@@ -22,6 +24,8 @@ export class VehicleLights {
     for (let i = 1; i < boxes.count; i++) if (boxes.states[i] && boxes.place[i]!.y - from.y < 30) order.push(i);
     const gap = (i: number) => Math.abs(boxes.place[i]!.y - from.y + 12);
     order.sort((a, b) => gap(a) - gap(b));
+    // Tail lamps only tint the road; the brake lights are what one notices.
+    const tail = (brake: number) => TAIL + (1 - TAIL) * brake * brake * (3 - 2 * brake);
     for (let slot = 0; slot < LIT_VEHICLES; slot++) {
       const i = slot === 0 ? 0 : (order[slot - 1] ?? -1);
       if (i < 0) {
@@ -34,7 +38,7 @@ export class VehicleLights {
       const near = i === 0 ? 1 : Math.min(1, Math.max(0, (90 - gap(i)) / 30));
       this.place[slot]!.copy(boxes.place[i]!);
       this.ground[slot] = boxes.groundY[i]!;
-      this.shine[slot]!.set(x, z, (i === 0 ? 1 : 0.55) * near, (0.22 + 0.78 * v.brake) * near);
+      this.shine[slot]!.set(x, z, (i === 0 ? 1 : 0.55) * near, tail(Math.min(1, Math.max(0, v.brake))) * near);
     }
   }
 }
