@@ -1,3 +1,4 @@
+import { COCKPIT_HEAD, COCKPIT_MIRRORS, COCKPIT_VERTEX_HEAD, cockpitPaint, cockpitUniforms, cockpitVertex, type CockpitUniforms } from './cockpit';
 import { Color, DoubleSide, Matrix4, Vector3, Vector4, type IUniform, type MeshStandardMaterial, type Texture } from 'three';
 import type { GameContext, SurfaceExtension } from '../core/types';
 import { LIVERIES, type PaintFinish, type VehicleConfig } from '../core/vehicleConfig';
@@ -65,7 +66,7 @@ export function paintZones(config: VehicleConfig, set: (zone: number, color: Col
 
 const H7_TAIL = new Vector3(0.85, 0.79, 2.27);
 
-export interface HeroUniforms {
+export interface HeroUniforms extends CockpitUniforms {
   readonly uZoneColor: IUniform<Color[]>;
   readonly uZoneSurface: IUniform<Vector4[]>;
   /** Brightness of tail, amber, glow, head and screen, and of the reversing lamps. */
@@ -258,13 +259,6 @@ vec3 masks = ${decal ? 'vec3(1.0, 0.0, 0.0)' : 'clamp(vMasks, 0.0, 1.0)'};
 float carWear = min(1.0, uWear + 0.5 * uDamage);
 float big = carFbm(vCar * 2.6);
 float fine = carFbm(vCar * 19.0);
-// The lamps on the spine of the first car stay off.
-if (zone == ${ZONES.indexOf('tail')} && vCar.y > 0.95 && abs(vCar.x) < 0.06) {
-  zone = ${ZONES.indexOf('trim')};
-  painted = true;
-  carBase = uZoneColor[zone];
-  carSurface = uZoneSurface[zone];
-}
 if (zone >= ${FIRST_LIGHT} && zone < ${FIRST_LIGHT + 5}) {
   // Bright light sources burn towards white in the middle.
   carGlow = mix(carBase, zone == 8 ? vec3(1.0, 0.42, 0.10) : vec3(1.0), zone == 10 ? 0.38 : zone == 8 ? 0.10 : 0.0) * uZoneLight[zone - ${FIRST_LIGHT}];
@@ -278,23 +272,11 @@ vec4 ink = texture2D(uDecals, vPart);
 carBase = ink.rgb;
 diffuseColor.a = ink.a * (1.0 - smoothstep(0.66, 0.76, fine + 0.06 * big + (carWear - 0.6) * 0.45) * 0.85);
 painted = true;` : /* glsl */ `
-if (uLivery == ${LIVERIES.indexOf('band')}.0) {
-  // The accent colour is for the band alone: wings, mirrors and sills stay dark, and the roof of the first car is painted.
-  if (zone == 2) {
-    carBase = uZoneColor[3];
-    carSurface = uZoneSurface[3];
-  }
-  if (zone == 3 && vCarNormal.y > 0.7 && vCar.y > 1.09 && abs(vCar.x) > 0.06 && abs(vCar.x) < 0.41 && vCar.z > -0.17 && vCar.z < 0.45) {
-    zone = 0;
-    carBase = uZoneColor[0];
-    carSurface = uZoneSurface[0];
-  }
-}
 if (zone < 2) {
   float deck = abs(vCar.x);
   if (uLivery == ${LIVERIES.indexOf('band')}.0) {
     // One band beside the middle, from the nose over the roof to the tail.
-    float over = max(step(0.35, vCarNormal.y), step(uTail.z - 0.12, vCar.z)) * step(0.5, vCar.y);
+    float over = max(step(0.35, vCarNormal.y), step(uTail.z - 0.12, vCar.z) * step(uTail.y - 0.2, vCar.y)) * step(0.5, vCar.y);
     carBase = mix(carBase, uZoneColor[2], smoothstep(0.004, 0.0, abs(vCar.x - 0.32) - 0.105) * over);
   } else if (uLivery == ${LIVERIES.indexOf('stripes')}.0) {
     // Over hood, roof and deck, and down over the edge above the tail lamps.
@@ -445,21 +427,25 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
 }
 `;
 
+const zoneIndex = (name: Zone): number => ZONES.indexOf(name);
+
 function extension(uniforms: HeroUniforms, decal: boolean): SurfaceExtension {
+  // Only the player has a cockpit to look out of; rivals pass no uniforms.
+  const cabin = !decal && uniforms.uSeat !== undefined;
   return {
     key: decal ? 'hero-decal' : 'hero-body',
     ownLights: true,
     patch(shader) {
       Object.assign(shader.uniforms, uniforms);
-      shader.vertexShader = VERTEX_HEAD + shader.vertexShader.replace('#include <begin_vertex>', VERTEX_BODY);
+      shader.vertexShader = VERTEX_HEAD + (cabin ? COCKPIT_VERTEX_HEAD : '') + shader.vertexShader.replace('#include <begin_vertex>', VERTEX_BODY + (cabin ? cockpitVertex(zoneIndex) : ''));
       shader.fragmentShader =
-        FRAGMENT_HEAD +
+        FRAGMENT_HEAD + (cabin ? COCKPIT_HEAD : '') +
         shader.fragmentShader
-          .replace('#include <color_fragment>', FRAGMENT_PAINT(decal))
+          .replace('#include <color_fragment>', FRAGMENT_PAINT(decal) + (cabin ? cockpitPaint(zoneIndex) : ''))
           .replace('#include <normal_fragment_maps>', FRAGMENT_DENTS)
           .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nroughnessFactor *= carSurface.x;\nmetalnessFactor = carSurface.y;')
           .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = carGlow;\n#include <emissivemap_fragment>')
-          .replace('#include <aomap_fragment>', FRAGMENT_ENV);
+          .replace('#include <aomap_fragment>', FRAGMENT_ENV + (cabin ? COCKPIT_MIRRORS : ''));
     },
   };
 }
@@ -545,6 +531,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
     uCarInverse: { value: new Matrix4() },
     uLivery: { value: 0 },
     uDecals: { value: decals },
+    ...cockpitUniforms(),
   };
   const body = ctx.surfaces.standard({ roughness: 1, metalness: 0, side: DoubleSide }, 'surface', extension(uniforms, false), 'fixed');
   const ink = ctx.surfaces.standard(
