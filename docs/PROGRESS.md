@@ -10,6 +10,12 @@ Pictures from the game, newest first. Times are Indian time.
 
 Settings, Graphics, Run benchmark, or `?benchmark` at the end of the address: the computer drives the same three scenes for about two minutes, then shows how fast they were drawn. Press Copy result and paste it anywhere. Nothing is sent, and your saved game and settings are not touched. The numbers in the picture mean nothing: it was taken on the server, which has no graphics card, with a tiny picture to save time.
 
+## Slow graphics cards get a smaller picture until it helps
+
+27 December 2026, 23:35
+
+With "Adjust resolution" on, a computer whose graphics card cannot keep up now draws a smaller picture step by step until the game runs faster, instead of giving up after one step; measured in a simulation only, not yet on a real slow card.
+
 ## The game is now called Velox
 
 27 December 2026, 23:20
