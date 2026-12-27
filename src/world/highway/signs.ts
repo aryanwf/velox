@@ -17,8 +17,8 @@ export const SIGNS: readonly SignText[] = [
   { route: 'N14', place: 'Tarnwick', via: 'North', arrow: 'up' },
   { route: 'R27', place: 'Hollin Cross', via: 'Mill Lane', arrow: 'right', exit: '11' },
   { route: 'R9', place: 'Skarrow', via: 'Airfield', arrow: 'right', exit: '12' },
-  { route: 'R31', place: 'Orrin Dale', via: 'Services', arrow: 'right', exit: '14' },
-  { route: 'N3', place: 'Eskholt', via: 'East Quay', arrow: 'right', exit: '15' },
+  { route: 'R31', place: 'Orrin Dale', via: 'Valley Road', arrow: 'right', exit: '14' },
+  { route: 'N14', place: 'Skarn', via: 'Services', arrow: 'right', exit: '15' },
 ];
 
 /** The atlas has two columns and four rows. */

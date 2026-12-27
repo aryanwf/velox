@@ -7,13 +7,14 @@ import type { SurfaceTextures } from './surfaceTextures';
 /** Which look of the same facade: coloured blocks, untextured, or final. */
 export type FacadeLook = 'flat' | 'clay' | 'pbr';
 
-export const FACADE_ATTRIBUTES = ['aGrid', 'aLook', 'aSkin', 'aGlow'] as const;
+export const FACADE_ATTRIBUTES = ['aGrid', 'aLook', 'aSkin', 'aGlow', 'aWall'] as const;
 
 const VERTEX = /* glsl */ `
 attribute vec4 aGrid;
 attribute vec4 aLook;
 attribute vec4 aSkin;
 attribute vec4 aGlow;
+attribute vec4 aWall;
 varying vec3 vBox;
 flat varying vec3 vBoxSize;
 flat varying vec3 vBoxNormal;
@@ -21,6 +22,7 @@ flat varying vec4 vGrid;
 flat varying vec4 vLook;
 flat varying vec4 vSkin;
 flat varying vec4 vGlow;
+flat varying vec2 vWall;
 `;
 
 const VERTEX_MAIN = /* glsl */ `
@@ -31,6 +33,7 @@ vGrid = aGrid;
 vLook = aLook;
 vSkin = aSkin;
 vGlow = aGlow;
+vWall = aWall.xy;
 `;
 
 const PALETTE = `const vec3 SIGN_COLORS[${SIGN_COLORS.length}] = vec3[](${SIGN_COLORS.map((c) => `vec3(${c.map((n) => n.toFixed(3)).join(',')})`).join(',')});`;
@@ -48,6 +51,7 @@ flat varying vec4 vGrid;
 flat varying vec4 vLook;
 flat varying vec4 vSkin;
 flat varying vec4 vGlow;
+flat varying vec2 vWall;
 ${PALETTE}
 const vec3 TOY[4] = vec3[](vec3(0.49, 0.2, 0.045), vec3(0.29, 0.082, 0.055), vec3(0.023, 0.133, 0.162), vec3(0.077, 0.1, 0.283));
 
@@ -121,6 +125,13 @@ void facade(vec3 toEye) {
   vec3 T = vec3(n.z, 0.0, -n.x);
   float width = abs(n.x) > 0.5 ? vBoxSize.z : vBoxSize.x;
   vec2 p = vec2(dot(vBox, T) + width * 0.5, vBox.y);
+  if (abs(n.x) > 0.5) {
+    // Metres along the wall as it is drawn: longer than laid out on the outside of a bend. See wall.ts.
+    float laid = vBox.z;
+    float drawn = vWall.x * (laid + width * 0.5) + 0.5 * vWall.y * (laid * laid - width * width * 0.25);
+    width *= vWall.x;
+    p.x = T.z > 0.0 ? drawn : width - drawn;
+  }
   vec2 fw = fwidth(p);
   vec3 ray = -toEye;
   vec3 rd = vec3(dot(ray, T), ray.y, max(-dot(ray, n), 0.02));

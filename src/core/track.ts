@@ -115,12 +115,25 @@ export interface SurfaceSample {
   kind: SurfaceKind;
 }
 
-/** What a map lays on top of the route, such as snow banks. Set by the map while it loads; without one the ground is plain. */
+/**
+ * What a map lays on top of the route, such as snow banks. Set by the map while it loads; without one the ground is plain.
+ * `s` arrives as driven: on a circuit the map has to call track.wrap(s). Tracks are kept, so a map that unloads without
+ * a new page sets track.relief back to null.
+ */
 export interface Relief {
   /** Metres that a wheel stands above the road at the same s. 0 on the road itself. */
   height(s: number, x: number): number;
   /** What lies there, or null for what the route says. */
   kind(s: number, x: number): SurfaceKind | null;
+}
+
+/** Where one place on the track lies, seen from another. */
+export interface Relative {
+  /** Metres along and to the right of the road's direction at the first place. */
+  ahead: number;
+  right: number;
+  /** Direction of the road at the second place compared with the first, radians, + is to the right. */
+  turn: number;
 }
 
 /** Metres between stored samples. Shaders read the same samples. */
@@ -384,6 +397,25 @@ export class Track {
     const at = s / TRACK_STEP;
     const i = Math.floor(at);
     return between(this.stored(i, A), this.stored(i + 1, B), at - i, out);
+  }
+
+  /**
+   * True position of `to` seen from `from`, bends included. On a circuit it does not matter how many laps lie between
+   * them. For places near each other: contacts, slipstream, a car alongside.
+   */
+  relative(from: { readonly s: number; readonly x: number }, to: { readonly s: number; readonly x: number }, out: Relative): Relative {
+    const a = this.sample(from.s, P);
+    const { x, z, heading } = a;
+    const sin = Math.sin(heading);
+    const cos = Math.cos(heading);
+    const b = this.sample(to.s, P);
+    const dx = b.x + Math.cos(b.heading) * to.x - x - cos * from.x;
+    const dz = b.z + Math.sin(b.heading) * to.x - z - sin * from.x;
+    out.ahead = dx * sin - dz * cos;
+    out.right = dx * cos + dz * sin;
+    const turn = b.heading - heading;
+    out.turn = turn - 2 * Math.PI * Math.round(turn / (2 * Math.PI));
+    return out;
   }
 
   curvature(s: number): number {

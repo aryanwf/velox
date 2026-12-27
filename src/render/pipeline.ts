@@ -219,6 +219,7 @@ export class Pipeline {
   private renderMirror(stage: Stage, level: number): void {
     const { scene, camera, uniforms } = this.ctx;
     const mirror = this.mirrorCamera;
+    this.road.uMirrorLevel.value = level;
     camera.updateMatrixWorld();
     camera.getWorldDirection(this.forward);
     mirror.position.setFromMatrixPosition(camera.matrixWorld);

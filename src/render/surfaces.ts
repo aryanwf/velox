@@ -27,6 +27,8 @@ export interface RoadUniforms {
   readonly uWaves: IUniform<Texture | null>;
   readonly uReflectionDepth: IUniform<Texture | null>;
   readonly uReflectionInverse: IUniform<Matrix4>;
+  /** Height of the mirror plane as drawn. */
+  readonly uMirrorLevel: IUniform<number>;
   /** VehicleLights.place and .shine. */
   readonly uCarPlace: IUniform<Vector4[]>;
   readonly uCarShine: IUniform<Vector4[]>;
@@ -151,6 +153,11 @@ gl_Position = projectionMatrix * mvPosition;
 `;
 
 /** The normal was worked out for the straight street; this leans and turns it with the road. */
+/** Tells the road shader how far this part of the road leans out of the mirror plane. */
+const VERTEX_LEAN = /* glsl */ `
+vNsrLean = length(nsrSlope);
+`;
+
 const VERTEX_NORMAL = /* glsl */ `
 #ifndef FLAT_SHADED
   vec3 nsrNormal = transpose(mat3(viewMatrix)) * vNormal;
@@ -257,6 +264,8 @@ uniform float uCarGround[${LIT_VEHICLES}];
 `;
 
 const ROAD_HEAD = /* glsl */ `
+varying float vNsrLean;
+uniform float uMirrorLevel;
 uniform sampler2D uWaves;
 uniform sampler2D uReflectionDepth;
 uniform mat4 uReflectionInverse;
@@ -356,7 +365,9 @@ const VEHICLE_LIGHT = /* glsl */ `
  * so reflections stay sharp at the contact point and stretch into vertical streaks for tall, distant lights.
  */
 const ROAD_REFLECTION = /* glsl */ `
-if (uReflectionStrength > 0.0) {
+// The mirror is one level plane. Where the road leans or lies above or below it, the image would be of the wrong place.
+float nsrHold = uReflectionStrength * (1.0 - smoothstep(0.003, 0.015, vNsrLean)) * (1.0 - smoothstep(0.03, 0.12, abs(vNsrWorld.y - uMirrorLevel)));
+if (nsrHold > 0.0) {
   vec3 nsrView = normalize(cameraPosition - vNsrWorld);
   vec2 nsrPos = vNsrStraight.xz;
   vec3 nsrWater = vec3(0.0);
@@ -392,8 +403,8 @@ if (uReflectionStrength > 0.0) {
   float nsrFacing = clamp(dot(nsrView, normalize(vec3(-nsrWater.x, 1.0, -nsrWater.y))), 0.0, 1.0);
   float nsrFresnel = 0.085 + 0.915 * pow(1.0 - nsrFacing, 3.0);
   // The mirror already shows the lamps; their analytic highlight would draw them a second time as a pale round patch.
-  outgoingLight -= totalSpecular * uReflectionStrength;
-  outgoingLight = mix(outgoingLight, nsrMirror, nsrFresnel * mix(nsrWet, uWetness, 0.6 * nsrFresnel) * uReflectionStrength);
+  outgoingLight -= totalSpecular * nsrHold;
+  outgoingLight = mix(outgoingLight, nsrMirror, nsrFresnel * mix(nsrWet, uWetness, 0.6 * nsrFresnel) * nsrHold);
 }
 `;
 /** Sky light that grazes the paint of vehicles, so that a dark car still has a shape on a dark road. */
@@ -462,6 +473,9 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms & St
         Object.assign(shader.uniforms, road);
         shader.uniforms['uCarNight'] = uniforms.uNight;
         const lit = wet !== 'none';
+        if (wet === 'road') {
+          shader.vertexShader = `varying float vNsrLean;\n${shader.vertexShader.replace('vNsrWorld = nsrWorld.xyz;', (code) => code + VERTEX_LEAN)}`;
+        }
         let fragment = FRAGMENT_HEAD + (lit ? LIGHT_HEAD : '') + (wet === 'road' ? ROAD_HEAD : '') + shader.fragmentShader;
         const wetCode = wet === 'road' ? ROAD_WET : wet === 'surface' ? SURFACE_WET : '';
         fragment = replaceOnce(fragment, 'roughnessmap_fragment', `$CHUNK\n${wetCode}`);

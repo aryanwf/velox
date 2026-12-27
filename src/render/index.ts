@@ -97,6 +97,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uReflectionDepth: { value: null },
     uReflectionInverse: { value: new Matrix4() },
     uCarRim: { value: new Color(0) },
+    uMirrorLevel: { value: 0 },
     uCarPlace: { value: vehicleLights.place },
     uCarShine: { value: vehicleLights.shine },
     uCarGround: { value: vehicleLights.ground },
