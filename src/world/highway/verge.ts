@@ -87,18 +87,18 @@ float cap = smoothstep(0.5, 0.8, hwN.y + 0.5 * (grime - 0.5)) + 0.5 * smoothstep
 color = mix(color, vec3(0.66, 0.7, 0.77), clamp(cap, 0.0, 1.0));
 float rough = 0.85;
 diffuseColor.rgb = color;
-// Amber reflectors, one every third of a lamp spacing.
-float studPitch = ${f(c.lampSpacing / 3)};
-float studArea = 0.13 * 0.1;
-float studW = max(0.13, along);
-float studH = max(0.1, up);
-float stud = hwStripe(s, studPitch, studW, along) * hwBand(hwP.y - ${f(BARRIER.height * 0.66)}, studH * 0.5, up) * step(hwN.y, 0.5) * studArea / (studW * studH);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.2, 0.02), min(stud * 3.0, 1.0));
+// Reflectors: pairs of upright ice-white bars, one pair every half lamp spacing.
+float studPitch = ${f(c.lampSpacing / 2)};
+float studArea = 0.055 * 0.3;
+float studW = max(0.055, along);
+float studH = max(0.3, up);
+float stud = (hwStripe(s, studPitch, studW, along) + hwStripe(s + 0.16, studPitch, studW, along)) * hwBand(hwP.y - ${f(BARRIER.height * 0.66)}, studH * 0.5, up) * step(hwN.y, 0.5) * studArea / (studW * studH);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.6, 0.66), min(stud * 3.0, 1.0));
 `;
 
 const BARRIER_GLOW = /* glsl */ `
 float studFar = distance(cameraPosition, vNsrWorld);
-totalEmissiveRadiance += vec3(1.0, 0.42, 0.04) * stud * uHwLamps * 3.2 * exp(-studFar / 90.0);
+totalEmissiveRadiance += vec3(0.62, 0.86, 1.0) * stud * uHwLamps * 3.2 * exp(-studFar / 90.0);
 `;
 
 export const vergeExtension = (c: CrossSection, uniforms: HighwayUniforms): SurfaceExtension => ({

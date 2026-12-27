@@ -2,8 +2,6 @@
 
 `?track=varnmoor`. The third map: a closed winter motorway of 21.4 km, four lanes each way, from `src/world/highway/`.
 
-![Highway at 200 km/h](images/2026-12-27-highway-first.webp)
-
 ## How it is built
 
 - **Everything is built once for the whole lap.** Road, barriers, rails, walls and terrain are strips along `s` (`lapStrip.ts`); posts, signs and bridges are instances in blocks of 256 m (`lapProps.ts`). Driving only changes which part is drawn. Nothing is uploaded on the way, apart from the oncoming cars, and nothing can pop in. This needs a closed route.

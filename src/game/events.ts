@@ -99,7 +99,7 @@ const ALL: readonly EventDef[] = [
     modeId: 'pursuit', trackId: 'boulevard', laps: null, opponents: 0, ...pay(2, 0), reputation: 0, par: 6000, rules: pursuit,
   },
   {
-    id: 'whitepine-rally', name: 'Frozen Lake rally', summary: 'Four cars, one narrow road of packed snow and ice. Start last, finish first.',
+    id: 'whitepine-rally', name: 'Frozen Lake rally', summary: 'Four cars, one narrow road of packed snow and ice.',
     modeId: 'race', trackId: 'whitepine', laps: null, opponents: 3, ...pay(2.9, 1), reputation: 60, limit: LIMIT_CLUB,
     rules: () => race({ metres: Infinity, opponents: 3, traffic: 0, cars: ['hatch'], ease: -0.08 }),
   },
@@ -131,10 +131,10 @@ const ALL: readonly EventDef[] = [
 export const EVENTS = ALL.filter((e) => TRACKS[e.trackId]);
 
 export const DIFFICULTIES: readonly (Difficulty & { readonly level: number; /** Per event; null is as many as wanted. */ readonly rewinds: number | null })[] = [
-  { id: 'relaxed', name: 'Relaxed', summary: 'Opponents brake early and make mistakes.', level: 0.15, rewinds: null },
-  { id: 'steady', name: 'Steady', summary: 'A fair fight for a clean lap.', level: 0.5, rewinds: 3 },
-  { id: 'sharp', name: 'Sharp', summary: 'They use most of the grip and leave little room.', level: 0.8, rewinds: 1 },
-  { id: 'works', name: 'Works drivers', summary: 'Close to the limit, lap after lap.', level: 1, rewinds: 0 },
+  { id: 'relaxed', name: 'Relaxed', summary: 'Opponents brake early and make mistakes. You start last.', level: 0.15, rewinds: null },
+  { id: 'steady', name: 'Steady', summary: 'A fair fight for a clean lap. You start last.', level: 0.5, rewinds: 3 },
+  { id: 'sharp', name: 'Sharp', summary: 'They use most of the grip and leave little room. You start third.', level: 0.8, rewinds: 1 },
+  { id: 'works', name: 'Works drivers', summary: 'Close to the limit, lap after lap. You start third.', level: 1, rewinds: 0 },
 ];
 
 const SUMMARIES: Readonly<Record<string, string>> = {
