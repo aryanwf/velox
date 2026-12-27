@@ -20,7 +20,7 @@ export function crushOf([, halfLength, front, rear, radius]: DentShape): readonl
   return [depth(halfLength + front - radius - CLEAR), depth(halfLength - rear - radius - CLEAR)];
 }
 
-/** Edges longer than this cannot follow a dent in a door, metres: up close, and on rivals. */
+/** Edges longer than this cannot follow a dent in the panel next to them, metres: up close, and on rivals. */
 export const LONGEST_EDGE = { near: 0.16, rival: 0.3 } as const;
 /** Wheels, brakes and the steering wheel never dent. */
 const TURNS = /(rims|tyres|disc|caliper|flap)_|steering/;
@@ -38,17 +38,21 @@ export function readyForDents(meshes: readonly Object3D[], spec: Pick<VehicleSpe
     node.updateMatrix();
     refine(node.geometry, longest / node.scale.x, (x, y, z) => {
       at.set(x, y, z).applyMatrix4(node.matrix);
-      return Math.abs(at.x) > 0.42 * halfWidth && at.y > 0.15 && at.y < 1.15 && at.z > front && at.z < rear;
+      if (at.y < 0.15) return 1;
+      if (at.y > 1.15) return 2;
+      return Math.abs(at.x) < 0.42 * halfWidth && at.z > front && at.z < rear ? 3 : 0;
     });
   }
 }
 
 /**
  * Splits long edges in place, so that a flat sheet bends together with the panel in front of it. New points lie in the
- * middle of an edge in every attribute, which leaves the look of an intact car as it is. `wanted` gets that middle: both
- * triangles on an edge get the same answer, so no gap can open between them. Returns the triangles added.
+ * middle of an edge in every attribute, which leaves the look of an intact car as it is. `region` tells where
+ * a point lies: 0 where edges have to be short, or the number of a convex region where they may stay long. An edge stays
+ * if both ends are in the same one. That is the same for both triangles on an edge, so no gap can open between them, and
+ * with other shapes the splitting might never end. Returns the triangles added.
  */
-export function refine(geometry: BufferGeometry, longest: number, wanted: (x: number, y: number, z: number) => boolean = () => true): number {
+export function refine(geometry: BufferGeometry, longest: number, region: (x: number, y: number, z: number) => number = () => 0): number {
   const at = geometry.getAttribute('position');
   const { index } = geometry;
   if (!index) return 0;
@@ -84,7 +88,9 @@ export function refine(geometry: BufferGeometry, longest: number, wanted: (x: nu
     const y = place[a * 3 + 1]! - place[b * 3 + 1]!;
     const z = place[a * 3 + 2]! - place[b * 3 + 2]!;
     const long = x * x + y * y + z * z;
-    return long > limit && wanted(place[b * 3]! + x / 2, place[b * 3 + 1]! + y / 2, place[b * 3 + 2]! + z / 2) ? long : 0;
+    if (long <= limit) return 0;
+    const from = region(place[a * 3]!, place[a * 3 + 1]!, place[a * 3 + 2]!);
+    return from > 0 && from === region(place[b * 3]!, place[b * 3 + 1]!, place[b * 3 + 2]!) ? 0 : long;
   };
   const done: number[] = [];
   const todo: number[] = [];

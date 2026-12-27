@@ -48,6 +48,22 @@ describe('long triangles', () => {
     for (let i = 0; i < at.count; i++) expect(geometry.getAttribute('uv').getX(i)).toBeCloseTo(at.getX(i) * 5, -1.5);
   });
 
+  it('may stay long in a region between two that have to bend, and the splitting ends', () => {
+    const geometry = sheet();
+    const middle = (x: number) => (x > 60 && x < 140 ? 1 : 0);
+    const added = refine(geometry, 10, middle);
+    expect(added).toBeGreaterThan(100);
+    expect(added).toBeLessThan(20_000);
+    const at = geometry.getAttribute('position');
+    const corners = geometry.index!.array;
+    for (let i = 0; i < corners.length; i++) {
+      const a = corners[i]!;
+      const b = corners[i % 3 === 2 ? i - 2 : i + 1]!;
+      if (middle(at.getX(a)) && middle(at.getX(b))) continue;
+      expect(Math.hypot(at.getX(a) - at.getX(b), at.getY(a) - at.getY(b))).toBeLessThan(12);
+    }
+  });
+
   it('are left alone when they are short enough', () => {
     const geometry = sheet();
     const { index } = geometry;
