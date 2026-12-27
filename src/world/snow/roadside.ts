@@ -60,6 +60,7 @@ function planProps(ctx: GameContext, field: SnowField): Prop[] {
     }
   });
 
+  const finish = finishLine(track);
   const gate = ctx.rng.fork('gates');
   for (const [node, s] of [['arch_start', 2], ['arch_finish', finish]] as const) {
     props.push({ node, s, x: 0, y: 0, yaw: 0, scale: 1, tint: WHITE });
