@@ -11,6 +11,12 @@ export const CITY_RAINING = `step(${RAINING.toFixed(2)}, uWetness)`;
 /** 0 in the rain .. 1 on a dry street. Needs `uWetness`. */
 export const CITY_DRY = '(1.0 - smoothstep(0.0, 0.8, uWetness))';
 
+/**
+ * True in the mirror, whose camera is below the road, and in the small cube map that cars reflect. Nobody can make out
+ * fine detail there, so walls and props keep their colours and lights and leave out textures, stains and rooms.
+ */
+export const CITY_ASIDE = '(cameraPosition.y < 0.0 || uStreetOn <= 0.0)';
+
 type Patchable = Parameters<SurfaceExtension['patch']>[0];
 
 /** Puts code around a three.js include, which stays in place for the render team's own patch. */
@@ -62,13 +68,15 @@ export function bindMaterialLayers(shader: Patchable, textures: SurfaceTextures)
   shader.uniforms['uWallDetail'] = { value: textures.wallDetail };
 }
 
-export const CITY_NOISE = /* glsl */ `
+export const CITY_HASH = /* glsl */ `
 float cityHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
   q += dot(q, q.yzx + 33.33);
   return fract((q.x + q.y) * q.z);
 }
-vec4 cityHash4(vec2 p) {
+`;
+export const CITY_NOISE = /* glsl */ `
+${CITY_HASH}vec4 cityHash4(vec2 p) {
   vec4 q = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
   q += dot(q, q.wzxy + 33.33);
   return fract((q.xxyz + q.yzzw) * q.zywx);
