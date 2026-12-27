@@ -180,7 +180,8 @@ export class Sequencer {
       // Round again.
       playing.origin = end;
       playing.next = Math.max(0, playing.next - track.length);
-      for (let i = 0; i < LAYERS.length; i++) playing.until[i] = Math.max(0, playing.until[i]! - track.length);
+      // Below zero is right: the new round starts up to AHEAD early, and a beat before it is a negative step.
+      for (let i = 0; i < LAYERS.length; i++) playing.until[i] = playing.until[i]! - track.length;
     }
   }
 }

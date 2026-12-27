@@ -68,6 +68,29 @@ describe('the sequencer', () => {
     expect(got.sort()).toEqual(expected.sort());
   });
 
+  it('misses and doubles nothing when a layer comes in during the last second before the loop', () => {
+    const { played, decks, clock } = setup();
+    clock.levels = only('pad');
+    clock.run(1);
+    const origin = played[0]!.at;
+    const end = origin + track.length * track.step;
+    const keys = LAYERS.indexOf('keys');
+    clock.run(end - 0.7 - clock.time);
+    for (const levels of [only('pad', 'keys'), only('pad'), only('pad', 'keys')]) {
+      clock.levels = levels;
+      clock.frame();
+    }
+    clock.run(3);
+    const from = decks[0]!.ramps.find((r) => r.layer === 'keys' && r.level === 1)!.at;
+    expect(from).toBeLessThan(end);
+    const expected: string[] = [];
+    for (let step = Math.round(stepOf(from, origin)); step < track.length + BAR; step++) {
+      for (const note of track.notes[step % track.length]!) if (note.layer === keys) expected.push(key({ deck: 0, note, at: origin + step * track.step, when: 0 }));
+    }
+    const got = played.filter((p) => p.note.layer === keys && p.at < origin + (track.length + BAR) * track.step - 1e-6).map(key);
+    expect(got.sort()).toEqual(expected.sort());
+  });
+
   it('keeps ahead through frames of most of a second, and schedules every note once', () => {
     const steady = setup();
     steady.clock.run(30);
