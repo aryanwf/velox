@@ -4,7 +4,7 @@ Pictures from the game, newest first. Times are Indian time.
 
 ## The frame rate on screen
 
-27 December 2026, 22:55, waiting for review
+27 December 2026, 22:55
 
 ![City race at night with the frame rate, 1 % low, frame time and drawn resolution in small figures in the top right corner](images/progress/frame-rate.webp)
 
