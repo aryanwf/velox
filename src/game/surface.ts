@@ -45,9 +45,13 @@ export class TrackSurface implements Surface {
     // The drawn road is smooth, so the bumps stay below a centimetre.
     const bumps = 0.0045 * Math.sin(s * 0.31 + x * 0.35) + 0.0022 * Math.sin(s * 0.83 - x * 0.9 + 1.3) + 0.0012 * Math.sin(s * 2.7 + x * 1.7);
     // The car moves in the plane of the road, so slope and banking act as forces and only what sticks out of it counts here.
-    const plane = this.track.sample(s, this.point);
     const rough = sample.kind === 'deepSnow' ? RUTS * (Math.sin(s * 1.9 + x * 2.3) + 0.6 * Math.sin(s * 3.7 - x * 1.1)) : 0;
-    return sample.height - plane.height + Math.tan(plane.bank) * x + bumps * TUNING.roughness + rough;
+    let above = bumps * TUNING.roughness + rough;
+    if (sample.kind === 'pavement') {
+      const plane = this.track.sample(s, this.point);
+      above += sample.height - plane.height + Math.tan(plane.bank) * x;
+    }
+    return above;
   }
 
   curvature(s: number): number {

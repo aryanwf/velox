@@ -110,6 +110,19 @@ describe('Car on dry asphalt', () => {
     expect(car.tyres[0]!.condition).toBeLessThan(0.93);
   });
 
+  it('holds still after braking, and backs up only when the brake is pressed again', () => {
+    const { player, drive } = testPad(20);
+    drive(6, { brake: 1 });
+    const { s } = player;
+    drive(2, { brake: 1 });
+    expect(Math.abs(player.s - s)).toBeLessThan(0.02);
+    drive(0.3, {});
+    drive(1.5, { brake: 1 });
+    expect(player.speed).toBeLessThan(-1);
+    drive(2, { throttle: 1 });
+    expect(player.speed).toBeGreaterThan(3);
+  });
+
   it('stands still, and recovers from a handbrake slide', () => {
     const still = testPad(0);
     still.drive(5, {});
