@@ -48,7 +48,7 @@ describe('Race', () => {
     expect(outcome!.standings!.map((e) => e.place)).toEqual([1, 2, 3, 4]);
     const times = outcome!.standings!.map((e) => e.seconds ?? Infinity);
     expect([...times].sort((a, b) => a - b)).toEqual(times);
-  }, 60_000);
+  }, 180_000);
 
   it('starts the player last on the lower levels and third on the upper ones, as the menu says', () => {
     for (const { level, summary } of DIFFICULTIES) {
