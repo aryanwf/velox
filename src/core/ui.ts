@@ -310,6 +310,17 @@ export interface PhotoSettings {
 
 export const PHOTO_RANGE = { distance: [2.9, 14], lens: [14, 80], tilt: [-0.6, 0.6] } as const satisfies Record<keyof PhotoSettings, readonly [number, number]>;
 
+export interface ReplayView {
+  /** Seconds. */
+  readonly now: number;
+  readonly of: number;
+  /** The camera in use. */
+  readonly camera: string;
+  readonly paused: boolean;
+  /** 1 is as it was driven. */
+  readonly speed: number;
+}
+
 export interface UiView {
   readonly modes: readonly ModeInfo[];
   /** With events, UI leads through track, event, car, assists and grid. Without, it lists the modes. */
@@ -321,8 +332,8 @@ export interface UiView {
   /** Set from the end of a run until the next one starts or the player quits. */
   readonly results: ResultsView | null;
   readonly garage: GarageView;
-  /** Not null while the last run is shown again: UI hides everything but its hints. Seconds, and the camera in use. */
-  readonly replay?: { readonly now: number; readonly of: number; readonly camera: string } | null;
+  /** Not null while the last run is shown again: UI hides everything but its hints. */
+  readonly replay?: ReplayView | null;
   /** True while the player takes pictures of the paused run: UI hides everything but its hints. */
   readonly photo?: boolean;
   /** How the camera of photo mode stands. */
@@ -365,6 +376,7 @@ export interface UiActions {
   resume(): void;
   /** Shows the last run again, from its results, and goes back to them. The camera key changes the camera. */
   replay?(on: boolean): void;
+  setReplay?(change: { readonly paused?: boolean; readonly speed?: number }): void;
   /** The next camera of the replay. */
   nextReplayCamera?(): void;
   /** Starts the current or the last mode again. */

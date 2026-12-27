@@ -9,6 +9,7 @@ import { depart, journey } from '../core/journey';
 import { eventsScreen, firstQuestion, gridScreen, mapsScreen, setupScreen, type Go } from './race';
 import { currentCondition, currentMap, currentTime, currentTrackId, firstRace, type Plan } from './routes';
 import { photoScreen } from './photo';
+import { replayScreen } from './replay';
 import { layOut, outlineOf } from './trackMap';
 import { modesScreen, pauseScreen, resultsScreen, titleScreen, type MenuHost, type Press, type Screen } from './screens';
 import { settingsScreen } from './settings';
@@ -75,6 +76,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
         present();
       } else if (base === 'pause') actions.resume();
       else if (base === 'photo') actions.photo?.(false);
+      else if (base === 'replay') actions.replay?.(false);
       else if (base === 'results' || base === 'grid') actions.quit();
     },
   };
@@ -142,6 +144,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
   screens.set('settings', settingsScreen(host, shipped));
   screens.set('modes', modesScreen(host));
   if (actions.photo && actions.setPhoto && actions.takePhoto && view.photoCamera) screens.set('photo', photoScreen(host, ctx.settings, calm));
+  if (actions.replay && actions.setReplay && actions.nextReplayCamera) screens.set('replay', replayScreen(host));
   screens.set('pause', pauseScreen(host));
   screens.set('results', resultsScreen(host));
   screens.set('title', titleScreen(host, () => firstQuestion(host, plan), () => firstRace(host.view)?.offer.event ?? null, () => {
@@ -229,7 +232,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
       return;
     }
     const screen = screens.get(next)!;
-    menu.toggleAttribute('data-photo', next === 'photo');
+    menu.toggleAttribute('data-picture', next === 'photo' || next === 'replay');
     menu.toggleAttribute('data-garage', next === 'garage');
     menu.toggleAttribute('data-wide', screen.el.classList.contains('wide'));
     screen.open();
@@ -272,7 +275,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
       mode = sim.mode;
       // Alone at the start there is no field to look at.
       if (view.session?.grid && view.session.grid.entrants.length < 2) actions.launch?.();
-      const wanted = view.results ? 'results' : view.session?.grid ? 'grid' : view.photo && screens.has('photo') ? 'photo' : mode === 'paused' ? 'pause' : mode === 'menu' ? 'title' : null;
+      const wanted = view.replay && screens.has('replay') ? 'replay' : view.results ? 'results' : view.session?.grid ? 'grid' : view.photo && screens.has('photo') ? 'photo' : mode === 'paused' ? 'pause' : mode === 'menu' ? 'title' : null;
       if (wanted !== base) {
         if (wanted === null) queueHints();
         plan.difficultyId = view.results?.nextDifficulty ?? plan.difficultyId;

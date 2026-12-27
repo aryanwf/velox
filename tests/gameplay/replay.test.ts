@@ -1,8 +1,10 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SIM_DT } from '../../src/core/config';
 import { RoadSpace } from '../../src/core/space';
 import { loadTrack } from '../../src/core/tracks';
 import type { FrameInfo, GameContext } from '../../src/core/types';
+import { neutral } from '../../src/game/controls';
 import { placeRoadside } from '../../src/game/roadside';
 import { openSession } from './openSession';
 
@@ -44,6 +46,13 @@ describe('Replay', () => {
         expect(Math.abs(speed! - dspeed)).toBeLessThan(1);
       });
     }
+    const { now } = view.replay!;
+    actions.setReplay!({ paused: true });
+    session.replaying(0.1);
+    expect(view.replay!.now).toBe(now);
+    actions.setReplay!({ paused: false, speed: 0.5 });
+    session.replaying(0.1);
+    expect(view.replay!.now).toBeCloseTo(now + 0.05);
     actions.replay!(false);
     expect(view.replay).toBeNull();
     expect(JSON.stringify([cars(), sim.time, sim.player.wheels, sim.player.rpm])).toBe(present);
@@ -68,6 +77,43 @@ describe('Replay', () => {
     session.actions.restart();
     expect(session.view.replay).toBeNull();
     expect(session.view.session?.modeId).toBe('race');
+  }, 60_000);
+
+  it('brings back sliding wheels, brakes and contacts, for the marks, the smoke, the sparks and the noise', () => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ version: 5, reputation: 5000 }), setItem: () => {} });
+    const opened = openSession('boulevard');
+    const { sim, session, bus } = opened;
+    enter(opened, 'boulevard-sprint');
+    session.actions.launch!();
+    const wheels = () => sim.player.wheels.map((w) => [w.slip, w.load, w.spin]).flat();
+    const seen: { wheels: number[]; brake: number }[] = [];
+    const heard: number[] = [];
+    bus.on('game:contact', () => heard.push(1));
+    // Into the wall with locked wheels.
+    for (let i = 0; i < 12 / SIM_DT; i++) {
+      if (i % 60 === 0) seen.push({ wheels: wheels(), brake: sim.player.brake });
+      const braking = i > 9 / SIM_DT;
+      sim.step(SIM_DT, { ...neutral(), throttle: braking ? 0 : 1, brake: braking ? 1 : 0, handbrake: braking, steer: i > 7 / SIM_DT ? 0.6 : 0 }, false);
+      session.step(SIM_DT);
+    }
+    const live = heard.length;
+    expect(live).toBeGreaterThan(0);
+    expect(Math.max(...seen.map((s) => s.wheels[6]!))).toBeGreaterThan(0.4);
+    session.actions.finish();
+    heard.length = 0;
+    session.actions.replay!(true);
+    for (let i = 1; i < 23; i++) {
+      for (let n = 0; n < 60; n++) session.replaying(SIM_DT);
+      expect(Math.abs(sim.player.brake - seen[i]!.brake)).toBeLessThan(0.35);
+      if (i > 19) wheels().forEach((v, k) => k % 3 === 0 && expect(Math.abs(v - seen[i]!.wheels[k]!), `slip at ${i / 2} s`).toBeLessThan(0.35));
+    }
+    expect(heard.length).toBeGreaterThan(live * 0.8);
+    // Showing it does not record it again.
+    session.actions.replay!(false);
+    heard.length = 0;
+    session.actions.replay!(true);
+    for (let n = 0; n < 11.4 / SIM_DT; n++) session.replaying(SIM_DT);
+    expect(heard.length).toBeLessThanOrEqual(live);
   }, 60_000);
 
   it('has a camera beside the road that always sees the car', () => {

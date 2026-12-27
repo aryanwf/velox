@@ -147,7 +147,9 @@ export function pauseScreen(host: MenuHost): Screen {
 export function resultsScreen(host: MenuHost): Screen {
   const { actions } = host;
   const summary = h('div', { class: 'results' });
-  const list = h('nav', { class: 'list' }, item('Drive again', () => actions.restart()), item('Title screen', () => actions.quit()));
+  const watch = item('Watch replay', () => actions.replay!(true));
+  watch.classList.add('watch');
+  const list = h('nav', { class: 'list' }, item('Drive again', () => actions.restart()), watch, item('Title screen', () => actions.quit()));
   const next = h('p', { class: 'note', 'data-next': '' });
   /** The winner's time, then the distance behind the winner. */
   const order = (r: ResultsView) => {
@@ -198,6 +200,7 @@ export function resultsScreen(host: MenuHost): Screen {
     );
     const level = host.view.difficulties?.find((d) => d.id === r.nextDifficulty);
     next.textContent = level ? `You won. Try ${level.name} next: ${level.summary.charAt(0).toLowerCase()}${level.summary.slice(1)}` : '';
+    watch.hidden = !(r.replay && host.has('replay'));
     summary.toggleAttribute('data-race', race);
   };
   return {

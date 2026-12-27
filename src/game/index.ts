@@ -32,7 +32,7 @@ export function createGame(ctx: GameContext): GameModule {
     weather.rain = ctx.uniforms.uRain.value;
     weather.puddle = ctx.uniforms.uWetness.value * ctx.wetness.puddleAt(sim.player.x, sim.player.s);
     return weather;
-  });
+  }, () => session.view.replay?.paused === false);
   const placeFinish = createFinishLine(ctx);
   const updateSparks = createSparks(ctx);
   const session = createSession(ctx, sim, setRoad);
