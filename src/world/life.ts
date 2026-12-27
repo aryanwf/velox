@@ -1,6 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, PlaneGeometry } from 'three';
 import type { SurfaceExtension } from '../core/types';
-import { around, bindZones, CITY_NOISE, LAMP_LIGHT } from './glsl';
+import { around, bindZones, CITY_DRY, CITY_NOISE, CITY_RAINING, LAMP_LIGHT } from './glsl';
 
 /** People on the pavement, steam and dripping water. All motion is worked out in the vertex shader. */
 
@@ -11,7 +11,7 @@ type Ring = readonly [y: number, rx: number, rz: number, x: number, z: number];
 type Rgb = readonly [number, number, number];
 
 /** Which joint a vertex hangs from. */
-const LIMB = { body: 0, legL: 1, legR: 2, armL: 3, armR: 4 } as const;
+const LIMB = { body: 0, legL: 1, legR: 2, armL: 3, armR: 4, /** Only there while it rains. */ umbrella: 5, /** The same arm without an umbrella to hold. */ freeArm: 6 } as const;
 /** Fixed colour, coat colour of the person, or trousers. */
 const DYE = { own: 0, coat: 1, trousers: 2 } as const;
 
@@ -72,18 +72,17 @@ export function personGeometry(umbrella: boolean): BufferGeometry {
     f.loft([[0.08, 0.05, 0.055, side * 0.09, 0], [0.48, 0.06, 0.065, side * 0.09, 0], [0.9, 0.085, 0.09, side * 0.09, 0]], 5, WHITE, leg, DYE.trousers);
     f.loft([[0, 0.05, 0.13, side * 0.09, -0.05], [0.07, 0.045, 0.1, side * 0.09, -0.03], [0.1, 0.01, 0.01, side * 0.09, 0]], 5, SHOE, leg, DYE.own);
     if (umbrella && side > 0) {
-      f.loft([[1.1, 0.05, 0.05, 0.27, -0.03], [1.38, 0.055, 0.06, 0.23, 0]], 5, WHITE, LIMB.body, DYE.coat);
-      f.loft([[1.08, 0.045, 0.05, 0.26, -0.02], [1.2, 0.04, 0.045, 0.17, -0.24], [1.26, 0.03, 0.03, 0.15, -0.26]], 5, WHITE, LIMB.body, DYE.coat);
-    } else {
-      f.loft([[0.78, 0.035, 0.04, side * 0.27, -0.02], [1.1, 0.045, 0.05, side * 0.26, 0], [1.4, 0.055, 0.06, side * 0.21, 0]], 5, WHITE, arm, DYE.coat);
+      f.loft([[1.1, 0.05, 0.05, 0.27, -0.03], [1.38, 0.055, 0.06, 0.23, 0]], 5, WHITE, LIMB.umbrella, DYE.coat);
+      f.loft([[1.08, 0.045, 0.05, 0.26, -0.02], [1.2, 0.04, 0.045, 0.17, -0.24], [1.26, 0.03, 0.03, 0.15, -0.26]], 5, WHITE, LIMB.umbrella, DYE.coat);
     }
+    f.loft([[0.78, 0.035, 0.04, side * 0.27, -0.02], [1.1, 0.045, 0.05, side * 0.26, 0], [1.4, 0.055, 0.06, side * 0.21, 0]], 5, WHITE, umbrella && side > 0 ? LIMB.freeArm : arm, DYE.coat);
   }
   if (umbrella) {
     const pole: Rgb = [0.05, 0.05, 0.05];
-    f.loft([[1.15, 0.01, 0.01, 0.15, -0.25], [2.1, 0.01, 0.01, 0.1, -0.12]], 3, pole, LIMB.body, DYE.own);
+    f.loft([[1.15, 0.01, 0.01, 0.15, -0.25], [2.1, 0.01, 0.01, 0.1, -0.12]], 3, pole, LIMB.umbrella, DYE.own);
     const canopy: Rgb = [0.035, 0.037, 0.042];
-    f.loft([[1.87, 0.56, 0.56, 0.1, -0.12], [2.0, 0.4, 0.4, 0.1, -0.12], [2.1, 0.005, 0.005, 0.1, -0.12]], 10, canopy, LIMB.body, DYE.own);
-    f.loft([[2.08, 0.005, 0.005, 0.1, -0.12], [1.98, 0.39, 0.39, 0.1, -0.12], [1.86, 0.55, 0.55, 0.1, -0.12]], 10, canopy, LIMB.body, DYE.own);
+    f.loft([[1.87, 0.56, 0.56, 0.1, -0.12], [2.0, 0.4, 0.4, 0.1, -0.12], [2.1, 0.005, 0.005, 0.1, -0.12]], 10, canopy, LIMB.umbrella, DYE.own);
+    f.loft([[2.08, 0.005, 0.005, 0.1, -0.12], [1.98, 0.39, 0.39, 0.1, -0.12], [1.86, 0.55, 0.55, 0.1, -0.12]], 10, canopy, LIMB.umbrella, DYE.own);
   }
   return f.build();
 }
@@ -107,7 +106,7 @@ export const peopleExtension: SurfaceExtension = {
       float walkMoves = step(0.05, aWalk.z);
       float stride = uTime * aWalk.z * 4.6 + aWalk.w * 6.28;
       float swing = sin(stride) * 0.52 * walkMoves;
-      float limbAngle = figure.x < 0.5 ? 0.0 : figure.x < 1.5 ? swing : figure.x < 2.5 ? -swing : figure.x < 3.5 ? -swing * 0.8 : swing * 0.8;
+      float limbAngle = figure.x < 0.5 ? 0.0 : figure.x < 1.5 ? swing : figure.x < 2.5 ? -swing : figure.x < 3.5 ? -swing * 0.8 : figure.x < 4.5 || figure.x > 5.5 ? swing * 0.8 : 0.0;
       float limbC = cos(limbAngle);
       float limbS = sin(limbAngle);
       objectNormal.yz = vec2(objectNormal.y * limbC - objectNormal.z * limbS, objectNormal.y * limbS + objectNormal.z * limbC);
@@ -122,6 +121,9 @@ export const peopleExtension: SurfaceExtension = {
       float joint = figure.x > 2.5 ? 1.38 : 0.9;
       vec2 hung = vec2(transformed.y - joint, transformed.z);
       if (figure.x > 0.5) transformed.yz = vec2(joint + hung.x * limbC - hung.y * limbS, hung.x * limbS + hung.y * limbC);
+      // Folded into one point inside the body.
+      float raining = ${CITY_RAINING};
+      if (figure.x > 4.5 && (figure.x < 5.5) != (raining > 0.5)) transformed = vec3(0.0, 1.2, 0.0);
       transformed.y += abs(cos(stride)) * 0.035 * walkMoves;
       transformed.x += 0.012 * sin(uTime * 0.7 + aWalk.w * 20.0) * transformed.y * (1.0 - walkMoves);
       transformed.xz *= walkTurn;
@@ -129,7 +131,7 @@ export const peopleExtension: SurfaceExtension = {
       vCloth = figure.y < 0.5 ? color.rgb : figure.y < 1.5 ? aDress.rgb : vec3(aDress.a);
       `,
     );
-    shader.vertexShader = `uniform float uTime;\nattribute vec4 aWalk;\nattribute vec4 aDress;\nattribute vec2 figure;\nattribute vec3 color;\nvarying vec3 vCloth;\n${vertex}`;
+    shader.vertexShader = `uniform float uTime;\nuniform float uWetness;\nattribute vec4 aWalk;\nattribute vec4 aDress;\nattribute vec2 figure;\nattribute vec3 color;\nvarying vec3 vCloth;\n${vertex}`;
     let fragment = around(shader.fragmentShader, 'map_fragment', 'diffuseColor.rgb = vCloth;');
     fragment = around(
       fragment,
@@ -140,7 +142,7 @@ export const peopleExtension: SurfaceExtension = {
       totalEmissiveRadiance = diffuseColor.rgb * cityLampLight(vNsrStraight, nsrStraighten(personNormal), personAway);
       // Wet cloth catches the shop windows on one side and the haze behind.
       float personRim = pow(1.0 - clamp(dot(personNormal, normalize(cameraPosition - vNsrWorld)), 0.0, 1.0), 3.0);
-      totalEmissiveRadiance += uNight * (vec3(0.13, 0.095, 0.055) * personRim + diffuseColor.rgb * vec3(0.5, 0.34, 0.18) * max(nsrStraighten(personNormal).x * sign(vNsrStraight.x), 0.0));`,
+      totalEmissiveRadiance += uNight * (vec3(0.13, 0.095, 0.055) * (0.4 + 0.6 * uWetness) * personRim + diffuseColor.rgb * vec3(0.5, 0.34, 0.18) * max(nsrStraighten(personNormal).x * sign(vNsrStraight.x), 0.0));`,
     );
     shader.fragmentShader = `uniform float uNight;\nvarying vec3 vCloth;\n${CITY_NOISE}\n${LAMP_LIGHT}\n${fragment}`;
   },
@@ -186,7 +188,7 @@ export const airExtension: SurfaceExtension = {
           + cityNoise(vec2(p.x * 3.7 - 5.0, p.y * 2.3 - rise * 2.9 + vAir.w * 31.0)) * 0.4;
         float spread = mix(0.17, 0.5, smoothstep(0.0, 0.8, airUv.y));
         float shape = smoothstep(spread, spread * 0.25, abs(airUv.x - 0.5)) * smoothstep(0.0, 0.05, airUv.y) * smoothstep(1.0, 0.25, airUv.y);
-        diffuseColor.a = 0.9 * shape * smoothstep(0.2, 0.7, puff) * airNear;
+        diffuseColor.a = 0.9 * shape * smoothstep(0.2, 0.7, puff) * airNear * (1.0 - 0.6 * ${CITY_DRY});
         airGlow = mix(vec3(0.3, 0.23, 0.15), vec3(0.16, 0.16, 0.15), airUv.y);
       } else {
         // Drops that let go of the edge at their own moment and speed up as they fall.
@@ -196,10 +198,11 @@ export const airExtension: SurfaceExtension = {
         float y = 1.0 - fall * fall * 1.15;
         float across = abs(fract(airUv.x * vAirSize.x * 7.0) - 0.5) / 7.0;
         float streak = smoothstep(0.008, 0.003, across) * step(y, airUv.y) * step(airUv.y, y + 0.05 + 0.09 * fall);
-        diffuseColor.a = 0.5 * streak * step(drop.z, 0.6) * airNear;
+        diffuseColor.a = 0.5 * streak * step(drop.z, 0.6) * airNear * ${CITY_RAINING};
         airGlow = vec3(0.4, 0.38, 0.33);
       }
-      diffuseColor.rgb = vec3(0.0);
+      // By day steam is lit by the sky; at night its glow stands for the lamps.
+      diffuseColor.rgb = vec3(0.7 * (1.0 - uNight));
       if (diffuseColor.a < 0.004) discard;`,
     );
     fragment = around(fragment, 'emissivemap_fragment', 'totalEmissiveRadiance = airGlow * uNight;');
