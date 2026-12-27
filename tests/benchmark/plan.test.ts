@@ -22,7 +22,7 @@ describe('the route of the benchmark', () => {
   });
 
   it('is 1920x1080 at high quality whatever else the address says', () => {
-    expect(options).toEqual({ quality: 'high', width: 1920, height: 1080, warmup: 6, seconds: 20, trials: [] });
+    expect(options).toEqual({ quality: 'high', width: 1920, height: 1080, warmup: 6, seconds: 20, compare: false, settle: 0, trials: [] });
     expect(readOptions('?benchmark&size=huge&seconds=x&warmup=&quality=best')).toEqual(options);
     expect(isStandard(readOptions('?benchmark&quality=low'))).toBe(true);
     expect(isStandard(readOptions('?benchmark&size=320x180'))).toBe(false);
@@ -34,6 +34,19 @@ describe('the route of the benchmark', () => {
     expect(readOptions('?benchmark&size=1x1')).toMatchObject({ width: 64, height: 36 });
     expect(readOptions('?benchmark&size=99999x99999')).toMatchObject({ width: 3840, height: 2160 });
     expect(readOptions('?benchmark&size=320x180')).toMatchObject({ width: 320, height: 180 });
+  });
+
+  it('knows a comparison, with times of its own', () => {
+    const comparison = readOptions('?benchmark=compare');
+    expect(comparison).toMatchObject({ compare: true, width: 1920, height: 1080, warmup: 9, seconds: 6, settle: 1, trials: [] });
+    expect(isStandard(comparison)).toBe(true);
+    expect(isStandard(readOptions('?benchmark=compare&settle=0.1'))).toBe(false);
+    expect(isStandard(readOptions('?benchmark=compare&seconds=20'))).toBe(false);
+    expect(startAddress('/', comparison)).toBe('/?benchmark=compare');
+    const test = readOptions('?benchmark=compare&size=320x180&seconds=0.3&warmup=4&settle=0.1');
+    expect(readOptions(sceneAddress('/', test, SCENES[1]!).slice(1))).toEqual(test);
+    // It chooses the options on trial itself.
+    expect(readOptions('?benchmark=compare&trial=msaa2').trials).toEqual([]);
   });
 
   it('keeps the options on trial of a normal run from scene to scene', () => {
