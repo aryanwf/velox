@@ -369,10 +369,24 @@ export interface ParkedVehicle {
   readonly variant: number;
 }
 
+/** A vehicle on a carriageway that nobody can reach: placed by world, drawn by vehicles with its lamps on. */
+export interface OncomingVehicle {
+  readonly s: number;
+  readonly x: number;
+  /** Radians, 0 drives with the player and pi towards them. */
+  readonly yaw: number;
+  /** Index into TRAFFIC_SPECS. */
+  readonly type: number;
+  /** 0..1, picks paint and dirt, for as long as the vehicle is in view. */
+  readonly variant: number;
+}
+
 /** CITY team: src/world/index.ts exports createWorld(). */
 export interface WorldModule {
   /** Always the same array; its contents change as the street is refilled. */
   readonly parked: readonly ParkedVehicle[];
+  /** Always the same array, rewritten in every update(). At most 64 are drawn, without beams on the road. */
+  readonly oncoming?: readonly OncomingVehicle[];
   update(frame: FrameInfo): void;
   readonly stats: { readonly chunks: number };
   /** Metres ahead at which the map ends, when that is not quality.drawDistance. */
@@ -394,6 +408,8 @@ export interface VehiclesModule {
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
   /** Hands over the live list of parked vehicles. Call once. */
   setParked(vehicles: readonly ParkedVehicle[]): void;
+  /** The same for vehicles on a carriageway of their own. */
+  setOncoming(vehicles: readonly OncomingVehicle[]): void;
   readonly garage: GarageShowroom;
   update(frame: FrameInfo): void;
 }
