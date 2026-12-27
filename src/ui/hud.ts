@@ -149,6 +149,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   let splitSeen = -1;
   let splitUntil = 0;
   let bigText = '';
+  let goUntil = 0;
   let shownPrompt = '';
 
   const setBig = (text: string) => {
@@ -312,9 +313,11 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     }
   }
 
-  function middle(session: SessionView | null, onPad: boolean): void {
+  function middle(sim: SimState, session: SessionView | null, onPad: boolean): void {
     const startsIn = session?.startsIn ?? 0;
-    setBig(startsIn > 0 ? String(Math.ceil(startsIn)) : session?.wrongWay ? 'Wrong way' : '');
+    if (startsIn > 0) goUntil = sim.time + startsIn + 1;
+    else if (!session || session.grid) goUntil = 0;
+    setBig(startsIn > 0 ? String(Math.ceil(startsIn)) : sim.time < goUntil ? 'Go' : session?.wrongWay ? 'Wrong way' : '');
     hidden.big.set(bigText === '');
 
     const rewind = session?.rewind;
@@ -341,7 +344,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
       position(session);
       times(sim, session);
       condition(sim, session);
-      middle(session, onPad);
+      middle(sim, session, onPad);
     },
   };
 }

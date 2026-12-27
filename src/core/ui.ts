@@ -1,4 +1,3 @@
-import type { TimeOfDay, Weather } from './settings';
 import type { MapId } from './track';
 import type { PartSlot, VehicleConfig, VehicleModelId } from './vehicleConfig';
 
@@ -72,6 +71,8 @@ export interface EventInfo {
 }
 
 export interface Difficulty {
+  /** Chosen until the player picks another one. Without it the first is. */
+  readonly standard?: boolean;
   readonly id: string;
   readonly name: string;
   readonly summary: string;
@@ -84,9 +85,8 @@ export interface RaceSetup {
   readonly modeId: string;
   readonly trackId: string;
   readonly difficultyId: string | null;
-  /** Null when the map offers no choice. UI has already put them into ctx.settings. */
-  readonly weather: Weather | null;
-  readonly timeOfDay: TimeOfDay | null;
+  /** Id of a MapOffer.conditions entry, or null when the map offers no choice. The map has loaded with it already. */
+  readonly condition: string | null;
 }
 
 export interface Entrant {

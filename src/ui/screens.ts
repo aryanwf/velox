@@ -94,13 +94,19 @@ export function modesScreen(host: MenuHost): Screen {
 
 export function pauseScreen(host: MenuHost): Screen {
   const { actions } = host;
+  const end = item('End run', () => actions.finish());
   const list = h('nav', { class: 'list' },
     item('Resume', () => actions.resume()),
     item('Restart', () => actions.restart()),
     ...(host.has('settings') ? [item('Settings', () => host.show('settings'))] : []),
-    item('End run', () => actions.finish()),
+    end,
   );
-  return { el: h('section', { class: 'screen', 'aria-label': 'Paused' }, heading('Paused'), list), open() {} };
+  return { el: h('section', { class: 'screen', 'aria-label': 'Paused' }, heading('Paused'), list),
+    open() {
+      // In a race this gives up the place.
+      end.firstElementChild!.textContent = host.view.session?.place ? 'Retire' : 'End run';
+    },
+  };
 }
 
 export function resultsScreen(host: MenuHost): Screen {
@@ -129,8 +135,12 @@ export function resultsScreen(host: MenuHost): Screen {
       const value = r.rewards.reduce((sum, f) => sum + f.value, 0);
       rows.push(h('div', { class: 'total' }, h('dt', {}, 'Total'), h('dd', {}, figure({ label: '', value, unit: 'credits' }, units))));
     }
+    // Whoever did not finish has no place worth a headline.
+    const out = r.standings?.find((c) => c.player)?.seconds === null;
+    const placed = r.place !== null && !out;
     summary.replaceChildren(
-      heading(r.place ? `${ordinal(r.place.now)} of ${r.place.of}` : r.title),
+      ...(placed ? [h('p', { class: 'note' }, r.title)] : []),
+      heading(r.place && placed ? `${ordinal(r.place.now)} of ${r.place.of}` : r.title),
       h('p', { class: 'headline' }, h('small', {}, r.headline.label), h('span', {}, r.headline.unit === 'seconds' ? lapTime(r.headline.value) : figure(r.headline, units)), ...(r.headline.record ? [h('b', {}, 'New best')] : [])),
       ...order(r),
       h('dl', {}, ...rows),
