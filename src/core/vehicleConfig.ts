@@ -92,15 +92,15 @@ type Look = Pick<VehicleConfig, 'wear' | 'livery' | 'number'> & { readonly paint
 /** How each car leaves the factory, where it differs from plain off-white. */
 const FACTORY: Record<VehicleModelId, Look> = {
   h7: { paint: {}, wear: 0.12, livery: 'band', number: '31' },
-  hatch: { paint: { primary: { color: '#e0641a', finish: 'gloss' }, secondary: { color: '#e9e6de', finish: 'matte' }, accent: { color: '#121416', finish: 'matte' } }, wear: 0.3, livery: 'works', number: '83' },
-  muscle: { paint: { primary: { color: '#6d111a', finish: 'metallic' }, secondary: { color: '#111315', finish: 'satin' }, accent: { color: '#e8e4da', finish: 'gloss' } }, wear: 0, livery: 'stripes', number: '71' },
+  hatch: { paint: { primary: { color: '#17808a', finish: 'gloss' }, secondary: { color: '#1c2024', finish: 'matte' }, accent: { color: '#121416', finish: 'matte' } }, wear: 0.3, livery: 'works', number: '83' },
+  muscle: { paint: { primary: { color: '#6d111a', finish: 'metallic' }, secondary: { color: '#111315', finish: 'satin' }, accent: { color: '#e8e4da', finish: 'gloss' } }, wear: 0, livery: 'band', number: '71' },
   rally: { paint: { primary: { color: '#1d4fa8', finish: 'pearl' }, secondary: { color: '#e9ecef', finish: 'gloss' }, accent: { color: '#ff7a1a', finish: 'gloss' } }, wear: 0.25, livery: 'splinter', number: '24' },
   gt: { paint: { primary: { color: '#2c6650', finish: 'metallic' }, secondary: { color: '#1a1d1f', finish: 'gloss' }, accent: { color: '#b9a77a', finish: 'satin' } }, wear: 0, livery: 'none', number: '' },
   hyper: { paint: { primary: { color: '#23262b', finish: 'metallic' }, secondary: { color: '#0d0f11', finish: 'gloss' }, accent: { color: '#ff5a1f', finish: 'gloss' } }, wear: 0, livery: 'none', number: '' },
 };
 
 /** Paint for rivals in the rally hatch. */
-export const RALLY_RIVALS: readonly HexColor[] = ['#1f56b5', '#e4e6e8', '#1c6b45'];
+export const RALLY_RIVALS: readonly HexColor[] = ['#8c2f63', '#c98a1e', '#4a5058'];
 
 /** The car as it is sold, in factory paint. A fresh copy each time. */
 export function defaultVehicleConfig(model: VehicleModelId = 'h7'): VehicleConfig {
@@ -168,13 +168,17 @@ export function parseVehicleConfig(input: unknown): VehicleConfig {
   return out;
 }
 
-/** Factory look of the sports coupe until save version 6. */
-const FORMER = { primary: '#e6ad0c', secondary: '#98a5ad', accent: '#101214', trim: '#14171a', number: '07' };
+/** Factory looks until save version 6: colours in the order of PAINT_ZONES. */
+const FORMER: Partial<Record<VehicleModelId, { readonly colors: readonly HexColor[]; readonly livery: LiveryId; readonly number: string }>> = {
+  h7: { colors: ['#e6ad0c', '#98a5ad', '#101214', '#14171a'], livery: 'works', number: '07' },
+  hatch: { colors: ['#e0641a', '#e9e6de', '#121416', '#14171a'], livery: 'works', number: '83' },
+  muscle: { colors: ['#6d111a', '#111315', '#e8e4da', '#14171a'], livery: 'stripes', number: '71' },
+};
 
-/** For old saves: a sports coupe still in its former factory paint gets today's. Paint, lettering or a number of the player's own stay. */
+/** For old saves: a car still in its former factory paint gets today's. Paint, lettering or a number of the player's own stay. */
 export function renewFactoryLook(config: VehicleConfig): VehicleConfig {
-  const untouched = config.model === 'h7' && config.livery === 'works' && PAINT_ZONES.every((zone) => config.paint[zone].color === FORMER[zone]);
-  if (!untouched) return config;
-  const { paint, livery, wear, number } = defaultVehicleConfig('h7');
-  return { ...config, paint, livery, wear, number: config.number === FORMER.number ? number : config.number };
+  const former = FORMER[config.model];
+  if (!former || config.livery !== former.livery || PAINT_ZONES.some((zone, i) => config.paint[zone].color !== former.colors[i])) return config;
+  const { paint, livery, wear, number } = defaultVehicleConfig(config.model);
+  return { ...config, paint, livery, wear, number: config.number === former.number ? number : config.number };
 }

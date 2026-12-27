@@ -22,7 +22,7 @@ function measures(name: string, v: VehicleSpec) {
 
 /** Mid-engined, rear-wheel drive, about 335 kW. A little understeer until the throttle opens. */
 export const H7: CarSpec = {
-  ...measures('Sports coupe', PLAYER_SPECS.h7),
+  ...measures('Tessark 31', PLAYER_SPECS.h7),
   yawInertia: 2150,
   rollInertia: 520,
   pitchInertia: 2000,

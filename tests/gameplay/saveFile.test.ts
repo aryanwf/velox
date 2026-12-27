@@ -30,7 +30,7 @@ test('loading keeps a backup, and restoring it can be undone', () => {
   const text = writeSaveFile(rich(), defaultPreferences());
   const first = saveFiles(mine, defaultPreferences());
   expect(first.inspectBackup()).toBeNull();
-  expect(first.inspectSave(text)).toMatchObject({ credits: 12_345, reputation: 260, cars: ['Sports coupe', 'Rally hatch'] });
+  expect(first.inspectSave(text)).toMatchObject({ credits: 12_345, reputation: 260, cars: ['Tessark 31', 'Rally hatch'] });
   expect(loadSave().credits).toBe(50);
   expect(first.importSave(text)).toBe(true);
   expect(loadSave()).toEqual(rich());

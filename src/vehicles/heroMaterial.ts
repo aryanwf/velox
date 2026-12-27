@@ -258,6 +258,13 @@ vec3 masks = ${decal ? 'vec3(1.0, 0.0, 0.0)' : 'clamp(vMasks, 0.0, 1.0)'};
 float carWear = min(1.0, uWear + 0.5 * uDamage);
 float big = carFbm(vCar * 2.6);
 float fine = carFbm(vCar * 19.0);
+// The lamps on the spine of the first car stay off.
+if (zone == ${ZONES.indexOf('tail')} && vCar.y > 0.95 && abs(vCar.x) < 0.06) {
+  zone = ${ZONES.indexOf('trim')};
+  painted = true;
+  carBase = uZoneColor[zone];
+  carSurface = uZoneSurface[zone];
+}
 if (zone >= ${FIRST_LIGHT} && zone < ${FIRST_LIGHT + 5}) {
   // Bright light sources burn towards white in the middle.
   carGlow = mix(carBase, zone == 8 ? vec3(1.0, 0.42, 0.10) : vec3(1.0), zone == 10 ? 0.38 : zone == 8 ? 0.10 : 0.0) * uZoneLight[zone - ${FIRST_LIGHT}];
@@ -272,7 +279,7 @@ carBase = ink.rgb;
 diffuseColor.a = ink.a * (1.0 - smoothstep(0.66, 0.76, fine + 0.06 * big + (carWear - 0.6) * 0.45) * 0.85);
 painted = true;` : /* glsl */ `
 if (uLivery == ${LIVERIES.indexOf('band')}.0) {
-  // The accent colour is for the band alone: wings, mirrors and sills stay dark, and the roof of the sports coupe is painted.
+  // The accent colour is for the band alone: wings, mirrors and sills stay dark, and the roof of the first car is painted.
   if (zone == 2) {
     carBase = uZoneColor[3];
     carSurface = uZoneSurface[3];
