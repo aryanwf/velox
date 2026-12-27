@@ -62,12 +62,16 @@ Remove-Item Env:GH_TOKEN
 
 Never print the token.
 
-## Log
+## Keeping the repository clean
 
-Add one file per PR or work session to `docs/log/`, named `YYYY-MM-DD-HHMM-topic.md`. Cover what was done, decisions and reasons, commands and their outcomes, failures and dead ends, measurements, and next steps. Say so when something is written from memory.
+- No work logs, reports or notes in the repository: what was done, why, and how it was tested goes into the PR text.
+- A new document only when a player or developer needs it for good; otherwise extend an existing one. `README.md` stays as it is.
+- `docs/PROGRESS.md` gets a short entry with one compressed picture for each visible change.
+- Remove a picture, script or document in the PR that makes it useless.
+- Branches are deleted after their merge: GitHub does it there, `git branch -d` here.
 
 ## Never commit
 
-- Pictures, video or other material that is not ours, unless its licence allows it and is recorded beside the file. Our own game screenshots may go in `docs/log/images/`, compressed.
+- Pictures, video or other material that is not ours, unless its licence allows it and is recorded beside the file. Our own game screenshots may go in `docs/images/progress/`, compressed.
 - Tokens, credentials or personal data
-- `node_modules/`, `dist/`, `shots/`
+- `node_modules/`, `dist/`, `shots/`, scratch files and one-off scripts
