@@ -129,7 +129,7 @@ describe('Session', () => {
     const { sim, session, drive } = openSession('boulevard');
     const { view, actions } = session;
     const best = (id: string) => view.events!.find((e) => e.id === id)!.best!.label;
-    expect(view.garage.credits).toBe(123);
+    expect(view.garage.credits).toBe(46_123);
     expect(view.garage.config.model).toBe('hatch');
     expect(view.garage.cars.filter((c) => c.price === null).map((c) => c.model)).toEqual(['h7', 'hatch']);
     // Reputation that each event needed before.
@@ -138,7 +138,7 @@ describe('Session', () => {
     // What is owned is fitted without paying again.
     actions.selectCar!('h7');
     expect(actions.fitUpgrade!('engine', 'stock') && actions.fitUpgrade!('engine', 'sport')).toBe(true);
-    expect(view.garage.credits).toBe(123);
+    expect(view.garage.credits).toBe(46_123);
     // The motorway race let in cars up to 680.
     expect(EVENTS.find((e) => e.id === 'varnmoor-sprint')!.limit).toBeGreaterThanOrEqual(680);
 

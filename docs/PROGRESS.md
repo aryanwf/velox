@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Many more credits
+
+27 December 2026, 21:45
+
+![Garage with a white sports car, a list of cars with their prices and 50,000 cr in the top corner](images/progress/generous-credits.webp)
+
+A new player now starts with 50,000 credits instead of 4,000, and every prize is two and a half times as high. An existing save gets the extra 46,000 once.
+
 ## All graphics download first, with a bar
 
 27 December 2026, 21:30, waiting for review

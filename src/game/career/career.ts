@@ -8,7 +8,7 @@ import type { Save } from '../save';
 const BY_PLACE = [1, 0.8, 0.65, 0.55, 0.47, 0.4, 0.35, 0.32];
 /** For reaching the end in modes without places. */
 const AT_LEAST = 0.3;
-const PER_NEAR_MISS = 5;
+const PER_NEAR_MISS = 12.5;
 const PAID_NEAR_MISSES = 40;
 /** Reputation for a win at no bonus. Events under three minutes give less. */
 const REPUTATION = 58;
@@ -58,7 +58,7 @@ export function reward(save: Save, event: EventDef, outcome: Outcome, gain: numb
   const list: { label: string; value: number }[] = [
     { label: place ? `Place ${place.now}` : 'Prize', value: prize },
     { label: 'Difficulty and assists', value: Math.round(prize * bonus) },
-    { label: 'Near misses', value: Math.min(PAID_NEAR_MISSES, nearMisses) * PER_NEAR_MISS },
+    { label: 'Near misses', value: Math.round(Math.min(PAID_NEAR_MISSES, nearMisses) * PER_NEAR_MISS) },
     { label: 'New best', value: Math.round(event.reward * 0.1 * gain) },
   ].filter((r) => r.value > 0);
   const credits = list.reduce((sum, r) => sum + r.value, 0);

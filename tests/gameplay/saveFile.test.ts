@@ -95,3 +95,50 @@ test('damaged and foreign files never touch the present save or the backup', () 
   }
   expect(JSON.stringify([...stored])).toBe(before);
 });
+
+/** A save from before version 8, when a new player had 4,000 credits. */
+const early = (credits: number) => ({ version: 7, credits, reputation: 260 });
+
+test('a new player starts with 50,000 credits, and gets no more on the next visit', () => {
+  expect(loadSave().credits).toBe(50_000);
+  storeSave(loadSave());
+  expect(loadSave().credits).toBe(50_000);
+});
+
+test('an older save gets the difference exactly once', () => {
+  stored.set('nsr-save', JSON.stringify(early(123)));
+  // Nothing stored yet: every visit works it out from the old save again.
+  expect(loadSave().credits).toBe(46_123);
+  expect(loadSave().credits).toBe(46_123);
+  // Two tabs opened before either of them stored anything.
+  const [one, two] = [loadSave(), loadSave()];
+  storeSave(one);
+  storeSave(two);
+  expect(loadSave().credits).toBe(46_123);
+  storeSave(loadSave());
+  expect(loadSave().credits).toBe(46_123);
+});
+
+test('saves of every earlier version get it, damaged ones end up with the starting credits', () => {
+  for (const version of [undefined, 1, 3, 4, 6, 7]) expect(parseSave({ version, credits: 10 }).credits, `version ${version}`).toBe(46_010);
+  expect(parseSave({ version: 7, credits: 0 }).credits).toBe(46_000);
+  // Version 1 had no credits at all.
+  expect(parseSave({ bestScore: 900 }).credits).toBe(50_000);
+  for (const credits of ['lots', -4, null, Number.NaN]) expect(parseSave({ version: 7, credits }).credits, String(credits)).toBe(50_000);
+});
+
+test('loading an exported file adds it to an old one only, and only once', () => {
+  const file = (save: object) => JSON.stringify({ game: 'neon-street-racer', save });
+  const preferences = defaultPreferences();
+  const files = () => saveFiles(loadSave(), preferences);
+  expect(files().inspectSave(file(early(5000)))).toMatchObject({ credits: 51_000 });
+  expect(files().importSave(file(early(5000)))).toBe(true);
+  expect(files().importSave(file(early(5000)))).toBe(true);
+  expect(loadSave().credits).toBe(51_000);
+  const exported = files().exportSave();
+  expect(files().importSave(exported)).toBe(true);
+  expect(loadSave().credits).toBe(51_000);
+  // The backup is the save from before the last load.
+  expect(files().restoreBackup()).toBe(true);
+  expect(loadSave().credits).toBe(51_000);
+});
