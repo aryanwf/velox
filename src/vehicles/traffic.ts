@@ -4,7 +4,7 @@ import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type ParkedVehicle, type TrafficCarState, type VehicleSpec, type WheelSpec, type WheelState } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { TRAFFIC_MODELS } from './assets/traffic';
-import { createTrafficMaterials, Fleet, WheelFleet, withBlurRing, type BlurRing, type Look } from './trafficMaterial';
+import { createTrafficMaterials, Fleet, SIREN_STEADY, WheelFleet, withBlurRing, type BlurRing, type Look } from './trafficMaterial';
 
 /** Metres from the player's car. */
 const NEAR = 20;
@@ -68,6 +68,13 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
   });
 
   const patrol = types.find(({ spec }) => spec.name === 'police');
+  const prefersCalm = matchMedia('(prefers-reduced-motion: reduce)');
+  /** For Look.siren. */
+  const sirenOf = (level: number): number => {
+    const { reducedMotion } = ctx.preferences;
+    const calm = reducedMotion === 'on' || (reducedMotion === 'system' && prefersCalm.matches);
+    return calm && level > 0 ? level + SIREN_STEADY : level;
+  };
 
   const matrix = new Matrix4();
   const one = new Vector3(1, 1, 1);
@@ -114,7 +121,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
 
       dress(type, car.variant, car.damage);
       look.brake = car.brake;
-      look.siren = car.siren ?? 0;
+      look.siren = sirenOf(car.siren ?? 0);
       const lit = fraction(frame.time * FLASHES_PER_SECOND + noise(car.id)) < 0.5;
       look.signal = !lit ? 0 : car.wrecked ? 3 : car.indicator < 0 ? 1 : car.indicator > 0 ? 2 : 0;
       look.lights = !car.wrecked ? 1 : noise(Math.floor(frame.time * 13) + car.id * 31) > 0.6 ? 0.9 : 0.06;
@@ -132,7 +139,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       look.brake = car.brake;
       look.signal = 0;
       look.lights = car.wrecked ? 0 : 1;
-      look.siren = car.wrecked ? 0 : (car.siren ?? 1);
+      look.siren = car.wrecked ? 0 : sirenOf(car.siren ?? 1);
       // They come from behind, where a camera may be looking: no short cuts there.
       const distance = Math.abs(s - player);
       if (distance < NEAR + BLEND) wheels.addDriven(patrol.spec, matrix, car.wheels, car.speed, look, inside(distance, NEAR));

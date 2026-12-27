@@ -1,6 +1,15 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type Color, type Material, type Matrix4, type Texture } from 'three';
 import type { GameContext, SurfaceExtension, Vec3 } from '../core/types';
 
+/**
+ * Rounds of the police light bar a second, each with one red and one blue flash. Together they must stay below three
+ * flashes a second, the limit for people with photosensitive epilepsy. All patrol cars flash in step, so that several of
+ * them do not add up to more.
+ */
+export const SIREN_CYCLES = 1.25;
+/** Added to Look.siren when the player wants less motion: both colours then stay on, dimmed. */
+export const SIREN_STEADY = 2;
+
 /*
  * One material for every part of every vehicle, so a type costs one draw call per level of detail.
  * What a surface is comes from two vertex attributes written by tools/blender/traffic/output.py:
@@ -290,12 +299,14 @@ float carAlive = carPower > 0.99 ? 1.0 : carPower * step(0.45, nsrHash(vec2(carS
 float carSignal = floor(vCarState.z + 0.5);
 bool carFlash = (carSignal == 3.0 || carSignal == carSide) && abs(vCarPos.x) > 0.3;
 const vec3 carLamp = vec3(1.0, 0.055, 0.016);
-// Light bar: two quick red flashes on the left, then two blue ones on the right. uTime is frame.time.
-float carSiren = max(0.0, -vCarMore.z) * carPower;
-float carBeat = fract(uTime * 1.5 + vCarState.y);
-float carPulse = carSiren * smoothstep(0.0, 0.10, fract(carBeat * 4.0)) * smoothstep(0.62, 0.45, fract(carBeat * 4.0));
-vec3 carRed = carBeat < 0.5 ? vec3(1.0, 0.03, 0.02) * carPulse : vec3(0.0);
-vec3 carBlue = carBeat < 0.5 ? vec3(0.0) : vec3(0.05, 0.17, 1.0) * carPulse;
+// Light bar: a soft red flash on the left, then a blue one on the right; see SIREN_CYCLES. uTime is frame.time.
+bool carSteady = -vCarMore.z > 1.5;
+float carSiren = max(0.0, carSteady ? -vCarMore.z - ${SIREN_STEADY.toFixed(1)} : -vCarMore.z) * carPower;
+float carBeat = fract(uTime * ${SIREN_CYCLES.toFixed(3)});
+float carPhase = fract(carBeat * 2.0);
+float carPulse = carSiren * (carSteady ? 0.3 : smoothstep(0.0, 0.25, carPhase) * smoothstep(0.9, 0.6, carPhase));
+vec3 carRed = carSteady || carBeat < 0.5 ? vec3(1.0, 0.03, 0.02) * carPulse : vec3(0.0);
+vec3 carBlue = carSteady || carBeat >= 0.5 ? vec3(0.05, 0.17, 1.0) * carPulse : vec3(0.0);
 vec3 carGlow = vec3(0.0);
 if (carKind == 1) carGlow = carLamp * (2.6 + 5.4 * carBrake) * carAlive;
 // The outer brake lamps and the daytime strips at the front double as indicators. Hazards have their own battery.
@@ -461,7 +472,7 @@ export interface Look {
   signal: Signal;
   /** 0 intact .. 1: scrapes, dents, cracked glass. */
   damage: number;
-  /** 0 off .. 1: police light bar. */
+  /** 0 off .. 1: police light bar. SIREN_STEADY on top of it stops the flashing. */
   siren: number;
   /** Power of the lamps: 1 is healthy; anything less is a wreck. */
   lights: number;
