@@ -175,7 +175,7 @@ export const PLAYER_ATTACH: Readonly<Record<'h7' | 'hatch' | 'muscle' | 'rally' 
     exhaust_R: [0.072, 0.455, 2.29],
     thruster_L: [-0.072, 0.455, 2.29],
     thruster_R: [0.072, 0.455, 2.29],
-    cockpit: [-0.31, 0.92, 0.02],
+    cockpit: [-0.31, 0.945, 0.07],
     head_L: [-0.65, 0.44, -2.05],
     head_R: [0.65, 0.44, -2.05],
     tail_L: [-0.72, 0.71, 2.12],
