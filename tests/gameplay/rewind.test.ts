@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { SIM_DT } from '../../src/core/config';
+import { EventBus } from '../../src/core/events';
+import { loadTrack } from '../../src/core/tracks';
+import type { SessionView } from '../../src/core/ui';
+import { neutral } from '../../src/game/controls';
+import { race } from '../../src/game/modes/race';
+import type { Mutable, Rules } from '../../src/game/modes/rules';
+import { scoreAttack } from '../../src/game/modes/scoreAttack';
+import { Rewind } from '../../src/game/rewind';
+import { Simulation } from '../../src/game/simulation';
+import { TrackSurface } from '../../src/game/surface';
+
+/** Drives, goes back a few seconds, lets go, and drives the same stretch again. */
+function goBack(trackId: string, rules: Rules, before: number) {
+  const track = loadTrack(trackId);
+  const sim = new Simulation(1, new EventBus(), new TrackSurface(track, () => 0));
+  rules.start(sim, { track, seed: 1, level: 0.5 });
+  rules.launch?.();
+  sim.mode = 'playing';
+  const rewind = new Rewind(sim);
+  rewind.rules = rules.memory!;
+  /** Everything that a player could notice, to the last digit. */
+  const look = () => {
+    const view = {} as Mutable<SessionView>;
+    rules.show(sim, view);
+    const cars = [sim.player, ...sim.rivals, ...sim.traffic].map((v) => [v.s, v.x, v.yaw, v.speed, v.roll]);
+    return JSON.stringify([sim.time, sim.score, sim.combo, sim.crashes, cars, sim.player.wheels, sim.player.rpm, view]);
+  };
+  const seen = new Map<number, string>();
+  const drive = (seconds: number, visit: (step: number) => void) => {
+    for (let i = 0; i < seconds / SIM_DT; i++) {
+      rewind.record();
+      visit(Math.round(sim.time / SIM_DT));
+      sim.step(SIM_DT, neutral(), true);
+      rules.step(sim, SIM_DT);
+    }
+  };
+  drive(before, (step) => seen.set(step, look()));
+  const late = sim.time;
+  let held = 0;
+  while (!rewind.step(held++ < 200)) expect(held).toBeLessThan(2000);
+  const back = late - sim.time;
+  let compared = 0;
+  const here = Math.round(sim.time / SIM_DT);
+  expect(look()).toBe(seen.get(here));
+  drive(back - 0.1, (step) => {
+    if (step % 30 !== 0) return;
+    compared++;
+    expect(look() === seen.get(step), `after ${step} steps`).toBe(true);
+  });
+  return { back, compared };
+}
+
+describe('Rewind', () => {
+  it.each([
+    ['a race', 'lantern-mile', () => race({ laps: 2, opponents: 3, traffic: 0 })],
+    ['traffic', 'boulevard', () => scoreAttack()],
+  ])('puts everything back as it was, and the same drive follows: %s', (_, trackId, make) => {
+    const { back, compared } = goBack(trackId, make(), 14);
+    expect(back).toBeGreaterThan(2);
+    expect(compared).toBeGreaterThan(5);
+  }, 60_000);
+
+  it('remembers laps and still counts them', () => {
+    const rules = race({ laps: 2, opponents: 1, traffic: 0 });
+    const { back } = goBack('copperyard', rules, 90);
+    expect(back).toBeGreaterThan(2);
+  }, 60_000);
+});
