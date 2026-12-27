@@ -42,6 +42,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
   const loadedQuality = p.quality;
   const reload = item('Reload with this quality', () => location.reload(), 'A race in progress is lost.');
   const fitReload = () => (reload.hidden = p.quality === loadedQuality);
+  const benchmark = item('Run benchmark (about 2 minutes)', () => location.assign('?benchmark'), 'Drives three fixed scenes by itself and shows how fast this computer draws them.');
   tabs.add('Graphics', page(
     // At the top, where it is seen without scrolling: the player may be asked to read it out.
     h('p', { class: 'note' }, `Graphics chip: ${chip || 'the browser does not say'}`),
@@ -50,6 +51,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
       fitReload();
     }), 'Resolution, reflections and shadows. Changes when the game reloads.'),
     reload,
+    benchmark,
     toggle('Full screen', () => document.fullscreenElement !== null, (on) => {
       void (on ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => {});
     }),
@@ -183,6 +185,8 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
     open() {
       controls.forEach((c) => c.refresh());
       fitReload();
+      // It leaves the page, which would lose a race.
+      benchmark.hidden = host.view.session !== null || host.view.results !== null;
       writeBindings();
     },
     focus: () => tabs.focus(),

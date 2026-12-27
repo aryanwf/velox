@@ -1,0 +1,71 @@
+/* The colours, type and units of ui.css. */
+.benchmark-running,
+.benchmark-result {
+  position: fixed;
+  z-index: 10;
+  box-sizing: border-box;
+  color: var(--text);
+  font: 500 15px / 1.4 'Space Grotesk', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.benchmark-running {
+  left: 50%;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 16px;
+  background: var(--panel);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.benchmark-running p { margin: 0; }
+.benchmark-running progress { width: 120px; accent-color: var(--accent); }
+
+.benchmark-running button,
+.benchmark-result button {
+  padding: 8px 18px;
+  border: 1px solid var(--line);
+  background: var(--well);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.benchmark-running button:focus-visible,
+.benchmark-result button:focus {
+  outline: none;
+  background: var(--accent);
+  color: var(--ink);
+}
+
+.benchmark-result {
+  inset: 0;
+  overflow: auto;
+  padding: 24px max(16px, 5vw);
+  background: var(--ink);
+}
+
+.benchmark-result h1 { margin: 0 0 6px; font-size: 30px; line-height: 1.1; }
+.benchmark-result p { margin: 0 0 12px; color: var(--text-soft); }
+.benchmark-result nav { display: flex; flex-wrap: wrap; gap: 10px; }
+.benchmark-result .copied { min-height: 1.4em; margin: 6px 0; color: var(--accent); }
+.benchmark-result table { width: 100%; max-width: 900px; margin-bottom: 16px; border-collapse: collapse; }
+.benchmark-result th, .benchmark-result td { padding: 4px 14px 2px 0; text-align: left; vertical-align: top; }
+.benchmark-result thead th { color: var(--text-soft); font-weight: 500; }
+.benchmark-result tbody { border-top: 1px solid var(--line); }
+.benchmark-result .notes td { padding: 0 0 6px; color: var(--text-soft); font-size: 13px; }
+
+.benchmark-result textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: var(--well);
+  color: inherit;
+  font: 13px / 1.45 ui-monospace, Consolas, monospace;
+  resize: vertical;
+}
