@@ -73,7 +73,8 @@ export class StreetProbe {
     const { player } = frame.sim;
     const { s, x } = lerpState(player, frame.alpha);
     const z = this.ctx.space.toZ(s + player.speed * lead);
-    this.at.set(x * 0.6 + this.ctx.space.bendX(z), EYE, z);
+    this.at.set(x * 0.6, EYE, z);
+    this.ctx.space.place(this.at);
   }
 
   private bind(a: number, b: number, mix: number): void {

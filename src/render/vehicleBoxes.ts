@@ -12,6 +12,8 @@ export class VehicleBoxes {
   count = 0;
   /** x, z, sine and cosine of the yaw. */
   readonly place = Array.from({ length: MAX_VEHICLES }, () => new Vector4());
+  /** Height of the road under it, as drawn. */
+  readonly groundY = new Float32Array(MAX_VEHICLES);
   /** Half width, height, half length, m/s along the road. */
   readonly size = Array.from({ length: MAX_VEHICLES }, () => new Vector4());
   /** Half the track width, front and rear axle along the car (+ is back), ground clearance. */
@@ -25,6 +27,7 @@ export class VehicleBoxes {
       const at = { x, y: 0, z: space.toZ(s) };
       const turned = yaw - space.place(at);
       this.place[this.count]!.set(at.x, at.z, Math.sin(turned), Math.cos(turned));
+      this.groundY[this.count] = at.y;
       this.size[this.count]!.set(spec.width / 2, spec.height, spec.length / 2, v.speed);
       const [front, , rear] = spec.pods;
       this.wheels[this.count]!.set(Math.abs(front![0]), front![2], rear![2], spec.hoverHeight);

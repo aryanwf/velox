@@ -1,15 +1,15 @@
 # Architecture
 
-The contract between the four feature teams. The look is defined in [ART_BIBLE.md](ART_BIBLE.md); how we ship is in [CONTRIBUTING.md](../CONTRIBUTING.md). Types quoted here live in `src/core/`; if this file and the code disagree, the code is right and this file needs a PR.
+How the game fits together, and what the teams may rely on. The game is a racer with road cars on three maps: the city at night, a motorway in winter and a snow stage. The look of the city is in [ART_BIBLE.md](ART_BIBLE.md); how we ship is in [CONTRIBUTING.md](../CONTRIBUTING.md). Types quoted here live in `src/core/`; if this file and the code disagree, the code is right and this file needs a PR.
 
 ## Renderer: WebGL2
 
 We use Three.js 0.188 `WebGLRenderer` with our own pass chain in `src/render/pipeline.ts`.
 
-- **The wipe draws two stages in one frame.** That needs scissored passes and different layers, materials and uniforms per half. In WebGL2 this is plain, synchronous code that we control.
-- **All six effects fit without compute shaders.** The volumetric light is solved in closed form per pixel, so it needs no ray marching.
+- **We control every pass.** The mirror, the lamp glow, motion blur and the grade are written for wet roads at speed.
+- **No compute shaders are needed.** The light in the air is solved in closed form per pixel.
 - **Screenshots and checks stay simple.** Installed Chrome runs WebGL2 on the real GPU in headless mode, and shader errors reach the console, where `npm run shot` catches them.
-- **Cost:** no compute, so particles have to be animated in vertex shaders, and three.js puts its newest work into WebGPU. Moving later would mean rewriting `surfaces.ts`, `pipeline.ts` and every custom shader.
+- **Cost:** particles have to be animated in vertex shaders, and three.js puts its newest work into WebGPU. Moving later would mean rewriting `surfaces.ts`, `pipeline.ts` and every custom shader.
 
 WebGPU was not benchmarked. This is a judgement about risk, not a measured result.
 
@@ -17,16 +17,18 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 
 | Path | Owner | Exports |
 |---|---|---|
-| `src/world/` | City | `createWorld(ctx): WorldModule` |
+| `src/world/`, except the map folders below | City | `createWorld(ctx): WorldModule` |
+| `src/world/highway/` | Highway | the same |
+| `src/world/snow/` (in review, #95) | Snow | the same |
 | `src/vehicles/` | Vehicles | `createVehicles(ctx): VehiclesModule` |
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
 | `src/game/` | Gameplay | `createGame(ctx): GameModule` |
-| `src/ui/` | UI | `createUi(ctx, root, game.ui, preferences): UiModule`: HUD, menus, garage, settings |
+| `src/ui/` | UI | `createUi(ctx, root, game.ui, vehicles, preferences): UiModule`: HUD, menus, garage, settings |
 | `src/core/`, `src/main.ts`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
 
 - Teams import from `src/core/` and their own folder only, never from each other. `main.ts` connects the modules.
 - A change to `src/core/` goes in its own small PR, so that other teams see it. Adding is fine; renaming or changing meaning needs agreement from the teams that use it.
-- Team tests go in `tests/<team>/` (`city`, `vehicles`, `graphics`, `gameplay`). Gameplay also updates `scripts/play.mjs` when the controls or menus change.
+- Team tests go in `tests/<team>/`. Gameplay also updates `scripts/play.mjs` when the controls or menus change.
 - New npm dependencies need a foundation PR.
 
 ## Units and axes
@@ -69,9 +71,9 @@ Pick a placement when you create a material, as the last argument of `standard`,
 - **Sky, sun and far hills:** `space.heading` and `space.height` are the direction and height of the road at the player on the map. When drawn, height 0 is the centre line at the player, so a lake at height `h` lies at `h - space.height`.
 - The frame turns with the player. Anything that compares two moments (motion blur, temporal smoothing) must turn by `space.curvature` times the distance driven.
 
-## Road
+## City streets
 
-From `ROAD` in `src/core/config.ts`:
+From `ROAD` in `src/core/config.ts`. Other maps have their own widths: ask the track, not `ROAD`.
 
 | | Metres |
 |---|---|
@@ -82,7 +84,7 @@ From `ROAD` in `src/core/config.ts`:
 | Building fronts | \|x\| ≥ 10 |
 | Clearance under anything crossing the road | 5.5 |
 
-The road surface is at y = 0 and must stay flat: it is the mirror plane.
+City roads are level, which their mirror needs.
 
 ## Tracks
 
@@ -95,6 +97,7 @@ The road surface is at y = 0 and must stay flat: it is the mirror plane.
 - **Height and banking** are per segment: `climb` in metres, `bank` in radians, + lowering the right side. The city uses neither. In content, `y` is the height above the road at that `s` and `x`, banking included. What stands beside the road rises and falls with it but stays upright.
 - **Lanes.** `track.lanes(s)` gives the open ones, `track.edge(s, side)` the edges of the road, `track.oncomingLanes()` the other carriageway. Do not read `ROAD.lanes` outside City. Ramps are scenery: a route does not branch.
 - **Beside the road.** `track.runoff` is how far a car can leave the road before it meets something solid.
+- **Distances between cars.** `s` is measured along the centre line, so in a bend it is not the distance between two cars: at an offset of 4 m in an 18 m bend it is 22 % off. `track.relative(a, b, out)` gives the true position of `b` seen from `a`, over any number of laps. `collideOn` in `src/game/contact.ts` uses it.
 - `track.corners`, `track.checkpoints` and `track.gridSlot(n)` serve race logic, markers and AI.
 - **There is one racing line**, `racingLine(track)` in `src/core/racingLine.ts`, for AI racers, the braking assist and the rubber on the road: `offset(s)`, `curvature(s)`, `speed(s)` and `braking(s, speed)`. `line.for(car)` gives the speeds of another car.
 - `track.room(s, side)` is how far from the centre line content may reach before it meets the centre of a bend or another part of the route. Keep buildings within it.
@@ -103,24 +106,31 @@ Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb 
 
 ### Districts
 
-`src/world/districts.ts` decides from the chunk index alone what stands beside the road: downtown (as in the reel), tunnel, elevated road, tunnel, industry, and then downtown again, about 4.7 km in all. The road keeps its width, height and lanes everywhere. Tunnel walls stand at |x| = 7.7, closer than the building line. On the elevated road the city beside it lies 13 m lower.
+`src/world/districts.ts` decides what stands beside a city street: downtown, tunnel, elevated road or industry. The Boulevard runs through all of them in a fixed order, twice per lap. Every other city track names its districts in its segments.
 
-`ctx.uniforms.uShelter` holds the render-z range of the tunnel in view. Rain skips it; use it for anything else that should stop under a roof.
+- The road keeps its width, height and lanes everywhere. Tunnel walls stand at |x| = 7.7, closer than the building line. On the elevated road the city beside it lies 13 m lower.
+- `ctx.uniforms.uShelter` holds the render-z range of the tunnel in view. Rain skips it; use it for anything else that should stop under a roof.
+
+### The tracks we have
+
+| Id | Map | Length | Character |
+|---|---|---|---|
+| `boulevard` | city | 9664 m | long streets, the default |
+| `lantern-mile` | city | 2304 m | flowing |
+| `copperyard` | city | 1600 m | street corners down to 17 m |
+| `ringway` | city | 6592 m | fast; elevated road and tunnel |
+| `varnmoor` | highway | 21376 m | motorway, up to five lanes, no bend tighter than 900 m |
+| `whitepine` | snow | 3904 m | point to point, with climbs, banked bends and a frozen lake |
+| `proving` | city | 1600 m | for development: one bend of each kind |
 
 ## Maps
 
-A track names its map: `city`, `snow` or `highway` (`MapId` in `src/core/track.ts`). Each map is a folder with its own world, loaded only when needed:
+A track names its map: `city`, `snow` or `highway` (`MapId` in `src/core/track.ts`). `main.ts` loads only the map the track needs, from the `MAPS` table. A map that is not in the table yet falls back to the city, as `snow` does until #95 is merged.
 
-| Map | Folder | Entry |
-|---|---|---|
-| `city` | `src/world/` | `createWorld(ctx): WorldModule` |
-| `snow` | `src/world/snow/` | the same |
-| `highway` | `src/world/highway/` | the same |
-
-- A map folder must not import from another one. Shared helpers move to `src/world/shared/`.
-- `track.map` decides the sky, light, weather and ground. The city's look is in `src/render/looks.ts`; any other map describes its own in a `MapEnvironment`.
-- Changing to a track on another map reloads the page for now. `WorldModule.dispose` is there for unloading without that: it must free every geometry, texture and material it made, and remove its lights.
-- Render height 0 is the height of the centre line at the player, so the world sinks as the car climbs. The mirror is a horizontal plane, so it suits the city and a frozen lake, not a road with gradients.
+- A map folder must not import from another one. Shared helpers go to `src/world/shared/`.
+- Changing to a track on another map reloads the page. `WorldModule.dispose` is there for unloading without that: it must free every geometry, texture and material it made, and remove its lights.
+- Set `drawDistance` on the world if the map ends elsewhere than `quality.drawDistance`.
+- Render height 0 is the height of the centre line at the player, so the world sinks as the car climbs.
 
 ## Frame order
 
@@ -131,7 +141,7 @@ World        world.update(frame)
 Vehicles     vehicles.update(frame)
 Game         game.update(frame)     camera, audio
 UI           ui.update(frame)       writes to the page only what changed
-Render       render.render(frame)   once, or twice during a wipe
+Render       render.render(frame)
 ```
 
 - `game.step` is the only place where game state changes. It must not touch the DOM, three.js or the clock.
@@ -140,52 +150,28 @@ Render       render.render(frame)   once, or twice during a wipe
 - **Never use `Math.random()`, `Date` or `performance.now()`** for anything visible. Use `ctx.rng.fork('my-label', index)`: a fork does not depend on how often other code drew numbers.
 - `frame.time` keeps running while the game is paused, so rain goes on falling. `sim.time` stops.
 
-## Chunk lifecycle
+## Building the world
 
-- A chunk is 64 m (`CHUNK_LENGTH`). Chunk `i` covers `s` from `64 i` to `64 (i + 1)`.
-- The pool has a fixed size, set by `quality.drawDistance`. Buffers are allocated once.
-- When a chunk falls more than 64 m behind the player it is refilled by `populate(index, rng)`. Its content must depend on the seed and the index alone.
-- Driving refills at most one chunk per frame. A restart or `stepTo` refills all of them in one frame. Keep `populate` under 2 ms.
+The city is built in chunks around the player; the highway is built once for the whole lap.
+
+- A chunk is 64 m (`CHUNK_LENGTH`). Chunk `i` covers `s` from `64 i` to `64 (i + 1)`. Its content depends on the seed and `track.chunk(i)` alone, so every lap shows the same street.
+- The pool of chunks has a fixed size, set by the draw distance. Driving refills at most one chunk per frame; a restart or `stepTo` refills all of them in one frame. Keep filling one under 2 ms.
 - Draw random numbers in the same order at every `propDensity`: roll first, then decide whether to place. Otherwise each quality preset gets a different city.
-- Nothing is torn down: modules, materials and emitters live as long as the page. Allocate at start-up and reuse; changing the quality preset means reloading the page with `quality=` in the URL. Anything you do create while driving, you must also `dispose()`.
-- `place(z)` runs every frame and moves the group and its light emitters.
+- Allocate at start-up and reuse. Modules, materials and emitters live as long as the page, and changing the quality preset reloads it. Anything you do create while driving, you must also `dispose()`.
 
-## Stages
+## Layers
 
-Players only ever see stage 6. The others are for development (`npm run dev`, `npm run shot`): a production build ignores `stage` and `wipe`, and no key switches stages.
+Give each mesh one layer with `mesh.layers.set(...)`; children do not inherit it.
 
-| Stage | Adds | Environment |
+| `LAYER` | For | In the mirror |
 |---|---|---|
-| 0 | flat blocks | blue dusk |
-| 1 | dense instanced detail | dusk, fog |
-| 2 | PBR textures, final car model | dusk |
-| 3 | planar reflections | dusk, wet road, clean mirror |
-| 4 | emissive bloom | **night**, lights on |
-| 5 | volumetric light | haze, **rain**, reflections broken into vertical glints |
-| 6 | color grading | same as 5 |
+| `SHARED`, `DETAIL` | anything that should be reflected | yes |
+| `DETAIL_NO_REFLECT` | small or low props | no |
+| `GROUND` | road and pavement | no |
+| `FX` | effects | no |
+| `REFLECTION_ONLY` | simpler stand-ins for the mirror | only there |
 
-`stageFeatures(stage)` gives these as booleans. Sky, fog, light levels, wetness, ripple, rain, road roughness and exposure per stage are in `src/render/looks.ts`.
-
-**A wipe draws two stages in the same frame.** So never set `visible`, swap materials or branch on `ctx.stage.current` in an update function. Use one of these:
-
-1. **Layers**, when the geometry differs. Give each mesh one layer with `mesh.layers.set(...)`; children do not inherit it.
-
-   | `LAYER` | Stages | In the mirror |
-   |---|---|---|
-   | `SHARED` | all | yes |
-   | `FLAT` | 0 | – |
-   | `STAGE1` | 1 | – |
-   | `DETAIL` | 1–6 | yes |
-   | `FULL` | 2–6 | yes |
-   | `DETAIL_NO_REFLECT` | 1–6 | no |
-   | `GROUND` | all | no |
-   | `FX` | 5–6 | no |
-   | `REFLECTION_ONLY` | 3–6 | only there |
-
-2. **`ctx.stageMaterials.bind(mesh, { flat, clay, pbr })`**, when only the material differs. `flat` is stage 0, `clay` stage 1, `pbr` stages 2–6. A missing one falls back to the next.
-3. **Shared uniforms**, for gradual changes in a custom shader: `uNight`, `uRain`, `uRipple`, `uRoadRoughness`, `uWetness`, `uEmissiveScale` in `ctx.uniforms`. Render sets them before each half.
-
-Traffic is drawn at stage 0 even though the reel shows none, because the player can hit it.
+**Development looks.** Development builds can still show the steps from flat boxes to the finished city, with `?stage=0` to `5` and a dividing line between two of them. Players and all other maps only have the finished picture, which the code calls stage 6. New work does not need to support the others: use the layers above and one material. `FLAT`, `STAGE1`, `FULL` and `ctx.stageMaterials` exist only for them.
 
 ## Light and air per map
 
@@ -193,17 +179,16 @@ The city's look lives in `src/render/looks.ts`. Any other map describes its own 
 
 - `render.setEnvironment(env)` once, before the first frame. After that the map changes the object in place in `update()`.
 - `shadows` is read once, at the first frame. The rest may change every frame.
-- Render works today with: sun, sky light, fog, exposure, night, wetness and rain. Shadows, grades, shafts, snowfall and `mirrorY` other than 0 are accepted and follow in later PRs.
+- Render works today with: sun, sky light, fog, exposure, night, wetness and rain. Shadows, grades, shafts, snowfall and `mirrorY` other than 0 are accepted and follow with #95 and #100.
 
 ## Materials
 
 ```ts
-ctx.surfaces.standard(params, wet, extension)   // stages 1-6; wet: 'road' | 'surface' | 'none'
-ctx.surfaces.flat(color)             // stage 0
-ctx.surfaces.bend(material)          // any other built-in material
+ctx.surfaces.standard(params, wet, extension, placement)   // wet: 'road' | 'surface' | 'none'
+ctx.surfaces.bend(material, placement)                    // any other built-in material
 ```
 
-- `'road'` gets puddles and the planar reflection. Use it only for flat surfaces at y ≈ 0 on `LAYER.GROUND`.
+- `'road'` gets puddles and the planar reflection. Use it only for the road itself, on `LAYER.GROUND`.
 - `'surface'` gets darker and glossier in the wet. `'none'` ignores wetness.
 - Do not set `onBeforeCompile` on these materials: it would replace ours. Pass a `SurfaceExtension` (`src/core/types.ts`) to add your own shader code, for example an atlas lookup per instance. `uTime`, `uWetness`, `uRipple`, `uRoadRoughness`, `uEmissiveScale`, `vNsrStraight`, `vNsrWorld` and `vNsrTurn` are already declared in the fragment shader, and `uPath` and `uPathZ` in the vertex shader; do not declare them again.
 - Give an instanced mesh its `instanceColor` before the first frame. One that appears later recompiles the material.
@@ -211,7 +196,7 @@ ctx.surfaces.bend(material)          // any other built-in material
 
 ## Bloom and light
 
-**Bloom** has no registration. It picks up any pixel brighter than 1.0 before tone mapping, so `emissive × emissiveIntensity` decides. Starting points: window 1–2, sign 2–4, car light 4–8, lamp 8–12. Emissive surfaces are dimmed for you before stage 4.
+**Bloom** has no registration. It picks up any pixel brighter than 1.0 before tone mapping, so `emissive × emissiveIntensity` decides. Starting points: window 1–2, sign 2–4, car light 4–8, lamp 8–12. Emissive surfaces follow the `night` of the map.
 
 **Light on other objects and volumetric glow** come from registered emitters:
 
@@ -222,37 +207,42 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 
 - Never add a three.js light to the scene. Changing the number of lights recompiles every shader.
 - Render gives a fixed pool of real lights to the strongest emitters near the camera, and draws glow for the strongest with `volumetric > 0`. The pool sizes are in the quality preset.
-- The real-light pool is small (4 at `low`, 8 at `high`) and the hero already takes 3. Traffic must not register one light per car: use emissive surfaces and reflections instead.
+- The real-light pool is small (4 at `low`, 8 at `high`). Traffic must not register one light per car: use emissive surfaces and reflections instead.
 - Emitters are cheap, but register groups: one per lamp or large sign, none per window.
 
 ## Reflections and lights on vehicles
 
 - `nsrStreet(dir, rough)` is available in the fragment shader of every `ctx.surfaces.standard` material. It returns the real street in that direction (a cube map around the player, projected onto the walls) and 1 in alpha, or 0 where there is none, as in the garage. Use it for paint and glass; `rough` 0 is a mirror.
-- Headlight pools and the red glow behind each car are drawn by render for the player and the five nearest vehicles, from `VehicleState.brake` and `uNight`. Do not add emitters for them.
+- Headlight pools and the red glow behind each car are drawn by render for the player and the five nearest vehicles, from `VehicleState.brake` and `uNight`. Do not add emitters for them. The pools follow `uNight`; the red glow does not.
+- Give vehicle materials `ownLights: true` in their `SurfaceExtension`: their emissive parts then shine by day too. Everything else emissive goes off with the street lamps.
 - Contact shade under bodies and tyres comes from `VehicleSpec` too: size, ground clearance and wheel positions.
 
+## Tyre tracks
+
+`uTyreTracks` remembers where every car's tyres went, over 20 m across and 128 m along the road. In a standard surface, `nsrTracks(vNsrStraight.xz)` returns the depth pressed into snow, the place across the tyre, rubber from sliding, and water pushed aside, each 0..1. What a tyre leaves depends on `track.surface().kind`. The city road already uses rubber and water. Do not draw tracks yourself.
+
 ## Reflections and wetness
-- The mirror is a second render of the scene from below y = 0, at `quality.reflectionScale` of the screen size. **Everything reflected is drawn twice.** Put small or low props on `DETAIL_NO_REFLECT`.
-- The mirror has no clipping plane: a reflected mesh that reaches below y = 0 can cover the reflection. Keep it above.
+
+- The mirror is a second render of the scene, seen from below the road, at `quality.reflectionScale` of the screen size. **Everything reflected is drawn twice.** Put small or low props on `DETAIL_NO_REFLECT`.
+- **It is one level plane.** On a road that leans, or lies above or below that plane, the image would show the wrong place, so the road shader fades it out: from a slope of 0.3 % on, gone at 1.5 %, and from 3 cm off the plane, gone at 12 cm. There, wet asphalt shows the highlights of the lights near it instead. A map without level wet ground should set `mirrorY` to null, which also saves the second render.
+- The mirror has no clipping plane: a reflected mesh that reaches below the plane can cover the reflection. Keep it above.
 - There is one puddle map (`ctx.wetness`), a 32 m tile. Shaders sample `uPuddleMap` at straight world `xz / 32`; the simulation calls `ctx.wetness.puddleAt(x, s)`. Both read the same data, so spray and grip match what is on screen.
-- `uWetness` is the overall amount and is 0 below stage 3.
+- `uWetness` is the overall amount, 0 on a dry map.
 
 ## Vehicles
 
 **Everything drives on wheels.** `VehicleSpec` in `src/core/vehicleSpecs.ts` gives length, width, height, ground clearance, wheels, wheelbase, track, mass and centre of gravity. Gameplay uses it for physics and hit boxes, and Vehicles builds models that fit. `PLAYER_SPECS` has one entry per playable car; `HERO_SPEC` is the #07. `pods`, `thrusters` and `hoverHeight` are left from the hovercars and go once nobody reads them.
 
 - Gameplay publishes one `WheelState` per wheel on `PlayerState.wheels`: steer, spin, travel, camber, slip, load and brake heat. It also sets `reversing` and `exhaustFlame`.
-
-- `PlayerState` carries `steer`, `throttle`, `brake`, `boost`, `thrust`, `slip`, `podSteer`, `handbrake`, `pods` (compression and load per pod) and `damageFlash` for animation.
+- `PlayerState` also carries `steer`, `throttle`, `brake`, `slip`, `handbrake` and `damageFlash` for animation. `pods`, `podSteer`, `thrust` and `boost` are left from the hovercars: do not build on them.
 - Every vehicle, traffic included, carries `roll`, `pitch` and `bob`. Apply them as `rotation.set(pitch, yaw, -roll, 'YXZ')`.
 - `TrafficCarState.type` indexes `TRAFFIC_SPECS`. `type` and `variant` change when a car is recycled, so read them every frame.
 - Traffic is instanced per type: draw calls must not grow with the number of cars.
-- The hero has three models: simple (`FLAT`), in between (`STAGE1`) and final (`FULL`).
 - `VehicleConfig` (`src/core/vehicleConfig.ts`) is how a car looks: paint, lights, wear, livery, number and parts. It is plain JSON. Save it as is, load it through `parseVehicleConfig`, show it with `vehicles.applyConfig(config)`. `PART_CATALOG` lists the options with labels for the garage UI.
 - `vehicles.attachPoint(name, out)` gives exhausts, wheels, lamps, spark points and the driver's eyes (`cockpit`) on the moving body. The curve does not move anything this close to the player.
-- Gameplay sets `damage` on every vehicle, and `indicator` and `wrecked` on traffic; it may set `podTilt` on `PlayerState`. Heave is `bob`. While `podTilt` is missing, Vehicles derives it.
+- Gameplay sets `damage` on every vehicle, and `indicator` and `wrecked` on traffic. Heave is `bob`.
+- Traffic wheels are instanced per wheel design, spun by the distance driven and steered by the turn rate. Beyond 20 m they are part of the body model and stand still.
 - `vehicles.garage` is the showroom: `enter()`, `exit()` and `orbit(yaw, pitch, distance)`. It is a room 400 m beside the street, drawn by the normal pipeline. `main.ts` calls `aim(camera)` after the game has placed the camera. `?garage=yaw,pitch,distance` opens it for screenshots, as in `node tools/showroom.mjs name "2.5,0.2,6.2"`.
-- Flyers are scenery owned by Vehicles. The simulation does not know about them.
 
 ### The player's car has wheels
 
@@ -279,29 +269,32 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - `src/boot.ts` runs first and shows real progress from `src/core/progress.ts`. Wrap downloads in `loading.track()`; `main.ts` announces the blocking steps after them.
 - Races: `view.events`, `tracks` and `difficulties` fill the screens before a race, `session.grid` the starting grid, `session.dashboard`, `timing` and `map` the instruments, `results.standings` the final order. Assists, gearbox and camera view are in `ctx.preferences`.
 - Ratings run from 0 to 1000 in the classes of `RATING_CLASSES`.
+- **Maps in the menus** come from `src/core/maps.ts`: names, the routes offered, and the weather and times of day a map can really show. A map with `shipped: false` does not appear anywhere. Length, corners and outline are measured on the track.
+- The player picks map, route, what to do there, then conditions, car and aids. A question with one answer is not asked.
+- Going to another route reloads the page. `src/core/journey.ts` carries the choice across: both sides show the same loading screen with the outline of the route, and UI calls `enter(setup)` on arrival, or `start(modeId)` while `enter` does not exist.
 - UI never shows invented data. `?mock=1` fills every part for design work, in development builds only.
 - Type, colours, spacing, motion and the tick bank are defined once in `src/ui/ui.css`. Sizes are multiples of `--u`, one pixel at 1600x900.
 - The player's choices are in `ctx.preferences` (`src/core/preferences.ts`), one live object. Change it in place and call `savePreferences`; key bindings, volumes, camera effects and stick dead zone follow at once. For blur, drops and resolution also call `usePreferences(ctx.settings, ...)`. The game ignores keys typed into inputs and buttons. Races, cars and credits are saved by Gameplay.
 
 ## Events
 
-`ctx.bus` carries `stage:changed`, `game:started`, `game:reset`, `game:crash`, `game:contact`, `game:honk`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.
+`ctx.bus` carries `game:started`, `game:reset`, `game:crash`, `game:contact`, `game:honk`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.
 
 ## Budgets
 
-Target: 60 fps at 1920×1080 on the RTX 4070 laptop at quality `high`, which is 16.7 ms per frame. Plan for **10 ms**, because a wipe draws almost everything twice.
+Target: 60 fps at 1920×1080 on the RTX 4070 laptop at quality `high`, which is 16.7 ms per frame. Plan for **10 ms**, which leaves room for slower scenes.
 
-Per frame at stage 6, **counting the mirror pass**:
+Per frame, **counting the mirror pass**:
 
 | | Draw calls | Triangles | Texture memory |
 |---|---|---|---|
-| City | 250 | 900 k | 200 MB |
+| The map | 250 | 900 k | 200 MB |
 | Vehicles | 100 | 400 k | 100 MB |
 | Graphics (passes, sky, rain) | 50 | 50 k | 200 MB, targets included |
 | Reserve | 50 | 150 k | 50 MB |
 | **Total** | **450** | **1.5 M** | **550 MB** |
 
-- CPU per frame: City 1.5 ms, Vehicles 1 ms, Gameplay 1 ms (all steps), Render 3 ms.
+- CPU per frame: the map 1.5 ms, Vehicles 1 ms, Gameplay 1 ms (all steps), Render 3 ms.
 - These are planning limits, not measurements. Check yours with `npm run shot -- --bench 1` and put the result in the PR.
 - Textures: at most 2048², power of two, with mipmaps, generated from the seed at start-up or CC0 files bundled locally, with source and licence recorded beside them. Start-up under 5 s in total.
 
@@ -312,16 +305,15 @@ URL parameters:
 | | |
 |---|---|
 | `seed=1` | world and traffic |
-| `stage=0..6` | starting stage; development builds only, 6 otherwise |
 | `t=12` | step to this second and freeze |
 | `autodrive=1` | the game drives |
 | `mock=1` | invented values in every display; development builds only |
 | `track=proving&start=240` | a track from `src/core/tracks.ts`, and the metres along it at which to start |
 | `speed=150` | holds this speed in km/h, to compare stills |
 | `tune=1` | sliders for the driving and camera values |
-| `hud=1`, `speed` or `0` | everything, km/h only (as in the reel), nothing |
+| `hud=1`, `speed` or `0` | everything, km/h only, nothing |
 | `quality=low`, `medium`, `high` or `ultra` | preset |
-| `wipe=0.5&wipeFrom=0` | hold the wipe line there, `stage` on the left; development builds only |
+| `stage=0..6`, `wipe=0.5&wipeFrom=0` | development looks of the city, and a line between two of them; development builds only |
 
 Player settings that apply at once live in `ctx.settings` (`src/core/settings.ts`), and can be set in the URL too:
 
@@ -330,17 +322,17 @@ Player settings that apply at once live in `ctx.settings` (`src/core/settings.ts
 | `blur=0..1` | motion blur strength, 0 is off |
 | `drops=0` | no raindrops on the lens |
 | `dynres=0` | fixed resolution |
-| `weather=clear`, `drizzle`, `rain` or `storm` | stages 5 and 6 |
-| `time=dusk`, `night` or `dawn` | stages 5 and 6 |
+| `weather=clear`, `drizzle`, `rain` or `storm` | in the city |
+| `time=dusk`, `night` or `dawn` | in the city |
 
 `window.__game` (types in `src/core/debug.ts`): `state`, `stepTo(t)`, `resume()`, `setStage(n, wipe)`, `bench(frames)`.
 
 ```
-npm run shot -- --stage all --t 12 --size portrait
-npm run shot -- --stage 6 --t 8,12,20 --size landscape --bench 1 --live 5
-npm run shot -- --stage 6 --wipe 0.5 --wipeFrom 0 --name wipe
+npm run shot -- --t 8,12,20 --bench 1 --live 5
+npm run shot -- --track copperyard --start 40 --t 1 --name corner
+npm run shot -- --t 12 --size portrait
 ```
 
-`npm run play` starts the live game in Chrome, presses real keys and checks steering, braking, pause and the wipe.
+`npm run play` starts the live game in Chrome, presses real keys and checks starting, steering, braking, accelerating, sliding and pause. `npm run ui` steps through menus for screenshots.
 
 Images go to `shots/`, which git ignores. The script exits with 1 on any console error and prints the GPU it used; it warns if that is a software renderer.

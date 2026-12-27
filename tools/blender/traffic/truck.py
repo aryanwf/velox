@@ -6,7 +6,7 @@ from common import Vehicle, above, both, nose, nose_line, side_line, sides
 from kit import curve, loft, prism, rect, ribbon, rounded, symmetric
 
 CAB = [2.22, 2.30, 2.55, 2.9, 3.3, 3.55, 3.75, 3.95, 4.12, 4.25]
-BOX_REAR, BOX_FRONT, BOX_LOW, BOX_TOP, BOX_HALF = -4.17, 2.06, 0.98, 3.6, 1.25
+BOX_REAR, BOX_FRONT, BOX_LOW, BOX_TOP, BOX_HALF = -4.17, 2.06, 1.14, 3.6, 1.25
 
 
 def cab_front(x, z):
@@ -60,13 +60,11 @@ def build(spec, lod):
     v.window(s, sides(rounded([(2.78, 1.55), (2.78, 2.36), (3.48, 2.36), (3.73, 1.96), (3.84, 1.50)], 0.06), 0.7))
     s.carve([nose(rounded(symmetric([(1.02, 1.42), (1.04, 1.60), (0.93, 2.42), (0.5, 2.48)]), 0.08), 3.4)], 0.003, 'gloss')
     v.window(s, [nose(rounded(symmetric([(0.97, 1.50), (0.985, 1.62), (0.885, 2.36), (0.5, 2.42)]), 0.07), 3.4)])
-    s.cut([prism('x', rounded([(2.70, 0.2), (3.72, 0.2), (3.66, 0.98), (2.76, 0.98)], [0, 0, 0.2, 0.2], 4), a, b) for a, b in ((0.55, 9), (-9, -0.55))])
-    arch = rounded([(2.665, 0.40), (2.725, 1.02), (3.695, 1.02), (3.755, 0.40)], [0, 0.22, 0.22, 0], 4)
-    s.slab([ribbon('x', arch, 0.07, 0.7, 9), ribbon('x', arch, 0.07, -9, -0.7)], -0.02, 0.012, 'plastic')
+    v.arches(s, 0.06, 0.62, lip='plastic', lip_width=0.07, axles=v.axles[:1])
     if near:
-        s.carve(side_line(rounded([(2.62, 1.06), (2.62, 2.50), (3.56, 2.50), (3.98, 1.80), (3.98, 1.06)], 0.09), 0.008, 0.7, True), 0.022)
+        s.carve(side_line(rounded([(2.46, 1.26), (2.46, 2.50), (3.56, 2.50), (3.98, 1.80), (3.98, 1.26)], 0.09), 0.008, 0.7, True), 0.022)
         s.carve([nose_line(rounded([(-0.98, 1.36), (-0.98, 0.98), (0.98, 0.98), (0.98, 1.36)], 0.05), 0.008, 3.5, True)], 0.02)
-    v.handle(s, 2.78, 1.24, 0.2, 'plastic', 0.036)
+    v.handle(s, 2.66, 1.38, 0.2, 'plastic', 0.036)
     for o in both(rounded([(0.66, 0.66), (1.04, 0.66), (1.06, 0.86), (0.70, 0.84)], 0.03)):
         s.carve([nose(o, 3.4)], 0.04, 'gloss', 'gloss')
     for o in both(rect(0.72, 0.70, 1.02, 0.722)):
@@ -150,10 +148,10 @@ def build(spec, lod):
             d.box((0.07, 0.014, 0.024), (x, y0 - 0.004, z1 - 0.04), 'amber')
 
     # ---------- chassis ----------
-    d.box((0.09, 6.3, 0.20), (0.42, -1.0, 0.86), 'under', fine, mirror=True)
+    d.box((0.09, 6.3, 0.20), (0.42, -1.0, 0.98), 'under', fine, mirror=True)
     for y in (-3.9, -2.4, -0.9, 0.6, 1.9):
-        d.box((0.8, 0.08, 0.14), (0, y, 0.86), 'under')
-    d.box((0.7, 3.2, 0.30), (0, -0.4, 0.72), 'under', fine)
+        d.box((0.8, 0.08, 0.14), (0, y, 0.98), 'under')
+    d.box((0.7, 2.0, 0.26), (0, 0.9, 0.80), 'under', fine)
     # Tail beam with lamp blocks, plate, and the under-run bar below it.
     beam = y0 + 0.02
     d.box((2 * h - 0.06, 0.12, 0.20), (0, beam + 0.05, 0.86), 'plastic', 0.02 if near else 0, 2)
@@ -165,24 +163,22 @@ def build(spec, lod):
         for k in range(3):
             d.box((0.20, 0.006, 0.004), (1.05, beam - 0.044, 0.835 + k * 0.025), 'gloss', mirror=True)
     d.box((0.50, 0.012, 0.115), (0, beam - 0.018, 0.86), 'plate', 0.003 if near else 0)
-    if near:
-        d.text('BX9 2204', 0.10, (0, beam - 0.026, 0.855), 'ink')
     d.box((2 * h - 0.16, 0.09, 0.10), (0, beam + 0.10, 0.52), 'metal', 0.015 if near else 0)
     d.box((0.07, 0.07, 0.30), (0.52, beam + 0.14, 0.68), 'under', mirror=True)
     for i in range(8):
         d.box((0.13, 0.006, 0.075), (-1.05 + i * 0.30, beam + 0.052, 0.52), 'warn' if i % 2 else 'reflector')
     # Side guards, tank, battery box.
     for z in (0.58, 0.76):
-        d.box((0.03, 3.3, 0.09), (1.17, -0.55, z), 'alu', fine, mirror=True)
-    for y in (-2.0, -0.6, 0.9):
-        d.box((0.03, 0.05, 0.42), (1.14, y, 0.76), 'under', mirror=True)
+        d.box((0.03, 2.15, 0.09), (1.17, -0.18, z), 'alu', fine, mirror=True)
+    for y in (-1.15, -0.2, 0.8):
+        d.box((0.03, 0.05, 0.42), (1.14, y, 0.82), 'under', mirror=True)
     d.lathe([(0, -0.55), (0.27, -0.55), (0.29, -0.52), (0.29, 0.52), (0.27, 0.55), (0, 0.55)], (0.82, 1.45, 0.72), 'alu', 18 if near else 8, rot=(math.pi / 2, 0, 0))
     d.box((0.44, 0.9, 0.42), (-0.90, 1.45, 0.72), 'plastic', 0.03 if near else 0, 2)
     # Rear mudguards and flaps.
     arc, steps = [], 8 if near else 4
     for i in range(steps + 1):
         a = math.pi * (0.04 + 0.92 * i / steps)
-        arc.append((-3.2 + math.cos(a) * 0.52, 0.42 + math.sin(a) * 0.46))
+        arc.append((-1.95 + math.cos(a) * 0.56, 0.58 + math.sin(a) * 0.52))
     for sign in (1, -1):
         verts, faces = [], []
         for y, z in arc:
@@ -190,8 +186,21 @@ def build(spec, lod):
         for i in range(len(arc) - 1):
             faces += [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2], [2 * i + 2, 2 * i + 3, 2 * i + 1, 2 * i]]
         d.add(verts, faces, 'plastic')
-        d.box((0.56, 0.014, 0.42), (sign * 0.92, -3.76, 0.40), 'rubber')
+        d.box((0.56, 0.014, 0.42), (sign * 0.92, -2.60, 0.40), 'rubber')
         if near:
-            d.text('NH', 0.14, (sign * 0.92, -3.77, 0.38), 'panel')
-    v.hover_pods(0.36, 0.34, 0.24)
+            d.text('NH', 0.14, (sign * 0.92, -2.61, 0.38), 'panel')
+    # Behind the rear axle: toolbox, spare wheel cradle.
+    d.box((0.42, 0.75, 0.36), (0.92, -3.15, 0.80), 'plastic', 0.03 if near else 0, 2, mirror=True)
+    # Drive line and leaf springs, in road space.
+    g = v.r
+    g.tube([(0, 2.3, 0.62), (0, -1.75, 0.50)], 0.055, 'under', 8 if near else 5)
+    g.lathe([(0, -0.24), (0.14, -0.22), (0.24, -0.06), (0.24, 0.06), (0.14, 0.22), (0, 0.24)], (0, -1.95, 0.48), 'under', 14 if near else 7, rot=(math.pi / 2, 0, 0))
+    g.box((1.5, 0.15, 0.15), (0, -1.95, 0.48), 'under', 0.03 if near else 0)
+    g.box((1.7, 0.10, 0.10), (0, 3.05, 0.44), 'under')
+    if near:
+        for y0 in (-1.95, 3.05):
+            for sign in (1, -1):
+                for k in range(3):
+                    g.tube([(sign * 0.46, y0 - 0.62 + k * 0.14, 0.72 - k * 0.018), (sign * 0.46, y0, 0.59 - k * 0.018), (sign * 0.46, y0 + 0.62 - k * 0.14, 0.72 - k * 0.018)], 0.020, 'under', 4)
+        g.tube([(-0.78, 1.0, 0.52), (-0.78, -0.9, 0.52), (-0.70, -1.05, 0.52)], 0.045, 'metal', 8)
     return v

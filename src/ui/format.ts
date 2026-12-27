@@ -1,5 +1,5 @@
 import type { Preferences } from '../core/preferences';
-import type { Figure } from '../core/ui';
+import { ratingClass, type Figure } from '../core/ui';
 
 export type Units = Preferences['units'];
 
@@ -22,6 +22,18 @@ export function clock(seconds: number, tenths = true): string {
   const rest = t - minutes * 60;
   return `${minutes}:${tenths ? rest.toFixed(1).padStart(4, '0') : String(Math.floor(rest)).padStart(2, '0')}`;
 }
+
+/** Lap times: 1:23.456 */
+export function lapTime(seconds: number): string {
+  const ms = Math.round(Math.max(0, seconds) * 1000);
+  return `${Math.floor(ms / 60_000)}:${((ms % 60_000) / 1000).toFixed(3).padStart(6, '0')}`;
+}
+
+/** Against another time: -0.214 is faster. */
+export const delta = (seconds: number, digits = 3): string => `${seconds < 0 ? '-' : '+'}${Math.abs(seconds).toFixed(digits)}`;
+
+/** The class and the rating within it: Street 372 */
+export const ratingText = (rating: number): string => `${ratingClass(rating)} ${Math.round(rating)}`;
 
 export function ordinal(n: number): string {
   const tail = n % 100 >= 11 && n % 100 <= 13 ? 0 : n % 10;

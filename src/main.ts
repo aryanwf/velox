@@ -58,6 +58,7 @@ render.attach(ctx);
 // Each map is loaded only when a track needs it. Add yours here; until then its tracks run through the city.
 const MAPS: Partial<Record<MapId, () => Promise<{ createWorld(ctx: GameContext): WorldModule }>>> = {
   city: () => import('./world'),
+  snow: () => import('./world/snow'),
   highway: () => import('./world/highway'),
 };
 await loading.step(track.map === 'city' ? 'Building the city' : 'Building the road', 0.58);
@@ -69,8 +70,8 @@ await loading.step('Fuelling the car', 0.68);
 const vehicles = createVehicles(ctx);
 vehicles.setParked(world.parked);
 const game = createGame(ctx);
-const ui = createUi(ctx, uiRoot, game.ui, preferences);
-const clock = new FixedClock((dt) => game.step(dt));
+const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences);
+const clock = new FixedClock((dt) => game.step(dt, vehicles.garage.active));
 
 let frozen = params.t !== null;
 let dirty = true;
