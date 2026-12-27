@@ -106,18 +106,18 @@ export const RALLY: CarSpec = {
   aero: { drag: 0.5, frontLift: 0.16, rearLift: 0.42 },
 };
 
-/** A front engine set far back, rear-wheel drive, about 370 kW: calm at speed, balanced, and quick to forgive. */
+/** A front engine set far back, rear-wheel drive, about 435 kW: calm at speed, balanced, and quick to forgive. */
 export const GT: CarSpec = {
   ...H7,
   ...measures('GT', PLAYER_SPECS.gt),
   yawInertia: 2550,
   rollInertia: 560,
   pitchInertia: 2450,
-  tyres: { ...H7.tyres, front: 1.23, rear: 1.29 },
-  engine: { ...H7.engine, torque: [[600, 300], [1500, 480], [2400, 620], [3500, 650], [4800, 630], [5800, 570], [6600, 500], [7200, 340]], redline: 6900, clutch: 1100 },
+  tyres: { ...H7.tyres, front: 1.2, rear: 1.27 },
+  engine: { ...H7.engine, torque: [[600, 355], [1500, 565], [2400, 730], [3500, 765], [4800, 745], [5800, 675], [6600, 590], [7200, 400]], redline: 6900, clutch: 1300 },
   gears: { ratios: [3.2, 2.2, 1.62, 1.26, 1.0, 0.8], reverse: 3.1, final: 3.35, shift: 0.1 },
   brakes: { torque: 8200, bias: 0.6, handbrake: 2700, fade: 0.35 },
-  aero: { drag: 0.38, frontLift: 0.2, rearLift: 0.32 },
+  aero: { drag: 0.36, frontLift: 0.2, rearLift: 0.32 },
 };
 
 /** Patrol saloon: long, heavy, all four wheels driven by about 310 kW, and brakes to match. Not for sale. */
