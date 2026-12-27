@@ -65,6 +65,8 @@ export const LAYER = {
   STAGE1: 7,
   /** Stages 2-6, reflected: the final hero car. */
   FULL: 8,
+  /** Seen by the sun only: cheap stand-ins that cast the shadow of something drawn in more detail. */
+  SHADOW_ONLY: 9,
 } as const;
 
 export function layerMask(stage: Stage, pass: 'main' | 'mirror'): number {

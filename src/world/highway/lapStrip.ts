@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Mesh, type Material, type Object3D } from 'three';
+import { LAYER } from '../../core/stages';
 
 /** One point of a cross-section. `a` and `b` go to the shader as the attribute aRoad. */
 export interface StripPoint {
@@ -100,6 +101,8 @@ export class LapStrip {
     this.mesh = new Mesh(geometry, material);
     this.mesh.frustumCulled = false;
     this.mesh.layers.set(layer);
+    // The ground takes shadows and throws none.
+    this.mesh.receiveShadow = layer === LAYER.GROUND;
     parent.add(this.mesh);
   }
 

@@ -161,8 +161,8 @@ export class Simulation implements SimState {
     this.racers = this.racers.filter((r) => r !== rival.racer);
   }
 
-  step(dt: number, input: Controls, autodrive: boolean): void {
-    if (this.mode === 'paused') {
+  step(dt: number, input: Controls, autodrive: boolean, still = false): void {
+    if (still || this.mode === 'paused') {
       for (const { racer } of this.field) racer.remember();
       this.me.remember();
       this.street.remember();
