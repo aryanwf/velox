@@ -8,11 +8,11 @@ import { HAZE, STAGE_LOOKS, type StageLook } from './looks';
 const NIGHTS: Readonly<Record<Weather, StageLook>> = {
   clear: {
     ...HAZE, skyTop: 0x0a0e28, skyHorizon: 0x24264a, cover: 0.2, stars: 1, rain: 0, ripple: 0, wetness: 0, reflection: 0,
-    haze: 0.0022, mist: 0.0014, scatter: 0.0011, exposure: 0.72, grade: 'clearNight',
+    haze: 0.0022, mist: 0.0014, scatter: 0.0011, exposure: 0.62, grade: 'clearNight',
   },
-  drizzle: { ...HAZE, rain: 0.4, ripple: 0.55, wetness: 0.85, haze: 0.0042, mist: 0.0047, scatter: 0.0018, exposure: 0.69 },
-  rain: { ...HAZE, exposure: 0.68 },
-  storm: { ...HAZE, skyTop: 0x0c1022, skyHorizon: 0x23243c, rain: 1.6, haze: 0.0066, mist: 0.0107, scatter: 0.0023, exposure: 0.68 },
+  drizzle: { ...HAZE, rain: 0.4, ripple: 0.55, wetness: 0.85, haze: 0.0042, mist: 0.0047, scatter: 0.0018, exposure: 0.62 },
+  rain: { ...HAZE, exposure: 0.61 },
+  storm: { ...HAZE, skyTop: 0x0c1022, skyHorizon: 0x23243c, rain: 1.6, haze: 0.0066, mist: 0.0107, scatter: 0.0023, exposure: 0.6 },
 };
 
 type Rgb = readonly [number, number, number];
