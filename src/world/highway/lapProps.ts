@@ -4,6 +4,10 @@ import { VIEW } from './section';
 
 /** Metres ahead that show in the paint and glass of the car. */
 const PROBE_REACH = 170;
+/** Metres ahead at which things still throw a shadow, and at which only tall ones do. */
+const SHADOW_REACH = { small: 130, tall: 420 } as const;
+/** Metres of height from which a thing counts as tall. */
+const TALL = 5;
 
 /** Length of road that is switched on and off as one. */
 const BLOCK = 256;
@@ -30,6 +34,7 @@ export class LapProps {
   private readonly blockCount: number;
   /** False until every block has been to the GPU once. */
   private sent = false;
+  private readonly shadowReach: number;
 
   constructor(
     scene: Scene,
@@ -44,6 +49,8 @@ export class LapProps {
     /** Metres that one of them stretches ahead of its place. */
     private readonly length = 0,
   ) {
+    geometry.computeBoundingBox();
+    this.shadowReach = geometry.boundingBox!.max.y > TALL ? SHADOW_REACH.tall : SHADOW_REACH.small;
     this.blockCount = Math.ceil(lap / BLOCK);
     const sorted = new Map<number, Prop[]>();
     for (const prop of props) {
@@ -90,6 +97,8 @@ export class LapProps {
       mesh.visible = inView || first;
       mesh.count = inView ? count : 0;
       mesh.position.z = lapStart - at;
+      // Render makes casters of all solid things, by giving them a depth material. Only the near ones are worth it.
+      if (mesh.customDepthMaterial) mesh.castShadow = at < from + VIEW.behind + this.shadowReach;
       // Those further away stay out of the reflections on the car, for which everything in reach is drawn once more.
       if (this.layer === LAYER.DETAIL) mesh.layers.set(at < from + VIEW.behind + PROBE_REACH ? LAYER.DETAIL : LAYER.DETAIL_NO_REFLECT);
     }
