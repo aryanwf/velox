@@ -85,6 +85,35 @@ describe('ResolutionGovernor', () => {
     expect(governor.scale).toBe(1);
   });
 
+  it('takes the sharper steps that cost nothing, even while frames stay slow', () => {
+    for (const [before, after] of [[80, 34], [60, 34], [45, 35]] as const) {
+      const governor = new ResolutionGovernor();
+      run(governor, 300, { card: before });
+      run(governor, 900, { card: after });
+      expect(governor.scale, `${before} to ${after} ms`).toBe(ideal({ card: after }));
+    }
+  });
+
+  it('mostly stays sharp while the processor alone wavers around a refresh', () => {
+    const governor = new ResolutionGovernor();
+    let state = 3;
+    let blurred = 0;
+    // Another processor time every eight seconds, between 60 and 45 fps.
+    for (let part = 0; part < 450; part++) {
+      state = (state * 16807) % 2147483647;
+      run(governor, 8, { card: 10, processor: 14 + (8 * state) / 2147483647, noise: 0.08 });
+      if (governor.scale < 0.87) blurred++;
+    }
+    expect(blurred / 450).toBeLessThan(0.1);
+  });
+
+  it('does not ignore a slow card for long after the processor was the limit', () => {
+    const governor = new ResolutionGovernor();
+    run(governor, 1200, { card: 10, processor: 28 });
+    run(governor, 500, { card: 22 });
+    expect(governor.scale).toBeLessThan(0.87);
+  });
+
   it('changes little under noise and hitches', () => {
     for (const hz of [60, 144]) {
       for (const card of [12, 22, 40]) {
