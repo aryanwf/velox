@@ -120,6 +120,21 @@ export const GT: CarSpec = {
   aero: { drag: 0.38, frontLift: 0.2, rearLift: 0.32 },
 };
 
+/** Mid-engined, rear-wheel drive with some help from the front, about 600 kW and little drag: the highest top speed of all. */
+export const HYPER: CarSpec = {
+  ...H7,
+  ...measures('Hypercar', PLAYER_SPECS.hyper),
+  yawInertia: 2150,
+  rollInertia: 500,
+  pitchInertia: 2050,
+  tyres: { ...H7.tyres, front: 1.3, rear: 1.38 },
+  engine: { ...H7.engine, torque: [[600, 340], [1500, 560], [2800, 740], [4200, 800], [5600, 800], [6800, 760], [7900, 660], [8600, 440]], redline: 8300, clutch: 1500 },
+  gears: { ratios: [3.0, 2.15, 1.64, 1.3, 1.05, 0.84], reverse: 3.1, final: 3.2, shift: 0.07 },
+  drive: { ...H7.drive, front: 0.25 },
+  brakes: { torque: 9200, bias: 0.59, handbrake: 2700, fade: 0.25 },
+  aero: { drag: 0.36, frontLift: 0.42, rearLift: 0.62 },
+};
+
 export interface PlayableCar {
   readonly model: VehicleModelId;
   readonly name: string;
@@ -138,6 +153,7 @@ export const CARS: readonly PlayableCar[] = [
   { model: 'muscle', name: MUSCLE.name, summary: 'A big V8 and rear-wheel drive. Leaves hard, slides early and needs room to stop.', price: 9000, modelled: true, spec: MUSCLE },
   { model: 'rally', name: RALLY.name, summary: 'Four doors, four driven wheels and a big turbo. Quick on every road, quickest on a loose one.', price: 14000, modelled: true, spec: RALLY },
   { model: 'gt', name: GT.name, summary: 'A front engine, a long hood and rear-wheel drive. Fast, calm and at home on long roads.', price: 26000, modelled: true, spec: GT },
+  { model: 'hyper', name: HYPER.name, summary: 'A mid-mounted engine, a wide wing and very little drag. Nothing here is faster.', price: 60000, modelled: true, spec: HYPER },
 ];
 
 export const carOf = (model: VehicleModelId): PlayableCar => CARS.find((c) => c.model === model && c.modelled) ?? CARS[0]!;
