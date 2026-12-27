@@ -18,7 +18,7 @@ Closes #
 | Triangles | | |
 
 ## Visual check
-<!-- Which screenshots you compared with which art bible items, and what differs. No reel images. -->
+<!-- Which screenshots you compared with which art bible items, and what differs. Only pictures of our own game. -->
 
 ## Known problems
 
