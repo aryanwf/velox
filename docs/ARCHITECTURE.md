@@ -311,7 +311,7 @@ Private rooms for up to eight on the closed city circuits, without traffic or co
 
 - calls `connect`, `message`, `disconnect` and `alarm` with its clock in ms, sends `output.send`, then closes `output.close`;
 - after every message keeps the sender's `attachment(id)` with its socket, and stores `save()` when `output.changed` (never for a car state). A room that is `closed` is deleted from storage and thrown away;
-- sets the alarm to `output.deadline` when that differs from what `storage.getAlarm()` says, and leaves it when the deadline is null. After every `alarm()` it asks `getAlarm()` again: compared with a remembered value, an alarm that rang early would be lost;
+- sets the alarm to `output.deadline` when `storage.getAlarm()` says there is none or a later one, and leaves it otherwise: `alarm()` may come early. After every `alarm()` it asks `getAlarm()` again: compared with a remembered value, an alarm that rang early would be lost;
 - on waking passes the record and the attachments of **open** sockets only to the constructor, and closes sockets that have none;
 - hands `takeUsage()` to a daily budget, then keeps every attachment again and stores `save()`. `shutdown('limit', now)` ends a room when the budget is used up.
 

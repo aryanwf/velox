@@ -167,7 +167,8 @@ export class RoomObject extends DurableObject<Env> {
     // A room that nobody has made has no deadline, and must leave nothing in storage.
     if (!this.made || deadline === null) return;
     if (this.alarmAt === undefined) this.alarmAt = await this.storage.getAlarm();
-    if (deadline === this.alarmAt) return;
+    // One that rings early is set again, so a lobby that keeps putting its end off writes no alarm.
+    if (this.alarmAt !== null && deadline >= this.alarmAt) return;
     this.alarmAt = deadline;
     await this.storage.setAlarm(deadline);
   }

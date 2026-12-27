@@ -27,7 +27,8 @@ class Host {
   take(out: Output): Output {
     this.out = out;
     if (out.changed) this.writes++;
-    if (out.deadline !== null && out.deadline !== this.alarm) {
+    // As a host does: only to ring sooner than it is set to.
+    if (out.deadline !== null && (this.alarm === null || out.deadline < this.alarm)) {
       this.alarm = out.deadline;
       this.alarms++;
     }
@@ -42,6 +43,7 @@ class Host {
 
   wait(ms: number): Output {
     this.now += ms;
+    if (this.alarm !== null && this.alarm <= this.now) this.alarm = null;
     return this.take(this.room.alarm(this.now));
   }
 

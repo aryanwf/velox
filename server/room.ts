@@ -7,8 +7,9 @@
  * - Call connect, message, disconnect and alarm with its clock in ms. Send `send`, then close `close`.
  * - After every message, keep the sender's attachment(id) with its socket. Store save() when `changed`. A room that is
  *   `closed` is deleted from storage and thrown away.
- * - Set the alarm to `deadline` when that differs from what storage.getAlarm() says, and leave it alone when `deadline`
- *   is null. After every alarm() ask getAlarm() again: a remembered value would lose an alarm that rang early.
+ * - Set the alarm to `deadline` when storage.getAlarm() says there is none or a later one, and leave it alone otherwise:
+ *   alarm() may come early, and then gives the deadline anew. After every alarm() ask getAlarm() again: a remembered
+ *   value would lose an alarm that rang early.
  * - A room that nobody has made has no deadline. Its silent connections are closed when something next happens, before
  *   that is handled, so they can sleep and do not keep others out.
  * - On waking, pass the stored record and the attachments of OPEN sockets only. Close sockets that have none.
