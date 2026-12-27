@@ -26,10 +26,13 @@ const errors = captureErrors();
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const uiRoot = document.querySelector<HTMLElement>('#ui')!;
 
+// boot.ts has set the player's saved game aside by then.
+const benchmark = new URLSearchParams(location.search).has('benchmark') ? (await import('./benchmark/run')).benchmark : null;
 const preferences = loadPreferences();
 const asked = parseParams(location.search);
 // The address wins over the saved choice, for screenshots and checks.
-const params = new URLSearchParams(location.search).has('quality') ? asked : { ...asked, quality: preferences.quality };
+const chosen = new URLSearchParams(location.search).has('quality') ? asked : { ...asked, quality: preferences.quality };
+const params = benchmark ? { ...chosen, autodrive: true } : chosen;
 const rng = new Rng(params.seed);
 const wetness = new WetnessField(rng.fork('wetness'));
 const render = createRender(canvas, params, wetness);
@@ -137,7 +140,8 @@ function state(): DebugState {
 }
 
 function resize(): void {
-  render.resize(window.innerWidth, window.innerHeight);
+  if (benchmark) render.resize(...benchmark.size);
+  else render.resize(window.innerWidth, window.innerHeight);
   dirty = true;
 }
 
@@ -210,4 +214,5 @@ else {
 await loading.step('Ready', 1);
 lastReal = performance.now();
 ready = true;
-requestAnimationFrame(loop);
+if (benchmark) benchmark.run({ canvas, clock, drawFrame, game, render, uniforms: ctx.uniforms });
+else requestAnimationFrame(loop);

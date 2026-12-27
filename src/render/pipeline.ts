@@ -15,7 +15,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { withAllShown } from './allShown';
 import { layerMask, stageFeatures, type Stage } from '../core/stages';
 import type { MapEnvironment } from '../core/environment';
-import type { FrameInfo, GameContext } from '../core/types';
+import type { FrameInfo, GameContext, PassTimer } from '../core/types';
 import { ANTIALIAS_FRAGMENT } from './antialias';
 import { Bloom, BLOOM_TIGHT, BLOOM_WIDE } from './bloom';
 import type { RoadUniforms } from './surfaces';
@@ -27,6 +27,7 @@ import { MotionBlur } from './motionBlur';
 import { Occlusion } from './occlusion';
 import { FULLSCREEN_VERTEX, OUTPUT_FRAGMENT } from './postShaders';
 import type { Particles } from './particles';
+import { timed } from './passTimes';
 import type { VehicleBoxes } from './vehicleBoxes';
 import { Volumetrics } from './volumetrics';
 import { Windscreen } from './windscreen';
@@ -150,6 +151,20 @@ export class Pipeline {
     // three.js leaves the old size in the depth texture. The road reads the mirror's before the mirror is drawn again, which
     // would allocate it too small or too large for good, and the street would lose its reflections.
     for (const { depthTexture, width: w, height: h } of [this.sceneTarget, this.mirrorTarget]) Object.assign(depthTexture!.image, { width: w, height: h });
+  }
+
+  timePasses(timer: PassTimer): void {
+    timed(this, 'renderMirror', timer, 'mirror');
+    timed(this.occlusion, 'render', timer, 'occlusion');
+    timed(this.volumetrics, 'apply', timer, 'haze');
+    timed(this.volumetrics, 'addToMirror', timer, 'haze in the mirror');
+    timed(this.motionBlur, 'apply', timer, 'motion blur');
+    timed(this.particles, 'draw', timer, 'particles');
+    timed(this.windscreen, 'apply', timer, 'windscreen');
+    timed(this.bloom, 'render', timer, 'bloom');
+    // The other passes draw through the same renderer, each into a target of its own.
+    timed(this.renderer, 'render', timer, () => (this.renderer.getRenderTarget() === this.sceneTarget ? 'scene' : null));
+    timed(this.quad, 'render', timer, () => (this.quad.material === this.output ? 'tone and grade' : this.quad.material === this.antialias ? 'edge smoothing' : null));
   }
 
   /** Compiles the materials as they are bound now, for the target the scene is drawn into. */

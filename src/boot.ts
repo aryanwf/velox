@@ -8,9 +8,12 @@ import './ui/menu.css';
 
 /** What a player's address may say. Everything else is for development: it could skip a race or fake a record. */
 const FOR_PLAYERS = ['track', 'weather', 'time'];
+/** More with `?benchmark`, which plays on a store of its own and can fake nothing: see src/benchmark/. */
+const FOR_BENCHMARK = ['benchmark', 'quality', 'size', 'seconds', 'warmup'];
 if (import.meta.env.PROD) {
   const query = new URLSearchParams(location.search);
-  for (const key of [...query.keys()]) if (!FOR_PLAYERS.includes(key)) query.delete(key);
+  const allowed = query.has('benchmark') ? [...FOR_PLAYERS, ...FOR_BENCHMARK] : FOR_PLAYERS;
+  for (const key of [...query.keys()]) if (!allowed.includes(key)) query.delete(key);
   const text = query.toString();
   // Before the game is loaded, because its parts read the address on their own.
   if (location.search !== (text && `?${text}`)) history.replaceState(null, '', location.pathname + (text && `?${text}`));
@@ -74,6 +77,8 @@ try {
     notKept: () => loading.warn('This browser cannot keep the graphics, so the next visit downloads them again.'),
   });
   await loading.step('unpacking', 0, 0.14);
+  // Before the game, which must not see the player's saved game in a benchmark.
+  if (new URLSearchParams(location.search).has('benchmark')) (await import('./benchmark/setup')).setUp();
   await import('./main');
   releaseFiles();
   // A frozen frame is there to be photographed.
