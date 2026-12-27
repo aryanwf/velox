@@ -55,7 +55,6 @@ function reach(corners: readonly Point[], dirX: number, dirS: number, out = fals
  */
 export function armRoom(track: Track, me: Body, others: readonly Obstacle[], turn: number, slope: number, aim: number, wanted: number): { arm: number; rise: number } {
   const own = reach(outline(track, me, me, OWN), Math.sin(turn), -Math.cos(turn), true);
-  // The own car may push a short arm outwards, but not up.
   const above = Math.atan((slope * wanted) / Math.max(own, wanted));
   // Along the arm, not over the ground: a steep arm rises a lot for every metre outwards.
   const give = GIVE * Math.cos(above);
@@ -80,5 +79,6 @@ export function armRoom(track: Track, me: Body, others: readonly Obstacle[], tur
     const short = clamp((own - limit + 1.4) / 1.6, 0, 1);
     rise = Math.max(rise, short * (height + OVER - aim - Math.min(own, wanted) * slope));
   }
-  return { arm: Math.max(own, arm), rise };
+  // Never further out than asked for: from high above, the arm may well end over the own roof.
+  return { arm: Math.max(Math.min(own, wanted), arm), rise };
 }
