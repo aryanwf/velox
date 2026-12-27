@@ -24,6 +24,8 @@ const LOST_BEHIND = 90;
 const LANE_SPEED = [23.5, 27.5, 32, 37];
 /** Free road between two cars at spawn, over all lanes, so traffic never starts as a wall. */
 const SPAWN_GAP = 22;
+/** The same between their bumpers. It counts for long vehicles, of which two would nearly touch at the distance above. */
+const SPAWN_ROOM = 12;
 /** Cars closer than this along the road count as side by side when checking that a lane stays open. */
 const ABREAST = 17;
 /** A racer needs this much road free of the other two lanes to get from one gap to the next at speed. */
@@ -368,7 +370,7 @@ export class Traffic {
       return new Set([...taken, lane]).size === lanes.length;
     };
     // Room to every car in a narrow road, to those in the same lane on a wide one.
-    const blocked = () => this.cars.some((o) => o !== car && (!wide || o.lane === car.lane) && Math.abs(o.s - s) < SPAWN_GAP);
+    const blocked = () => this.cars.some((o) => o !== car && (!wide || o.lane === car.lane) && Math.abs(o.s - s) < Math.max(SPAWN_GAP, SPAWN_ROOM + o.halfLength + car.halfLength));
     while (direction > 0 && blocked()) s += SPAWN_GAP / 2;
     if (direction < 0 && blocked()) s = around - LOST_BEHIND;
     if (shuts(car.lane)) car.lane = Math.max(0, lanes.findIndex((_, lane) => !shuts(lane)));
