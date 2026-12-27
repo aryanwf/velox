@@ -68,10 +68,10 @@ export const HERO_SPEC: VehicleSpec = PLAYER_SPECS.h7;
 
 /** Rest positions of the first car's named points, in vehicle space. */
 export const HERO_ATTACH: Readonly<Record<AttachPoint, Vec3>> = {
-  exhaust_L: [-0.31, 0.375, 2.32],
-  exhaust_R: [0.31, 0.375, 2.32],
-  thruster_L: [-0.31, 0.375, 2.32],
-  thruster_R: [0.31, 0.375, 2.32],
+  exhaust_L: [-0.515, 0.428, 2.3],
+  exhaust_R: [0.515, 0.428, 2.3],
+  thruster_L: [-0.515, 0.428, 2.3],
+  thruster_R: [0.515, 0.428, 2.3],
   wheel_FL: HERO_SPEC.wheels[0]!.position,
   wheel_FR: HERO_SPEC.wheels[1]!.position,
   wheel_RL: HERO_SPEC.wheels[2]!.position,
@@ -79,8 +79,8 @@ export const HERO_ATTACH: Readonly<Record<AttachPoint, Vec3>> = {
   cockpit: [-0.3, 0.985, 0.13],
   head_L: [-0.6, 0.51, -2.12],
   head_R: [0.6, 0.51, -2.12],
-  tail_L: [-0.76, 0.76, 2.24],
-  tail_R: [0.76, 0.76, 2.24],
+  tail_L: [-0.72, 0.7, 2.15],
+  tail_R: [0.72, 0.7, 2.15],
   spark_FL: [-0.85, 0.3, -2.15],
   spark_FR: [0.85, 0.3, -2.15],
   spark_RL: [-0.92, 0.35, 2.15],
