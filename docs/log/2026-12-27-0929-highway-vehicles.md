@@ -18,8 +18,6 @@
 
 **Seen.** One look by day on the motorway: each vehicle from behind the player and from the rear, lorry and coach also from the front. They stand on their wheels, and the trailer sits on the tractor while changing lanes.
 
-![Lorry, coach and pickup](images/2026-12-27-highway-vehicles.webp)
-
 **Open.**
 - The lorry's hit box is one straight 16 m block that does not bend with the trailer.
 - The trailer's tail may float or sink by up to about 15 cm where the slope changes quickly. This is an estimate from the earlier handover, not something I saw.
