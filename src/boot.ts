@@ -3,6 +3,16 @@ import { loading } from './core/progress';
 import './ui/ui.css';
 import './ui/menu.css';
 
+/** What a player's address may say. Everything else is for development: it could skip a race or fake a record. */
+const FOR_PLAYERS = ['track', 'weather', 'time'];
+if (import.meta.env.PROD) {
+  const query = new URLSearchParams(location.search);
+  for (const key of [...query.keys()]) if (!FOR_PLAYERS.includes(key)) query.delete(key);
+  const text = query.toString();
+  // Before the game is loaded, because its parts read the address on their own.
+  if (location.search !== (text && `?${text}`)) history.replaceState(null, '', location.pathname + (text && `?${text}`));
+}
+
 // Small on purpose: it runs before the game has been downloaded. The markup is in index.html, which also puts the name
 // and the outline of the route there when the player comes from another one.
 const screen = document.querySelector<HTMLElement>('#boot')!;

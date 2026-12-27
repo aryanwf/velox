@@ -12,6 +12,8 @@
     "test": "vitest run",
     "shot": "node scripts/shot.mjs",
     "play": "node scripts/play.mjs",
+    "release": "node scripts/release.mjs",
+    "release:check": "node scripts/release-check.mjs",
     "ui": "node scripts/ui.mjs",
     "log:index": "node scripts/log-index.mjs"
   },
