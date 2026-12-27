@@ -47,6 +47,8 @@ SPECS = {
     'sedan': dict(length=4.9, width=1.95, height=1.48, clearance=0.15, model=(0.30, 1.65), axles=((1.5, 1.64, 0.34, 0.235, 'sedan'), (-1.4, 1.64, 0.34, 0.235, 'sedan'))),
     'suv': dict(length=4.8, width=2.0, height=1.75, clearance=0.20, model=(0.35, 1.95), axles=((1.44, 1.68, 0.375, 0.255, 'suv'), (-1.4, 1.68, 0.375, 0.255, 'suv'))),
     'bus': dict(length=11, width=2.55, height=3.2, clearance=0.27, model=(0.40, 3.50), axles=((2.95, 2.14, 0.49, 0.29, 'heavy'), (-2.85, 1.88, 0.49, 0.60, 'dual'))),
+    # Height to the top of the light bar; the roof is at 1.40.
+    'police': dict(length=5.1, width=2.0, height=1.55, clearance=0.15, model=(0.30, 1.70), axles=((1.55, 1.70, 0.35, 0.255, 'coupe'), (-1.5, 1.70, 0.35, 0.255, 'coupe'))),
 }
 # Near model with its four wheels.
 NEAR_TRIANGLES = 15000
