@@ -208,6 +208,8 @@ export interface ResultsView {
   readonly rewards: readonly Figure[];
   /** After a win: the difficulty to try next. It is preselected from now on. */
   readonly nextDifficulty?: string | null;
+  /** Whether the run can be watched again with `replay`. */
+  readonly replay?: boolean;
 }
 
 /** 0..1 for the bar, `text` for the reading beside it. */
@@ -307,6 +309,8 @@ export interface UiView {
   /** Set from the end of a run until the next one starts or the player quits. */
   readonly results: ResultsView | null;
   readonly garage: GarageView;
+  /** Not null while the last run is shown again: UI hides everything but its hints. Seconds, and the camera in use. */
+  readonly replay?: { readonly now: number; readonly of: number; readonly camera: string } | null;
   /** What the player has earned so far. It opens events; null or absent without a career. */
   readonly reputation?: number | null;
 }
@@ -337,6 +341,10 @@ export interface UiActions {
   rewind?(on: boolean): void;
   pause(): void;
   resume(): void;
+  /** Shows the last run again, from its results, and goes back to them. The camera key changes the camera. */
+  replay?(on: boolean): void;
+  /** The next camera of the replay. */
+  nextReplayCamera?(): void;
   /** Starts the current or the last mode again. */
   restart(): void;
   /** Ends the run early and shows its results. */
