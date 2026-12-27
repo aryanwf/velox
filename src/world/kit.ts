@@ -1,5 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 import { TUNNEL } from './districts';
+import { orreryGeometry } from './orrery';
 
 /** Material layers, stored in `kit.x`. */
 export const LAYER_OF = {
@@ -55,6 +56,7 @@ export type KitName =
   | 'tunnelSection'
   | 'tunnelPortal'
   | 'laneSignal'
+  | 'orrery'
   | 'exitDoor'
   | 'conveyor'
   | 'pipeRack'
@@ -1388,7 +1390,8 @@ function crowd(b: Builder): void {
 }
 
 /** Builds every part once; share the geometries between all instances. Axes and origins are per part. */
-export function createKit(): Kit {
+/** `fine` is false on low quality, where the largest parts get fewer sides. */
+export function createKit(fine = true): Kit {
   const make = (draw: (b: Builder) => void): BufferGeometry => {
     const builder = new Builder();
     draw(builder);
@@ -1441,6 +1444,7 @@ export function createKit(): Kit {
     tunnelSection: make(tunnelSection),
     tunnelPortal: make(tunnelPortal),
     laneSignal: make(laneSignal),
+    orrery: orreryGeometry(fine),
     exitDoor: make(exitDoor),
     conveyor: make(conveyor),
     pipeRack: make(pipeRack),

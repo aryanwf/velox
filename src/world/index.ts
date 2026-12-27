@@ -11,6 +11,7 @@ import { createKit, SLICES, type KitName } from './kit';
 import { AIR_ATTRIBUTES, airExtension, airGeometry, PEOPLE_ATTRIBUTES, peopleExtension, personGeometry } from './life';
 import { ChunkPlan, LAMP, LAMPS_PER_CHUNK, MAX_SIGN_LIGHTS, planSteps, SIGN_COLORS } from './layout';
 import { PART_ATTRIBUTES, partExtension } from './parts';
+import { GLOBE_ATTRIBUTES, globeExtension, globeGeometry } from './orrery';
 import { Pool, type InstanceList } from './pools';
 import { createRaceLine } from './road';
 import { glyphAtlas, SIGN_ATTRIBUTES, signExtension } from './signs';
@@ -74,6 +75,7 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   signGantry: { max: 1, reach: 1000, reflect: true },
   tunnelSection: { max: 8, reach: 1000, reflect: true },
   tunnelPortal: { max: 1, reach: 1000, reflect: true },
+  orrery: { max: 1, reach: 1000, reflect: true },
   laneSignal: { max: 1, reach: 512, reflect: true, shadeless: true },
   exitDoor: { max: 1, reach: 512, reflect: true, shadeless: true },
   sosPoint: { max: 1, reach: 512, reflect: true, shadeless: true },
@@ -150,10 +152,11 @@ export function createWorld(ctx: GameContext): WorldModule {
   });
   const upright = partMaterials('rigid');
   const along = partMaterials('road');
-  const kit = createKit();
+  const fine = quality.name !== 'low';
+  const kit = createKit(fine);
   const parts = new Map<KitName, Pool>();
   for (const [name, setup] of Object.entries(PARTS) as [KitName, PartSetup][]) {
-    const layer = setup.reflect ? LAYER.DETAIL : LAYER.DETAIL_NO_REFLECT;
+    const layer = setup.reflect && (fine || name !== 'orrery') ? LAYER.DETAIL : LAYER.DETAIL_NO_REFLECT;
     const set = ALONG.has(name) ? along : upright;
     const pool = new Pool(scene, kit[name], set.pbr, layer, setup.max, reach(setup.reach), PART_ATTRIBUTES);
     pool.mesh.name = name;
@@ -170,6 +173,10 @@ export function createWorld(ctx: GameContext): WorldModule {
   const airMaterial = surfaces.standard({ transparent: true, depthWrite: false, roughness: 1 }, 'none', airExtension, 'rigid');
   const air = new Pool(scene, airGeometry(), airMaterial, LAYER.FX, 30, reach(PEOPLE_REACH), AIR_ATTRIBUTES);
   air.mesh.renderOrder = 5;
+
+  // Mirrored on every quality: in the wet road the globes are what one sees.
+  const globes = new Pool(scene, globeGeometry(fine), surfaces.standard({ roughness: 0.35 }, 'none', globeExtension, 'rigid'), LAYER.DETAIL, 1, count, GLOBE_ATTRIBUTES);
+  globes.mesh.receiveShadow = true;
 
   const emitter = (kind: LightEmitter['kind'], color: Color, intensity: number, range: number, volumetric: number) =>
     ctx.lights.add({ kind, position: new Vector3(), color, intensity, range, volumetric, priority: 1, enabled: true });
@@ -193,6 +200,7 @@ export function createWorld(ctx: GameContext): WorldModule {
     [signs, (plan) => plan.signs],
     ...people.map((pool, k) => [pool, (plan: ChunkPlan) => plan.people[k]] as const),
     [air, (plan) => plan.air],
+    [globes, (plan) => plan.globes],
     ...[...parts].map(([name, pool]) => [pool, (plan: ChunkPlan) => plan.parts.get(name)] as const),
   ];
   const toZ = (s: number) => ctx.space.toZ(s);
@@ -259,6 +267,7 @@ export function createWorld(ctx: GameContext): WorldModule {
       light.position.set(planned.x, planned.y, base + planned.z);
       light.color.setRGB(...(SIGN_COLORS[planned.color] as [number, number, number]));
       light.intensity = planned.intensity;
+      light.volumetric = planned.haze;
     });
   }
 

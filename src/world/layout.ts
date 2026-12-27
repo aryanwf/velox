@@ -6,6 +6,7 @@ import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { NO_RACE, planRace, raceZones, type RaceZones } from './circuit';
 import { districtAt, TUNNEL, type District } from './districts';
 import type { KitName } from './kit';
+import { facesOrrery, GLOBES, globeData, hasOrrery, ORRERY, ORRERY_Z } from './orrery';
 import { InstanceList } from './pools';
 import { straightWall, wallFitter, type FitWall } from './wall';
 
@@ -68,8 +69,11 @@ export interface PlannedLight {
   z: number;
   color: number;
   intensity: number;
+  /** How much it glows in the air. */
+  haze: number;
 }
 
+export const GLOBE_EXTRA = 12;
 export const FACADE_EXTRA = 20;
 export const PART_EXTRA = 4;
 export const SIGN_EXTRA = 8;
@@ -85,8 +89,10 @@ export class ChunkPlan {
   /** Without and with an umbrella. */
   readonly people = [new InstanceList(PERSON_EXTRA), new InstanceList(PERSON_EXTRA)] as const;
   readonly air = new InstanceList(PART_EXTRA);
+  /** The globes of the Orrery; empty almost everywhere. */
+  readonly globes = new InstanceList(GLOBE_EXTRA, GLOBES.length);
   readonly parts = new Map<KitName, InstanceList>();
-  readonly lights: PlannedLight[] = Array.from({ length: MAX_SIGN_LIGHTS }, () => ({ x: 0, y: 0, z: 0, color: 0, intensity: 0 }));
+  readonly lights: PlannedLight[] = Array.from({ length: MAX_SIGN_LIGHTS }, () => ({ x: 0, y: 0, z: 0, color: 0, intensity: 0, haze: 0 }));
   lightCount = 0;
   /** Parked vehicles, with s measured from the start of the chunk. */
   readonly parked: ParkedVehicle[] = [];
@@ -101,6 +107,7 @@ export class ChunkPlan {
     this.signs.clear();
     for (const list of this.people) list.clear();
     this.air.clear();
+    this.globes.clear();
     for (const list of this.parts.values()) list.clear();
     this.lightCount = 0;
     this.parked.length = 0;
@@ -211,6 +218,8 @@ export function* planSteps(plan: ChunkPlan, index: number, rng: Rng, density: nu
   const zones = raceZones(track, index);
   planRace(plan, track, index, rng.fork('race'), zones, (own, x, z, yaw) => person(plan, own, x, z, 0, yaw));
   if (district.kind === 'tunnel') tunnel(plan, district, rng.fork('tunnel'));
+  const square = hasOrrery(index, track);
+  if (square) orrerySquare(plan, rng.fork('square'));
   yield;
   for (const side of [-1, 1]) {
     const name = side < 0 ? 'left' : 'right';
@@ -234,16 +243,16 @@ export function* planSteps(plan: ChunkPlan, index: number, rng: Rng, density: nu
     if (industrial) {
       industry(plan, side, rng.fork(name), density, room);
     } else {
-      streetWall(plan, side, rng.fork(name), density, room, zones.stands(side) ? 9 : 0);
+      streetWall(plan, side, rng.fork(name), density, room, square ? ORRERY.setback : zones.stands(side) ? 9 : 0);
       yield;
-      towers(plan, side, rng.fork(`towers-${name}`), room);
+      if (!square) towers(plan, side, rng.fork(`towers-${name}`), room);
     }
     yield;
     if (zones.stands(side)) streetLampPosts(plan, side);
     else pavement(plan, side, rng.fork(`walk-${name}`), density, industrial, zones === NO_RACE && isRoadworks(index, district), zones);
     yield;
   }
-  if (district.kind !== 'tunnel') overhead(plan, index, district, rng.fork('overhead'), density, zones);
+  if (district.kind !== 'tunnel' && !square) overhead(plan, index, district, rng.fork('overhead'), density, zones, facesOrrery(index, track));
 }
 
 function streetLampPosts(plan: ChunkPlan, side: number): void {
@@ -309,18 +318,18 @@ function streetWall(plan: ChunkPlan, side: number, rng: Rng, density: number, ro
     addFacade(plan, b, signs(plan, b, rng, density));
     z -= width;
     if (i === alley) {
-      sideStreet(plan, side, z - alleyWidth / 2, alleyWidth, rng);
+      sideStreet(plan, side, z - alleyWidth / 2, alleyWidth, rng, Math.max(24, ROAD.buildingLine + setback + 5));
       z -= alleyWidth;
     }
   });
 }
 
-function sideStreet(plan: ChunkPlan, side: number, z: number, width: number, rng: Rng): void {
+function sideStreet(plan: ChunkPlan, side: number, z: number, width: number, rng: Rng, front: number): void {
   const [skin, layer] = rng.pick(SKINS);
   addFacade(
     plan,
     {
-      side, front: 24, depth: 12, z, width: width + 8, height: rng.range(24, 44), ground: 4.6,
+      side, front, depth: 12, z, width: width + 8, height: rng.range(24, 44), ground: 4.6,
       kind: FACADE.masonry, style: style(FACADE.masonry, rng), skin, layer, lit: 0.45, seed: rng.int(4096),
     },
     NO_GLOW,
@@ -462,10 +471,10 @@ function addSign(
   plan.signs.data.set([...rgb, strength, seed, build, shape, 0], o);
 }
 
-function addLight(plan: ChunkPlan, x: number, y: number, z: number, color: number, intensity: number): void {
+function addLight(plan: ChunkPlan, x: number, y: number, z: number, color: number, intensity: number, haze = 0.5): void {
   const light = plan.lights[plan.lightCount];
   if (!light) return;
-  Object.assign(light, { x, y, z, color, intensity });
+  Object.assign(light, { x, y, z, color, intensity, haze });
   plan.lightCount++;
 }
 
@@ -769,7 +778,7 @@ function steam(plan: ChunkPlan, side: number, rng: Rng, density: number): void {
     }
   }
 }
-function overhead(plan: ChunkPlan, index: number, { kind }: District, rng: Rng, density: number, zones: RaceZones): void {
+function overhead(plan: ChunkPlan, index: number, { kind }: District, rng: Rng, density: number, zones: RaceZones, openSky = false): void {
   const gantryZ = -rng.range(20, 44);
   const bridgeZ = -rng.range(8, 56);
   // Something heavy passes overhead in every chunk: gantry, footbridge, gantry, pipes.
@@ -788,6 +797,7 @@ function overhead(plan: ChunkPlan, index: number, { kind }: District, rng: Rng, 
   } else {
     // The start has a gantry of its own.
     if (phase % 2 === 0 && !zones.stands(1)) plan.part('gantry', 0, 0, gantryZ);
+    if (openSky) return;
     if (phase === 1) plan.part('footbridge', 0, lift, bridgeZ);
     if (phase === 3) plan.part('pipeBridge', 0, lift * 0.5, bridgeZ);
     if (strings) for (let i = 0; i < 3; i++) plan.part('lightString', 0, 9.5, -(i + 0.5) * (CHUNK_LENGTH / 3), 1.05);
@@ -797,6 +807,25 @@ function overhead(plan: ChunkPlan, index: number, { kind }: District, rng: Rng, 
     const z = -((i + 0.5) * CHUNK_LENGTH) / 4 + rng.range(-6, 6);
     const yaw = rng.range(-0.3, 0.3);
     if (keep) plan.part('cables', 0, y, z, 1.08, rng.range(0.8, 1.6), 1, yaw);
+  }
+}
+
+/** The open square around the Orrery: paving, trees and people, and nothing over the road but the landmark itself. */
+function orrerySquare(plan: ChunkPlan, rng: Rng): void {
+  plan.part('orrery', 0, 0, ORRERY_Z);
+  for (const globe of GLOBES) {
+    const o = plan.globes.add(0, ORRERY.centre, ORRERY_Z, globe.size, globe.size, globe.size);
+    plan.globes.data.set(globeData(globe), o);
+  }
+  const edge = ROAD.buildingLine + ORRERY.setback + 3;
+  for (const side of [-1, 1]) {
+    plan.part('box', side * (ROAD.buildingLine + 0.2 + edge) / 2, 0.06, -CHUNK_LENGTH / 2, edge - ROAD.buildingLine - 0.2, 0.28, CHUNK_LENGTH, 0, [0.24, 0.235, 0.22], 3);
+    // The light of the globes on the road, without a glow of its own in the air.
+    addLight(plan, side * 7, 11, ORRERY_Z + 3, 2, 170, 0);
+    for (const z of [8, 20, 44, 56]) plan.part('treePlanter', side * 14, 0.2, -z, 1.2, 1.2, 1.2, rng.range(0, 6));
+    for (const z of [14, 50]) plan.part('adPanel', side * 12.2, 0.2, -z);
+    for (let i = 0; i < 6; i++) plan.part('bollard', side * 23, 0.2, -(7 + i * 10));
+    for (let i = 0; i < 5; i++) person(plan, rng.fork(`visitor${side}`, i), side * rng.range(11.5, 13), -rng.range(10, 54), 0, (side * Math.PI) / 2);
   }
 }
 
