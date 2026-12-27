@@ -1,6 +1,7 @@
 import { COCKPIT_HEAD, COCKPIT_MIRRORS, COCKPIT_VERTEX_HEAD, cockpitPaint, cockpitUniforms, cockpitVertex, type CockpitUniforms } from './cockpit';
-import { Color, DoubleSide, Matrix4, Vector4, type IUniform, type MeshStandardMaterial, type Texture } from 'three';
+import { Color, DoubleSide, Matrix4, Vector2, Vector4, type IUniform, type MeshStandardMaterial, type Texture } from 'three';
 import type { GameContext, SurfaceExtension } from '../core/types';
+import { DENTS } from './damage';
 import { LIVERIES, type PaintFinish, type VehicleConfig } from '../core/vehicleConfig';
 
 /** Same order as ZONES in tools/blender/carlib.py: the second UV set holds the index. */
@@ -72,7 +73,10 @@ export interface HeroUniforms extends CockpitUniforms {
   /** Brightness of tail, amber, glow, head and screen, and of the reversing lamps. */
   readonly uZoneLight: IUniform<number[]>;
   readonly uWear: IUniform<number>;
-  readonly uDamage: IUniform<number>;
+  /** PlayerState.hits, and the shape of the car as damage.ts wants it. */
+  readonly uHits: IUniform<number[]>;
+  readonly uDentBox: IUniform<Vector4>;
+  readonly uDentMore: IUniform<Vector2>;
   /** 0 cold .. 1 glowing discs. */
   readonly uBrakeHeat: IUniform<number>;
   /** 0 clean .. 1 caked with snow. */
@@ -86,7 +90,18 @@ export interface HeroUniforms extends CockpitUniforms {
   readonly uDecals: IUniform<Texture | null>;
 }
 
-const VERTEX_HEAD = /* glsl */ `
+/** What damage.ts asks for, from the player's uniforms. Rivals read it from the fleet texture instead. */
+const DENT_PLAYER = /* glsl */ `
+uniform float uHits[6];
+uniform vec4 uDentBox;
+uniform vec2 uDentMore;
+vec4 dentBox() { return uDentBox; }
+vec2 dentMore() { return uDentMore; }
+float dentHit(int i) { return uHits[i]; }
+`;
+const IN_CABIN = (['interior', 'leather', 'belt', 'screen'] as const).map((zone) => `zone == ${ZONES.indexOf(zone)}`).join(' || ');
+
+const VERTEX_HEAD = /* glsl */ `${DENT_PLAYER}${DENTS}
 attribute vec2 uv1;
 attribute vec2 uv2;
 uniform mat4 uCarInverse;
@@ -108,6 +123,11 @@ vCar = position;
 vPlace = (uCarInverse * modelMatrix * vec4(position, 1.0)).xyz;
 vCarNormal = normal;
 vStreetNormal = mat3(modelMatrix) * normal;
+// Wheels, brakes and the steering wheel have an origin of their own, and stay as they are.
+if (dentMore().y > 0.0 && distance(vPlace, position) < 0.02) {
+  int zone = int(vZone);
+  transformed += dentMove(position, dentFold(position).x, ${IN_CABIN} ? 1.0 : 0.0);
+}
 `;
 
 /** Diffuse light from the softboxes in garage.ts at a point given from the turntable. */
@@ -200,7 +220,7 @@ vec3 streetReflection(vec3 from, vec3 dir, float rough, float night) {
 }
 `;
 
-const FRAGMENT_HEAD = /* glsl */ `
+const FRAGMENT_HEAD = /* glsl */ `${DENT_PLAYER}${DENTS}
 varying float vZone;
 varying vec3 vMasks;
 varying vec2 vPart;
@@ -216,7 +236,6 @@ uniform float uSnow;
 uniform float uStudio;
 uniform vec4 uTail;
 uniform float uWear;
-uniform float uDamage;
 uniform float uLivery;
 uniform float uNight;
 uniform float uRain;
@@ -256,7 +275,14 @@ vec4 carSurface = uZoneSurface[zone];
 vec3 carBase = uZoneColor[zone];
 vec3 carGlow = vec3(0.0);
 vec3 masks = ${decal ? 'vec3(1.0, 0.0, 0.0)' : 'clamp(vMasks, 0.0, 1.0)'};
-float carWear = min(1.0, uWear + 0.5 * uDamage);
+bool bent = dentMore().y > 0.0 && distance(vCar, vPlace) < 0.02;
+float carHurt = 0.0;
+vec2 carFold = vec2(0.5, 0.0);
+if (bent) {
+  carHurt = dentHurt(vCar);
+  carFold = dentFold(vCar);
+}
+float carWear = min(1.0, uWear + 0.12 * carHurt);
 float big = carFbm(vCar * 2.6);
 float fine = carFbm(vCar * 19.0);
 if (zone >= ${FIRST_LIGHT} && zone < ${FIRST_LIGHT + 5}) {
@@ -265,6 +291,7 @@ if (zone >= ${FIRST_LIGHT} && zone < ${FIRST_LIGHT + 5}) {
   carBase *= 0.25;
 }
 if (zone == ${ZONES.indexOf('reverse')}) carGlow = carBase * uZoneLight[5];
+if (bent && (zone == 8 || zone == 9 || zone == 11 || zone == ${ZONES.indexOf('reverse')})) carGlow *= 1.0 - 0.985 * dentLamp(vCar);
 // Hot discs: dull red first, then orange. Hottest where the pads run.
 if (zone == ${ZONES.indexOf('disc')}) carGlow = heatGlow(uBrakeHeat * smoothstep(0.08, 0.13, length(vCar.yz)));
 ${decal ? /* glsl */ `
@@ -310,8 +337,12 @@ if (painted) {
   float chip = smoothstep(1.00 - carWear * 0.80, 1.08 - carWear * 0.80, chipAt);
   float spot = smoothstep(0.80 - 0.10 * carWear, 0.84 - 0.10 * carWear, fine) * smoothstep(0.45, 0.7, big) * carWear;
   chip = max(chip, spot);
+  // Paint cracks off along the sharpest folds.
+  if (bent) chip = max(chip, smoothstep(0.35, 0.85, carHurt) * carFold.y * smoothstep(0.50, 0.62, fine + 0.12 * (big - 0.5)));
   vec2 flat_ = abs(vCarNormal.y) > 0.6 ? vCar.xz : vec2(vCar.z, vCar.y * 1.4);
-  float scratch = carScratch(flat_, carWear * 0.42 + uDamage * 0.4) * step(0.02, carWear);
+  float scratch = carScratch(flat_, carWear * 0.42 + carHurt * 0.4) * step(0.02, carWear);
+  // What it scraped along has drawn lines down the flank.
+  if (bent) scratch = max(scratch, smoothstep(0.3, 0.9, carHurt) * smoothstep(0.60, 0.74, carNoise(vec3(vCar.y * 46.0, vCar.z * 1.7, vCar.x * 3.0))) * smoothstep(0.38, 0.6, big));
   vec3 bare = mix(vec3(0.20, 0.20, 0.19), vec3(0.17, 0.062, 0.022), smoothstep(0.40, 0.62, carNoise(vCar * 34.0)));
   carBase = mix(carBase, zone == 3 ? vec3(0.13) : bare, chip * 0.92);
   carBase = mix(carBase, zone < 2 ? carBase * 0.45 + 0.17 : vec3(0.16), scratch * 0.55);
@@ -353,18 +384,18 @@ if (uSnow > 0.0 && zone != ${ZONES.indexOf('interior')} && zone != ${ZONES.index
 diffuseColor.rgb = carBase;
 `;
 
-/** Sheet metal is never flat: shallow oil-canning, plus dings that grow with damage. */
+/** Sheet metal is never flat: shallow oil-canning, plus the folds of the dents that the vertex shader made. */
 const FRAGMENT_DENTS = /* glsl */ `#include <normal_fragment_maps>
 {
-  float height = carNoise(vCar * 4.2) * 0.0005 + carNoise(vCar * 17.0) * 0.0002 * carWear
-    + smoothstep(0.55, 0.8, carNoise(vCar * 6.5 + 50.0)) * 0.018 * uDamage;
+  float height = carNoise(vCar * 4.2) * 0.0005 + carNoise(vCar * 17.0) * 0.0002 * carWear;
+  if (bent) height += dot(dentMove(vCar, carFold.x, ${IN_CABIN} ? 1.0 : 0.0), vCarNormal);
   vec3 px = dFdx(-vViewPosition);
   vec3 py = dFdy(-vViewPosition);
   vec3 r1 = cross(py, normal);
   vec3 r2 = cross(normal, px);
   float det = dot(px, r1);
   vec3 slope = sign(det) * (dFdx(height) * r1 + dFdy(height) * r2);
-  if (zone < 3) normal = normalize(abs(det) * normal - slope);
+  if (zone < 3 || bent) normal = normalize(abs(det) * normal - slope);
 }
 `;
 
@@ -418,7 +449,7 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   // Red falls off within a hand's width of the lamps, so that pale paint stays pale.
   float aside = abs(vPlace.x);
   vec3 toBar = vec3(max(max(aside - uTail.x, uTail.w - aside), 0.0), max(abs(vPlace.y - uTail.y) - 0.03, 0.0), vPlace.z - uTail.z);
-  reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[8] * uZoneLight[0] * 0.016 * exp(-dot(toBar, toBar) * 260.0);
+  reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[8] * uZoneLight[0] * 0.016 * exp(-dot(toBar, toBar) * 260.0) * (bent ? 1.0 - dentLamp(vPlace) : 1.0);
   // What the wet road throws back up: without it tyres and valance are a black hole behind the lamps.
   vec3 bounce = vec3(0.95, 0.80, 0.58) * (0.10 + 0.06 * uWetness) * (0.65 - 0.35 * worldNormal.y) * smoothstep(0.75, 0.05, vPlace.y);
   // The lamps in the road reach only what lies well below them: valance, diffuser, the backs of the tyres.
@@ -477,17 +508,18 @@ if (uSnow > 0.0 && vStreetNormal.z > 0.15) {
   roughnessFactor = mix(roughnessFactor, 0.92, frost);
 }`;
 
-const glassExtension = ({ uStudio, uSnow, uTail }: Pick<HeroUniforms, 'uStudio'> & Partial<Pick<HeroUniforms, 'uSnow' | 'uTail'>>): SurfaceExtension => ({
+const glassExtension = ({ uStudio, uSnow, uTail, uHits, uDentBox, uDentMore }: Pick<HeroUniforms, 'uStudio'> & Partial<HeroUniforms>): SurfaceExtension => ({
   key: 'hero-glass',
   patch(shader) {
     shader.uniforms['uStudio'] = uStudio;
-    if (uSnow && uTail) Object.assign(shader.uniforms, { uSnow, uTail });
+    // Rivals have all of these in their fleet texture.
+    if (uSnow) Object.assign(shader.uniforms, { uSnow, uTail, uHits, uDentBox, uDentMore });
     shader.vertexShader =
-      'varying vec3 vPlace;\nattribute vec2 uv1;\nvarying float vZone;\nvarying vec3 vStreetNormal;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = position;\nvZone = uv1.x * 32.0;\nvStreetNormal = mat3(modelMatrix) * normal;');
+      `varying vec3 vPlace;\nattribute vec2 uv1;\nvarying float vZone;\nvarying vec3 vStreetNormal;\n${DENT_PLAYER}${DENTS}` +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = position;\nvZone = uv1.x * 32.0;\nvStreetNormal = mat3(modelMatrix) * normal;\nif (dentMore().y > 0.0) transformed += dentMove(position, dentFold(position).x, 0.0);');
     // FRAGMENT_HEAD of surfaces.ts comes first and declares nsrHash.
     shader.fragmentShader =
-      `varying float vZone;\nvarying vec3 vPlace;\nvarying vec3 vStreetNormal;\nuniform float uNight;\nuniform float uStudio;\nuniform float uSnow;\nuniform vec4 uTail;\n${FROST_NOISE}${STREET_REFLECTION}\n` +
+      `${DENT_PLAYER}${DENTS}varying float vZone;\nvarying vec3 vPlace;\nvarying vec3 vStreetNormal;\nuniform float uNight;\nuniform float uStudio;\nuniform float uSnow;\nuniform vec4 uTail;\n${FROST_NOISE}${STREET_REFLECTION}\n` +
       shader.fragmentShader.replace('#include <metalnessmap_fragment>', FROST).replace(
         '#include <opaque_fragment>',
         /* glsl */ `{
@@ -505,6 +537,15 @@ const glassExtension = ({ uStudio, uSnow, uTail }: Pick<HeroUniforms, 'uStudio'>
           } else {
             outgoingLight = mix(outgoingLight, caked, frost);
             diffuseColor.a = mix(diffuseColor.a, 1.0, frost);
+          }
+          vec3 step_ = fwidth(vPlace);
+          if (dentMore().y > 0.0) {
+            bool cover = int(vZone) == ${ZONES.indexOf('mirror')};
+            float broken = cover ? dentLamp(vPlace) : dentPane(vPlace);
+            float line = broken > 0.0 ? dentCracks(vPlace, broken, max(step_.x, max(step_.y, step_.z))) : 0.0;
+            float white = max(line, cover ? 0.45 * broken : 0.10 * broken);
+            outgoingLight = mix(outgoingLight, vec3(0.92, 0.97, 1.0) * mix(0.6, 0.16, uStudio > 0.5 ? 0.0 : uNight), white);
+            diffuseColor.a = max(diffuseColor.a, white);
           }
         }
         #include <opaque_fragment>`,
@@ -526,7 +567,9 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
     uZoneSurface: { value: ZONES.map(() => new Vector4()) },
     uZoneLight: { value: [5, 4, 6, 6, 0.8, 0] },
     uWear: { value: 0 },
-    uDamage: { value: 0 },
+    uHits: { value: [0, 0, 0, 0, 0, 0] },
+    uDentBox: { value: new Vector4(1, 2.3, -1.4, 1.3) },
+    uDentMore: { value: new Vector2(0.35, 0) },
     uBrakeHeat: { value: 0 },
     uSnow: { value: 0 },
     uStudio: { value: 0 },
@@ -566,9 +609,10 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
 
 /**
  * Columns of the fleet texture, one row per car: a colour per zone, then a surface per zone, then
- * lights 0-3 | lights 4-5, wear, damage | brake heat, snow, livery, opacity | glass colour | uTail.
+ * lights 0-3 | lights 4-5, wear, unused | brake heat, snow, livery, opacity | glass colour | uTail |
+ * hits 0-3 | hits 4-5, tyre radius, worst hit | half width, half length, front axle, rear axle.
  */
-export const FLEET = { surface: ZONES.length, lights: 2 * ZONES.length, glass: 2 * ZONES.length + 3, tail: 2 * ZONES.length + 4, width: 2 * ZONES.length + 5 } as const;
+export const FLEET = { surface: ZONES.length, lights: 2 * ZONES.length, glass: 2 * ZONES.length + 3, tail: 2 * ZONES.length + 4, dents: 2 * ZONES.length + 5, width: 2 * ZONES.length + 8 } as const;
 
 const FLEET_READ = /* glsl */ `
 flat varying float vRival;
@@ -577,15 +621,28 @@ vec4 fleetAt(int column) { return texelFetch(uFleet, ivec2(column, int(vRival + 
 float fleetLight(int i) { return i < 4 ? fleetAt(${FLEET.lights})[i] : fleetAt(${FLEET.lights + 1})[i - 4]; }
 `;
 
+const DENT_FLEET = /* glsl */ `
+vec4 dentBox() { return fleetAt(${FLEET.dents + 2}); }
+vec2 dentMore() { return fleetAt(${FLEET.dents + 1}).zw; }
+float dentHit(int i) { return i < 4 ? fleetAt(${FLEET.dents})[i] : fleetAt(${FLEET.dents + 1})[i - 4]; }
+`;
+
+/** A ghost is never damaged. With a plain zero here the compiler drops all of the dents. */
+const DENT_NEVER = /* glsl */ `
+vec4 dentBox() { return vec4(1.0); }
+vec2 dentMore() { return vec2(1.0, 0.0); }
+float dentHit(int i) { return 0.0; }
+`;
+
 /** Turns the player's shader into one that looks up its car. */
 function fromFleet(code: string): string {
   return code
-    .replace(/^uniform \w+ (uZoneColor|uZoneSurface|uZoneLight|uWear|uDamage|uBrakeHeat|uSnow|uLivery|uTail)\b.*$/gm, '')
+    .replace(DENT_PLAYER, DENT_FLEET)
+    .replace(/^uniform \w+ (uZoneColor|uZoneSurface|uZoneLight|uWear|uBrakeHeat|uSnow|uLivery|uTail)\b.*$/gm, '')
     .replace(/uZoneColor\[([^\]]+)\]/g, 'fleetAt($1).rgb')
     .replace(/uZoneSurface\[([^\]]+)\]/g, `fleetAt(${FLEET.surface} + $1)`)
     .replace(/uZoneLight\[([^\]]+)\]/g, 'fleetLight($1)')
     .replace(/\buWear\b/g, `fleetAt(${FLEET.lights + 1}).z`)
-    .replace(/\buDamage\b/g, `fleetAt(${FLEET.lights + 1}).w`)
     .replace(/\buBrakeHeat\b/g, `fleetAt(${FLEET.lights + 2}).x`)
     .replace(/\buSnow\b/g, `fleetAt(${FLEET.lights + 2}).y`)
     .replace(/\buTail\b/g, `fleetAt(${FLEET.tail})`)
@@ -608,6 +665,8 @@ attribute float aCar;
 attribute vec4 aHub;
 attribute vec3 aTurn;
 flat varying float vRival;
+uniform highp sampler2D uFleet;
+vec4 fleetAt(int column) { return texelFetch(uFleet, ivec2(column, int(aCar + 0.5)), 0); }
 vec3 onWheel(vec3 p) {
   if (aHub.w == 0.0) return p;
   if (aHub.w > 2.5) {
@@ -635,7 +694,7 @@ function rivalVertex(shader: string, tiles: readonly [number, number] | null): s
     ? `vPart = (uv + vec2(mod(aCar, ${tiles[0]}.0), floor(aCar / ${tiles[0]}.0))) / vec2(${tiles[0]}.0, ${tiles[1]}.0);`
     : 'vPart = uv;';
   return (
-    VERTEX_HEAD.replace('uniform mat4 uCarInverse;\n', '') + RIVAL_VERTEX +
+    RIVAL_VERTEX + VERTEX_HEAD.replace('uniform mat4 uCarInverse;\n', '').replace(DENT_PLAYER, DENT_FLEET) +
     shader
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = onWheel(objectNormal);')
       .replace('#include <begin_vertex>', VERTEX_BODY
@@ -682,8 +741,9 @@ export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Te
       extension({} as HeroUniforms, decal).patch(own);
       if (light) own.fragmentShader = lighter(own.fragmentShader);
       Object.assign(shader.uniforms, uniforms);
-      shader.vertexShader = rivalVertex(shader.vertexShader, decal ? tiles : null);
-      const code = fromFleet(own.fragmentShader);
+      const whole = (code: string) => (ghost ? code.replace(DENT_FLEET, DENT_NEVER) : code);
+      shader.vertexShader = whole(rivalVertex(shader.vertexShader, decal ? tiles : null));
+      const code = whole(fromFleet(own.fragmentShader));
       shader.fragmentShader = FLEET_READ + (ghost ? code.replace('#include <emissivemap_fragment>', GHOST) : code);
     },
   });

@@ -241,6 +241,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - `VehicleConfig` (`src/core/vehicleConfig.ts`) is how a car looks: paint, lights, wear, livery, number and parts. It is plain JSON. Save it as is, load it through `parseVehicleConfig`, show it with `vehicles.applyConfig(config)`. `PART_CATALOG` lists the options with labels for the garage UI.
 - `vehicles.attachPoint(name, out)` gives exhausts, wheels, lamps, spark points and the driver's eyes (`cockpit`) on the moving body. The curve does not move anything this close to the player.
 - Gameplay sets `damage` on every vehicle, and `indicator` and `wrecked` on traffic. Heave is `bob`.
+- The player and rivals also carry `hits`, where the car was struck: six values, front, side and rear, left and right. `vehicles/damage.ts` turns them into dents in the shaders, after splitting long flank triangles once per model. `?hits=1,0.5,0,0,0,0` sets them for screenshots. A replay records them.
 - Traffic wheels are instanced per wheel design, spun by the distance driven and steered by the turn rate. Beyond 20 m they are part of the body model and stand still.
 - `vehicles.garage` is the showroom: `enter()`, `exit()` and `orbit(yaw, pitch, distance)`. It is a room 400 m beside the street, drawn by the normal pipeline. `main.ts` calls `aim(camera)` after the game has placed the camera. `?garage=yaw,pitch,distance` opens it for screenshots, as in `node tools/showroom.mjs name "2.5,0.2,6.2"`.
 

@@ -20,7 +20,7 @@ const SMOOTH = ['s', 'x', 'yaw', 'roll', 'pitch', 'bob', 'speed', 'steer', 'thro
 const PLAIN = ['gear', 'type', 'variant', 'indicator'] as const;
 const WHEEL = ['steer', 'spin', 'travel', 'camber', 'slip', 'load', 'brakeHeat'] as const;
 
-const sizeOf = (car: Car) => SMOOTH.length + PLAIN.length + (car.wheels?.length ?? 0) * WHEEL.length;
+const sizeOf = (car: Car) => SMOOTH.length + PLAIN.length + (car.hits?.length ?? 0) + (car.wheels?.length ?? 0) * WHEEL.length;
 
 /** Where everybody was during a run, for watching it again. Nothing is simulated a second time. */
 export class Recording {
@@ -68,6 +68,7 @@ export class Recording {
       const values = car as unknown as Numbers;
       for (const key of SMOOTH) frame[at++] = values[key] ?? 0;
       for (const key of PLAIN) frame[at++] = values[key] ?? 0;
+      for (const value of car.hits ?? []) frame[at++] = value;
       for (const wheel of car.wheels ?? []) for (const key of WHEEL) frame[at++] = wheel[key];
     }
     this.frames.push(frame);
@@ -125,6 +126,7 @@ export class Recording {
       };
       for (const key of SMOOTH) read(key, values, mix);
       for (const key of PLAIN) read(key, values, 0);
+      car.hits?.forEach((_, i, hits) => read(String(i), hits as unknown as Numbers, mix));
       for (const wheel of car.wheels ?? []) for (const key of WHEEL) read(key, wheel as unknown as Numbers, mix);
       const jumped = Math.abs(car.s - s) > JUMP;
       Object.assign(car, { prevS: jumped ? car.s : s, prevX: jumped ? car.x : x, prevYaw: jumped ? car.yaw : yaw });
@@ -171,6 +173,8 @@ export class Replay {
     const dt = this.paused ? 0 : real * this.speed;
     const before = this.now;
     this.now = (this.now + dt) % this.recording.seconds;
+    // What depends on the time of the run, such as sparks, moves and stands still with it.
+    this.sim.time = this.now;
     if (this.now > before) this.recording.between(before, this.now).forEach(this.touched);
     this.recording.show(this.now);
     const { camera, player } = this.sim;
