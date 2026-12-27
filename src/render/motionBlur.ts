@@ -2,6 +2,7 @@ import { HalfFloatType, Matrix4, NearestFilter, RGFormat, ShaderMaterial, Vector
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { FrameInfo, GameContext } from '../core/types';
 import { FULLSCREEN_VERTEX } from './postShaders';
+import { ROAD_GLSL } from './surfaces';
 import { MAX_VEHICLES, sideways, type VehicleBoxes } from './vehicleBoxes';
 
 /**
@@ -16,12 +17,11 @@ uniform mat4 uWorldToUv;
 /** Camera travel while the shutter is open, and the shutter itself in seconds. */
 uniform vec3 uTravel;
 uniform float uShutter;
-/** Share of its real motion that the ground shows. */
-uniform float uGround;
 uniform vec2 uSize;
 uniform float uBend;
 uniform float uBendZ;
 uniform float uWetness;
+${ROAD_GLSL}
 uniform int uCount;
 uniform vec4 uPlace[${MAX_VEHICLES}];
 uniform vec4 uBox[${MAX_VEHICLES}];
@@ -45,7 +45,10 @@ void main() {
   vec3 facing = cross(dFdx(p), dFdy(p));
   bool flat_ = abs(facing.y) > 0.6 * length(facing);
   float amount = 1.0;
-  if (p.y > 0.06) {
+  // Height above the road where it is drawn. The way along the bend is close to the straight distance.
+  float height = p.y - nsrRoad(uBendZ - sign(uBendZ - p.z) * length(vec2(p.x, p.z - uBendZ))).height;
+  bool road = height < 0.06 || (flat_ && height < 0.35);
+  if (!road) {
     for (int i = 0; i < ${MAX_VEHICLES}; i++) {
       if (i >= uCount) break;
       vec2 d = p.xz - uPlace[i].xy;
@@ -58,8 +61,9 @@ void main() {
       }
     }
   } else {
+    // Dry road moves like everything else, so that nothing marks where it begins.
     // A wet road mostly shows reflections. Their glints sit still on the screen while the asphalt rushes past under them.
-    amount = mix(0.8, 0.07, uWetness);
+    amount = mix(1.0, 0.07, uWetness);
   }
   vec4 then = uWorldToUv * vec4(before, 1.0);
   vec2 pixels = (vUv - then.xy / then.w) * uSize * amount;
@@ -138,7 +142,7 @@ export class MotionBlur {
     boxes: VehicleBoxes,
   ) {
     const taps = { low: 7, medium: 9, high: 13, ultra: 21 }[ctx.quality.name];
-    const { uBend, uBendZ, uTime, uWetness } = ctx.uniforms;
+    const { uBend, uBendZ, uPath, uPathZ, uTime, uWetness } = ctx.uniforms;
     this.velocityMaterial = new ShaderMaterial({
       vertexShader: FULLSCREEN_VERTEX,
       fragmentShader: VELOCITY_FRAGMENT,
@@ -150,11 +154,12 @@ export class MotionBlur {
         uWorldToUv: { value: new Matrix4() },
         uTravel: { value: new Vector3() },
         uShutter: { value: 0 },
-        uGround: { value: 0.28 },
         uSize: { value: this.size },
         uBend,
         uBendZ,
         uWetness,
+        uPath,
+        uPathZ,
         uCount: { value: 0 },
         uPlace: { value: boxes.place },
         uBox: { value: boxes.size },
@@ -193,7 +198,6 @@ export class MotionBlur {
     // The camera follows the car sideways with a lag.
     (u['uTravel']!.value as Vector3).set(sideways(player) * 0.5 * shutter, 0, -player.speed * shutter);
     u['uShutter']!.value = shutter;
-    u['uGround']!.value = this.ctx.uniforms.uWetness.value > 0 ? 0.28 : 1;
     u['uCount']!.value = this.boxes.count;
     this.draw(this.velocityMaterial, this.velocity);
     const g = this.gatherMaterial.uniforms;
