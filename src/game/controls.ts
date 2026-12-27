@@ -54,14 +54,17 @@ export class Input {
   ) {
     target.addEventListener('keydown', (e) => {
       // Typing in a field or working a menu control is not driving.
-      if ((e.target as Element | null)?.closest?.('input, select, textarea, button')) return;
+      const target = e.target as Element | null;
+      if (target?.closest?.('input, select, textarea')) return;
+      // The bar of the replay has a button in focus, and the camera key has to work there.
+      for (const tap of VIEW_TAPS) if (!e.repeat && this.preferences.keys[tap].includes(e.code)) this.viewTapped.add(tap);
+      if (target?.closest?.('button')) return;
       const action = this.action(e.code);
       if (action) e.preventDefault();
       if (e.repeat) return;
       this.usingPad = false;
       this.down.add(e.code);
       for (const tap of TAPS) if (this.preferences.keys[tap].includes(e.code)) this.tapped.add(tap);
-      for (const tap of VIEW_TAPS) if (this.preferences.keys[tap].includes(e.code)) this.viewTapped.add(tap);
       this.refresh();
     });
     target.addEventListener('keyup', (e) => {

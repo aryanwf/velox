@@ -61,12 +61,14 @@ const MAPS: Partial<Record<MapId, () => Promise<{ createWorld(ctx: GameContext):
   snow: () => import('./world/snow'),
   highway: () => import('./world/highway'),
 };
-await loading.step('Building the road', 0.58);
+// The address of this file changes with every build.
+const first = params.t === null && loading.isFirst(import.meta.url, `${track.map} ${params.quality}`);
 const { createWorld } = await (MAPS[track.map] ?? MAPS.city!)();
+await loading.step('Building the road', first ? 0.42 : 0.58);
 const world = createWorld(ctx);
 render.setEnvironment(world.environment ?? null);
 if (world.drawDistance !== undefined) ctx.camera.far = world.drawDistance + 200;
-await loading.step('Fuelling the car', 0.68);
+await loading.step('Fuelling the car', first ? 0.48 : 0.68);
 const vehicles = createVehicles(ctx);
 vehicles.setParked(world.parked);
 if (world.oncoming) vehicles.setOncoming(world.oncoming);
@@ -190,9 +192,14 @@ if (import.meta.env.DEV) window.__game = {
 };
 
 resize();
-await loading.step('Compiling shaders', 0.76);
+await loading.step('Preparing graphics', first ? 0.55 : 0.76);
 if (params.t !== null) stepTo(params.t);
-else drawFrame();
+else {
+  // Without this the very first picture would wait for the driver, and the page would stand still for as long.
+  if (first) await loading.shaders(render.prepareShaders());
+  drawFrame();
+  loading.finished();
+}
 await loading.step('Ready', 1);
 lastReal = performance.now();
 ready = true;

@@ -7,12 +7,12 @@ import { HAZE, STAGE_LOOKS, type StageLook } from './looks';
 /** The city at night. Rain is the standard look, and the looks in looks.ts are made for it. */
 const NIGHTS: Readonly<Record<Weather, StageLook>> = {
   clear: {
-    ...HAZE, skyTop: 0x0a1424, skyHorizon: 0x1c2738, cover: 0.2, stars: 1, rain: 0, ripple: 0, wetness: 0, reflection: 0,
-    haze: 0.0032, mist: 0.002, scatter: 0.0012, exposure: 0.66, grade: 'clearNight',
+    ...HAZE, skyTop: 0x0a0e28, skyHorizon: 0x24264a, cover: 0.2, stars: 1, rain: 0, ripple: 0, wetness: 0, reflection: 0,
+    haze: 0.0022, mist: 0.0014, scatter: 0.0011, exposure: 0.62, grade: 'clearNight',
   },
-  drizzle: { ...HAZE, rain: 0.4, ripple: 0.55, wetness: 0.85, haze: 0.0062, mist: 0.007, scatter: 0.0019, exposure: 0.63 },
-  rain: { ...HAZE, exposure: 0.62 },
-  storm: { ...HAZE, skyTop: 0x0e161b, skyHorizon: 0x20262a, rain: 1.6, haze: 0.0098, mist: 0.016, scatter: 0.0025, exposure: 0.62 },
+  drizzle: { ...HAZE, rain: 0.4, ripple: 0.55, wetness: 0.85, haze: 0.0042, mist: 0.0047, scatter: 0.0018, exposure: 0.62 },
+  rain: { ...HAZE, exposure: 0.61 },
+  storm: { ...HAZE, skyTop: 0x0c1022, skyHorizon: 0x23243c, rain: 1.6, haze: 0.0066, mist: 0.0107, scatter: 0.0023, exposure: 0.6 },
 };
 
 type Rgb = readonly [number, number, number];
@@ -39,8 +39,8 @@ const DAYLIGHT: Readonly<Record<Exclude<TimeOfDay, 'night'>, Daylight>> = {
     top: 0x3d5878, horizon: 0xc9a994, exposure: 0.95, night: 0.2, grade: 'goldenHour',
   },
   day: {
-    at: [12, 48], sun: [1, 0.95, 0.86], power: 9, ambient: 6, fog: [0.5, 0.6, 0.72], density: 0.0016,
-    top: 0x3f74b4, horizon: 0xb4c8da, exposure: 0.85, night: 0, grade: 'day',
+    at: [12, 48], sun: [1, 0.95, 0.86], power: 7.5, ambient: 6, fog: [0.5, 0.6, 0.72], density: 0.0016,
+    top: 0x3f74b4, horizon: 0xb4c8da, exposure: 0.78, night: 0, grade: 'day',
   },
   dusk: {
     at: [-3, 8], sun: [1, 0.5, 0.26], power: 4.5, ambient: 1.2, fog: [0.22, 0.17, 0.19], density: 0.0036,

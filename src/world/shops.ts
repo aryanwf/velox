@@ -21,8 +21,8 @@ vec3 shelves(vec3 c, vec2 q, float seed) {
 }
 
 const vec3 SHOP_LIGHT[8] = vec3[](
-  vec3(1.0, 0.84, 0.6), vec3(1.0, 0.46, 0.16), vec3(0.78, 0.92, 1.0), vec3(0.72, 1.0, 0.86),
-  vec3(0.2, 0.42, 0.52), vec3(1.0, 0.88, 0.76), vec3(0.62, 0.84, 1.0), vec3(1.0, 0.66, 0.34));
+  vec3(1.0, 0.78, 0.46), vec3(1.0, 0.42, 0.14), vec3(1.0, 0.86, 0.62), vec3(0.9, 0.98, 0.9),
+  vec3(0.22, 0.34, 0.62), vec3(1.0, 0.82, 0.62), vec3(0.8, 0.9, 1.0), vec3(1.0, 0.62, 0.28));
 
 float shopBox(vec2 p, vec2 centre, vec2 half_) {
   vec2 d = step(abs(p - centre), half_);
