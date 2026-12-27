@@ -37,15 +37,8 @@ export class LightRegistry {
     return this.emitters.size;
   }
 
-  /** Fills `out` with the strongest `max` emitters as seen from a point, strongest first. */
-  select(from: Vector3, max: number, out: LightEmitter[], onlyVolumetric = false): LightEmitter[] {
-    out.length = 0;
-    for (const e of this.emitters) {
-      if (e.enabled && (!onlyVolumetric || e.volumetric > 0)) out.push(e);
-    }
-    const score = (e: LightEmitter) => (e.priority * e.intensity) / (25 + e.position.distanceToSquared(from));
-    out.sort((a, b) => score(b) - score(a));
-    if (out.length > max) out.length = max;
-    return out;
+  /** Every emitter, switched off ones too, in the order they were added. */
+  all(): Iterable<LightEmitter> {
+    return this.emitters;
   }
 }

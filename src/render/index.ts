@@ -16,7 +16,6 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { LightEmitter } from '../core/lights';
 import type { MapEnvironment } from '../core/environment';
 import type { UrlParams } from '../core/params';
 import { Rng } from '../core/rng';
@@ -133,7 +132,6 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   const fog = new FogExp2(0, 0);
   // The pool size never changes: a different light count would recompile every material.
   const pool = Array.from({ length: quality.maxDynamicLights }, () => new PointLight(0xffffff, 0, 1, 2));
-  const candidates: LightEmitter[] = [];
   const selected: PooledLight[] = [];
   const boxes = new VehicleBoxes();
   let moveRain: (frame: FrameInfo) => void = () => {};
@@ -390,7 +388,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       if (cold && ctx.params.t === null) sendAll();
       shadows?.render();
 
-      selectFaded(ctx.lights, ctx.camera.position, pool.length, candidates, selected);
+      selectFaded(ctx.lights, ctx.camera.position, pool.length, selected);
       pool.forEach((light, i) => {
         const e = selected[i]?.emitter;
         if (!e) return;
