@@ -8,6 +8,6 @@ Independent agent review, by reading, merged with main after #119: typecheck pas
 - Light on the edges of dark cars stays off in the city at night.
 - The mirror is left out on dry streets.
 
-Merged right after #139, which makes the grip follow the same weather.
+With #139 on main, the menu's choice, the picture and the grip agree on wet or dry in all 16 pairs of weather and time, checked with a throwaway test. Without a choice it is night rain with the full wet grip, as before. The 84 gameplay and 197 graphics, UI and city tests pass.
 
 Open: nine of the 16 pairs of weather and time have not been seen; drizzle at dusk and storm by day follow in the next combined run. Frame times by day are not measured.
