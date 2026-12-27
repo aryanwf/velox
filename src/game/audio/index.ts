@@ -81,6 +81,8 @@ export function createAudio(ctx: GameContext, volumes: () => Volumes, weather: (
   let allowed = false;
   try {
     running = start();
+    // Some browsers would let it play at once on pages that are visited often.
+    void running.context.suspend();
   } catch {
     // Tried again with the first key.
   }
