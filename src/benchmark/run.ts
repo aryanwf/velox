@@ -73,9 +73,6 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
   const title = `${scene.name}, scene ${index + 1} of ${SCENES.length}`;
   box.show(`${title}: getting ready${carry.restarted ? ' again, the tab was hidden' : ''}`, 0);
 
-  // Nothing the player presses reaches the game. Esc is heard by setup.ts.
-  const onKey = (e: KeyboardEvent) => e.stopImmediatePropagation();
-  window.addEventListener('keydown', onKey, true);
   const presses = padPresses();
   // A hidden tab is drawn rarely or not at all, which spoils the numbers.
   const onVisibility = () => {
@@ -144,7 +141,6 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
     game.ui.actions.pause();
     host.drawFrame();
     box.remove();
-    window.removeEventListener('keydown', onKey, true);
     document.removeEventListener('visibilitychange', onVisibility);
     resultScreen(next.machine!, options, next.results, failed, {
       again: () => location.replace(startAddress(location.pathname, options)),

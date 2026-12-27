@@ -1,5 +1,6 @@
 /** What the benchmark shows: a small box while it drives, and the result. */
 import { h } from '../ui/dom';
+import { gamepads, hearKeys } from './input';
 import { SCENES, type Options } from './plan';
 import { biggest, cardText, remarks, reportText, triangleText, type Machine, type SceneResult } from './report';
 import './benchmark.css';
@@ -14,7 +15,7 @@ const button = (label: string, run: () => void) => {
 export function padPresses(): () => number[] {
   let held: boolean[] = [];
   return () => {
-    const pad = navigator.getGamepads().find((p) => p?.connected && p.mapping === 'standard');
+    const pad = gamepads().find((p) => p?.connected && p.mapping === 'standard');
     const now = pad?.buttons.map((b) => b.value > 0.5) ?? [];
     const pressed = now.flatMap((down, i) => (down && !held[i] ? [i] : []));
     held = now;
@@ -101,14 +102,12 @@ export function resultScreen(machine: Machine, options: Options, results: readon
     buttons[at < 0 ? 0 : (at + by + buttons.length) % buttons.length]!.focus({ preventScroll: true });
   };
   const scroll = (by: number) => el.scrollBy({ top: by * el.clientHeight * 0.3 });
-  window.addEventListener('keydown', (e) => {
-    // The game behind is not to hear anything. What the browser does with a key stays.
-    e.stopImmediatePropagation();
+  hearKeys((e) => {
     if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') move(e.code === 'ArrowLeft' ? -1 : 1);
     else if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && document.activeElement !== text) scroll(e.code === 'ArrowUp' ? -1 : 1);
     else return;
     e.preventDefault();
-  }, true);
+  });
   const presses = padPresses();
   // What is held as the screen appears does not count.
   presses();

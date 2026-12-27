@@ -3,6 +3,7 @@
  * starts empty and is forgotten with the page, so the player's career, save and settings are out of its reach.
  */
 import { defaultPreferences, savePreferences } from '../core/preferences';
+import { holdBack } from './input';
 import { dropCarry, readOptions, sceneAddress, SCENES, takeCarry, type Carry, type Options } from './plan';
 import { memoryStorage, replaceLocalStorage } from './storage';
 
@@ -38,5 +39,5 @@ export function setUp(): void {
   history.replaceState(null, '', sceneAddress(location.pathname, options, SCENES[carry.results.length]!));
   page = { options, carry };
   // From the loading screen to the result.
-  window.addEventListener('keydown', (e) => e.code === 'Escape' && leave(), true);
+  holdBack(leave);
 }
