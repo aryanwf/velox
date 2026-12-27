@@ -55,11 +55,11 @@ export function createGame(ctx: GameContext): GameModule {
   return {
     sim,
     ui: session,
-    step(dt) {
+    step(dt, still) {
       // The road is wet from stage 3 on, and grips accordingly.
       road.wet = stage.current >= 3 ? 1 : 0;
       sim.assists = assistLevels(ctx.preferences.assists);
-      sim.step(dt, input.controls, params.autodrive);
+      sim.step(dt, input.controls, params.autodrive, still);
       session.step();
     },
     update(frame) {
