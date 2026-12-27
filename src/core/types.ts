@@ -442,6 +442,8 @@ export interface RenderModule {
   attach(ctx: GameContext): void;
   /** The map's light and air. Call once, before the first frame; null is the city. */
   setEnvironment(environment: MapEnvironment | null): void;
+  /** Hands the shaders of the whole scene to the driver without waiting. The result tells how many are ready, 0..1. */
+  prepareShaders(): () => number;
   /** Hands over the live list of parked vehicles, for their shade. Call once. */
   setParked(vehicles: readonly ParkedVehicle[]): void;
   /** Asked every frame for the model that the player drives, which sets the size of shade, spray and tracks. Call once. */
