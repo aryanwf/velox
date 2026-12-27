@@ -39,6 +39,8 @@ const FIXED: Partial<Record<Zone, [color: number, ...surface: [number, number, n
   belt: [0xa01414, 0.75, 0, 0, 0],
   mirror: [0xc4ccd4, 0.04, 1, 0, 0],
 };
+/** The muscle coupe wears its mirror zone as chrome: bumpers, arch lips and exhausts. */
+const CHROME = [0xd2d8dc, 0.07, 1, 0, 0] as const;
 
 type Surface = [roughness: number, metalness: number, clearcoat: number, flake: number];
 const zoneColor = new Color();
@@ -48,7 +50,7 @@ export const liveryIndex = (config: VehicleConfig): number => LIVERIES.indexOf(c
 /** Calls back with the colour and surface of every zone of a car. The colour object is reused. */
 export function paintZones(config: VehicleConfig, set: (zone: number, color: Color, surface: Surface) => void): void {
   ZONES.forEach((zone, i) => {
-    const fixed = FIXED[zone];
+    const fixed = zone === 'mirror' && config.model === 'muscle' ? CHROME : FIXED[zone];
     let surface: Surface = fixed ? [fixed[1], fixed[2], fixed[3], fixed[4]] : [0.5, 0, 0, 0];
     zoneColor.set(fixed?.[0] ?? 0x808080);
     if (zone === 'primary' || zone === 'secondary' || zone === 'accent' || zone === 'trim') {
@@ -272,7 +274,9 @@ painted = true;` : /* glsl */ `
 if (zone < 2) {
   float deck = abs(vCar.x);
   if (uLivery == ${LIVERIES.indexOf('stripes')}.0) {
-    float s = smoothstep(0.004, 0.0, abs(deck - 0.14) - 0.055) * step(0.35, vCarNormal.y);
+    // Over hood, roof and deck, and down over the edge above the tail lamps.
+    float over = max(step(0.35, vCarNormal.y) * step(0.5, vCar.y), step(uTail.z - 0.12, vCar.z) * step(uTail.y, vCar.y));
+    float s = smoothstep(0.004, 0.0, abs(deck - 0.17) - 0.08) * over;
     carBase = mix(carBase, uZoneColor[2], s);
   } else if (uLivery == ${LIVERIES.indexOf('splinter')}.0) {
     vec2 p = vec2(vCar.z + vCar.y * 0.6, vCar.x * 0.8 + vCar.y);
