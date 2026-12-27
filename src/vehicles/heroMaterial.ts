@@ -592,6 +592,7 @@ export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Te
   const uniforms = { uFleet: { value: fleet }, uDecals: { value: atlas }, uStudio: { value: 0 } };
   const paint = (decal: boolean, light = false, ghost = false): SurfaceExtension => ({
     key: decal ? 'rival-decal' : ghost ? 'rival-ghost' : light ? 'rival-light' : 'rival-body',
+    ownLights: true,
     patch(shader) {
       const own = { uniforms: {}, vertexShader: '', fragmentShader: shader.fragmentShader };
       if (light) own.fragmentShader = own.fragmentShader.replace('#include <normal_fragment_maps>', '');
