@@ -73,7 +73,7 @@ export interface MapPrecipitation {
 }
 
 /** 'neon' is the rainy night of the city. */
-export type GradeName = 'neon' | 'clearNight' | 'dusk' | 'day' | 'goldenHour';
+export type GradeName = 'neon' | 'clearNight' | 'dusk' | 'day' | 'goldenHour' | 'snowEvening';
 
 /** A neutral clear day. Pass what differs. */
 export function createEnvironment(changes: Partial<MapEnvironment> = {}): MapEnvironment {

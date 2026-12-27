@@ -6,14 +6,14 @@ import type { Rng } from '../../core/rng';
 import { speedCameras } from '../../core/speedCameras';
 import { LAYER } from '../../core/stages';
 import type { Track } from '../../core/track';
-import type { GameContext, SurfaceExtension } from '../../core/types';
+import type { GameContext, ParkedVehicle, SurfaceExtension } from '../../core/types';
 import { around, bindHighway, lightCode, NOISE, withoutPool, type HighwayUniforms } from './glsl';
 import { LapProps, type Prop } from './lapProps';
 import { CAMERA, cameraPlate } from './cameras';
 import type { Ground } from './ground';
 import { LapStrip } from './lapStrip';
 import { DECK_TOP, levelled, onRamp, railOpen, SERVICE_HALF, sheet, slipGeometry, type Junction } from './ramps';
-import { FORECOURT_GLOW, forecourt, forecourtSurface, placeServices, pylonFace, servicesAt } from './service';
+import { FORECOURT_GLOW, forecourt, forecourtSurface, parkAtServices, placeServices, pylonFace, servicesAt } from './service';
 import { Oncoming } from './oncoming';
 import {
   bridgeTower, inTunnel, onRiver, portalBoxes, RIVER, TOWERS, TUBE_GLOW, TUBE_SURFACE, tubes, TUNNEL, tunnelLid, tunnelTube, valleyGeometry, valleyPlace,
@@ -265,7 +265,9 @@ function fill(strip: LapStrip, hex: number): LapStrip {
 }
 
 /** Everything that stands along the lap. */
-export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, rng: Rng, list: readonly Junction[], ground: Ground, groundAt: GroundAt): { readonly parts: (LapProps | LapStrip)[]; readonly oncoming: Oncoming; readonly bridges: readonly number[]; /** For lights that burn by day as well. */
+export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, rng: Rng, list: readonly Junction[], ground: Ground, groundAt: GroundAt): { readonly parts: (LapProps | LapStrip)[]; readonly oncoming: Oncoming; readonly bridges: readonly number[]; /** Distances within the lap. */
+  readonly parked: readonly ParkedVehicle[];
+  /** For lights that burn by day as well. */
   readonly flash: Material } {
   const { surfaces, scene } = ctx;
   const solid = surfaces.standard({ roughness: 0.75, vertexColors: true }, 'none', propExtension(c, uniforms), 'rigid');
@@ -439,12 +441,13 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   }
   props('ramp-boards', 700, merge([box(0.5, 0.35, 2, 0, 0.17, 0, 0xffffff), box(0.28, 0.55, 2, 0, 0.6, 0, 0xffffff)]), solid, boards);
 
+  const parked: ParkedVehicle[] = [];
   const shapes = { car: oncomingCar(), truck: oncomingTruck(), lamp: new PlaneGeometry(1.1, 1.1) };
   for (const junction of list.filter((j) => j.service)) {
     const at = servicesAt(junction, c);
     const lot = surfaces.standard({ roughness: 0.85 }, 'none', propExtension(c, uniforms, 'forecourt', forecourtSurface(at), FORECOURT_GLOW));
     props('forecourt', VIEW.ahead, forecourt(at), lot, [{ s: at.s - SERVICE_HALF - 2, x: 0 }], LAYER.GROUND, SERVICE_HALF * 2 + 4);
-    const placed = placeServices(at, rng.fork('services'), cool);
+    const placed = placeServices(at, cool);
     lights.push(...placed.lights);
     props('services-canopy', VIEW.ahead, canopy(), solid, placed.canopy, LAYER.DETAIL);
     props('services-shop', VIEW.ahead, shop(), solid, placed.shop, LAYER.DETAIL);
@@ -455,10 +458,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     const pylon = surfaces.standard({ map: face, emissiveMap: face, emissive: 0xffffff, emissiveIntensity: 0.9, side: DoubleSide }, 'none', undefined, 'rigid');
     props('services-pylon', VIEW.ahead, new PlaneGeometry(3.2, 12.8).translate(0, 8, 0), pylon, placed.pylon, LAYER.DETAIL);
     props('services-lamps', VIEW.ahead, post(0.12, 0.08, 10.2, 0, -0.3, 0, STEEL), solid, placed.lampPosts);
-    const paints = [0xffffff, 0x8f9394, 0x5a1512, 0x12233a, 0x3a3f44].map((hex) => new Color(hex));
-    const painted = (some: Prop[]) => some.map((p) => ({ ...p, color: paints[rng.int(paints.length)]! }));
-    props('services-cars', 900, shapes.car, solid, painted(placed.cars));
-    props('services-trucks', 1400, shapes.truck, solid, painted(placed.trucks), LAYER.DETAIL);
+    parked.push(...parkAtServices(at, rng.fork('services-parked')));
   }
 
   // The river bridge: two towers with their cables, a parapet along the ledge, and the valley beyond.
@@ -509,5 +509,5 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   props('tunnel-portals', VIEW.ahead, face, solid, [{ s: TUNNEL.from, x: 0 }, { s: TUNNEL.to, x: 0, yaw: 0 }], LAYER.DETAIL);
 
   props('lights', VIEW.ahead, new PlaneGeometry(1.1, 1.1), glow, lights, LAYER.DETAIL);
-  return { parts: out, flash: glowing(true), bridges: bridges.map((b) => b.s), oncoming: new Oncoming(scene, c, rng.fork('oncoming'), shapes, solid, glow) };
+  return { parts: out, parked, flash: glowing(true), bridges: bridges.map((b) => b.s), oncoming: new Oncoming(scene, c, rng.fork('oncoming'), shapes, solid, glow) };
 }

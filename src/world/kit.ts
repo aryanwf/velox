@@ -16,6 +16,7 @@ export const LAYER_OF = {
 export type KitName =
   | 'box'
   | 'strip'
+  | 'beam'
   | 'lightStrip'
   | 'pipe'
   | 'pipeBracket'
@@ -1329,6 +1330,13 @@ function gridBox(b: Builder): void {
   for (const x of [-1.2, 1.08]) b.box(x, 0.012, 0.08, x + 0.12, 0.012, 1.3, white, 'Y');
 }
 
+function slicedBox(b: Builder): void {
+  for (let i = 0; i < SLICES; i++) {
+    const ends = i === 0 ? 'z' : i === SLICES - 1 ? 'Z' : '';
+    b.box(-0.5, -0.5, i / SLICES - 0.5, 0.5, 0.5, (i + 1) / SLICES - 0.5, paint(LAYER_OF.concrete, 1, 1, 1), `xXyY${ends}`);
+  }
+}
+
 /** 8 m of stand: six steps, a roof and a strip of light. Front edge at x = 0, the road towards -X. */
 export const STAND = { length: 8, rows: 6, depth: 0.85, rise: 0.42, base: 1.1 } as const;
 function grandstand(b: Builder): void {
@@ -1382,12 +1390,9 @@ export function createKit(): Kit {
   return {
     box: make((b) => b.box(-0.5, -0.5, -0.5, 0.5, 0.5, 0.5, paint(LAYER_OF.concrete, 1, 1, 1))),
     // The same box in as many slices as a facade has, so that ledges stay on the wall in a bend.
-    strip: make((b) => {
-      for (let i = 0; i < SLICES; i++) {
-        const ends = i === 0 ? 'z' : i === SLICES - 1 ? 'Z' : '';
-        b.box(-0.5, -0.5, i / SLICES - 0.5, 0.5, 0.5, (i + 1) / SLICES - 0.5, paint(LAYER_OF.concrete, 1, 1, 1), `xXyY${ends}`);
-      }
-    }),
+    strip: make(slicedBox),
+    // The same again for canopies, walls and roofs, which are big enough to cast a shadow.
+    beam: make(slicedBox),
     // A lit tube that bends with the wall it hangs on.
     lightStrip: make((b) => {
       for (let i = 0; i < SLICES; i++) b.box(-0.5, -0.5, i / SLICES - 0.5, 0.5, 0.5, (i + 1) / SLICES - 0.5, light(1, 1, 1, 3), 'xXy');

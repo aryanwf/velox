@@ -89,8 +89,8 @@ describe('Session', () => {
       const left = view.session!.rewind?.left;
       sim.me.place(4999, 3, 40);
       drive(1);
-      const { rewards, figures, headline } = view.results!;
-      return { used, left, record: headline.record, bonus: rewards.find((r) => r.label === 'Difficulty and assists')!.value, prize: rewards[0]!.value, said: figures.some((f) => f.label.startsWith('Rewinds')), bests: Object.keys((JSON.parse(kept) as { bests: object }).bests) };
+      const { rewards, rewinds, headline } = view.results!;
+      return { used, left, record: headline.record, bonus: rewards.find((r) => r.label === 'Difficulty and assists')!.value, prize: rewards[0]!.value, said: rewinds! > 0, bests: Object.keys((JSON.parse(kept) as { bests: object }).bests) };
     };
     const clean = race('steady', 0);
     expect(clean).toMatchObject({ used: 0, record: true, said: false, bests: ['boulevard-sprint'] });
@@ -117,4 +117,39 @@ describe('Session', () => {
     expect(late).toBe(helped);
     expect(bare).toBeGreaterThan(helped);
   }, 60_000);
-});
+
+  it('takes over a save from before the balance: cars, kits, credits and open events stay, old times are marked until beaten', () => {
+    const old = {
+      version: 5, model: 'hatch', credits: 123, reputation: 350, parts: ['rims:mesh'],
+      bests: { 'boulevard-sprint': 500, 'copperyard-dash': 260, 'boulevard-weave': 9000 },
+      cars: { h7: { owned: ['engine:sport', 'gearbox:sport', 'tyres:wide'], fitted: { engine: 'sport', gearbox: 'sport', tyres: 'wide' } }, hatch: { owned: ['engine:street'], fitted: { engine: 'street' } } },
+    };
+    let kept = JSON.stringify(old);
+    vi.stubGlobal('localStorage', { getItem: () => kept, setItem: (_: string, value: string) => void (kept = value) });
+    const { sim, session, drive } = openSession('boulevard');
+    const { view, actions } = session;
+    const best = (id: string) => view.events!.find((e) => e.id === id)!.best!.label;
+    expect(view.garage.credits).toBe(123);
+    expect(view.garage.config.model).toBe('hatch');
+    expect(view.garage.cars.filter((c) => c.price === null).map((c) => c.model)).toEqual(['h7', 'hatch']);
+    // Reputation that each event needed before.
+    const needed = { 'boulevard-sprint': 50, 'varnmoor-weave': 100, 'ringway-grand': 150, 'whitepine-rally': 200, 'varnmoor-pursuit': 300, 'varnmoor-sprint': 350, 'lantern-masters': 600, 'ringway-finals': 900 };
+    for (const [id, reputation] of Object.entries(needed)) expect(EVENTS.find((e) => e.id === id)!.reputation, id).toBeLessThanOrEqual(reputation);
+    // What is owned is fitted without paying again.
+    actions.selectCar!('h7');
+    expect(actions.fitUpgrade!('engine', 'stock') && actions.fitUpgrade!('engine', 'sport')).toBe(true);
+    expect(view.garage.credits).toBe(123);
+    // The motorway race let in cars up to 680.
+    expect(EVENTS.find((e) => e.id === 'varnmoor-sprint')!.limit).toBeGreaterThanOrEqual(680);
+
+    expect([best('boulevard-sprint'), best('copperyard-dash'), best('boulevard-weave')]).toEqual(['Best race time, on the old tyres', 'Best race time, on the old tyres', 'Best score']);
+    actions.enter!({ modeId: 'race', eventId: 'boulevard-sprint', difficultyId: 'relaxed' } as Parameters<NonNullable<typeof actions.enter>>[0]);
+    actions.launch!();
+    drive(4);
+    sim.time += 100;
+    sim.me.place(4999, 3, 40);
+    drive(1);
+    expect(view.results!.headline.record).toBe(true);
+    expect([best('boulevard-sprint'), best('copperyard-dash')]).toEqual(['Best race time', 'Best race time, on the old tyres']);
+    expect((JSON.parse(kept) as { older: string[] }).older).not.toContain('boulevard-sprint');
+  }, 60_000);});

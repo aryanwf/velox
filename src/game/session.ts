@@ -12,6 +12,7 @@ import type { Mutable, Outcome, Rules } from './modes/rules';
 import { validGhost, type GhostStore } from './modes/timeTrial';
 import { Rewind } from './rewind';
 import { loadSave, storeSave } from './save';
+import { saveFiles } from './saveFile';
 import { COMBO_SECONDS, type Simulation } from './simulation';
 
 const FREE_RUN = MODES[0].id;
@@ -49,14 +50,18 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
 
   /** On another map the standard weather is assumed. */
   const bestOf = (id: string, { best }: Rules, map: MapId = track.map): Figure | null => {
-    const value = save.bests[id + (map === track.map ? surface : surfaceOf(map, roadCondition(map, 'rain')))];
-    return value === undefined ? null : { label: best.label, value, unit: best.unit };
+    const key = id + (map === track.map ? surface : surfaceOf(map, roadCondition(map, 'rain')));
+    const value = save.bests[key];
+    return value === undefined ? null : { label: best.better === 'lower' && save.older.includes(key) ? `${best.label}, on the old tyres` : best.label, value, unit: best.unit };
   };
   const modes = MODES.map(({ id, name, summary, rules }) => ({ id: id as string, name: name as string, summary: summary as string, best: bestOf(id, rules()) }));
+  /** A result with the tyres of today takes the place of an older one. */
+  const renew = (key: string) => void (save.older = save.older.filter((k) => k !== key));
   const ghosts: GhostStore = {
     load: (id) => validGhost(save.ghosts[id + surface], track),
     store(id, ghost) {
       save.ghosts[id + surface] = ghost;
+      renew(EVENTS.find((e) => e.modeId === 'trial' && e.trackId === id)!.id + surface);
       storeSave(save);
     },
   };
@@ -189,12 +194,12 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     const record = rewinds === 0 && outcome.counts && value > 0 && (old === undefined || (rules.best.better === 'higher' ? value > old : value < old));
     if (record) {
       save.bests[id + surface] = value;
+      renew(id + surface);
       const info = [...modes, ...events].find((m) => m.id === id);
       if (info) info.best = bestOf(id, rules);
       storeSave(save);
     }
     const every: Figure[] = [
-      ...(rewinds > 0 ? [{ label: 'Rewinds, so not a best result', value: rewinds, unit: 'count' } as const] : []),
       { label: 'Distance', value: Math.max(0, sim.player.s), unit: 'metres' },
       { label: 'Time', value: sim.time, unit: 'seconds' },
       { label: 'Top speed', value: topSpeed, unit: 'speed' },
@@ -226,6 +231,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       title: outcome.title,
       place: outcome.place,
       headline: { ...outcome.headline, record },
+      rewinds,
       figures: [...outcome.figures, ...every.filter((f) => !known.has(f.label))],
       rewards: paid,
       nextDifficulty: next,
@@ -304,6 +310,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         return def ? bonusOf(def.opponents > 0 ? difficultyId : null, def.rules(ghosts).memory ? assists : { ...assists, rewind: 'on' }) : null;
       },
       ...garage.actions,
+      ...saveFiles(save, ctx.preferences),
     },
   };
 

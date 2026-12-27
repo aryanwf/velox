@@ -35,6 +35,9 @@ export const delta = (seconds: number, digits = 3): string => `${seconds < 0 ? '
 /** The class and the rating within it: Street 372 */
 export const ratingText = (rating: number): string => `${ratingClass(rating)} ${Math.round(rating)}`;
 
+/** How many times the player may still go back; null is without limit. */
+export const rewindsText = (left: number | null): string => (left === null ? 'Rewind as often as you like' : left === 0 ? 'No rewinds' : `${left} rewind${left === 1 ? '' : 's'}`);
+
 export function ordinal(n: number): string {
   const tail = n % 100 >= 11 && n % 100 <= 13 ? 0 : n % 10;
   return `${n}${tail === 1 ? 'st' : tail === 2 ? 'nd' : tail === 3 ? 'rd' : 'th'}`;

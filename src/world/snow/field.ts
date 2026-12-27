@@ -164,6 +164,8 @@ export class SnowField {
     const bank = edge * this.tableAt(s, 0, 2 + side) * (1 + 1.1 * lumps);
     const floor = 0.35 * edge + 0.9 * lumps * smooth(1, 6, d);
     let h = mix(bank, floor, smooth(1.6, 8, d));
+    // Pillows of snow over whatever lies beneath.
+    h += smooth(0.8, 3, d) * (this.noiseAt(x / 11, s / 11, 2) - 0.5) * 0.42;
     h += smooth(6, 50, d) * (this.noiseAt(x / 120, s / 120, 0) - 0.5) * 9;
     h += this.tableAt(s, 1, 2 + side) * Math.min(90, Math.max(0, d - 7));
     return mix(h, 0.06 * edge, this.tableAt(s, 2, 2) * (1 - smooth(15, 26, d)));
@@ -233,6 +235,7 @@ float snowHeight(float s, float x) {
   float bank = edge * mix(p.z, p.w, side) * (1.0 + 1.1 * lumps);
   float ground = 0.35 * edge + 0.9 * lumps * smoothstep(1.0, 6.0, d);
   float h = mix(bank, ground, smoothstep(1.6, 8.0, d));
+  h += smoothstep(0.8, 3.0, d) * (textureLod(uSnowNoise, vec2(x, s) / 11.0, 0.0).b - 0.5) * 0.42;
   h += smoothstep(6.0, 50.0, d) * (textureLod(uSnowNoise, vec2(x, s) / 120.0, 0.0).r - 0.5) * 9.0;
   h += mix(q.z, q.w, side) * clamp(d - 7.0, 0.0, 90.0);
   return mix(h, 0.06 * edge, snowTable(s, 2.0).z * (1.0 - smoothstep(15.0, 26.0, d)));

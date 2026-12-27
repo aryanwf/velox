@@ -91,12 +91,12 @@ function planProps(ctx: GameContext, field: SnowField): Prop[] {
   }
 
   const rocks = ctx.rng.fork('boulders');
-  for (let s = -80; s < end + 500; s += 3.4) {
+  for (let s = -80; s < end + 500; s += 2.3) {
     const [present, side, out, pick, yaw, size] = [rocks.next(), rocks.next(), rocks.next(), rocks.next(), rocks.next(), rocks.next()] as const;
     const p = field.profile(s);
     // They lie in fields, with bare stretches between.
     const field_ = field.forest(s * 1.7 + 900, side * 40);
-    if (present > 0.12 + 0.6 * field_) continue;
+    if (present > 0.22 + 0.6 * field_) continue;
     let left = pick;
     const kind = BOULDER_KINDS.find(([, share]) => (left -= share) <= 0) ?? BOULDER_KINDS[4];
     const metres = 7.4 + 26 * out * out + p.shore;

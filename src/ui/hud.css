@@ -138,6 +138,9 @@
 .hud[data-only-speed] .unit { font-size: 2.2vh; }
 
 @media (orientation: portrait) {
+  /* The deep band of the wide picture would cover half the sky here. A light one stays, and the figures bring a shadow of their own. */
+  .hud::before { height: 17vh; background: linear-gradient(rgb(4 6 8 / 0.4), rgb(4 6 8 / 0.28) 50%, rgb(4 6 8 / 0.1) 80%, transparent); }
+  .hud-place, .hud-clock, .hud-score { text-shadow: 0 0 calc(3 * var(--u)) rgb(0 0 0 / 0.75), 0 0 calc(14 * var(--u)) rgb(0 0 0 / 0.6); }
   .hud-place, .hud-clock { top: 5vh; }
   .hud-call { top: calc(5vh + 94 * var(--u)); }
   .map .track-map { width: calc(160 * var(--u)); height: calc(160 * var(--u)); }
