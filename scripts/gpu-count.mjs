@@ -1,7 +1,7 @@
 // node scripts/gpu-count.mjs [--track boulevard --weather rain --event boulevard-sprint --mode race] [--view cockpit]
 //   [--frames 20000] [--quality high] [--dynres 0]
 // Counts what is created, uploaded and compiled while loading, on the grid and during one whole race, and how much
-// graphics memory is held. Development server, so that the game can drive itself and the places can be named.
+// graphics memory is held. Also per frame of the race: uploads to buffers and textures, and matrices worked out. Development server, so that the game can drive itself and the places can be named.
 // With NSR_SOFTWARE=1 nothing is drawn: every upload, compile and allocation happens as before, so the counts hold,
 // but the times mean nothing.
 import { parseArgs } from 'node:util';
@@ -85,14 +85,22 @@ function instrument() {
     setTexture(this, target, `${target}:${level}`, sizeOf(format, w, h) * d);
   });
   wrap('generateMipmap', () => add('generateMipmap'));
-  const uploaded = (args) => {
+  const CHANNELS = { 0x1908: 4, 0x8d99: 4, 0x1907: 3, 0x8227: 2, 0x8228: 2, 0x1903: 1, 0x8d94: 1 };
+  const TYPE_BYTES = { 0x1401: 1, 0x140b: 2, 0x1406: 4, 0x1405: 4 };
+  const uploaded = (bytes) => {
     add('texUpload');
-    const data = args[args.length - 1];
-    const bytes = data?.byteLength ?? (data?.width ? data.width * data.height * 4 : 0);
     add('texUploadBytes', bytes);
     if (bytes > 65536) where('texUpload(big)');
   };
-  for (const name of ['texSubImage2D', 'texSubImage3D', 'compressedTexSubImage2D', 'compressedTexSubImage3D']) wrap(name, uploaded);
+  // By the size of the region: with UNPACK_SKIP_ROWS the whole picture is passed for a part of it.
+  const region = (w, h, format, type) => w * h * (CHANNELS[format] ?? 4) * (TYPE_BYTES[type] ?? 1);
+  wrap('texSubImage2D', (args) => {
+    if (args.length >= 9) return uploaded(region(args[4], args[5], args[6], args[7]));
+    const source = args[args.length - 1];
+    uploaded(region(source.width, source.height, args[args.length - 3], args[args.length - 2]));
+  });
+  wrap('texSubImage3D', (args) => uploaded(region(args[5] * args[7], args[6], args[8], args[9])));
+  for (const name of ['compressedTexSubImage2D', 'compressedTexSubImage3D']) wrap(name, (args) => uploaded(args.at(-1).byteLength ?? 0));
   wrap('deleteTexture', ([t]) => textures.delete(t));
   wrap('renderbufferStorage', function ([, format, w, h]) {
     targets.set(this.getParameter(0x8ca7), sizeOf(format, w, h));
@@ -118,8 +126,37 @@ function instrument() {
   window.createImageBitmap = (...args) => (add('imageDecode'), where('imageDecode'), bitmap(...args));
   const fetcher = window.fetch;
   window.fetch = (...args) => (add('fetch'), where('fetch'), fetcher(...args));
+  // three.js tells its devtools about every scene. The game's is the one with the most in it.
+  const scenes = [];
+  window.__THREE_DEVTOOLS__ = new EventTarget();
+  window.__THREE_DEVTOOLS__.addEventListener('observe', ({ detail }) => detail.isScene && scenes.push(detail));
+  /** Runs `draw` and counts the local and world matrices of objects in the scene that it works out. */
+  const matrices = (draw) => {
+    const scene = scenes.reduce((a, b) => (b.children.length > a.children.length ? b : a));
+    const local = new Set();
+    const world = new Set();
+    let objects = 0;
+    scene.traverse((o) => (objects++, local.add(o.matrix), world.add(o.matrixWorld)));
+    const M = Object.getPrototypeOf(scene.matrix);
+    const { compose, multiplyMatrices } = M;
+    M.compose = function (...args) {
+      if (local.has(this)) add('localMatrices');
+      return compose.apply(this, args);
+    };
+    M.multiplyMatrices = function (...args) {
+      if (world.has(this)) add('worldMatrices');
+      return multiplyMatrices.apply(this, args);
+    };
+    try {
+      draw();
+    } finally {
+      Object.assign(M, { compose, multiplyMatrices });
+    }
+    return objects;
+  };
   const sum = (map, of) => [...map.values()].reduce((a, v) => a + of(v), 0);
   window.__count = {
+    matrices,
     watch: (on) => (watching = on),
     snapshot: () => ({ ...counts }),
     places: () => Object.entries(places).sort((a, b) => b[1] - a[1]),
@@ -181,27 +218,30 @@ await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (
   const worst = {};
   const times = [];
   let allocating = 0;
+  let objects = 0;
   while (frames < Number(opt.frames)) {
     const part = await page.evaluate(() => {
+      let objects = 0;
       const worst = {};
       const times = [];
       let allocating = 0;
       let done = false;
       for (let i = 0; i < 300 && !done; i++) {
         const before = window.__count.snapshot();
-        times.push(window.__game.bench(1).msMean);
+        objects = window.__count.matrices(() => times.push(window.__game.bench(1).msMean));
         const after = window.__count.snapshot();
         for (const key in after) worst[key] = Math.max(worst[key] ?? 0, after[key] - (before[key] ?? 0));
         if (['createTexture', 'createBuffer', 'linkProgram', 'texAlloc', 'bufferData'].some((key) => (after[key] ?? 0) > (before[key] ?? 0))) allocating++;
         done = window.__game.state.mode === 'menu';
       }
-      return { worst, times, allocating, done, s: window.__game.state.position.s, mode: window.__game.state.mode };
+      return { worst, times, allocating, done, objects, s: window.__game.state.position.s, mode: window.__game.state.mode };
     });
     // Time for the page to do what it does between frames.
     await page.waitForTimeout(20);
     frames += part.times.length;
     times.push(...part.times);
     allocating += part.allocating;
+    objects = part.objects;
     for (const [k, v] of Object.entries(part.worst)) worst[k] = Math.max(worst[k] ?? 0, v);
     if (part.done) {
       console.log(`race over after ${frames} frames (${(frames / 60).toFixed(0)} s of driving)`);
@@ -212,6 +252,8 @@ await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (
   const race = minus(await count(), grid);
   times.sort((a, b) => a - b);
   console.log(`during the race (${frames} frames): ${short(race)}`);
+  const each = (key, unit = 1) => ((race[key] ?? 0) / frames / unit).toFixed(1);
+  console.log(`per frame: buffers ${each('bufferSub')} uploads ${each('bufferSubBytes', 1000)} KB, textures ${each('texUpload')} uploads ${each('texUploadBytes', 1000)} KB, matrices ${each('localMatrices')} local ${each('worldMatrices')} world (of ${objects} objects)`);
   console.log(`most in one frame: ${short(Object.fromEntries(Object.entries(worst).filter(([, v]) => v)))}`);
   console.log(`network requests during the race: ${requests.length}${requests.length ? ` (${requests.slice(0, 5).join(' ')})` : ''}`);
   console.log(`frames that created or allocated anything: ${allocating}`);
