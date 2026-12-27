@@ -36,11 +36,11 @@ COLS = [
      [.829, .864, .904, .925, .923, .915, .911, .922, .946, .967, .972, .966, .954, .944]),
     ([.83, .860, .895, .910, .900, .885, .875, .890, .915, .935, .940, .930, .895, .870],
      [.800, .830, .868, .886, .881, .872, .868, .882, .912, .934, .938, .930, .916, .904]),
-    ([.855, .890, .930, .948, .938, .925, .920, .932, .955, .970, .973, .962, .925, .900],
+    ([.857, .893, .934, .953, .948, .940, .937, .944, .961, .974, .977, .966, .928, .902],
      [.735, .755, .785, .795, .785, .772, .768, .785, .822, .846, .850, .842, .828, .820]),
-    ([.865, .900, .945, .963, .952, .942, .938, .945, .965, .975, .977, .968, .935, .910],
+    ([.863, .897, .940, .957, .938, .925, .920, .930, .957, .971, .973, .962, .930, .906],
      [.560, .560, .570, .580, .560, .545, .540, .550, .570, .590, .600, .610, .620, .630]),
-    ([.855, .885, .925, .950, .940, .930, .925, .930, .945, .955, .957, .945, .915, .890],
+    ([.850, .880, .918, .942, .918, .906, .901, .909, .935, .950, .952, .938, .908, .885],
      [.400, .385, .370, .370, .345, .335, .330, .335, .350, .360, .370, .390, .420, .440]),
     ([.80, .840, .885, .910, .900, .890, .885, .888, .900, .912, .915, .900, .870, .850],
      [.300, .270, .230, .200, .185, .180, .180, .180, .190, .200, .220, .270, .330, .370]),
@@ -73,6 +73,15 @@ def end_height(end, x):
     return line[-1][1]
 
 
+def body_x(y, z):
+    """Half width of the body at a height, from its edge line down."""
+    line = [(at_z(ys, z), at_z(xs, z)) for xs, ys in COLS[4:]]
+    for (y0, x0), (y1, x1) in zip(line, line[1:]):
+        if y >= y1:
+            return x0 + (x1 - x0) * min(1, max(0, (y0 - y) / (y0 - y1)))
+    return line[-1][1]
+
+
 def body_rows():
     bow = {0: .09, 1: .065, 2: .02, 12: -.02, 13: -.07}
     return [[(xs[i], ys[i], z + bow.get(i, 0) * (xs[i] / .9) ** 2) for xs, ys in COLS] for i, z in enumerate(Z)]
@@ -91,7 +100,7 @@ def body_ids(i, j):
 def build_body():
     panels, whole = cage(
         body_rows(), body_ids,
-        crease_cols={2: .5, 3: .55, 4: .15, 5: .80, 6: .1, 7: .55, 8: 1},
+        crease_cols={2: .5, 3: .55, 4: .15, 5: .95, 6: .1, 7: .55, 8: 1},
         crease_rows={1: .25, 12: .3}, level=3)
     panels["hood"].normal_update()
     inside_out = sum(f.normal.z for f in panels["hood"].faces) < 0
@@ -140,7 +149,7 @@ def build_body():
 
 # ---------- cabin: no pillar between door glass and quarter glass ----------
 
-ROOF = [(-.67, .945), (-.60, .962), (-.03, 1.280), (.06, 1.306), (.34, 1.328), (.60, 1.324), (.74, 1.303), (1.50, 1.006), (1.62, .968)]
+ROOF = [(-.67, .945), (-.60, .962), (-.03, 1.280), (.06, 1.306), (.34, 1.328), (.68, 1.322), (.82, 1.300), (1.55, 1.004), (1.76, .945)]
 
 
 def roof_y(z):
@@ -152,8 +161,8 @@ def roof_y(z):
 
 def build_cabin():
     x2 = [.690, .682, .566, .558, .556, .556, .562, .620, .640]
-    x3 = [.756, .754, .748, .748, .748, .750, .752, .740, .725]
-    base = [.918, .916, .912, .912, .918, .930, .940, .962, .960]
+    x3 = [.756, .754, .748, .748, .748, .750, .752, .742, .735]
+    base = [.918, .916, .912, .912, .918, .930, .944, .962, .940]
     drop = [.012, .016, .034, .038, .040, .040, .036, .022, .010]
     rows = []
     for i, (z, y) in enumerate(ROOF):
@@ -198,7 +207,7 @@ def build_cabin():
     # Bright trim: drip rail over the side glass and a line along its foot.
     for side in (-1, 1):
         strip(f"drip{side}", [(side * (x2[i] + .004), ROOF[i][1] - drop[i] + .001, ROOF[i][0] + (.05 if i < 4 else 0)) for i in (2, 3, 4, 5, 6)], (0, 1, 0), .010, "steel", depth=.008, depth_dir=(side, 0, 0))
-        strip(f"belt{side}", [(side * (x + .008), y + .004, z) for x, y, z in ((.756, .918, -.52), (.750, .914, -.10), (.750, .920, .30), (.752, .932, .62))], (0, 1, 0), .012, "steel", depth=.008, depth_dir=(side, 0, 0))
+        strip(f"belt{side}", [(side * (x + .008), y + .004, z) for x, y, z in ((.756, .918, -.52), (.750, .914, -.10), (.750, .920, .30), (.752, .936, .70))], (0, 1, 0), .012, "steel", depth=.008, depth_dir=(side, 0, 0))
     for x0, x1 in ((-.52, -.02), (.04, .54)):
         pts = [(x0 + (x1 - x0) * t, roof_y(-.585 + .11 * t) + .010 - .012 * abs(x0 + (x1 - x0) * t), -.585 + .11 * t + .08 * ((x0 + (x1 - x0) * t) / .63) ** 2) for t in (0, .33, .66, 1)]
         tube(f"wiper{x0}", pts, .0045, "steel", sides=6)
@@ -273,7 +282,7 @@ def build_front(part):
     for side in (-1, 1):
         box(f"guard{side}", (.050, .150, .050), (side * .36, .490, -2.412), "rubber", part, edge=.016, segments=3)
     # Painted valance with a slot, indicators in it, and a black chin.
-    grid = [[(x, y, nose_z(x) + dz) for x in (0, .28, .50, .68, .80, .845)] for y, dz in ((.450, .030), (.430, -.004), (.385, -.012), (.300, .004), (.262, .030), (.250, .070))]
+    grid = [[(x, y, nose_z(x) + dz) for x in (0, .28, .50, *(q * (body_x(y, -2.36) - .004) for q in (.80, .94, 1)))] for y, dz in ((.450, .030), (.430, -.004), (.385, -.012), (.300, .004), (.262, .030), (.250, .070))]
     panels, _ = cage(grid, lambda i, j: None if i == 2 and j <= 1 else "valance", crease_rows={1: .5, 2: .85, 3: .85, 4: .5}, crease_cols={2: .85}, level=2)
     c.flip_to(panels["valance"], (0, 0, -1))
     panel("valance", panels["valance"], "primary", part, gap=0, thick=.03)
@@ -309,7 +318,7 @@ def build_tail(part):
     wrapped_bar("rearbumper", ((0, 2.420), (.40, 2.416), (.68, 2.396), (.84, 2.360), (.918, 2.295), (.950, 2.18), (.960, 2.00)), .590, BUMPER, "steel", part)
     for side in (-1, 1):
         box(f"rearguard{side}", (.050, .150, .050), (side * .40, .590, 2.410), "rubber", part, edge=.016, segments=3)
-    grid = [[(x, y, tail_z(x) + dz) for x in (0, .25, .50, .72, .85, .890)] for y, dz in ((.560, -.03), (.540, .002), (.470, .008), (.400, -.006), (.375, -.03), (.365, -.08))]
+    grid = [[(x, y, tail_z(x) + dz) for x in (0, .25, .50, *(q * (body_x(y, 2.34) - .004) for q in (.80, .94, 1)))] for y, dz in ((.560, -.03), (.540, .002), (.470, .008), (.400, -.006), (.375, -.03), (.365, -.08))]
     panels, _ = cage(grid, lambda i, j: "valance", crease_rows={1: .5, 4: .6}, level=2)
     c.flip_to(panels["valance"], (0, 0, 1))
     panel("rearvalance", panels["valance"], "primary", part, gap=0, thick=.03)
@@ -323,9 +332,9 @@ def build_tail(part):
 def build_deck_lip(part):
     """A low lip that grows out of the deck."""
     rows = []
-    for x in (0, .30, .56, .74, .82):
+    for x in (0, .30, .56, .73, .80):
         y = min(end_height(1, x), .948) - .004
-        h = .062 if x < .8 else .030
+        h = .060 if x < .7 else .052 if x < .8 else .016
         z = tail_z(x)
         rows.append([(x, y - .002, z - .300), (x, y + h * .28, z - .170), (x, y + h * .80, z - .050), (x, y + h, z + .006), (x, y + h * .92, z + .012), (x, y - .012, z - .012)])
     panels, _ = cage(rows, lambda i, j: "lip", crease_rows={4: 1}, crease_cols={3: .8, 4: .8, 0: 1, 5: 1}, level=2)
@@ -362,15 +371,15 @@ def build_details(solid):
         lathe(f"mirrorface{side}", [(.054, .009), (0, .010)], at, "mirror", axis="z", segments=28)
         tube(f"mirrorfoot{side}", [(side * .820, .905, -.400), (side * .850, .940, -.405), (side * .895, .972, -.425)], .013, "steel", sides=10)
         # Handle: a bright bar over a shallow dish.
-        box(f"handledish{side}", (.004, .030, .150), (side * .9195, .812, .30), "rubber", rot=(0, 0, side * .25), edge=.001, segments=1)
-        box(f"handle{side}", (.018, .014, .160), (side * .932, .816, .30), "steel", edge=.006, segments=3)
+        box(f"handledish{side}", (.004, .030, .150), (side * .923, .812, .30), "rubber", rot=(0, 0, side * .25), edge=.001, segments=1)
+        box(f"handle{side}", (.018, .014, .160), (side * .935, .816, .30), "steel", edge=.006, segments=3)
         # Three slots behind the front wheel.
         for k in range(3):
-            box(f"slot{side}{k}", (.012, .080, .016), (side * .9445, .640, -.940 + k * .040), "rubber", rot=(.35, 0, 0), edge=.004)
-            box(f"slotedge{side}{k}", (.014, .082, .004), (side * .9455, .640, -.929 + k * .040), "steel", rot=(.35, 0, 0), edge=0)
+            box(f"slot{side}{k}", (.012, .080, .016), (side * .9395, .640, -.940 + k * .040), "rubber", rot=(.35, 0, 0), edge=.004)
+            box(f"slotedge{side}{k}", (.014, .082, .004), (side * .9405, .640, -.929 + k * .040), "steel", rot=(.35, 0, 0), edge=0)
         box(f"markF{side}", (.010, .034, .100), (side * .921, .655, -2.10), "amber", rot=(0, side * -.16, 0), edge=.004)
         box(f"markR{side}", (.010, .034, .100), (side * .947, .715, 2.05), "tail", rot=(0, side * .16, 0), edge=.004)
-        strip(f"rocker{side}", [(side * x, y, z) for x, y, z in ((.904, .197, -1.04), (.892, .191, -.6), (.888, .190, 0), (.892, .192, .5), (.902, .204, .93))], (0, 1, 0), .030, "steel", part="sideSkirts_stock", depth=.010, depth_dir=(side, 0, 0))
+        strip(f"rocker{side}", [(side * x, y, z) for x, y, z in ((.902, .200, -1.04), (.891, .194, -.6), (.887, .193, 0), (.891, .195, .5), (.901, .207, .93))], (0, 1, 0), .030, "steel", part="sideSkirts_stock", depth=.010, depth_dir=(side, 0, 0))
         rows = [[(side * x, y, z) for x, y in ((.885, .190), (.880, .160), (.840, .140), (.60, .140))] for z in (-1.04, -.4, .3, .94)]
         panels, _ = cage(rows, lambda i, j: "sill", crease_cols={1: .6, 2: .6}, level=1, mirror=False)
         c.flip_to(panels["sill"], (side, -.6, 0))
