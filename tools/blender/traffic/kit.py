@@ -720,19 +720,24 @@ def barycentric(p, a, b, c):
 
 
 def dissolve(objects, angle=1.5):
-    """Merges triangles that lie in one plane: the subdivision grid on flats, floors and walls of cuts."""
+    """
+    Merges triangles that lie in one plane: the subdivision grid on flats, floors and walls of cuts. Not on paint: large
+    panels would be cut into slivers from seam to seam, which drag the dark of the seams across the door.
+    """
+    paint = {MAT['paint'], MAT['police_white']} if 'police_white' in MAT else {MAT['paint']}
     out = []
     for ob in objects:
         if len(ob.data.polygons) == 0:
             continue
-        bpy.context.scene.collection.objects.link(ob)
-        mod = ob.modifiers.new('p', 'DECIMATE')
-        mod.decimate_type, mod.angle_limit, mod.delimit = 'DISSOLVE', math.radians(angle), {'MATERIAL', 'SHARP'}
-        dg = bpy.context.evaluated_depsgraph_get()
-        me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
-        ob.modifiers.clear()
-        ob.data = me
-        bpy.context.scene.collection.objects.unlink(ob)
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        plain = lambda faces: all(f.material_index not in paint for f in faces)
+        verts = [v for v in bm.verts if plain(v.link_faces)]
+        edges = [e for e in bm.edges if plain(e.link_faces)]
+        bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(angle), use_dissolve_boundaries=False, verts=verts, edges=edges, delimit={'MATERIAL', 'SHARP'})
+        bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method='BEAUTY', ngon_method='BEAUTY')
+        bm.to_mesh(ob.data)
+        bm.free()
         out.append(ob)
     return out
 
@@ -767,13 +772,13 @@ def fit(objects, budget, name=''):
     # First the insides of smooth areas, but never below half: a roof needs its curve in the silhouette.
     first = max(budget, seams + (len(faces) - seams) // 2)
     ob = collapse(*source, first / len(faces), ~fixed)
-    # Then points along the seams, those on straight stretches first because they cost nothing. Lamps stay as they are.
+    # Then points along the seams, those on straight stretches first because they cost nothing. Lamps and the thin chrome strips stay as they are.
     left = len(ob.data.polygons)
     if left > budget:
         middle = weld([ob])
         ends = np.unique(np.round(verts[fixed], 4), axis=0)
         seam = np.isin(rows(middle[0]), rows(ends))
-        lamps = np.isin(middle[2], [i for i, c in enumerate(PALETTE.values()) if c[4] in (TAIL, BRAKE, AMBER, WHITE)])
+        lamps = np.isin(middle[2], [i for i, c in enumerate(PALETTE.values()) if c[4] in (TAIL, BRAKE, AMBER, WHITE) or i == MAT['chrome']])
         seam[middle[1][lamps].ravel()] = False
         ob = collapse(*middle, max(budget, SEAM_SHARE * left) / len(middle[1]), seam)
     restore_normals(ob.data, *source)
