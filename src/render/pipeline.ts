@@ -159,7 +159,15 @@ export class Pipeline {
     for (const { depthTexture, width: w, height: h } of [this.sceneTarget, this.mirrorTarget]) Object.assign(depthTexture!.image, { width: w, height: h });
   }
 
+  /** Call before resize(), which gives the targets their new size. */
   setTrials(trials: Trials): void {
+    const { msaa } = this.ctx.quality;
+    const samples = trials.has('msaa2') ? Math.min(2, msaa) : msaa;
+    if (this.sceneTarget.samples !== samples) {
+      this.sceneTarget.samples = samples;
+      // Made anew, with the new number of samples, when next drawn into.
+      this.sceneTarget.dispose();
+    }
     if (trials.has('scale75')) {
       const { vertexShader, uniforms } = this.antialias;
       this.upscale ??= new ShaderMaterial({ vertexShader, fragmentShader: UPSCALE_FRAGMENT, uniforms, depthTest: false, depthWrite: false });
