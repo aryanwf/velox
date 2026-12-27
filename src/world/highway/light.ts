@@ -40,8 +40,8 @@ const CLOUDY_NIGHT: Weather = {
 export const WEATHERS = {
   cloudyNight: CLOUDY_NIGHT,
   clearNight: {
-    ...CLOUDY_NIGHT, top: [0.005, 0.013, 0.042], horizon: [0.03, 0.055, 0.115], cover: 0.12, sunPower: 0.4, disc: 0.5,
-    fogDensity: 0.00045, snowfall: 0,
+    ...CLOUDY_NIGHT, top: [0.009, 0.009, 0.034], horizon: [0.056, 0.046, 0.1], cover: 0.12, sunPower: 0.4, disc: 0.5,
+    fog: [0.04, 0.036, 0.078], fogDensity: 0.00045, snowfall: 0,
   },
   dusk: {
     top: [0.045, 0.085, 0.2], horizon: [0.62, 0.3, 0.17], cloud: [0.3, 0.17, 0.19], cover: 0.45, stars: 0.12,
