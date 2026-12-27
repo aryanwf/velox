@@ -357,9 +357,9 @@ describe('Race in the room', () => {
 
   it('ends a race that nobody finishes', () => {
     const host = started();
-    host.wait(ROOM.countdown + ROOM.shortest - 1);
+    host.wait(ROOM.countdown + ROOM.shortest - 10);
     expect(host.room.save()!.phase).toBe('race');
-    host.wait(1);
+    host.wait(10);
     expect(host.view().phase).toBe('results');
     expect(host.view().results!.every((r) => r.status === 'dnf')).toBe(true);
   });
@@ -391,7 +391,7 @@ describe('Race in the room', () => {
     host.state('a', { speed: 1 });
     host.drop('b');
     expect(host.view().players[1]).toMatchObject({ online: false, out: null });
-    host.wait(ROOM.grace - 1);
+    host.wait(ROOM.grace - 10);
     host.connect('b2');
     host.send('b2', { t: 'resume', v: PROTOCOL_VERSION, token: host.token('b') });
     const welcome = host.last('b2', 'welcome')!;
@@ -523,6 +523,22 @@ describe('Keeping the room cheap', () => {
     expect(host.closed.size).toBe(0);
   });
 
+  it('asks for the alarm in whole milliseconds, and is done when it rings a little early', () => {
+    const host = new Host();
+    host.now += 0.4;
+    host.create('a', { laps: 5 });
+    host.join('b');
+    host.ready('a', 'b');
+    host.wait(ROOM.countdown);
+    const deadline = host.out.deadline!;
+    expect(Number.isInteger(deadline)).toBe(true);
+    host.wait(deadline - 1000 - host.now);
+    expect(host.out.deadline).toBe(deadline);
+    host.wait(deadline - 1 - host.now);
+    expect(host.view().phase).toBe('results');
+    expect(host.out.deadline).toBeGreaterThan(deadline);
+  });
+
   it('closes when it stays empty', () => {
     const host = new Host();
     host.create('a');
@@ -543,9 +559,9 @@ describe('Keeping the room cheap', () => {
     host.create('a');
     if (reason === 'idle') {
       expect(host.out.deadline).toBe(host.now + after);
-      host.wait(after - 1);
+      host.wait(after - 10);
       expect(host.room.closed).toBe(false);
-      host.wait(1);
+      host.wait(10);
     } else {
       // Kept busy all along.
       for (let i = 0; i * (ROOM.idle / 2) < after; i++) {

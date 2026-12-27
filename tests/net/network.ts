@@ -96,7 +96,8 @@ export class World {
     for (const end = this.now + ms; this.now < end; ) {
       this.now += 1000 / 60;
       this.deliver();
-      if (this.deadline !== null && this.now >= this.deadline) this.apply(this.room.alarm(this.now), this.now);
+      // Hosts may ring a little early.
+      if (this.deadline !== null && this.now >= this.deadline - 1) this.apply(this.room.alarm(this.deadline - 1), this.now);
       frame?.();
     }
   }

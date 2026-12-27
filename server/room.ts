@@ -38,6 +38,8 @@ export const ROOM = {
   connections: 16,
   /** A room that nobody has made wakes on multiples of this, ms. */
   tick: 60_000,
+  /** An alarm may ring this much before its time, ms. */
+  early: 5,
 } as const;
 
 interface Seat {
@@ -215,7 +217,7 @@ export class Room {
   }
 
   alarm(now: number): Output {
-    return this.handle(now, () => {});
+    return this.handle(now + ROOM.early, () => {});
   }
 
   /** Ends the room for everybody, for example because the daily budget is used up. */
@@ -271,7 +273,7 @@ export class Room {
     let next: number = Math.min(ROOM.lifetime, room.phase === 'race' ? this.raceEnd(room) : room.activity + ROOM.idle);
     if (room.emptySince !== null) next = Math.min(next, room.emptySince + ROOM.empty);
     for (const seat of room.seats) if (seat.away !== null) next = Math.min(next, seat.away + ROOM.grace);
-    return this.epoch! + next;
+    return Math.ceil(this.epoch! + next);
   }
 
   /** Takes one lobby change out of the room's budget, if there is one. */
