@@ -9,7 +9,7 @@ import { findStretch } from './districts';
 import { ZONES } from './glsl';
 import { createKit, SLICES, type KitName } from './kit';
 import { AIR_ATTRIBUTES, airExtension, airGeometry, PEOPLE_ATTRIBUTES, peopleExtension, personGeometry } from './life';
-import { ChunkPlan, LAMP, LAMPS_PER_CHUNK, MAX_SIGN_LIGHTS, planChunk, SIGN_COLORS } from './layout';
+import { ChunkPlan, LAMP, LAMPS_PER_CHUNK, MAX_SIGN_LIGHTS, planSteps, SIGN_COLORS } from './layout';
 import { PART_ATTRIBUTES, partExtension } from './parts';
 import { Pool, type InstanceList } from './pools';
 import { createRaceLine } from './road';
@@ -161,7 +161,8 @@ export function createWorld(ctx: GameContext): WorldModule {
 
   const emitter = (kind: LightEmitter['kind'], color: Color, intensity: number, range: number, volumetric: number) =>
     ctx.lights.add({ kind, position: new Vector3(), color, intensity, range, volumetric, priority: 1, enabled: true });
-  const slots: Slot[] = Array.from({ length: count }, () => ({
+  // One more than is drawn: the next chunk is planned in it ahead of time.
+  const slots: Slot[] = Array.from({ length: count + 1 }, () => ({
     plan: new ChunkPlan(),
     lamps: Array.from({ length: LAMPS_PER_CHUNK }, () => emitter('lamp', new Color(1, 0.74, 0.44), LAMP.intensity, 40, 1)),
     signs: Array.from({ length: MAX_SIGN_LIGHTS }, () => emitter('sign', new Color(), 0, 24, 0.5)),
@@ -183,7 +184,7 @@ export function createWorld(ctx: GameContext): WorldModule {
     ...[...parts].map(([name, pool]) => [pool, (plan: ChunkPlan) => plan.parts.get(name)] as const),
   ];
   const toZ = (s: number) => ctx.space.toZ(s);
-  const slotAt = (index: number) => slots[((index % count) + count) % count] as Slot;
+  const slotAt = (index: number) => slots[((index % slots.length) + slots.length) % slots.length] as Slot;
   /** Next pool to refill, and the first chunk it is filled for. */
   let next = feeds.length;
   let packed = 0;
@@ -205,6 +206,26 @@ export function createWorld(ctx: GameContext): WorldModule {
     }
   }
 
+  let planning: { index: number; steps: Generator<void, void> } | null = null;
+
+  /** Starts planning a chunk, or goes on with it. */
+  function plan(index: number, whole: boolean): void {
+    if (planning?.index !== index) {
+      const slot = slotAt(index);
+      if (slot.plan.index === index) return;
+      // Its lights are those of the chunk that was left behind.
+      for (const light of [...slot.lamps, ...slot.signs]) light.enabled = false;
+      // The same street on every lap.
+      const place = ctx.track.chunk(index);
+      planning = { index, steps: planSteps(slot.plan, place, ctx.rng.fork('chunk', place), quality.propDensity, ctx.track) };
+    }
+    let done = planning.steps.next().done;
+    while (whole && !done) done = planning.steps.next().done;
+    // A half-planned chunk belongs to no place, so it is started again if the player jumps elsewhere.
+    slotAt(index).plan.index = done ? index : Number.NaN;
+    if (done) planning = null;
+  }
+
   function gatherParked(first: number): void {
     parked.length = 0;
     for (let i = 0; i < reach(PARKED_REACH); i++) {
@@ -219,6 +240,7 @@ export function createWorld(ctx: GameContext): WorldModule {
       const [x, y, z] = plan.lamps[i] as [number, number, number];
       lamp.position.set(x, y, base + z);
       lamp.intensity = plan.lampIntensity;
+      lamp.enabled = true;
     });
     signLights.forEach((light, i) => {
       const planned = plan.lights[i]!;
@@ -248,22 +270,17 @@ export function createWorld(ctx: GameContext): WorldModule {
       // A frozen or stepped picture must be complete at once.
       const live = dt > 0 && dt < 0.1;
       if (first === drawnFirst && ctx.space.originS === drawnOrigin) {
-        pack(live ? POOLS_PER_FRAME : feeds.length);
+        if (next < feeds.length) pack(live ? POOLS_PER_FRAME : feeds.length);
+        else if (live) plan(first + count, false);
         return;
       }
       const moved = first !== drawnFirst;
       // Finish the last chunk before its slots are used again.
       if (moved) pack(feeds.length);
-      // Driving makes at most one chunk stale per frame. A restart or stepTo makes many, and they must all be there at once.
+      // While driving the new chunk is usually planned already. After a restart or stepTo they must all be there at once.
       for (let index = first; index < first + count; index++) {
-        const slot = slotAt(index);
-        if (slot.plan.index !== index) {
-          // The same street on every lap.
-          const place = ctx.track.chunk(index);
-          planChunk(slot.plan, place, ctx.rng.fork('chunk', place), quality.propDensity, ctx.track);
-          slot.plan.index = index;
-        }
-        placeLights(slot);
+        plan(index, true);
+        placeLights(slotAt(index));
       }
       if (moved) {
         next = 0;
@@ -271,7 +288,7 @@ export function createWorld(ctx: GameContext): WorldModule {
         gatherParked(first);
       }
       for (const [pool] of feeds) pool.placeFor(toZ);
-      // Driving on: the plan was work enough for this frame. After a jump everything has to be there.
+      // Driving on: the pools follow in the next frames. After a jump everything has to be there.
       if (!live || first !== drawnFirst + 1) pack(feeds.length);
       raceLine.update(ctx.space.originS);
       placeZones(first);
