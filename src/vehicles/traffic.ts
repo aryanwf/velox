@@ -182,7 +182,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       look.wear = Math.min(1, car.config.wear + 0.5 * car.damage);
       look.brake = car.brake;
       look.signal = 0;
-      look.lights = car.wrecked ? 0 : 1;
+      look.lights = look.head = car.wrecked ? 0 : 1;
       look.siren = car.wrecked ? 0 : sirenOf(car.siren ?? 1);
       // They come from behind, where a camera may be looking: no short cuts there.
       const distance = Math.abs(s - player);
