@@ -20,6 +20,8 @@ const LEVELS = { low: [0, 14, 45], medium: [10, 28, 65], high: [16, 42, 85], ult
 const ROOM = [50, 200, 520] as const;
 /** The models near the player are chosen again after this many metres. */
 const REFILL = 6;
+/** Metres ahead that show in the paint and glass of the car. */
+const PROBE_REACH = 170;
 const SHADE_REACH = 130;
 
 const KINDS: readonly (readonly [TreeName, number])[] = [
@@ -160,6 +162,8 @@ export class Forest {
       // In the first frame every block goes to the GPU, those out of sight without being drawn.
       mesh.count = inView ? mesh.instanceMatrix.count : 0;
       mesh.position.z = ctx.space.toZ(s);
+      // The reflections on the car see 160 m. Further blocks stay out of them, as they are drawn once more for each.
+      mesh.layers.set(s < playerS + PROBE_REACH ? LAYER.DETAIL : LAYER.DETAIL_NO_REFLECT);
     }
     const at = Math.floor(playerS / REFILL) * REFILL;
     if (at === this.filledAt && ctx.space.originS === this.filledOrigin) return;

@@ -1,5 +1,9 @@
 import { Color, InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Material, type Scene } from 'three';
 import { LAYER } from '../../core/stages';
+import { VIEW } from './section';
+
+/** Metres ahead that show in the paint and glass of the car. */
+const PROBE_REACH = 170;
 
 /** Length of road that is switched on and off as one. */
 const BLOCK = 256;
@@ -34,7 +38,7 @@ export class LapProps {
     private readonly reach: number,
     geometry: BufferGeometry,
     material: Material,
-    layer: number,
+    private readonly layer: number,
     props: readonly Prop[],
     name: string,
     /** Metres that one of them stretches ahead of its place. */
@@ -86,6 +90,8 @@ export class LapProps {
       mesh.visible = inView || first;
       mesh.count = inView ? count : 0;
       mesh.position.z = lapStart - at;
+      // Those further away stay out of the reflections on the car, for which everything in reach is drawn once more.
+      if (this.layer === LAYER.DETAIL) mesh.layers.set(at < from + VIEW.behind + PROBE_REACH ? LAYER.DETAIL : LAYER.DETAIL_NO_REFLECT);
     }
   }
 }

@@ -95,6 +95,13 @@ function drawFrame(): void {
   dirty = false;
 }
 
+/** Waits until the GPU has drawn everything it was given. Reading a pixel is the only way that browsers do not skip. */
+function finishFrame(): void {
+  const gl = canvas.getContext('webgl2')!;
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, PIXEL);
+}
+const PIXEL = new Uint8Array(4);
+
 function stepTo(t: number): DebugState {
   frozen = true;
   if (t < clock.time) {
@@ -165,14 +172,12 @@ window.__game = {
     if (frozen) drawFrame();
   },
   bench(frames = 120) {
-    const gl = canvas.getContext('webgl2')!;
-    const pixel = new Uint8Array(4);
     const times: number[] = [];
     for (let i = 0; i < frames; i++) {
       const start = performance.now();
       clock.stepTo(clock.time + 1 / 60);
       drawFrame();
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      finishFrame();
       times.push(performance.now() - start);
     }
     const sorted = [...times].sort((a, b) => a - b);
@@ -187,7 +192,14 @@ window.__game = {
 resize();
 await loading.step('Compiling shaders', 0.76);
 if (params.t !== null) stepTo(params.t);
-else drawFrame();
+else {
+  // The driver goes on building shaders and textures after the first frame returns. Let it finish behind the loading screen.
+  for (let i = 1; i <= 3; i++) {
+    drawFrame();
+    finishFrame();
+    await loading.step('Compiling shaders', 0.76 + 0.07 * i);
+  }
+}
 await loading.step('Ready', 1);
 lastReal = performance.now();
 ready = true;
