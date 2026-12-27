@@ -131,16 +131,17 @@ export function createRivals(ctx: GameContext, model: Object3D): (frame: FrameIn
   atlas.anisotropy = 4;
   const materials: RivalMaterials = createRivalMaterials(ctx, fleet, atlas, [COLUMNS, ROWS]);
 
-  const batches = {} as Record<Level | 'mirror', Record<string, Batch>>;
+  const batches = {} as Record<Level | 'mirror' | 'ghost', Record<string, Batch>>;
   for (const [place, level, layer] of [
     ['mid', 'mid', LAYER.DETAIL_NO_REFLECT],
     ['far', 'far', LAYER.DETAIL_NO_REFLECT],
     ['mirror', 'far', LAYER.REFLECTION_ONLY],
+    ['ghost', 'mid', LAYER.DETAIL_NO_REFLECT],
   ] as const) {
     batches[place] = {};
     for (const [key, geometry] of Object.entries(pieces(model, level))) {
-      if (place === 'mirror' && key === 'glass') continue;
-      const material = key === 'glass' ? materials.glass : key === 'decals' ? materials.decals : materials.body;
+      if ((place === 'mirror' || place === 'ghost') && (key === 'glass' || key === 'decals')) continue;
+      const material = place === 'ghost' ? materials.ghost : key === 'glass' ? materials.glass : key === 'decals' ? materials.decals : level === 'far' ? materials.light : materials.body;
       const batch = new Batch(geometry, material, key.startsWith('wheel') || key.startsWith('caliper') ? MAX_RIVALS * 2 : MAX_RIVALS, `rivals-${place}-${key}`);
       batch.mesh.layers.set(layer);
       if (key === 'glass') batch.mesh.renderOrder = 2;
@@ -185,7 +186,7 @@ export function createRivals(ctx: GameContext, model: Object3D): (frame: FrameIn
     matrix.compose(position.set(x, rival.bob, ctx.space.toZ(s)), rotation.setFromEuler(euler.set(rival.pitch, yaw, -rival.roll, 'YXZ')), one);
     const level: Level = Math.hypot(s - playerS, x - playerX) < NEAR ? 'mid' : 'far';
     let heat = 0;
-    for (const group of [batches[level], batches.mirror]) {
+    for (const group of rival.kind === 'ghost' ? [batches.ghost] : [batches[level], batches.mirror]) {
       group['body']!.add(car, matrix, NO_WHEEL, STILL);
       group['glass']?.add(car, matrix, NO_WHEEL, STILL);
       group['decals']?.add(car, matrix, NO_WHEEL, STILL);

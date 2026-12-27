@@ -62,7 +62,7 @@ export function parseSave(input: unknown): Save {
   const garage = { h7: { ...record(raw['car']), config: raw['config'] }, ...record(raw['cars']) } as Record<string, unknown>;
   const cars: Save['cars'] = {};
   for (const { model, price } of CARS) if (price === 0 || model in garage) cars[model] = parseCar(model, garage[model]);
-  const model = CARS.find((c) => c.model === raw['model'] && cars[c.model])?.model ?? CARS[0]!.model;
+  const model = CARS.find((c) => c.model === raw['model'] && c.modelled && cars[c.model])?.model ?? CARS[0]!.model;
   return {
     version: SAVE_VERSION, model, bests, ghosts: { ...record(raw['ghosts']) },
     credits: count(raw['credits'], STARTING_CREDITS), reputation: count(raw['reputation'], 0), parts: words(raw['parts']),

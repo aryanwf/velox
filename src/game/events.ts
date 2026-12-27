@@ -86,7 +86,7 @@ const ALL: readonly EventDef[] = [
   },
   {
     id: 'boulevard-weave', name: 'Rush hour weave', summary: 'Ninety seconds in traffic. Near misses score, and buy a little time.',
-    modeId: 'score', trackId: 'boulevard', laps: null, opponents: 0, reward: 1200, reputation: 0, par: 8000, rules: scoreAttack,
+    modeId: 'score', trackId: 'boulevard', laps: null, opponents: 0, reward: 1200, reputation: 0, par: 5000, rules: scoreAttack,
   },
   {
     id: 'boulevard-pursuit', name: 'Boulevard pursuit', summary: 'Shake off the police. The longer it takes, the more come, and the more it is worth.',
@@ -109,7 +109,7 @@ const ALL: readonly EventDef[] = [
   },
   {
     id: 'varnmoor-weave', name: 'Motorway weave', summary: 'Ninety seconds between lorries and commuters at full speed.',
-    modeId: 'score', trackId: 'varnmoor', laps: null, opponents: 0, reward: 1800, reputation: 100, par: 10_000, rules: scoreAttack,
+    modeId: 'score', trackId: 'varnmoor', laps: null, opponents: 0, reward: 1800, reputation: 100, par: 6500, rules: scoreAttack,
   },
   {
     id: 'varnmoor-trap', name: 'Speed cameras', summary: 'Five cameras on the ring road. Only your speed as you pass them counts.',
