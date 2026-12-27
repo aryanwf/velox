@@ -31,6 +31,8 @@ uniform vec3 uAir;
 uniform vec3 uShade;
 /** Seconds for which the shutter stays open, as in the motion blur. */
 uniform float uShutter;
+/** 0 day .. 1 night. */
+uniform float uNight;
 uniform samplerCube uStreetB;
 varying vec2 vCorner;
 varying vec3 vSky;
@@ -111,6 +113,7 @@ export class SnowSpray {
   private readonly fromSky = new Color();
   private sky: Texture | null = null;
   private readonly shutter: IUniform<number> = { value: 0 };
+  private readonly night: IUniform<number> = { value: 0 };
   private readonly ground: Ground = { snow: 0, water: 0, rubber: 0 };
 
   constructor(ctx: GameContext, particles: Particles, private readonly boxes: VehicleBoxes, street: StreetUniforms, private readonly sample: GroundSampler) {
@@ -128,7 +131,7 @@ export class SnowSpray {
     const { uTime } = ctx.uniforms;
     const uniforms = {
       uTime, uStreetB: street.uStreetB, uPlace: { value: boxes.place }, uBox: { value: boxes.size }, uWheels: { value: boxes.wheels },
-      uGroundY: { value: boxes.groundY }, uThrown: { value: this.thrown }, uSunDirection: this.sunDirection, uSunColor: this.sunColor, uAir: this.air, uShade: this.shade, uShutter: this.shutter,
+      uGroundY: { value: boxes.groundY }, uThrown: { value: this.thrown }, uSunDirection: this.sunDirection, uSunColor: this.sunColor, uAir: this.air, uShade: this.shade, uShutter: this.shutter, uNight: this.night,
     };
     const clumps = particles.add('snow-clumps', 1, this.geometries[0]!, {
       uniforms,
@@ -189,6 +192,8 @@ export class SnowSpray {
           view.xy += along * at.x + vec2(-along.y, along.x) * at.y;
           gl_Position = projectionMatrix * view;
           vAlpha = smoothstep(0.0, 0.03, t) * smoothstep(life, life * 0.7, t) * smoothstep(1.4, 3.0, far) * smoothstep(70.0, 40.0, far);
+          // By night the ones that fly high pass in front of the car and show as dark specks on its paint: only the low ones stay.
+          vAlpha *= 1.0 - uNight * smoothstep(0.15, 0.45, way.y);
           vSky = uShade;
           vAt = p;
           vSun = uSunColor;
@@ -199,6 +204,8 @@ export class SnowSpray {
       `,
       fragmentShader: /* glsl */ `${SHADE}${POWDER}
         uniform vec3 uSunDirection;
+        /** 0 day .. 1 night. */
+        uniform float uNight;
         /** Metres from the middle of the handful: along its flight, and across. */
         varying vec2 vCorner;
         varying vec3 vSky;
@@ -245,7 +252,7 @@ export class SnowSpray {
             vec3 normal = normalize(vec3(vAlong * q.x + across * q.y, sqrt(max(1.0 - dot(q, q), 0.05))));
             float lit = max(0.25 + 0.75 * dot(normal, sun), 0.0) + 0.3 * pow(max(-sun.z, 0.0), 2.0);
             float now = 1.0 - (1.0 - cover) * (1.0 - solid);
-            tone = mix(tone, vec2(1.15 + 0.15 * dot(normal, above), 1.15 * lit), solid / max(now, 0.001));
+            tone = mix(tone, vec2(1.15 + 0.15 * dot(normal, above), 1.15 * lit + 0.45 * uNight), solid / max(now, 0.001));
             cover = now;
           }
           if (cover < 0.01) discard;
@@ -373,6 +380,8 @@ export class SnowSpray {
       this.sunDirection.value.copy(environment.sun.direction);
       this.sunColor.value.copy(environment.sun.color).multiplyScalar(environment.sun.intensity);
       this.air.value.copy(environment.fog.color);
+      // By night the moon is most of the light on snow, and a crumb turned away from it showed as a black speck.
+      this.night.value = environment.night;
       if (environment.light !== this.sky) {
         this.sky = environment.light;
         if (!lightFromAbove(this.sky, this.fromSky)) this.fromSky.copy(environment.fog.color);
