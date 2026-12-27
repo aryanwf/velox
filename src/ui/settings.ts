@@ -1,5 +1,5 @@
 import { MUSIC_TRACKS } from '../core/music';
-import { CAMERA_VIEWS, KEY_ACTIONS, PAD_ACTIONS, defaultPreferences, VOLUMES, type KeyAction, type PadAction } from '../core/preferences';
+import { CAMERA_VIEWS, KEY_ACTIONS, PAD_ACTIONS, defaultPreferences, isLightened, VOLUMES, type KeyAction, type PadAction } from '../core/preferences';
 import type { SHIPPED } from '../core/ui';
 import { assistControls } from './assists';
 import { bindButton, bindKey, clearSpareKey } from './bindings';
@@ -40,6 +40,8 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
   const tabs = new Tabs();
 
   const loadedQuality = p.quality;
+  const lightNote = h('p', { class: 'note' }, 'Low for this visit only, as no GPU was found. What you had saved is unchanged.');
+  lightNote.hidden = !isLightened(p);
   const reload = item('Reload with this quality', () => location.reload(), 'A race in progress is lost.');
   const fitReload = () => (reload.hidden = p.quality === loadedQuality);
   const benchmark = item('Run benchmark (about 2 minutes)', () => location.assign('?benchmark'), 'Drives three fixed scenes by itself and shows how fast this computer draws them.');
@@ -48,8 +50,11 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
     h('p', { class: 'note' }, `Graphics chip: ${chip || 'the browser does not say'}`),
     choice('Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], () => p.quality, save((v) => {
       p.quality = v;
+      p.qualityChosen = true;
+      lightNote.hidden = true;
       fitReload();
     }), 'Resolution, reflections and shadows. Changes when the game reloads.'),
+    lightNote,
     reload,
     benchmark,
     toggle('Full screen', () => document.fullscreenElement !== null, (on) => {

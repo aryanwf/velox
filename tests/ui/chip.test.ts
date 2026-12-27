@@ -11,6 +11,10 @@ const NAMES: Readonly<Record<ChipKind, readonly string[]>> = {
     'llvmpipe (LLVM 15.0.7, 256 bits)',
     'ANGLE (Mesa, llvmpipe (LLVM 15.0.7 256 bits), OpenGL 4.5)',
     d3d('Microsoft', 'Microsoft Basic Render Driver (0x0000008C)'),
+    // As Firefox words them.
+    'llvmpipe, or similar',
+    'ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0), or similar',
+    'Apple Software Renderer',
   ],
   'built-in': [
     d3d('Intel', 'Intel(R) UHD Graphics (0x00009A60)'),
@@ -54,6 +58,7 @@ const NAMES: Readonly<Record<ChipKind, readonly string[]>> = {
     'WebKit WebGL',
     'Mozilla',
     'Generic Renderer',
+    'Generic Renderer, or similar',
     '',
     d3d('Qualcomm', 'Qualcomm(R) Adreno(TM) X1-85 GPU'),
     d3d('AMD', 'AMD Radeon HD 7700 Series'),

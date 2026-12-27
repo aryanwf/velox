@@ -73,6 +73,8 @@ export interface Preferences {
   version: typeof PREFERENCES_VERSION;
   /** Takes effect when the page loads. */
   quality: QualityName;
+  /** The player has picked a quality in the settings, so no visit may pick another one for them. */
+  qualityChosen: boolean;
   units: 'kmh' | 'mph';
   /** 0..1 */
   cameraShake: number;
@@ -112,6 +114,7 @@ export function defaultPreferences(): Preferences {
   return {
     version: PREFERENCES_VERSION,
     quality: 'high',
+    qualityChosen: false,
     units: 'kmh',
     cameraShake: 1,
     fovEffect: 1,
@@ -155,6 +158,8 @@ export function parsePreferences(input: unknown): Preferences {
   const raw = record(input);
   const out = defaultPreferences();
   out.quality = oneOf(raw['quality'], ['low', 'medium', 'high', 'ultra'], out.quality);
+  // Saves from before it was noted: anything but the standard was picked by the player.
+  out.qualityChosen = flag(raw['qualityChosen'], out.quality !== 'high');
   out.units = oneOf(raw['units'], ['kmh', 'mph'], out.units);
   out.reducedMotion = oneOf(raw['reducedMotion'], ['system', 'on', 'off'], out.reducedMotion);
   for (const key of ['cameraShake', 'fovEffect', 'motionBlur'] as const) out[key] = between(raw[key], 1, out[key]);
@@ -199,9 +204,34 @@ export function loadPreferences(): Preferences {
   }
 }
 
+/** The saved choices that this visit has put aside, and whose they are. */
+let aside: { of: Preferences; quality: QualityName; dynamicResolution: boolean } | null = null;
+
+/** The lightest picture for this visit only, unless the player has picked a quality. What is saved stays as it was. */
+export function lightenForVisit(preferences: Preferences): void {
+  if (preferences.qualityChosen) return;
+  aside = { of: preferences, quality: preferences.quality, dynamicResolution: preferences.dynamicResolution };
+  preferences.quality = 'low';
+  preferences.dynamicResolution = true;
+}
+
+/** Whether the quality in use is the visit's, not the player's own. */
+export const isLightened = (preferences: Preferences): boolean => aside?.of === preferences && !preferences.qualityChosen;
+
+/** The choices as they are to be kept, in this browser or in a save file: without what this visit has changed. */
+export function toSave(preferences: Preferences): Preferences {
+  if (aside?.of !== preferences) return preferences;
+  return {
+    ...preferences,
+    quality: preferences.qualityChosen ? preferences.quality : aside.quality,
+    // Turned off during the visit is the player's own word.
+    dynamicResolution: preferences.dynamicResolution && aside.dynamicResolution,
+  };
+}
+
 export function savePreferences(preferences: Preferences): void {
   try {
-    localStorage.setItem(STORE, JSON.stringify(preferences));
+    localStorage.setItem(STORE, JSON.stringify(toSave(preferences)));
   } catch {
     // Private windows may refuse storage; the choices then last until the page closes.
   }

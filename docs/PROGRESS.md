@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## "No GPU found" before the download
+
+28 December 2026, 01:11
+
+![Black screen headed No GPU found, with the name of what the browser draws with, three steps to turn on graphics acceleration, and the buttons Continue anyway and Check again](images/progress/no-gpu-screen.webp)
+
+A browser that draws without a graphics chip now says so before anything is downloaded, with the steps to fix it. Continue anyway starts the game at the lowest quality for that visit, without changing your saved settings; built-in graphics still only get the small note on the title screen. The picture was taken on the server, which has no graphics card.
+
 ## Five music tracks that follow the drive
 
 28 December 2026, 00:35
