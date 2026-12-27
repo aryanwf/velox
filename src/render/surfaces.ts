@@ -316,7 +316,7 @@ vec4 nsrTyres = nsrTracks(vNsrStraight.xz);
 // Tyres push the film aside; it closes again within seconds.
 nsrPuddle *= 1.0 - 0.55 * nsrTyres.a;
 // In full sun dry asphalt is a mid grey. Made for lamplight, it would come out nearly white.
-diffuseColor.rgb *= mix(0.6, 1.0, max(uWetness, uCarNight));
+diffuseColor.rgb *= mix(0.48, 1.0, max(uWetness, uCarNight));
 float nsrWet = uWetness * mix(0.3, 1.0, nsrPuddle);
 diffuseColor.rgb *= mix(1.0, 0.35, nsrWet);
 roughnessFactor = mix(roughnessFactor * uRoadRoughness, 0.1, uWetness * nsrPuddle);
