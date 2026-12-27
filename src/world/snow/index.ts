@@ -41,11 +41,11 @@ interface Hour {
   readonly snowfall: number;
 }
 
-/** The sun stands a little right of where the route ends, just above the mountains. */
+/** The last hour of a winter day: a copper sun low to the right of the route, under a teal sky that already turns cold. */
 const EVENING: Hour = {
-  turn: 0.36, height: 0.17, light: [1, 0.71, 0.48], power: 6.6, shafts: 0.05, glow: [1, 0.72, 0.52],
-  sky: 1.2, skyLight: [0.3, 0.36, 0.5], air: [0.36, 0.4, 0.5], airSun: [0.6, 0.52, 0.5], density: 0.0006,
-  exposure: 0.55, grade: 'snowEvening', night: 0, cloud: 0, snowfall: 0,
+  turn: 0.58, height: 0.15, light: [1, 0.63, 0.4], power: 6.4, shafts: 0.06, glow: [1, 0.66, 0.44],
+  sky: 1.15, skyLight: [0.24, 0.36, 0.45], air: [0.29, 0.41, 0.49], airSun: [0.74, 0.52, 0.41], density: 0.0008,
+  exposure: 0.57, grade: 'snowEvening', night: 0, cloud: 0, snowfall: 0,
 };
 
 /** Clear and cold. The moon stands high enough to light the road between the trees. */
