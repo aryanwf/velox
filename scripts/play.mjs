@@ -8,9 +8,10 @@ function check(label, ok, detail) {
   console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}  (${detail})`);
 }
 
-/** Title, map, route, start: Enter all the way takes the route that is on screen. */
+/** Title, map, route, start: Enter all the way takes the route that is on screen, and a free run rather than one of its races. */
 async function begin(page) {
   for (let i = 0; i < 6 && (await page.evaluate(() => window.__game.state.mode)) !== 'playing'; i++) {
+    await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith('Free run') && b.offsetParent)?.focus());
     await page.keyboard.press('Enter');
     await page.waitForTimeout(300);
   }
@@ -29,9 +30,10 @@ await withGame({ width: 1920, height: 1080, headed: process.argv.includes('--hea
       if (slide) await page.keyboard.down('Space');
       await page.keyboard.down(key);
       await page.waitForTimeout(500);
-      if (slide) await page.screenshot({ path: 'shots/play-slide.png' });
       await page.keyboard.up(key);
       if (slide) await page.keyboard.up('Space');
+      // Not while the keys are down: a picture can take a second, and a longer pull ends at the barrier.
+      if (slide) await page.screenshot({ path: 'shots/play-slide.png' });
       // The car first turns, or steps out with its tail, and then moves across the road.
       await page.waitForTimeout(1500);
       const after = await x();
