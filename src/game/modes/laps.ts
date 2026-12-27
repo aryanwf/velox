@@ -8,10 +8,11 @@ export const TOP_PACE = 115;
  * is not a lap. The last checkpoint of a track is the line itself.
  */
 export class LapCounter {
-  /** Marks passed since the start, the line at 0 included. */
-  private passed = 0;
-
-  constructor(private readonly track: Track) {}
+  /** `passed` counts the marks since the start, the line at 0 included. */
+  constructor(
+    private readonly track: Track,
+    public passed = 0,
+  ) {}
 
   /** Full laps driven. */
   get laps(): number {

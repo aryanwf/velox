@@ -1,7 +1,7 @@
 import { Color, Euler, Matrix4, Quaternion, Vector3, type Material } from 'three';
 import { SIM_DT } from '../core/config';
 import { LAYER } from '../core/stages';
-import { lerpState, type FrameInfo, type GameContext, type ParkedVehicle, type TrafficCarState, type VehicleSpec, type WheelSpec, type WheelState } from '../core/types';
+import { lerpState, type FrameInfo, type GameContext, type OncomingVehicle, type ParkedVehicle, type TrafficCarState, type VehicleSpec, type WheelSpec, type WheelState } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { TRAFFIC_MODELS } from './assets/traffic';
 import { createTrafficMaterials, Fleet, SIREN_STEADY, WheelFleet, withBlurRing, type BlurRing, type Look } from './trafficMaterial';
@@ -13,12 +13,14 @@ const NEAR_PARKED = 11;
 const MID = 65;
 /** The most parked vehicles drawn at once. */
 export const MAX_PARKED = 72;
+/** The most vehicles drawn at once on a carriageway that nobody can reach. */
+export const MAX_ONCOMING = 64;
 /** World still lowers parked vehicles by this share of their clearance, from when they sagged on their pods. */
 const PARKED_SAG = 0.7;
 /** Half the distance over which two levels of detail fade into each other. */
 const BLEND = 2;
-/** Even the longest vehicle has left the view of the chase camera when its middle is this far back. */
-const BEHIND = 16;
+/** Traffic further behind than this is not drawn. The player can look back, so it reaches as far as the simulation keeps it. */
+const BEHIND = 95;
 
 const CARS = [0x0b0c0e, 0x16191d, 0x3a3f44, 0x6d7276, 0x8f9394, 0xb9bab4, 0x12233a, 0x1d3a52, 0x5a1512, 0x2a3329, 0x4a3b2c];
 /** Paint by type; anything else picks from CARS. */
@@ -46,8 +48,8 @@ const inside = (distance: number, limit: number) => Math.min(1, Math.max(0, (lim
  * One set of instanced meshes per vehicle type and level of detail: draw calls do not grow with traffic.
  * The mirror never sees the near model. Close cars get the middle one there, on a layer of its own.
  */
-export function createTraffic(ctx: GameContext, maxDriving: number): (frame: FrameInfo, parked: readonly ParkedVehicle[]) => void {
-  const max = maxDriving + MAX_PARKED;
+export function createTraffic(ctx: GameContext, maxDriving: number): (frame: FrameInfo, parked: readonly ParkedVehicle[], oncoming: readonly OncomingVehicle[]) => void {
+  const max = maxDriving + MAX_PARKED + MAX_ONCOMING;
   const { scene, space } = ctx;
   const materials = createTrafficMaterials(ctx);
   const wheels = createWheels(ctx, materials.wheel, max);
@@ -95,7 +97,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
   const rotation = new Quaternion();
   const euler = new Euler();
   const position = new Vector3();
-  const look: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1, siren: 0 };
+  const look: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1, head: 0, siren: 0 };
 
   /** Paint, dirt and plate, which a vehicle keeps for life. */
   function dress(type: Type, variant: number, damage: number): void {
@@ -103,6 +105,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
     look.wear = Math.min(1, 0.35 + 0.65 * fraction(variant * 17.3) + 0.5 * damage);
     look.damage = damage;
     look.seed = fraction(variant * 61.7);
+    look.head = 0;
   }
 
   /** The body at `matrix`, in the level of detail for its distance, or in two of them while they fade. */
@@ -118,7 +121,19 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
     if (middle < 1) type.far.add(matrix, look, middle > 0 ? -middle : 1);
   }
 
-  return (frame, parked) => {
+  /** Leaves `position` where the wheels of a vehicle with no driver of its own are measured from, and draws its body, with a trailer straight behind it. */
+  function showStraight(type: NonNullable<(typeof types)[number]>, x: number, y: number, z: number, yaw: number, distance: number, limit: number): void {
+    const trailer = trailers.get(type.spec.name);
+    const pivot = trailer?.pivot ?? 0;
+    position.set(x + Math.sin(yaw) * pivot, y, z + Math.cos(yaw) * pivot);
+    matrix.compose(position, rotation.setFromEuler(euler.set(0, yaw, 0, 'YXZ')), type.scale);
+    show(type, distance, limit);
+    if (!trailer?.type) return;
+    matrix.compose(position, rotation, trailer.type.scale);
+    show(trailer.type, distance, limit);
+  }
+
+  return (frame, parked, oncoming) => {
     for (const type of drawn) for (const fleet of type.all) fleet.begin();
     wheels.begin();
     // Not the camera: it moves after the vehicles, and has not moved at all in the first frame.
@@ -180,14 +195,22 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       const type = types[index];
       if (!type || s < player - BEHIND) continue;
       if (++standing > MAX_PARKED) break;
-      position.set(x, y + PARKED_SAG * type.spec.hoverHeight, space.toZ(s));
-      matrix.compose(position, rotation.setFromEuler(euler.set(0, yaw, 0, 'YXZ')), type.scale);
       dress(type, variant, 0);
       look.brake = look.signal = look.lights = look.siren = 0;
       const distance = distanceFrom(player, s);
-      show(type, distance, NEAR_PARKED);
+      showStraight(type, x, y + PARKED_SAG * type.spec.hoverHeight, space.toZ(s), yaw, distance, NEAR_PARKED);
       // Left as they were parked: each wheel at some angle, some with the steering turned.
       if (distance < NEAR_PARKED + BLEND) wheels.add(type.spec, position, yaw, variant * 9, 0, (fraction(variant * 7.7) - 0.5) * 0.5, look, inside(distance, NEAR_PARKED));
+    }
+    // Across a median: never close enough for the near model or turning wheels.
+    for (let i = 0; i < Math.min(oncoming.length, MAX_ONCOMING); i++) {
+      const { s, x, yaw, type: index, variant } = oncoming[i]!;
+      const type = types[index];
+      if (!type) continue;
+      dress(type, variant, 0);
+      look.brake = look.signal = look.siren = 0;
+      look.lights = look.head = 1;
+      showStraight(type, x, 0, space.toZ(s), yaw, Math.abs(s - player), -BLEND);
     }
     for (const type of drawn) for (const fleet of type.all) fleet.end();
     wheels.end();
@@ -275,7 +298,7 @@ function createWheels({ scene }: GameContext, material: Material, max: number) {
     }),
   );
   const car = new Matrix4();
-  const wheelLook: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1, siren: 0 };
+  const wheelLook: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1, head: 0, siren: 0 };
   const hub: [number, number, number] = [0, 0, 0];
 
   /** `angle` is how far the wheel has rolled forward; `steer` turns it to the left. */

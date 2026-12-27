@@ -1,4 +1,4 @@
-import { lerpState, type GameContext, type ParkedVehicle, type RivalState, type VehiclesModule } from '../core/types';
+import { lerpState, type GameContext, type OncomingVehicle, type ParkedVehicle, type RivalState, type VehiclesModule } from '../core/types';
 import { defaultVehicleConfig, parseVehicleConfig, VEHICLE_MODELS } from '../core/vehicleConfig';
 import { createGarage } from './garage';
 import { CAR_MODELS } from './carModels';
@@ -31,6 +31,7 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
     if (view.length === 3 && view.every(Number.isFinite)) garage.orbit(view[0]!, view[1]!, view[2]!);
   }
   let parked: readonly ParkedVehicle[] = [];
+  let oncoming: readonly OncomingVehicle[] = [];
 
   return {
     hero: hero.group,
@@ -43,11 +44,14 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
     setParked(vehicles) {
       parked = vehicles;
     },
+    setOncoming(vehicles) {
+      oncoming = vehicles;
+    },
     update(frame) {
       const { player } = frame.sim;
       const { s, x, yaw } = lerpState(player, frame.alpha);
       hero.update(player, x, ctx.space.toZ(s), yaw, s, frame.time);
-      updateTraffic(frame, parked);
+      updateTraffic(frame, parked, oncoming);
       // Patrol cars are drawn with the traffic, which has their model.
       const { rivals } = frame.sim;
       updateRivals(rivals.some(isPolice) ? { ...frame, sim: { ...frame.sim, rivals: rivals.filter((r) => !isPolice(r)) } } : frame);
