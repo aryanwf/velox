@@ -14,6 +14,8 @@ export interface GameEvents {
   /** A driver uses the horn after a near miss or behind a slow player. */
   'game:honk': { trafficId: number; x: number; s: number };
   'game:nearMiss': { trafficId: number; gap: number; combo: number };
+  /** A drift combo is safe; `times` is its multiplier. */
+  'game:banked': { times: number };
   /**
    * Objects have been taken into use, or given up with `userData.cold`. Render sends what may be needed to the graphics
    * card at once, so that nothing is first uploaded during a race.

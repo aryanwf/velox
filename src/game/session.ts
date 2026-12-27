@@ -150,6 +150,8 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
   let help: Assists | null = null;
   let topSpeed = 0;
   let bestCombo = 0;
+  /** Drift combos banked so far, for the sound of the next one. */
+  let banked = 0;
 
   const blank = (modeId: string): Mutable<SessionView> => ({
     modeId, place: null, lap: null, distance: null, clock: null, scored: false, comboLeft: 0, damage: true, heat: null,
@@ -192,7 +194,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     recording.clear();
     sim.mode = 'playing';
     help = null;
-    topSpeed = bestCombo = 0;
+    topSpeed = bestCombo = banked = 0;
     placeMarkers();
     view.session = blank(next.modeId);
     const entrants = next.rules.entrants?.();
@@ -328,6 +330,11 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       bestCombo = Math.max(bestCombo, sim.combo);
       const outcome = run.rules.step(sim, dt);
       show();
+      const { drift } = view.session;
+      if (drift) {
+        if (drift.banked > banked) ctx.bus.emit('game:banked', { times: drift.times });
+        banked = drift.banked;
+      }
       if (outcome) end(outcome);
       else if (!view.session.grid) {
         rewind.record();
