@@ -23,6 +23,9 @@ export const neutral = (): Controls => ({ steer: 0, throttle: 0, brake: 0, handb
 /** D-pad left and right in the standard layout. */
 const PAD_LEFT = 14;
 const PAD_RIGHT = 15;
+/** One press, one action: these must not be missed, however short the press. */
+const TAPS = ['shiftUp', 'shiftDown', 'recover'] as const;
+type Tap = (typeof TAPS)[number];
 
 /**
  * Keyboard and gamepad, with the player's own bindings. The simulation only ever sees the resulting Controls,
@@ -31,6 +34,10 @@ const PAD_RIGHT = 15;
 export class Input {
   readonly controls = neutral();
   private readonly down = new Set<string>();
+  /** Pressed since the last step of the simulation, even if released again already. */
+  private readonly tapped = new Set<Tap>();
+  /** Buttons that were down at the last look at the gamepad. */
+  private readonly padHeld = new Set<Tap>();
   /** The gamepad was touched last. */
   private usingPad = false;
   private lastRumble = 0;
@@ -47,6 +54,7 @@ export class Input {
       if (e.repeat) return;
       this.usingPad = false;
       this.down.add(e.code);
+      for (const tap of TAPS) if (this.preferences.keys[tap].includes(e.code)) this.tapped.add(tap);
       this.refresh();
     });
     target.addEventListener('keyup', (e) => {
@@ -55,6 +63,7 @@ export class Input {
     });
     target.addEventListener('blur', () => {
       this.down.clear();
+      this.tapped.clear();
       this.refresh();
     });
   }
@@ -79,6 +88,13 @@ export class Input {
     if (navigator.getGamepads().some((p) => p?.connected)) this.refresh();
   }
 
+  /** After every step of the simulation: what was pressed before it has been read. */
+  read(): void {
+    if (this.tapped.size === 0) return;
+    this.tapped.clear();
+    this.refresh();
+  }
+
   private action(code: string): KeyAction | undefined {
     return KEY_ACTIONS.find((action) => this.preferences.keys[action].includes(code));
   }
@@ -91,10 +107,8 @@ export class Input {
     c.throttle = on('throttle');
     c.brake = on('brake');
     c.handbrake = on('handbrake') === 1;
-    c.shiftUp = on('shiftUp') === 1;
-    c.shiftDown = on('shiftDown') === 1;
     c.digital = true;
-    c.recover = on('recover') === 1;
+    for (const tap of TAPS) c[tap] = on(tap) === 1 || this.tapped.has(tap);
 
     const pad = navigator.getGamepads().find((p) => p?.connected && p.mapping === 'standard');
     if (!pad) return;
@@ -110,9 +124,13 @@ export class Input {
     c.throttle = Math.max(c.throttle, pedal('throttle', throttleDeadzone));
     c.brake = Math.max(c.brake, pedal('brake', brakeDeadzone));
     c.handbrake ||= held('handbrake') > 0.5;
-    c.shiftUp ||= held('shiftUp') > 0.5;
-    c.shiftDown ||= held('shiftDown') > 0.5;
+    for (const tap of TAPS) {
+      const now = held(tap) > 0.5;
+      if (now && !this.padHeld.has(tap)) this.tapped.add(tap);
+      if (now) this.padHeld.add(tap);
+      else this.padHeld.delete(tap);
+      c[tap] ||= now || this.tapped.has(tap);
+    }
     c.digital = !this.usingPad || across !== 0;
-    c.recover ||= held('recover') > 0.5;
   }
 }

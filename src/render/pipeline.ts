@@ -19,7 +19,7 @@ import { ANTIALIAS_FRAGMENT } from './antialias';
 import { Bloom, BLOOM_TIGHT, BLOOM_WIDE } from './bloom';
 import type { RoadUniforms } from './surfaces';
 import { GRADES } from './grades';
-import { STAGE_LOOKS } from './looks';
+import { STAGE_LOOKS, type StageLook } from './looks';
 import type { MapShadows } from './mapShadows';
 import { LENS_DROPS, LensDrops } from './lensDrops';
 import { MotionBlur } from './motionBlur';
@@ -44,6 +44,7 @@ const MIRROR_MARGIN = 1.12;
 /** Mirror pass, scene, volumetrics, bloom, output. One call draws one stage into one slice of the canvas. */
 export class Pipeline {
   private readonly size = new Vector2(1, 1);
+  private readonly canvas = new Vector2(1, 1);
   private readonly sceneTarget: WebGLRenderTarget;
   private readonly postTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
   private readonly blurTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
@@ -95,6 +96,7 @@ export class Pipeline {
     uniforms: { tColor: { value: this.finalTarget.texture }, uSize: { value: this.size }, uTime: { value: 0 }, uGrain: { value: 0 } },
   });
   private readonly occlusion: Occlusion;
+  looks: (stage: Stage) => StageLook = (stage) => STAGE_LOOKS[stage];
   /** Set on maps that bring their own light. */
   environment: MapEnvironment | null = null;
   private readonly uvToWorld = new Matrix4();
@@ -126,8 +128,10 @@ export class Pipeline {
     this.occlusion.useSun(shadows.uniforms);
   }
 
-  resize(width: number, height: number): void {
+  /** Size of the picture, and of the canvas that it is enlarged to. */
+  resize(width: number, height: number, canvasWidth: number, canvasHeight: number): void {
     this.size.set(width, height);
+    this.canvas.set(canvasWidth, canvasHeight);
     this.sceneTarget.setSize(width, height);
     this.postTarget.setSize(width, height);
     this.blurTarget.setSize(width, height);
@@ -153,9 +157,10 @@ export class Pipeline {
     const indoors = ctx.uniforms.uIndoors.value > 0;
 
     const map = this.environment;
-    if (features.volumetrics) this.volumetrics.prepare(STAGE_LOOKS[stage], map);
+    if (features.volumetrics) this.volumetrics.prepare(this.looks(stage), map);
     if (map) this.occlusion.setShafts(map.sun.shafts, map.sun.direction);
-    if (features.reflections && map?.mirrorY !== null) this.renderMirror(stage, map?.mirrorY ?? 0);
+    // Dry streets mirror nothing, which saves drawing the city twice.
+    if (features.reflections && map?.mirrorY !== null && (map || this.looks(stage).reflection > 0)) this.renderMirror(stage, map?.mirrorY ?? 0);
 
     this.sceneTarget.scissorTest = true;
     this.sceneTarget.scissor.set(slice.x, 0, slice.width, size.y);
@@ -186,8 +191,8 @@ export class Pipeline {
     o['uToneMap']!.value = features.bloom ? 1 : 0;
     o['uExposure']!.value = exposure;
     o['uGrade']!.value = features.grade ? 1 : 0;
-    (o['uLift']!.value as Vector3).fromArray(map ? NO_LIFT : STAGE_LOOKS[stage].lift);
-    const grade = GRADES[map?.grade ?? 'neon'];
+    (o['uLift']!.value as Vector3).fromArray(map ? NO_LIFT : this.looks(stage).lift);
+    const grade = GRADES[map?.grade ?? this.looks(stage).grade];
     (o['uShadows']!.value as Vector3).fromArray(grade.shadows);
     (o['uHighlights']!.value as Vector3).fromArray(grade.highlights);
     (o['uSplit']!.value as Vector2).fromArray(grade.split);
@@ -205,7 +210,8 @@ export class Pipeline {
     renderer.setRenderTarget(null);
     const ratio = renderer.getPixelRatio();
     renderer.setScissorTest(true);
-    renderer.setScissor(slice.x / ratio, 0, slice.width / ratio, size.y / ratio);
+    const enlarge = this.canvas.x / size.x / ratio;
+    renderer.setScissor(slice.x * enlarge, 0, slice.width * enlarge, this.canvas.y / ratio);
     this.quad.material = this.antialias;
     this.quad.render(renderer);
     renderer.setScissorTest(false);

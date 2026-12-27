@@ -22,6 +22,8 @@ import { WAVE_RANGE } from './waves';
 
 /** Used by the code in this file only, so they are not part of SharedUniforms. */
 export interface RoadUniforms {
+  /** Sky light along the edges of vehicles; black where the map is bright enough without. */
+  readonly uCarRim: IUniform<Color>;
   readonly uWaves: IUniform<Texture | null>;
   readonly uReflectionDepth: IUniform<Texture | null>;
   readonly uReflectionInverse: IUniform<Matrix4>;
@@ -254,6 +256,7 @@ float nsrNoise(vec2 p) {
 
 /** uNight may also be declared by an extension, so this one has its own name. */
 const LIGHT_HEAD = /* glsl */ `
+uniform vec3 uCarRim;
 uniform float uCarNight;
 uniform vec4 uCarPlace[${LIT_VEHICLES}];
 uniform vec4 uCarShine[${LIT_VEHICLES}];
@@ -346,12 +349,17 @@ const VEHICLE_LIGHT = /* glsl */ `
       }
     }
     float behind = local.y - shine.y;
-    if (behind > -0.4 && behind < 14.0) {
+    // Tail lamps reach a few metres, brake lights further.
+    float reach = 4.5 + 6.5 * shine.w;
+    if (behind > 0.0 && behind < reach) {
       float across = max(abs(local.x) - shine.x * 0.8, 0.0);
-      vec3 l = vec3(0.0, 0.8 - vNsrWorld.y + uCarGround[i], -behind - 0.2);
+      vec3 l = vec3(0.0, 0.8 - vNsrWorld.y + uCarGround[i], -behind);
       l = vec3(-sign(local.x) * across * place.w + l.z * place.z, l.y, sign(local.x) * across * place.z + l.z * place.w);
       float facing = max(dot(normal, normalize(mat3(viewMatrix) * l)), 0.0);
-      nsrSum += vec3(1.0, 0.09, 0.03) * shine.w * facing * 26.0 / (dot(l, l) + 0.6) * smoothstep(14.0, 5.0, behind) * smoothstep(-0.4, 0.3, behind);
+      // The lamps look backwards: nothing straight below or beside them, so the light starts softly at the bumper.
+      float r2 = dot(l, l) + across * across * 0.5;
+      float lobe = behind * behind / r2;
+      nsrSum += vec3(1.0, 0.09, 0.03) * shine.w * facing * lobe * 60.0 / (r2 + 0.6) * smoothstep(reach, reach * 0.3, behind);
     }
   }
   reflectedLight.directDiffuse += nsrSum * BRDF_Lambert(diffuseColor.rgb);
@@ -402,6 +410,14 @@ if (nsrHold > 0.0) {
   // The mirror already shows the lamps; their analytic highlight would draw them a second time as a pale round patch.
   outgoingLight -= totalSpecular * nsrHold;
   outgoingLight = mix(outgoingLight, nsrMirror, nsrFresnel * mix(nsrWet, uWetness, 0.6 * nsrFresnel) * nsrHold);
+}
+`;
+/** Sky light that grazes the paint of vehicles, so that a dark car still has a shape on a dark road. */
+const VEHICLE_RIM = /* glsl */ `
+{
+  float nsrUp = (vec4(normal, 0.0) * viewMatrix).y;
+  float nsrEdge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+  totalEmissiveRadiance += uCarRim * (0.12 + nsrEdge) * smoothstep(-0.4, 0.7, nsrUp);
 }
 `;
 const SURFACE_WET = /* glsl */ `
@@ -475,7 +491,8 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms & St
           #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
             totalEmissiveRadiance *= vColor.rgb;
           #endif
-          ${extension?.ownLights ? '' : 'totalEmissiveRadiance *= uEmissiveScale;'}`,
+          ${extension?.ownLights ? '' : 'totalEmissiveRadiance *= uEmissiveScale;'}
+          ${placement === 'vehicle' && lit ? VEHICLE_RIM : ''}`,
         );
         if (lit) fragment = replaceOnce(fragment, 'lights_fragment_end', `$CHUNK\n${VEHICLE_LIGHT}`);
         if (wet === 'road') fragment = replaceOnce(fragment, 'opaque_fragment', `${ROAD_REFLECTION}\n$CHUNK`);

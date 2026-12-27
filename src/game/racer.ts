@@ -3,7 +3,8 @@ import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig'
 import { HERO_SPEC } from '../core/vehicleSpecs';
 import { DEFAULT_ASSISTS, type AssistLevels } from './car/aids';
 import { Car, type Surface } from './car/car';
-import { H7, type CarSpec } from './car/spec';
+import { H7 } from './car/cars';
+import type { CarSpec } from './car/spec';
 import { hitBarriers, type Body, type Contact } from './contact';
 import { neutral, type Controls } from './controls';
 import { nearestLane, type Lanes } from './lanes';
@@ -52,6 +53,8 @@ export function createRivalState(id: number, { name, kind, config }: RivalOption
 /** One racing car and its driver's fate: the player, an opponent or the police. All of them obey the same physics. */
 export class Racer {
   readonly car: Car;
+  /** Seconds it has not got anywhere. */
+  still = 0;
   /** Seconds until the driver can act again after a hard hit. */
   private stunned = 0;
   /** 0..1 share of the slipstream it is in. */

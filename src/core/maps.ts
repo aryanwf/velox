@@ -1,6 +1,6 @@
 import type { MapId } from './track';
 
-/** Weather and light of a map, chosen together. The map reads the id from `?weather=` while it loads. */
+/** Weather and light of a map, read from `?weather=` while it loads. With MapOffer.times it is the weather alone, and the light comes from `?time=`. */
 export interface Condition {
   readonly id: string;
   readonly name: string;
@@ -17,13 +17,15 @@ export interface MapOffer {
   readonly routes: readonly (readonly [trackId: string, summary: string])[];
   /** Conditions the map can really show, the standard one first. With fewer than two the menu does not ask. */
   readonly conditions: readonly Condition[];
+  /** Times of day that go with every one of the conditions, the standard one first. Left out when the conditions name the light as well. */
+  readonly times?: readonly Condition[];
 }
 
 export const MAP_OFFERS: readonly MapOffer[] = [
   {
     id: 'city',
-    name: 'Night city',
-    summary: 'Wet asphalt, shop windows and traffic in the rain.',
+    name: 'Neon city',
+    summary: 'Shop windows, traffic and streets that are seldom dry.',
     shipped: true,
     routes: [
       ['boulevard', 'Wide bends through downtown, the tunnels and the elevated road.'],
@@ -31,7 +33,9 @@ export const MAP_OFFERS: readonly MapOffer[] = [
       ['copperyard', 'Street corners and a chicane between warehouses, with hardly a straight.'],
       ['ringway', 'Long fast bends on the elevated road, and back through the tunnel.'],
     ],
-    conditions: [],
+    // The names in settings.ts. Render can show every pair.
+    conditions: [{ id: 'rain', name: 'Rain' }, { id: 'drizzle', name: 'Drizzle' }, { id: 'storm', name: 'Storm' }, { id: 'clear', name: 'Clear' }],
+    times: [{ id: 'night', name: 'Night' }, { id: 'dawn', name: 'Dawn' }, { id: 'day', name: 'Day' }, { id: 'dusk', name: 'Dusk' }],
   },
   {
     id: 'snow',
@@ -39,7 +43,7 @@ export const MAP_OFFERS: readonly MapOffer[] = [
     summary: 'Packed snow, ice and trees that do not move.',
     shipped: true,
     routes: [['whitepine', 'Down through the forest, across the frozen lake and up the other side.']],
-    conditions: [],
+    conditions: [{ id: 'evening', name: 'Evening sun' }, { id: 'night', name: 'Clear night' }],
   },
   {
     id: 'highway',

@@ -91,6 +91,13 @@ float paint = hwBand(laneLine, ${f(LINE.lane / 2)}, across) * hwStripe(s, ${f(c.
 // The line to a ramp lane is short, wide and close together.
 paint = max(paint, hwBand(laneLine, ${f(LINE.edge / 2)}, across) * hwStripe(s, ${f(c.dashPitch / 3)}, 3.0, along) * step(3.5, lineIndex) * inside);
 paint = max(paint, hwBand(lx, ${f(LINE.edge / 2)}, across));
+// Where a camera measures: a line across our lanes, and short marks in each of them on the way there.
+float toCamera = s - uHwCamera;
+if (abs(toCamera) < 40.0 && side < 1.0) {
+  float marks = hwBand(toCamera, 0.2, along);
+  marks += hwStripe(toCamera, 1.5, 0.22, along) * hwBand(inLane, 0.42, across) * step(-13.6, toCamera) * step(toCamera, -0.6);
+  paint = max(paint, min(marks, 1.0) * onLane);
+}
 paint = max(paint, hwBand(lx - paved, ${f(LINE.edge / 2)}, across));
 paint *= mix(1.0, smoothstep(0.24, 0.5, wear), 0.75) * (1.0 - 0.5 * tar);
 // Milled strip outside the edge line: the warning before the barrier.
@@ -132,6 +139,7 @@ totalEmissiveRadiance += hwGloss * mix(0.9, 0.12, smoothstep(0.4, 0.85, rough)) 
 export function roadExtension(c: CrossSection, uniforms: HighwayUniforms, textures: RoadTextures): SurfaceExtension {
   return {
     key: 'highway-road',
+    ownLights: true,
     patch(shader) {
       bindHighway(shader, uniforms);
       shader.uniforms['uAsphaltAlbedo'] = { value: textures.asphaltAlbedo };
@@ -142,7 +150,7 @@ export function roadExtension(c: CrossSection, uniforms: HighwayUniforms, textur
       fragment = around(fragment, 'metalnessmap_fragment', 'roughnessFactor = rough;');
       fragment = around(fragment, 'normal_fragment_maps', '', 'normal = normalize(mat3(viewMatrix) * nsrAlongRoad(vec3(slope.x, 1.0, slope.y)));');
       fragment = around(fragment, 'emissivemap_fragment', light);
-      shader.fragmentShader = `varying vec2 vRoad;\nuniform sampler2D uAsphaltAlbedo;\nuniform sampler2D uAsphaltDetail;\n${NOISE}\n${lightCode(c)}\n${fragment}`;
+      shader.fragmentShader = `varying vec2 vRoad;\nuniform float uHwCamera;\nuniform sampler2D uAsphaltAlbedo;\nuniform sampler2D uAsphaltDetail;\n${NOISE}\n${lightCode(c)}\n${fragment}`;
     },
   };
 }

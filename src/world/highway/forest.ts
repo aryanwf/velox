@@ -6,9 +6,10 @@ import type { GameContext } from '../../core/types';
 import { Batch } from '../shared/batch';
 import { TREE_NAMES, TREES, type ConiferModels, type Tree, type TreeName } from '../shared/conifers';
 import { impostorMaterials, treeMaterials } from '../shared/conifers/materials';
+import { inTunnel, onRiver } from './landmarks';
 import { levelled, type Junction } from './ramps';
 import { VIEW, type CrossSection } from './section';
-import { groundHeight } from './terrain';
+import { groundHeight, type GroundAt } from './terrain';
 
 /** Metres from the paved edge to the nearest and the furthest tree. */
 const FIRST = 9.5;
@@ -25,7 +26,12 @@ const ROOM = [50, 200, 520] as const;
 const REFILL = 6;
 /** Metres ahead that show in the paint and glass of the car. */
 const PROBE_REACH = 170;
-const SHADE_REACH = 130;
+/** Metres to which trees throw a shadow, and to which a model does it instead of a flat card turned to the sun. */
+const SHADE_REACH = 210;
+const SOLID_SHADE = 45;
+/** Trees further than this from the centre line cannot reach the road with their shadow. */
+const SHADE_SIDE = 95;
+const SHADE_CARDS = 900;
 
 const KINDS: readonly (readonly [TreeName, number])[] = [
   ['spruce_tall', 0.28], ['spruce_mid', 0.3], ['spruce_slim', 0.22], ['fir_wide', 0.12], ['young', 0.06], ['snag', 0.02],
@@ -41,10 +47,10 @@ export interface PlantedTree extends Tree {
   readonly off: number;
 }
 
-/** Where trees stand on the whole lap, sorted by s. `clear` keeps them off bridges and noise walls. */
+/** Where trees stand on the whole lap, sorted by s. `clear` keeps them off bridges; `extra` are places away from the road. */
 export function plantForest(
   track: Track, c: CrossSection, junctions: readonly Junction[], rng: Rng, density: number,
-  clear: (s: number, side: -1 | 1, off: number) => boolean,
+  groundAt: GroundAt, clear: (s: number, side: -1 | 1, off: number) => boolean, extra: readonly { s: number; x: number; y: number }[] = [],
 ): PlantedTree[] {
   const trees: PlantedTree[] = [];
   const turn = (Math.PI * 2) / c.lap;
@@ -65,7 +71,9 @@ export function plantForest(
         const thick = smooth(0.12, 0.85, cover + smooth(40, 150, off) * 0.45);
         const chance = thick * (off < 16 ? 0.5 : 0.78);
         if (keep > chance || off > room || (off > 45 && keep > density * chance)) continue;
-        if ((level > 0 && off < 108) || !clear(at, side, off)) continue;
+        if ((level > 0 && off < 108) || onRiver(at, 12) || !clear(at, side, off)) continue;
+        // On the hill over the tunnel they begin beyond the mouth, and stand closer.
+        if (inTunnel(at, 40) && off < 15) continue;
         let left = kind;
         let type = KINDS[0]![0];
         for (const [name, share] of KINDS) {
@@ -75,11 +83,17 @@ export function plantForest(
         if (off < 18 && shade < 0.25) type = 'young';
         const tone = 0.8 + 0.3 * shade;
         trees.push({
-          off, type, s: at, x: edge + side * off, y: groundHeight(c.lap, at, side, off, level) - 0.25, yaw: yaw * Math.PI * 2,
+          off, type, s: at, x: edge + side * off, y: groundHeight(groundAt, at, side, off) - 0.25, yaw: yaw * Math.PI * 2,
           scale: 0.75 + 0.5 * size * size + 0.12 * smooth(20, 60, off), tint: new Color(tone * (0.96 + 0.08 * u), tone, tone * (0.98 + 0.06 * v)),
         });
       }
     }
+  }
+  for (const place of extra) {
+    const [kind, size, yaw, shade] = [rng.next(), rng.next(), rng.next(), rng.next()] as const;
+    const tone = 0.8 + 0.3 * shade;
+    // Counted as near the road, so that they are drawn from any distance: nothing stands in front of them.
+    trees.push({ ...place, off: 0, type: KINDS[Math.floor(kind * 4)]![0], yaw: yaw * Math.PI * 2, scale: 0.9 + 0.5 * size, tint: new Color(tone, tone, tone) });
   }
   return trees.sort((p, q) => p.s - q.s);
 }
@@ -100,6 +114,7 @@ export class Forest {
   private readonly starts: number[] = [];
   private readonly near: Batch[][];
   private readonly shade: Batch[] = [];
+  private readonly shadeCards: { readonly batch: Batch; readonly kinds: InstancedBufferAttribute } | null = null;
   private readonly levels: readonly [number, number, number];
   /** Render z and radius within which models stand in for the pictures. */
   private readonly clearing: IUniform<Vector2>;
@@ -125,7 +140,14 @@ export class Forest {
       return models.nodes.get(lods[Math.min(lod, lods.length - 1)]!.node)!;
     };
     this.near = TREE_NAMES.map((name) => ROOM.map((room, lod) => new Batch(ctx, geometry(name, lod), material, room, LAYER.DETAIL_NO_REFLECT)));
-    if (sun) this.shade = TREE_NAMES.map((name) => new Batch(ctx, geometry(name, 2), material, 260, LAYER.SHADOW_ONLY, depth));
+    if (sun) {
+      this.shade = TREE_NAMES.map((name) => new Batch(ctx, geometry(name, 2), material, 60, LAYER.SHADOW_ONLY, depth));
+      const cards = impostorMaterials(ctx, glow, models, sun);
+      const batch = new Batch(ctx, new PlaneGeometry(1, 1), cards.material, SHADE_CARDS, LAYER.SHADOW_ONLY, cards.depth ?? undefined);
+      const kinds = new InstancedBufferAttribute(new Float32Array(SHADE_CARDS * 2), 2);
+      batch.mesh.geometry.setAttribute('kind', kinds);
+      this.shadeCards = { batch, kinds };
+    }
 
     const matrix = new Matrix4();
     let from = 0;
@@ -188,9 +210,9 @@ export class Forest {
 
   /** Picks the models for the trees around this place. */
   private choose(centre: number): void {
-    const { ctx, lap, trees, levels, near, shade } = this;
+    const { ctx, lap, trees, levels, near, shade, shadeCards } = this;
     this.clearing.value.x = ctx.space.toZ(centre);
-    const all = [...near.flat(), ...shade];
+    const all = [...near.flat(), ...shade, ...(shadeCards ? [shadeCards.batch] : [])];
     for (const batch of all) batch.begin();
     const reach = shade.length > 0 ? Math.max(SHADE_REACH, levels[2]) : levels[2];
     const local = ((centre % lap) + lap) % lap;
@@ -208,9 +230,15 @@ export class Forest {
         const kind = TREE_NAMES.indexOf(tree.type);
         const z = ctx.space.toZ(centre + ahead);
         if (far < levels[2] && ahead > -26) near[kind]![far < levels[0] ? 0 : far < levels[1] ? 1 : 2]!.add(tree, z);
-        if (shade.length > 0 && far < SHADE_REACH) shade[kind]!.add(tree, z);
+        if (!shadeCards || far > SHADE_REACH || Math.abs(tree.x) > SHADE_SIDE) continue;
+        if (far < SOLID_SHADE) shade[kind]!.add(tree, z);
+        else {
+          const i = shadeCards.batch.add(tree, z, false);
+          if (i >= 0) shadeCards.kinds.setXY(i, kind, tree.yaw);
+        }
       }
     }
+    if (shadeCards) shadeCards.kinds.needsUpdate = true;
     for (const batch of all) batch.commit();
   }
 }

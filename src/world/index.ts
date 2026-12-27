@@ -34,6 +34,7 @@ interface PartSetup {
 const PARTS: Readonly<Record<KitName, PartSetup>> = {
   box: { max: 300, reach: 1000, reflect: true },
   strip: { max: 190, reach: 1000, reflect: true },
+  lightStrip: { max: 6, reach: 640, reflect: true },
   pipe: { max: 40, reach: 400, reflect: true },
   pipeBracket: { max: 4, reach: 64 },
   acUnit: { max: 90, reach: 256 },
@@ -71,12 +72,18 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   tunnelSection: { max: 8, reach: 1000, reflect: true },
   tunnelPortal: { max: 1, reach: 1000, reflect: true },
   laneSignal: { max: 1, reach: 512, reflect: true },
-  jetFan: { max: 1, reach: 256 },
+  exitDoor: { max: 1, reach: 512, reflect: true },
+  sosPoint: { max: 1, reach: 512, reflect: true },
+  jetFan: { max: 2, reach: 256 },
   parapet: { max: 32, reach: 384 },
   noiseWall: { max: 32, reach: 448, reflect: true },
   scaffold: { max: 48, reach: 256, reflect: true },
   fence: { max: 32, reach: 256 },
   container: { max: 40, reach: 384, reflect: true },
+  conveyor: { max: 1, reach: 640, reflect: true },
+  pipeRack: { max: 16, reach: 384, reflect: true },
+  gatehouse: { max: 4, reach: 384, reflect: true },
+  pallets: { max: 16, reach: 256 },
   silo: { max: 10, reach: 512, reflect: true },
   tank: { max: 5, reach: 512, reflect: true },
   chimney: { max: 2, reach: 1000 },
@@ -100,7 +107,7 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
 const PARKED_REACH = 256;
 const PEOPLE_REACH = 160;
 /** Parts that join up along the road, so they have to bend with it. */
-const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'strip', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence', 'scaffold', 'rumble', 'tyreWall', 'catchFence']);
+const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'strip', 'lightStrip', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence', 'scaffold', 'rumble', 'tyreWall', 'catchFence']);
 
 /** With about 60 pools, a new chunk is complete after 8 frames. */
 const POOLS_PER_FRAME = 8;
