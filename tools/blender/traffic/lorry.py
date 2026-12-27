@@ -1,5 +1,5 @@
 """Tractor of the articulated lorry: tall sleeper cab, side skirts, fifth wheel. It stands at the front end of the 16 m that
-lorry and trailer take up together; trailer.py hangs on the kingpin at y = PIVOT."""
+lorry and trailer take up together. PIVOT is the kingpin; the export makes it the origin (see SPECS in build.py)."""
 import math
 
 from common import Vehicle, above, both, nose, nose_line, side_line, sides

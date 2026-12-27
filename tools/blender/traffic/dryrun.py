@@ -219,7 +219,7 @@ def draw(path, vehicle, objects, spec):
             low = np.abs(v[:, 0]).min() if len(v) else 0
             kind = 'side' if np.ptp(v[:, 0]) > 5 or low > 0.2 and np.abs(v[:, 0]).max() > 5 else 'rear' if v[:, 1].min() < -8.9 else 'top' if v[:, 2].max() > 8.9 else None
             if kind:
-                half_ = v[:len(v) // 2]
+                half_ = v[:len(v) // 2] - np.array([0, vehicle.origin, 0])
                 pen.line([views[kind](p) for p in [*half_, half_[0]]], fill='#e08020')
     for x in (0, 1500):
         pen.line([(x, height - 6), (x + 1500, height - 6)], fill='black')
@@ -260,7 +260,7 @@ def main():
             wheel = kit.Parts()
             for y, track, r, w, design in vehicle.axles:
                 for side in (-1, 1):
-                    wheels.far_wheel(wheel, (side * track / 2, y, r), design, w, r, 1, side)
+                    wheels.far_wheel(wheel, (side * track / 2, y - vehicle.origin, r), design, w, r, 1, side)
             path = os.path.join(HERE, '..', '..', '..', 'shots', 'dryrun', f'{name}.png')
             draw(os.path.abspath(path), vehicle, [(ob, '#3a6ea5' if i < len(vehicle.shells) else '#888888') for i, ob in enumerate(objects)] + [(wheel.object(), '#b03030')], specs[name])
 

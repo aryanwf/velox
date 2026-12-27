@@ -48,7 +48,8 @@ SPECS = {
     'suv': dict(length=4.8, width=2.0, height=1.75, clearance=0.20, model=(0.35, 1.95), axles=((1.44, 1.68, 0.375, 0.255, 'suv'), (-1.4, 1.68, 0.375, 0.255, 'suv'))),
     'bus': dict(length=11, width=2.55, height=3.2, clearance=0.27, model=(0.40, 3.50), axles=((2.95, 2.14, 0.49, 0.29, 'heavy'), (-2.85, 1.88, 0.49, 0.60, 'dual'))),
     # Drawn as one: the lorry is the tractor at the front end of its 16 m, the trailer hangs on the pivot below.
-    'lorry': dict(length=16, width=2.55, height=4.0, clearance=0.28, model=(0.28, 4.0), axles=((6.55, 2.08, 0.50, 0.31, 'heavy'), (2.85, 1.86, 0.50, 0.58, 'dual'))),
+    # Both have their origin at the kingpin, 3.15 m ahead of the middle of the lorry.
+    'lorry': dict(origin=3.15, length=16, width=2.55, height=4.0, clearance=0.28, model=(0.28, 4.0), axles=((6.55, 2.08, 0.50, 0.31, 'heavy'), (2.85, 1.86, 0.50, 0.58, 'dual'))),
     'coach': dict(length=12, width=2.55, height=3.7, clearance=0.30, model=(0.30, 3.7), axles=((3.30, 2.10, 0.50, 0.30, 'heavy'), (-2.90, 1.86, 0.50, 0.58, 'dual'))),
     'pickup': dict(length=5.4, width=1.98, height=1.85, clearance=0.23, model=(0.23, 1.85), axles=((1.75, 1.68, 0.39, 0.265, 'suv'), (-1.65, 1.68, 0.39, 0.265, 'suv'))),
     # Not in TRAFFIC_SPECS. Origin on the road under the kingpin; it reaches 1.35 m ahead and 11.15 m back.
@@ -125,7 +126,7 @@ def main():
                     size = wheels_module.DESIGNS[design]
                     for side in (-1, 1):
                         ob = output.preview_object(m, paint, False, clay)
-                        ob.location, ob.scale = (side * track / 2, y, r), (w / size[1], r / size[0], r / size[0])
+                        ob.location, ob.scale = (side * track / 2, y - SPECS[name].get('origin', 0), r), (w / size[1], r / size[0], r / size[0])
                         ob.rotation_euler = (0.3, 0, 0 if side > 0 else 3.14159)
                         groups[f'{name}_0'].append(ob)
             for group, obs in groups.items():

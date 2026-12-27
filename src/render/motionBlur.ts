@@ -31,11 +31,10 @@ void main() {
   depth = min(depth, min(texture2D(tDepth, vUv + vec2(px.x, -px.y)).r, texture2D(tDepth, vUv - px).r));
   vec4 world = uUvToWorld * vec4(vUv, depth, 1.0);
   vec3 p = world.xyz / world.w;
-  float ahead = p.z - uBendZ;
-  vec3 before = p + uTravel;
-  // The street bends around the player, so the bend moves along as well.
-  float aheadBefore = ahead + uTravel.z;
-  before.x += uBend * (aheadBefore * aheadBefore - ahead * ahead);
+  // What is drawn turns with the road under the player, so earlier on everything was turned the other way.
+  float turned = -2.0 * uBend * uTravel.z;
+  vec2 around = vec2(p.x, p.z - uBendZ);
+  vec3 before = vec3(around.x * cos(turned) - around.y * sin(turned), p.y, uBendZ + around.x * sin(turned) + around.y * cos(turned)) + uTravel;
   float amount = 1.0;
   if (p.y > 0.06) {
     for (int i = 0; i < ${MAX_VEHICLES}; i++) {

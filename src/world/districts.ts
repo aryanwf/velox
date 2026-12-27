@@ -1,3 +1,6 @@
+import { CHUNK_LENGTH } from '../core/config';
+import type { Track } from '../core/track';
+
 /**
  * Which part of the city a chunk belongs to. The road itself never changes, so a district is made of
  * what stands around it. Tunnels hide the hard changes; industry fades into downtown plot by plot.
@@ -24,7 +27,8 @@ const CYCLE: readonly (readonly [DistrictKind, number])[] = [
 ];
 export const CYCLE_CHUNKS = CYCLE.reduce((sum, [, length]) => sum + length, 0);
 
-export function districtAt(index: number): District {
+export function districtAt(index: number, track?: Track): District {
+  if (track && track.id !== 'boulevard') return laidOut(index, track);
   // Behind the start line the canyon simply goes on.
   if (index < 0) return { kind: 'downtown', since: 0, left: CYCLE[0]![1] };
   let at = index % CYCLE_CHUNKS;
@@ -36,9 +40,20 @@ export function districtAt(index: number): District {
 }
 
 /** First and last chunk of the nearest stretch of one kind that touches the range, or null. */
-export function findStretch(kind: DistrictKind, from: number, to: number): readonly [number, number] | null {
+/** Districts as the track defines them. */
+function laidOut(index: number, track: Track): District {
+  const at = (i: number) => track.district((i + 0.5) * CHUNK_LENGTH);
+  const kind = at(index);
+  let since = 0;
+  let left = 0;
+  while (since < 40 && at(index - since - 1) === kind) since++;
+  while (left < 40 && at(index + left + 1) === kind) left++;
+  return { kind, since, left };
+}
+
+export function findStretch(kind: DistrictKind, from: number, to: number, track?: Track): readonly [number, number] | null {
   for (let i = from; i <= to; i++) {
-    const d = districtAt(i);
+    const d = districtAt(i, track);
     if (d.kind === kind) return [i - d.since, i + d.left];
   }
   return null;
