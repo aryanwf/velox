@@ -106,7 +106,9 @@ function raceResults(real: ResultsView): ResultsView {
     ...real,
     title: 'Opening night',
     place: { now: 3, of: 8 },
-    headline: { label: 'Race time', value: 268.914, unit: 'seconds', record: true },
+    headline: { label: 'Race time', value: 268.914, unit: 'seconds', record: false },
+    rewinds: 2,
+    nextDifficulty: 'ruthless',
     standings: entrants.map((e, i) => ({ ...e, seconds: i === 7 ? null : 264.02 + i * 2.447, bestLap: 86.9 + i * 0.41 })),
     figures: real.figures.slice(2, 3),
     rewards: [
@@ -161,9 +163,9 @@ export function mockView(real: UiView): UiView {
     events,
     tracks,
     difficulties: [
-      { id: 'calm', name: 'Calm', summary: '' },
-      { id: 'fast', name: 'Fast', summary: '' },
-      { id: 'ruthless', name: 'Ruthless', summary: '' },
+      { id: 'calm', name: 'Calm', summary: 'They leave you room.', rewinds: null },
+      { id: 'fast', name: 'Fast', summary: 'They leave you little room.', rewinds: 3 },
+      { id: 'ruthless', name: 'Ruthless', summary: 'They leave you none.', rewinds: 0 },
     ],
     get session() {
       if (!real.session || !sim) return real.session;
@@ -181,9 +183,9 @@ export function mockView(real: UiView): UiView {
         upgrades,
         tuning,
         cars: [
-          ...real.garage.cars.map((c) => ({ ...c, rating: 372 })),
-          { model: 'rally' as const, name: 'Halden R', summary: 'Light and nervous.', stats: base, rating: 388, price: 9800 },
-          { model: 'muscle' as const, name: 'Atlas 4', summary: 'Heavy, loud and very fast in a straight line.', stats: base, rating: 410, price: 14500 },
+          ...real.garage.cars.map((c) => ({ ...c, rating: 372, strength: 'Fast bends' })),
+          { model: 'rally' as const, name: 'Halden R', summary: 'Light and nervous.', strength: 'Best on snow', stats: base, rating: 388, price: 9800 },
+          { model: 'muscle' as const, name: 'Atlas 4', summary: 'Heavy, loud and very fast in a straight line.', strength: 'Straight lines', stats: base, rating: 410, price: 14500 },
         ],
       };
     },
