@@ -1,4 +1,4 @@
-import { ShaderChunk, Vector4, type IUniform } from 'three';
+import { ShaderChunk, Vector2, Vector4, type IUniform } from 'three';
 import type { SurfaceExtension } from '../../core/types';
 import { TUNNEL_LIGHT } from './landmarks';
 import { f } from './num';
@@ -15,6 +15,10 @@ export interface HighwayUniforms {
   /** Cars whose lamps light the road, the player first: offset, render z, brake 0..1, and 1 driving away or -1 towards us. */
   readonly uHwCars: IUniform<Vector4[]>;
   readonly uHwCarCount: IUniform<number>;
+  /** Distance within the lap of the speed camera whose line is painted on the road. */
+  readonly uHwCamera: IUniform<number>;
+  /** Speed camera that is flashing: render z, and 0..1. */
+  readonly uHwFlash: IUniform<Vector2>;
   /** 0 daylight .. 1 lamps on. */
   readonly uHwLamps: IUniform<number>;
 }
@@ -24,6 +28,8 @@ export const createUniforms = (): HighwayUniforms => ({
   uHwCars: { value: Array.from({ length: MAX_CARS }, () => new Vector4()) },
   uHwCarCount: { value: 0 },
   uHwLamps: { value: 1 },
+  uHwCamera: { value: -1000 },
+  uHwFlash: { value: new Vector2() },
 });
 
 export { f };
@@ -92,6 +98,7 @@ float hwStripe(float x, float period, float len, float w) {
 export const lightCode = (c: CrossSection) => /* glsl */ `
 uniform float uHwOrigin;
 uniform float uHwLamps;
+uniform vec2 uHwFlash;
 uniform vec4 uHwCars[${MAX_CARS}];
 uniform int uHwCarCount;
 
@@ -130,7 +137,14 @@ vec3 hwLamps(vec3 p, vec3 n, vec3 v, float shine, inout vec3 gloss) {
     hwHead(vec3(side - p.x, ${f(LAMP.height)} - p.y, verge), n, v, shine, HW_COOL, light, gloss);
   }
   gloss *= uHwLamps * (1.0 - inside);
-  return mix(light * uHwLamps * 260.0, hwTunnelLamps(lapS, n), inside);
+  light = light * uHwLamps * 260.0;
+  if (uHwFlash.y > 0.0) {
+    // The cameras hang in a row over our lanes; one light in their middle will do.
+    vec3 d = vec3(clamp(p.x, -7.2, 3.6) - p.x, 6.4 - p.y, uHwFlash.x - p.z);
+    float r2 = dot(d, d);
+    light += vec3(0.86, 0.93, 1.0) * uHwFlash.y * 420.0 * max(dot(n, d) / sqrt(r2), 0.0) / (r2 + 12.0);
+  }
+  return mix(light, hwTunnelLamps(lapS, n), inside);
 }
 
 /** Head and tail lamps of nearby cars on the road. */
