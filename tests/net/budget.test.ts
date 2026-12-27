@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { LIMITS, grant, newLedger, report, unitsOf, type Limits } from '../../server/budget';
+import { ROOM } from '../../server/room';
+
+const NOON = Date.UTC(2026, 11, 27, 12);
+const limits = (more: Partial<Limits> = {}): Limits => ({ ...LIMITS, ...more });
+const nothing = { messages: 0, connections: 0, alarms: 0 };
+
+describe('The daily budget', () => {
+  it('counts a connection twice, twenty messages once, and every call', () => {
+    expect(unitsOf({ connections: 3, messages: 400, alarms: 2 })).toBe(28);
+    const ledger = newLedger();
+    expect(grant(ledger, limits(), 'AAAAAA', NOON)).toBe(true);
+    report(ledger, limits(), 'AAAAAA', { connections: 2, messages: 2000, alarms: 1 }, false, NOON);
+    expect(ledger.units).toBe(1 + 1 + 105);
+  });
+
+  it('opens no new room past its units, and counts the one that asked', () => {
+    const ledger = newLedger();
+    report(ledger, limits(), 'AAAAAA', { ...nothing, messages: 2000 }, false, NOON);
+    expect(grant(ledger, limits({ newRoomUnits: 103 }), 'BBBBBB', NOON)).toBe(true);
+    expect(grant(ledger, limits({ newRoomUnits: 103 }), 'CCCCCC', NOON)).toBe(false);
+    expect(ledger.units).toBe(101 + 1 + 1 + 2);
+  });
+
+  it('says when running rooms have to stop', () => {
+    const ledger = newLedger();
+    const tight = limits({ shutdownUnits: 250 });
+    const messages = { ...nothing, messages: 2000 };
+    expect(report(ledger, tight, 'AAAAAA', messages, false, NOON)).toBe(false);
+    expect(report(ledger, tight, 'AAAAAA', messages, false, NOON)).toBe(false);
+    expect(report(ledger, tight, 'AAAAAA', messages, false, NOON)).toBe(true);
+  });
+
+  it('starts again at 00:00 UTC, with rooms that are still open still counted', () => {
+    const ledger = newLedger();
+    const midnight = Date.UTC(2026, 11, 28);
+    const tight = limits({ newRoomUnits: 100, openRooms: 2 });
+    expect(grant(ledger, tight, 'AAAAAA', midnight - 60_000)).toBe(true);
+    report(ledger, tight, 'AAAAAA', { ...nothing, messages: 2000 }, false, midnight - 1000);
+    expect(grant(ledger, tight, 'BBBBBB', midnight - 1)).toBe(false);
+    expect(grant(ledger, tight, 'BBBBBB', midnight)).toBe(true);
+    expect([ledger.units, ledger.rooms]).toEqual([1, 1]);
+    expect(grant(ledger, tight, 'CCCCCC', midnight)).toBe(false);
+  });
+
+  it('keeps only so many rooms open, and frees a place when one closes or its time is over', () => {
+    const ledger = newLedger();
+    const two = limits({ openRooms: 2 });
+    expect(grant(ledger, two, 'AAAAAA', NOON)).toBe(true);
+    expect(grant(ledger, two, 'BBBBBB', NOON + 1000)).toBe(true);
+    expect(grant(ledger, two, 'CCCCCC', NOON + 2000)).toBe(false);
+    report(ledger, two, 'AAAAAA', nothing, true, NOON + 3000);
+    expect(grant(ledger, two, 'CCCCCC', NOON + 4000)).toBe(true);
+    // A room that never says it has closed cannot outlive its lifetime.
+    const later = NOON + ROOM.lifetime + 120_000;
+    expect(grant(ledger, two, 'DDDDDD', later)).toBe(true);
+    expect(grant(ledger, two, 'EEEEEE', later)).toBe(true);
+    expect(Object.keys(ledger.open)).toEqual(['DDDDDD', 'EEEEEE']);
+  });
+
+  it('opens only so many rooms a day, and counts a room that asks twice once', () => {
+    const ledger = newLedger();
+    const few = limits({ roomsADay: 2 });
+    expect(grant(ledger, few, 'AAAAAA', NOON)).toBe(true);
+    expect(grant(ledger, few, 'AAAAAA', NOON)).toBe(true);
+    report(ledger, few, 'AAAAAA', nothing, true, NOON);
+    expect(grant(ledger, few, 'BBBBBB', NOON)).toBe(true);
+    report(ledger, few, 'BBBBBB', nothing, true, NOON);
+    expect(grant(ledger, few, 'CCCCCC', NOON)).toBe(false);
+  });
+});
