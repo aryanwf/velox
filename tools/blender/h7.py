@@ -68,7 +68,7 @@ def at_z(table, z):
 def top_at(x, z):
     """Height of the body's upper surface, from the middle out to the haunch."""
     x = abs(x)
-    line = [(at_z(xs, z), at_z(ys, z)) for xs, ys in COLS[:5]]
+    line = [(at_z(xs, z), at_z(ys, z)) for xs, ys in COLS[:6]]
     for (x0, y0), (x1, y1) in zip(line, line[1:]):
         if x <= x1:
             return y0 + (y1 - y0) * (x - x0) / max(1e-6, x1 - x0)
@@ -271,7 +271,7 @@ LAMP_IN, LAMP_OUT, LAMP_TOP = .436, .875, .752
 def lamp_low(x):
     """Lower edge of the upper arm: it closes to a point towards the middle of the car."""
     t = min(1, max(0, (x - LAMP_IN) / (.741 - LAMP_IN)))
-    return .745 - .055 * t ** .85
+    return .7495 - .0595 * t ** .85
 
 
 def lamp_in(y):
@@ -286,7 +286,7 @@ def build_tail(part):
     rows = ((.818, 0, 0), (.806, .012, .012), (.752, .026, .026), (.690, .034, .034), (.676, .044, .044), (.660, .048, .026),
             (.578, .058, .032), (.558, .064, .060), (.535, .066, .066), (.512, .052, .052), (.345, .046, .046), (.322, .062, .062), (.225, .015, .015))
     # The shut line of the lid rises from the middle to the point of each lamp.
-    shut = {0: .700, 1: .708, 2: .745, 3: lamp_low(.66 * .926), 4: .690, 5: .690, 6: .690}
+    shut = {0: .700, 1: .708, 2: .7495, 3: lamp_low(.66 * .926), 4: .690, 5: .690, 6: .690}
     grid = []
     for i, (y, out, recess) in enumerate(rows):
         row = []
@@ -391,9 +391,9 @@ HELD_CORNER = {}
 def build_wing(part):
     """The deck turns up into one wide, painted edge with a thin dark blade on top."""
     rows = []
-    for x, h in ((0, .062), (.28, .062), (.52, .058), (.70, .042), (.80, .020), (.84, .006)):
+    for x, h in ((0, .062), (.26, .062), (.48, .059), (.62, .046), (.71, .024), (.755, .004)):
         y, z = SHELL.end_height(1, x) - .003, tail_z(x)
-        rows.append([(x, top_at(x, z - .300) - .012, z - .300), (x, top_at(x, z - .200) + .002 + h * .10, z - .200), (x, y + .008 + h * .52, z - .090), (x, y + h, z + .012), (x, y + h * .84, z + .020), (x, y - .012, z - .004)])
+        rows.append([(x, top_at(x, z - .300) - .012, z - .300), (x, top_at(x, z - .200) - .004 + h * .20, z - .200), (x, y + h * .66, z - .090), (x, y + h, z + .012), (x, y + h * .84, z + .020), (x, y - .012, z - .004)])
     panels, _ = cage(rows, lambda i, j: "lip", crease_cols={3: .85, 4: .8, 0: 1, 5: 1}, level=2)
     c.flip_to(panels["lip"], (0, 1, 0))
     panel("decklip", panels["lip"], "primary", part, gap=0, thick=.010, edge=.002)
