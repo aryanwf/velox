@@ -1,10 +1,17 @@
 /** What a browser or a device lacks for the game. No imports: the loading screen needs this before anything else. */
 
-export function hasWebGL2(): boolean {
-  const gl = document.createElement('canvas').getContext('webgl2');
+/**
+ * The name the browser gives the graphics chip, '' when it gives none, or null when it cannot start that version of
+ * WebGL at all. Asked the way the game asks, so that a computer with two chips answers with the same one.
+ */
+export function webglRenderer(version: 'webgl2' | 'webgl'): string | null {
+  const gl = document.createElement('canvas').getContext(version, { powerPreference: 'high-performance' }) as WebGLRenderingContext | null;
+  if (gl === null) return null;
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   // Browsers allow only a few of these at once, and the game wants its own.
-  gl?.getExtension('WEBGL_lose_context')?.loseContext();
-  return gl !== null;
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return name;
 }
 
 /** A phone or a tablet with nothing but its screen to steer with. `matches` answers a media query. */
