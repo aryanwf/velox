@@ -12,3 +12,5 @@ Follow-up to #77, after feedback on the first version.
 **Wheels against the tyre physics of #75:** compared the drawn wheels with `PlayerState.wheels` in the running game at the hardest steering between 10 and 40 s. Steer (0.102 rad) and suspension travel (-29 to +33 mm) match, and all four turn the same way, about 1.05 rad per 1/120 s step at speed. The check used a temporary camera that is not in the repo.
 
 **Failure:** my script for one merge conflict overwrote a second one in the shader. The typecheck cannot see that; the first browser run did.
+
+**Slope and banking** (`src/vehicles/stance.ts`): the car stands on the road's plane, with roll, pitch and heave from the physics on top. The physics moves in that plane, and `WheelState.travel` already holds kerbs, bumps and ruts, so nothing else is added. Two unit tests cover the signs and that all four tyres stay within 2 cm of a banked climb. On screen a 6.7 % slope is hard to judge, because the camera tilts along.
