@@ -302,7 +302,8 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
 
     scored = session?.scored === true;
     hidden.score.set(!scored);
-    hidden.combo.set(!scored);
+    // A drift run has no traffic to miss, and its own combo needs the room.
+    hidden.combo.set(!scored || Boolean(session?.drift));
     if (session && scored) {
       points.set(Math.floor(sim.score));
       // Keeps the last combo while it fades out.

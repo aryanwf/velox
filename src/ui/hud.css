@@ -144,4 +144,5 @@
   .hud-prompt, .hud-bust { top: 38vh; }
   /* Beside the speed there is only room for the car. */
   .hud-state .map { position: fixed; right: var(--edge); top: calc(5vh + 262 * var(--u)); }
+  .hud:has(.drift:not([hidden])) .hud-state .map { top: calc(5vh + 370 * var(--u)); }
 }
