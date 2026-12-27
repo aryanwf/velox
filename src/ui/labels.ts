@@ -44,3 +44,12 @@ export function drivingHints(keys: KeyBindings, pad: PadBindings, onPad: boolean
         [[key('recover')], 'Reset car'],
       ];
 }
+
+/** For whoever has just switched to changing gear by hand. */
+export function gearHints(keys: KeyBindings, pad: PadBindings, onPad: boolean): readonly (readonly [readonly string[], string])[] {
+  const label = (action: 'shiftUp' | 'shiftDown') => (onPad ? padLabel(pad[action]) : keyLabel(keys[action][0]!));
+  return [
+    [[label('shiftUp')], 'Shift up when the gear turns yellow'],
+    [[label('shiftDown')], 'Shift down'],
+  ];
+}

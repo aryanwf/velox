@@ -1,5 +1,4 @@
 import { MAP_OFFERS, type MapOffer } from '../core/maps';
-import type { TimeOfDay, Weather } from '../core/settings';
 import { DEFAULT_TRACK, loadTrack, TRACKS } from '../core/tracks';
 import type { EventInfo, ModeInfo, TrackInfo, UiView } from '../core/ui';
 
@@ -15,8 +14,7 @@ export interface Plan {
   map: MapOffer | null;
   offer: Offer | null;
   difficultyId: string | null;
-  weather: Weather | null;
-  timeOfDay: TimeOfDay | null;
+  condition: string | null;
 }
 
 const OUTLINE_POINTS = 160;
@@ -47,6 +45,18 @@ export function currentTrackId(): string {
   return Object.hasOwn(TRACKS, asked) ? asked : DEFAULT_TRACK;
 }
 
+/** The map this page was loaded with, and the conditions it was loaded in: null when it offers none. */
+export function currentMap(): MapOffer | null {
+  const id = TRACKS[currentTrackId()]!.map;
+  return offered.find((m) => m.id === id) ?? null;
+}
+
+export function currentCondition(): string | null {
+  const conditions = currentMap()?.conditions ?? [];
+  const asked = new URLSearchParams(location.search).get('weather');
+  return (conditions.find((c) => c.id === asked) ?? conditions[0])?.id ?? null;
+}
+
 /** Routes of a map that exist. Gameplay may describe them itself; otherwise the track says it all. */
 export function routesOf(map: MapOffer, view: UiView): readonly TrackInfo[] {
   if (view.tracks) return view.tracks.filter((t) => (t.map ?? 'city') === map.id);
@@ -56,7 +66,7 @@ export function routesOf(map: MapOffer, view: UiView): readonly TrackInfo[] {
 /** For ?mock=1, which shows the maps that are still being built as well. */
 let offered = MAP_OFFERS;
 export function offerEveryMap(): void {
-  offered = MAP_OFFERS.map((m) => ({ ...m, shipped: true, weathers: ['clear', 'rain', 'storm'], times: ['dusk', 'night'] }));
+  offered = MAP_OFFERS.map((m) => ({ ...m, shipped: true, conditions: m.conditions.length > 0 ? m.conditions : [{ id: 'one', name: 'Rain' }, { id: 'two', name: 'Dawn' }] }));
 }
 
 /** Maps that are ready and have at least one route. */
