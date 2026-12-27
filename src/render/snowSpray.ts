@@ -22,6 +22,8 @@ uniform float uGroundY[${MAX_VEHICLES}];
 uniform vec2 uThrown[${MAX_VEHICLES}];
 uniform vec3 uSunDirection;
 uniform vec3 uSunColor;
+/** Light from the sky and from the snow all around. */
+uniform vec3 uAir;
 uniform samplerCube uStreetB;
 varying vec2 vCorner;
 varying vec3 vSky;
@@ -58,6 +60,7 @@ export class SnowSpray {
   private readonly materials: ShaderMaterial[];
   private readonly sunDirection: IUniform<Vector3> = { value: new Vector3(0, 1, 0) };
   private readonly sunColor: IUniform<Color> = { value: new Color(0) };
+  private readonly air: IUniform<Color> = { value: new Color(0) };
   private readonly ground: Ground = { snow: 0, water: 0, rubber: 0 };
 
   constructor(ctx: GameContext, particles: Particles, private readonly boxes: VehicleBoxes, street: StreetUniforms, private readonly sample: GroundSampler) {
@@ -75,7 +78,7 @@ export class SnowSpray {
     const { uTime, uPuddleMap } = ctx.uniforms;
     const uniforms = {
       uTime, uPuddleMap, uStreetB: street.uStreetB, uPlace: { value: boxes.place }, uBox: { value: boxes.size }, uWheels: { value: boxes.wheels },
-      uGroundY: { value: boxes.groundY }, uThrown: { value: this.thrown }, uSunDirection: this.sunDirection, uSunColor: this.sunColor,
+      uGroundY: { value: boxes.groundY }, uThrown: { value: this.thrown }, uSunDirection: this.sunDirection, uSunColor: this.sunColor, uAir: this.air,
     };
     const clumps = particles.add('snow-clumps', 1, this.geometries[0]!, {
       uniforms,
@@ -99,17 +102,17 @@ export class SnowSpray {
           vAlpha = 0.0;
           vAt = vec3(0.0);
           vLook = vec4(0.0);
-          if (grain.y * 0.98 + 0.01 > strength) return;
+          if (fract(grain.w * 57.0) * 0.98 + 0.01 > strength) return;
           float force = 0.55 + 0.45 * min(strength, 1.3);
           float pace = 0.35 + 0.65 * clamp(speed / 30.0, 0.0, 1.3);
           // Few are big. The big ones fly lower.
-          float size = 0.012 + 0.085 * pow(other, 4.0);
+          float size = 0.014 + 0.1 * other * other * other;
           float up = (1.0 + 3.0 * seed) * pace * force * (1.0 - 3.5 * size);
           float from = 0.08 + 0.22 * third;
           float lands = (up + sqrt(up * up + 19.62 * from)) / 9.81;
           float y = from + up * t - 4.905 * t * t;
-          // In the air it keeps some of the car's speed; on the ground it stays behind.
-          float back = speed * (0.3 + 0.25 * third) * min(t, lands);
+          // The tyre throws it forwards as well, so in the air it stays near the car; on the ground it falls behind.
+          float back = (1.5 + speed * (0.05 + 0.13 * third)) * min(t, lands);
           float across = side * (0.15 + 1.9 * fract(seed * 9.7) * fract(seed * 9.7)) * pace * force * min(t, lands + 0.1);
           if (t > lands) {
             float after = t - lands;
@@ -128,7 +131,7 @@ export class SnowSpray {
           view.xy += vCorner * shown;
           gl_Position = projectionMatrix * view;
           vAlpha = min(1.0, size * size / (shown * shown) * 1.6) * smoothstep(0.0, 0.03, t) * smoothstep(life, life * 0.85, t) * smoothstep(0.7, 1.6, -view.z);
-          vSky = 0.5 * (textureLod(uStreetB, vec3(0.0, 1.0, -0.2), 6.0).rgb + textureLod(uStreetB, vec3(side, 0.35, 0.2), 6.0).rgb);
+          vSky = max(uAir, 0.5 * (textureLod(uStreetB, vec3(0.0, 1.0, -0.2), 6.0).rgb + textureLod(uStreetB, vec3(side, 0.35, 0.2), 6.0).rgb));
           vAt = p;
           vSun = uSunColor;
           // Tumbling: the outline and the light on it turn together.
@@ -158,8 +161,8 @@ export class SnowSpray {
           float lit = max(dot(n, sun) * 0.75 + 0.25, 0.0);
           // Light comes through the thin rim when the sun stands behind it.
           float through = pow(max(-sun.z, 0.0), 2.0) * smoothstep(0.35, 1.0, r) * 0.9;
-          float up = 0.62 + 0.38 * dot(n, mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));
-          vec3 color = 0.9 * (vSky * up + vSun * sunlit() * (lit + through) * 0.318);
+          float up = 0.88 + 0.22 * dot(n, mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));
+          vec3 color = 0.9 * (vSky * up + vSun * sunlit() * (lit * 0.318 + through * 0.3 + 0.06));
           gl_FragColor = vec4(color, vAlpha * smoothstep(1.0, 0.85, r) * softness(0.03));
         }
       `,
@@ -193,7 +196,7 @@ export class SnowSpray {
           vec3 local = vec3(
             side * (wheels.x + (0.25 + 1.1 * seed) * slow * (0.4 + 0.6 * strength)),
             0.12 + (0.35 + 1.0 * other) * slow * (0.35 + 0.75 * strength) * (0.4 + 0.6 * pace) - 0.12 * t * t,
-            (other < 0.8 ? wheels.z : wheels.y) + 0.3 + speed * (0.45 * t + 0.25 * t * t)
+            (other < 0.8 ? wheels.z : wheels.y) + 0.3 + speed * (0.1 * t + 0.4 * t * t)
           );
           vec3 p = vec3(place.x, uGroundY[id], place.y) + turned(local, place);
           float radius = (0.14 + (0.4 + 0.55 * seed) * sqrt(age)) * (0.7 + 0.4 * strength);
@@ -207,12 +210,12 @@ export class SnowSpray {
           if (view.z > -0.5) return;
           gl_Position = projectionMatrix * view;
           vAlpha = min(strength, 1.2) * (0.25 + 0.75 * min(pace, 1.0)) * smoothstep(0.0, 0.08, age) * pow(1.0 - age, 1.4) * smoothstep(1.5, 4.5, far) * smoothstep(130.0, 70.0, far);
-          vSky = 0.5 * (textureLod(uStreetB, vec3(0.0, 1.0, -0.2), 6.0).rgb + textureLod(uStreetB, vec3(side, 0.35, 0.2), 6.0).rgb);
+          vSky = max(uAir, 0.5 * (textureLod(uStreetB, vec3(0.0, 1.0, -0.2), 6.0).rgb + textureLod(uStreetB, vec3(side, 0.35, 0.2), 6.0).rgb));
           vec3 sight = normalize(p - cameraPosition);
           // Fine snow scatters mostly forwards, so it lights up in front of the sun.
           float forward = pow(max(dot(sight, normalize(uSunDirection)), 0.0), 5.0);
           vAt = p;
-          vSun = uSunColor * (0.16 + 1.1 * forward);
+          vSun = uSunColor * (0.2 + 0.9 * forward);
           vLook = vec4(seed * 7.0, other * 5.0 - age * 0.1, 0.0, 0.0);
         }
       `,
@@ -228,7 +231,7 @@ export class SnowSpray {
           float wisp = texture2D(uPuddleMap, vCorner * 0.13 + vLook.xy).r * 0.6 + texture2D(uPuddleMap, vCorner * 0.37 - vLook.yx).r * 0.4;
           float shape = rim * rim * smoothstep(0.18, 0.7, wisp + 0.35 * rim);
           // The thin edge of a cloud passes more light than its middle.
-          gl_FragColor = vec4(0.9 * (vSky * 0.9 + vSun * sunlit() * (1.25 - 0.5 * rim)), min(0.75 * shape * vAlpha, 0.8) * softness(0.4));
+          gl_FragColor = vec4(0.9 * (vSky * 0.9 + vSun * sunlit() * (1.25 - 0.5 * rim)), min(1.5 * shape * vAlpha, 0.85) * softness(0.4));
         }
       `,
     });
@@ -267,7 +270,7 @@ export class SnowSpray {
             load = Math.min(1, Math.max(front.load, rear.load));
           }
         }
-        const amount = loose * load * (0.55 * Math.min(1, Math.abs(state.speed) / 24) + 0.85 * slip);
+        const amount = loose * load * (0.75 * Math.min(1, Math.abs(state.speed) / 24) + 0.85 * slip);
         if (side < 0) at.x = amount;
         else at.y = amount;
         any ||= amount > 0.02;
@@ -278,6 +281,7 @@ export class SnowSpray {
     if (environment) {
       this.sunDirection.value.copy(environment.sun.direction);
       this.sunColor.value.copy(environment.sun.color).multiplyScalar(environment.sun.intensity);
+      this.air.value.copy(environment.fog.color);
     } else this.sunColor.value.setRGB(0, 0, 0);
   }
 }

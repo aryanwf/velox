@@ -67,7 +67,9 @@ export function createTyreSmoke(
         gl_Position = projectionMatrix * view;
         vWisp = vec2(fract(born.w * 3.7), fract(born.w * 5.3) - 0.07 * t);
         vec3 above = textureLod(uStreetB, vec3(0.0, 1.0, -0.4), 5.0).rgb + textureLod(uStreetB, vec3(0.4, 0.4, -1.0), 5.0).rgb;
-        vLight = min(above, vec3(3.0)) * 0.5 + vec3(0.035);
+        vLight = min(above, vec3(3.0)) * 0.62 + vec3(0.035);
+        // Smoke is white: it evens out the colour of what lights it.
+        vLight = mix(vLight, vec3(dot(vLight, vec3(0.3, 0.55, 0.15))), 0.65);
         vAlpha = drift.w * smoothstep(0.0, 0.06, age) * pow(1.0 - age, 1.6) * smoothstep(0.8, 2.6, -view.z);
       }
     `,
@@ -83,7 +85,7 @@ export function createTyreSmoke(
         // Thin at the rim, or a few puffs on their own look like discs.
         float rim = max(1.0 - r, 0.0);
         float shape = 1.4 * rim * rim * smoothstep(0.0, 0.8, wisp + 0.3 * rim);
-        gl_FragColor = vec4(vLight, 0.5 * shape * vAlpha * softness(0.4));
+        gl_FragColor = vec4(vLight, min(1.1 * shape * vAlpha, 0.8) * softness(0.4));
       }
     `,
   });
