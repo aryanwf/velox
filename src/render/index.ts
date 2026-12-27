@@ -191,7 +191,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       probe = new StreetProbe(renderer, ctx, road);
       moveRain = createRain(ctx, particles);
       moveSplashes = createSplashes(ctx, particles);
-      moveSpray = createSpray(ctx, particles, boxes);
+      moveSpray = createSpray(ctx, particles, boxes, road);
       setSky = createSky(ctx);
     },
 
