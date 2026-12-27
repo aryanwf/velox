@@ -111,7 +111,10 @@ export class Speaker<T extends { readonly context: Context }> {
       const made = this.build();
       this.current = made;
       made.context.addEventListener('error', () => {
-        if (this.current === made) this.broken = true;
+        if (this.current !== made) return;
+        this.broken = true;
+        // It has to prove itself again before it gets another second chance.
+        this.healthy = 0;
       });
       // Until the first key it stays silent, also in browsers that would let it play.
       const { context } = made;

@@ -108,7 +108,7 @@ describe('Speaker', () => {
   it('gives the same context a second chance first', async () => {
     const { device, speaker, made, run } = setup();
     speaker.wake();
-    await run(1);
+    await run(5);
     made[0]!.fail();
     expect(await run(2)).toBe(true);
     expect(device.opened).toBe(1);
