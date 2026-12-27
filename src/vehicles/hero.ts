@@ -1,9 +1,9 @@
-import { Color, Group, Vector3, type IUniform, type Matrix4 } from 'three';
+import { Color, Group, Vector3, type IUniform, type Matrix4, type Object3D } from 'three';
 import { trackPoint } from '../core/track';
 import type { AttachPoint, GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
 import { PLAYER_ATTACH } from '../core/vehicleSpecs';
-import { builtModel, fitCar, perModel, snowAfter, tailOf, type BuiltModel, type FittedCar } from './carModels';
+import { builtModel, fitCar, snowAfter, tailOf, type BuiltModel, type FittedCar } from './carModels';
 import { createContactShadow } from './contactShadow';
 import { createDecalAtlas } from './heroDecals';
 import { createHeroMaterials } from './heroMaterial';
@@ -15,7 +15,11 @@ export interface Hero {
   readonly studio: IUniform<number>;
   readonly carInverse: IUniform<Matrix4>;
   readonly config: VehicleConfig;
+  /** While the model of another car is still missing, the car shown stays as it is. */
   applyConfig(config: VehicleConfig): void;
+  has(id: BuiltModel): boolean;
+  /** Adds a loaded model, and shows it if it was asked for. */
+  addModel(id: BuiltModel, model: Object3D): void;
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
   /** Overrides the snow on the car, 0..1, for screenshots. Null lets it build up with the distance driven on snow. */
   setSnow(amount: number | null): void;
@@ -23,32 +27,48 @@ export interface Hero {
   update(player: PlayerState, x: number, z: number, yaw: number, s: number, time: number): void;
 }
 
-/** The player's car. All models share one set of materials; only the chosen one is visible. */
-export function createHero(ctx: GameContext): Hero {
+/** The player's car. All models share one set of materials; only the chosen one is visible. `request` is asked for models that are missing. */
+export function createHero(ctx: GameContext, first: BuiltModel, model: Object3D, request: (id: BuiltModel) => void): Hero {
   const group = new Group();
   group.name = 'hero';
   const atlas = createDecalAtlas();
   const materials = createHeroMaterials(ctx, atlas.texture);
   const road = trackPoint();
-  const cars: Record<BuiltModel, FittedCar> = perModel((id) => fitCar(id, materials));
-  for (const car of Object.values(cars)) group.add(car.group);
-  let car = cars.h7;
-  let attach = PLAYER_ATTACH.h7;
-
-  // Only for the showroom: on the street, render draws the shade under every car.
-  const shadows = perModel((id) => createContactShadow(ctx, cars[id].spec));
-  group.add(...Object.values(shadows));
+  const cars: Partial<Record<BuiltModel, FittedCar>> = {};
+  const shadows: Partial<Record<BuiltModel, Object3D>> = {};
+  const fit = (id: BuiltModel, from: Object3D): FittedCar => {
+    const fitted = fitCar(id, from, materials);
+    fitted.group.visible = false;
+    // Only for the showroom: on the street, render draws the shade under every car.
+    const shadow = createContactShadow(ctx, fitted.spec);
+    shadow.visible = false;
+    group.add(fitted.group, shadow);
+    cars[id] = fitted;
+    shadows[id] = shadow;
+    return fitted;
+  };
+  let car = fit(first, model);
+  let attach = PLAYER_ATTACH[first];
 
   // Red light on the road and on whatever is behind, only while braking.
   const wash = ctx.lights.add({
     kind: 'vehicle', position: new Vector3(), color: new Color(), intensity: 0, range: 14, volumetric: 0, priority: 50, enabled: true,
   });
 
-  let config = defaultVehicleConfig();
+  let config = defaultVehicleConfig(first);
+  /** Asked for, but its model is on the way. */
+  let waiting: VehicleConfig | null = null;
   const applyConfig = (next: VehicleConfig) => {
+    const id = builtModel(next.model);
+    const fitted = cars[id];
+    if (!fitted) {
+      waiting = structuredClone(next);
+      request(id);
+      return;
+    }
+    waiting = null;
     config = structuredClone(next);
-    const id = builtModel(config.model);
-    car = cars[id];
+    car = fitted;
     attach = PLAYER_ATTACH[id];
     for (const [key, { group: body }] of Object.entries(cars)) body.visible = key === id;
     materials.apply(config);
@@ -71,6 +91,11 @@ export function createHero(ctx: GameContext): Hero {
       return config;
     },
     applyConfig,
+    has: (id) => cars[id] !== undefined,
+    addModel(id, loaded) {
+      if (!cars[id]) fit(id, loaded);
+      if (waiting && builtModel(waiting.model) === id) applyConfig(waiting);
+    },
     attachPoint(name, out) {
       return out.fromArray(attach[name]).applyQuaternion(group.quaternion).add(group.position);
     },

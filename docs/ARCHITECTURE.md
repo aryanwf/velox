@@ -20,7 +20,7 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/world/`, except the map folders below | City | `createWorld(ctx): WorldModule` |
 | `src/world/highway/` | Highway | the same |
 | `src/world/snow/` | Snow | the same |
-| `src/vehicles/` | Vehicles | `createVehicles(ctx): VehiclesModule` |
+| `src/vehicles/` | Vehicles | `createVehicles(ctx, savedCar): Promise<VehiclesModule>` |
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
 | `src/game/` | Gameplay | `createGame(ctx): GameModule` |
 | `src/ui/` | UI | `createUi(ctx, root, game.ui, vehicles, preferences): UiModule`: HUD, menus, garage, settings |

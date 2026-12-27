@@ -23,7 +23,7 @@ import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type RivalState } from '../core/types';
 import type { VehicleConfig } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
-import { builtModel, flapSwing, flapPlace, perModel, snowAfter, tailOf, type BuiltModel } from './carModels';
+import { builtModel, flapSwing, flapPlace, snowAfter, tailOf, type BuiltModel } from './carModels';
 import { drawDecals } from './heroDecals';
 import { createRivalMaterials, FLEET, liveryIndex, paintZones, type RivalMaterials } from './heroMaterial';
 
@@ -117,11 +117,17 @@ class Batch {
 const STILL = [0, 0, 0] as const;
 const NO_WHEEL = [0, 0, 0, 0] as const;
 
+export interface Rivals {
+  update(frame: FrameInfo): void;
+  has(id: BuiltModel): boolean;
+  addModel(id: BuiltModel, model: Object3D): void;
+}
+
 /**
  * Up to MAX_RIVALS cars like the player's, each with its own paint, wear, number and moving wheels, in a few draw calls.
  * All that differs from car to car is in one small texture (`fleet`), a row per car; see FLEET in heroMaterial.ts.
  */
-export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltModel, Object3D>>): (frame: FrameInfo) => void {
+export function createRivals(ctx: GameContext, first: BuiltModel, firstModel: Object3D): Rivals {
   const data = new Float32Array(FLEET.width * MAX_RIVALS * 4);
   const fleet = new DataTexture(data, FLEET.width, MAX_RIVALS, RGBAFormat, FloatType);
   const canvas = document.createElement('canvas');
@@ -134,7 +140,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   atlas.anisotropy = 4;
   const materials: RivalMaterials = createRivalMaterials(ctx, fleet, atlas, [COLUMNS, ROWS]);
 
-  const fleetOf = (id: BuiltModel) => {
+  const fleetOf = (id: BuiltModel, model: Object3D) => {
     const batches = {} as Record<Level | 'mirror' | 'ghost' | 'ghostDepth', Record<string, Batch>>;
     for (const [place, level, layer] of [
       ['mid', 'mid', LAYER.DETAIL_NO_REFLECT],
@@ -144,7 +150,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
       ['ghost', 'mid', LAYER.DETAIL_NO_REFLECT],
     ] as const) {
       batches[place] = {};
-      for (const [key, geometry] of Object.entries(pieces(id, models[id], level))) {
+      for (const [key, geometry] of Object.entries(pieces(id, model, level))) {
         if (place !== 'mid' && place !== 'far' && (key === 'glass' || key === 'decals')) continue;
         const material = place === 'ghost' || place === 'ghostDepth' ? materials[place] : key === 'glass' ? materials.glass : key === 'decals' ? materials.decals : level === 'far' ? materials.light : materials.body;
         const batch = new Batch(geometry, material, /^(wheel|caliper|flap)/.test(key) ? MAX_RIVALS * 2 : MAX_RIVALS, `rivals-${id}-${place}-${key}`);
@@ -158,8 +164,16 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     }
     return batches;
   };
-  const fleets = perModel(fleetOf);
-  const all = Object.values(fleets).flatMap((batches) => Object.values(batches).flatMap((group) => Object.values(group)));
+  // One fleet from the start, so that the shaders are built with all others and not at the start of a race.
+  const fleets: Partial<Record<BuiltModel, ReturnType<typeof fleetOf>>> = {};
+  const all: Batch[] = [];
+  const addModel = (id: BuiltModel, model: Object3D) => {
+    if (fleets[id]) return;
+    const batches = fleetOf(id, model);
+    fleets[id] = batches;
+    all.push(...Object.values(batches).flatMap((group) => Object.values(group)));
+  };
+  addModel(first, firstModel);
 
   const shown: (VehicleConfig | null)[] = Array.from({ length: MAX_RIVALS }, () => null);
   const color = new Color();
@@ -194,8 +208,10 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   const euler = new Euler();
 
   function add(rival: RivalState, car: number, alpha: number, playerS: number, playerX: number, time: number): void {
-    const id = builtModel(rival.config.model);
-    const batches = fleets[id];
+    // The start waits for the models; this is for one that could not be loaded.
+    const asked = builtModel(rival.config.model);
+    const id = fleets[asked] ? asked : first;
+    const batches = fleets[id]!;
     dress(car, rival.config);
     const { s, x, yaw } = lerpState(rival, alpha);
     // The shared vertex shader lays this along the track and tilts it with the road ('vehicle' placement).
@@ -224,7 +240,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     put(car, FLEET.lights + 2, heat, ctx.track.map === 'snow' ? snowAfter(s - started) : 0, liveryIndex(rival.config), rival.kind === 'ghost' ? Math.min(1, Math.max(0.12, (Math.abs(s - playerS) - 3) / 9)) : 1);
   }
 
-  return ({ sim, alpha, time }) => {
+  const update = ({ sim, alpha, time }: FrameInfo) => {
     for (const batch of all) batch.mesh.count = 0;
     const player = lerpState(sim.player, alpha);
     const count = Math.min(MAX_RIVALS, sim.rivals.length);
@@ -233,4 +249,5 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     for (const batch of all) batch.finish();
     if (count > 0) fleet.needsUpdate = true;
   };
+  return { update, addModel, has: (id) => fleets[id] !== undefined };
 }

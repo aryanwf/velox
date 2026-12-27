@@ -18,7 +18,7 @@ import { WetnessField } from './core/wetness';
 import { createGame } from './game';
 import { createRender, QUALITY_PRESETS } from './render';
 import { createUi } from './ui';
-import { createVehicles } from './vehicles';
+import { createVehicles, preloadCar } from './vehicles';
 
 const errors = captureErrors();
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -61,18 +61,21 @@ const MAPS: Partial<Record<MapId, () => Promise<{ createWorld(ctx: GameContext):
   snow: () => import('./world/snow'),
   highway: () => import('./world/highway'),
 };
+const game = createGame(ctx);
+// Scripted runs show the car of the address, or the first one, whatever has been saved.
+const firstCar = params.t !== null || params.autodrive ? 'h7' : game.ui.view.garage.config.model;
+preloadCar(firstCar);
 await loading.step('Building the road', 0.58);
 const { createWorld } = await (MAPS[track.map] ?? MAPS.city!)();
 const world = createWorld(ctx);
 render.setEnvironment(world.environment ?? null);
 if (world.drawDistance !== undefined) ctx.camera.far = world.drawDistance + 200;
 await loading.step('Fuelling the car', 0.68);
-const vehicles = createVehicles(ctx);
+const vehicles = await createVehicles(ctx, firstCar);
 vehicles.setParked(world.parked);
 if (world.oncoming) vehicles.setOncoming(world.oncoming);
 render.setParked(world.parked);
 render.setPlayerModel(() => vehicles.config.model);
-const game = createGame(ctx);
 const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences);
 const clock = new FixedClock((dt) => game.step(dt, vehicles.garage.active));
 
@@ -146,7 +149,8 @@ function loop(now: number): void {
     return;
   }
   if (elapsed > 0) fps += (1 / elapsed - fps) * (fps === 0 ? 1 : 0.05);
-  clock.advance(elapsed);
+  // A race does not move until its cars are there.
+  if (!vehicles.waitingFor(game.sim)) clock.advance(elapsed);
   drawFrame();
 }
 
@@ -196,3 +200,5 @@ await loading.step('Ready', 1);
 lastReal = performance.now();
 ready = true;
 requestAnimationFrame(loop);
+// Not at once: the first pictures still have shaders and textures to get ready.
+if (params.t === null) setTimeout(() => void vehicles.loadRest(), 3000);

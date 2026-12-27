@@ -34,10 +34,36 @@ export function flapSwing(speed: number, time: number, seed: number): number {
 }
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const load = async (url: string): Promise<Object3D> => (await loader.loadAsync(url)).scene;
-// Loaded before createVehicles runs, so a frozen screenshot never misses a car.
-const [h7, hatch, muscle, rally] = await Promise.all([load(h7Url), load(hatchUrl), load(muscleUrl), load(rallyUrl)]);
-export const CAR_MODELS: Readonly<Record<BuiltModel, Object3D>> = { h7, hatch, muscle, rally };
+const FILES: Readonly<Record<BuiltModel, string>> = { h7: h7Url, hatch: hatchUrl, muscle: muscleUrl, rally: rallyUrl };
+
+const files = new Map<BuiltModel, Promise<ArrayBuffer>>();
+const models = new Map<BuiltModel, Promise<Object3D>>();
+
+/** Forgets a failed attempt, so that the next one tries again. */
+function once<T>(store: Map<BuiltModel, Promise<T>>, id: BuiltModel, start: () => Promise<T>): Promise<T> {
+  let made = store.get(id);
+  if (!made) {
+    made = start();
+    store.set(id, made);
+    made.catch(() => store.delete(id));
+  }
+  return made;
+}
+
+/** Downloads a car without unpacking it. Unpacking keeps the page busy, so while driving only this may run. */
+export const fetchCar = (id: BuiltModel): Promise<ArrayBuffer> =>
+  once(files, id, async () => {
+    const response = await fetch(FILES[id]);
+    if (!response.ok) throw new Error(`The model of ${id} could not be loaded: ${response.status}`);
+    return response.arrayBuffer();
+  });
+
+export const loadCar = (id: BuiltModel): Promise<Object3D> =>
+  once(models, id, async () => {
+    const { scene } = await loader.parseAsync(await fetchCar(id), '');
+    files.delete(id);
+    return scene;
+  });
 
 /** One corner: the hub steers and rides up and down, the spinner turns, the caliper does not. */
 interface Corner {
@@ -67,9 +93,8 @@ export interface FittedCar {
   move(player: PlayerState, s: number, time: number): number;
 }
 
-/** Takes the meshes out of the loaded model, so it can be called once per model. */
-export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
-  const model = CAR_MODELS[id];
+/** Leaves the loaded model as it is: the rivals are built from it as well. */
+export function fitCar(id: BuiltModel, model: Object3D, materials: CarMaterials): FittedCar {
   const spec = PLAYER_SPECS[id];
   const group = new Group();
   group.name = `car-${id}`;
@@ -103,8 +128,10 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
   steering.add(column);
   group.add(steering);
 
-  for (const node of [...model.children]) {
-    if (!(node instanceof Mesh)) continue;
+  for (const original of model.children) {
+    if (!(original instanceof Mesh)) continue;
+    // Shares the geometry.
+    const node: Mesh = original.clone();
     const [, level, base] = LEVEL.exec(node.name) ?? [];
     // The player's car needs no middle level: it is for rivals.
     if (level === 'mid') continue;

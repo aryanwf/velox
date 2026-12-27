@@ -409,7 +409,11 @@ export interface VehiclesModule {
   readonly hero: Object3D;
   /** The config now shown. Change it with applyConfig, not in place. */
   readonly config: VehicleConfig;
-  /** Restyles the hero at once: cheap enough to call while a colour slider moves. */
+  /** Whether the models of these rivals are still on the way. Asks for them, so call it every frame before a race moves on. */
+  waitingFor(sim: SimState): boolean;
+  /** Loads the cars that nobody has needed yet, quietly. Call it once the first picture is up. */
+  loadRest(): Promise<void>;
+  /** Restyles the hero at once, or as soon as its model is loaded: cheap enough to call while a colour slider moves. */
   applyConfig(config: VehicleConfig): void;
   /** Render-space position of a point on the hero as of the last update, without the road bend. Returns `out`. */
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
