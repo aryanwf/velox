@@ -57,8 +57,8 @@ export class TyreTracks {
     this.drive(-1, sim.player, playerSpec, alpha, (i) => slipOf(sim.player.wheels[i]));
     for (const car of sim.traffic) {
       const away = car.s - sim.player.s;
-      // Traffic has no wheels of its own yet: only a full stop locks them.
-      if (away > -24 && away < AHEAD - 6) this.drive(car.id, car, TRAFFIC_SPECS[car.type]!, alpha, () => (car.brake > 0.9 ? 0.7 : 0));
+      // Traffic has no wheels of its own: only a full stop marks the road, and faintly, because its brakes never quite lock.
+      if (away > -24 && away < AHEAD - 6) this.drive(car.id, car, TRAFFIC_SPECS[car.type]!, alpha, () => (car.brake > 0.9 ? 0.42 : 0));
       else this.last.delete(car.id);
     }
     for (const car of sim.rivals) {
