@@ -115,7 +115,11 @@ export interface SurfaceSample {
   kind: SurfaceKind;
 }
 
-/** What a map lays on top of the route, such as snow banks. Set by the map while it loads; without one the ground is plain. */
+/**
+ * What a map lays on top of the route, such as snow banks. Set by the map while it loads; without one the ground is plain.
+ * `s` arrives as driven: on a circuit the map has to call track.wrap(s). Tracks are kept, so a map that unloads without
+ * a new page sets track.relief back to null.
+ */
 export interface Relief {
   /** Metres that a wheel stands above the road at the same s. 0 on the road itself. */
   height(s: number, x: number): number;
