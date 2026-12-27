@@ -61,7 +61,7 @@
 .gear[data-shift] { background: var(--yellow); color: var(--ink); text-shadow: none; }
 
 .lamps { position: absolute; top: calc(100% + 20 * var(--u)); display: flex; gap: var(--s3); font-size: calc(17 * var(--u)); font-weight: 700; line-height: 1; }
-.lamp { opacity: 0.5; }
+.lamp { opacity: 0.68; }
 .lamp[data-on] { opacity: 1; color: var(--yellow); }
 
 /* Upper left */
@@ -101,6 +101,8 @@
 .map .track-map { display: block; width: calc(210 * var(--u)); height: calc(210 * var(--u)); margin: calc(-16 * var(--u)); }
 
 .track-map { overflow: visible; }
+.track-map .edge { fill: none; stroke: rgb(4 6 8 / 0.7); stroke-width: 6; stroke-linejoin: round; }
+.hud .track-map .road { stroke: #d5d9db; }
 .track-map .road { fill: none; stroke: #8b9094; stroke-width: 2.6; stroke-linejoin: round; }
 .track-map .start { stroke: #fff; stroke-width: 1.8; }
 .track-map circle { stroke: var(--ink); stroke-width: 1.4; }
