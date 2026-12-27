@@ -7,7 +7,7 @@ import { Drivetrain, type Wheels } from './drivetrain';
 import { H7 } from './cars';
 import { mixGround, type CompoundId, type Patch } from './ground';
 import type { CarSpec } from './spec';
-import { Tyre } from './tyre';
+import { Tyre, WORKING_HEAT } from './tyre';
 
 const G = 9.81;
 /** Wheels, suspension and drivetrain run this many times per simulation step: 480 Hz. */
@@ -197,7 +197,7 @@ export class Car implements Body {
         const along = vf * cd + vr * sd;
         const across = vr * cd - vf * sd;
         const t = this.tyres[i]!;
-        const friction = grounds[i]!.friction * t.condition * TUNING.grip * (front ? tyre.front : tyre.rear * TUNING.rearGrip);
+        const friction = grounds[i]!.friction * t.condition(WORKING_HEAT[this.compound]) * TUNING.grip * (front ? tyre.front : tyre.rear * TUNING.rearGrip);
         t.update(h, tyre, along, across, omega[i]! * radius[front ? 0 : 1], this.load[i]!, rest[front ? 0 : 1], friction, grounds[i]!);
         const rolling = (tyre.rolling + grounds[i]!.drag) * this.load[i]! * clamp(along, -1, 1);
         const tf = t.forward - rolling;

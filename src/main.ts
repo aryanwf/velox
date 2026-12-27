@@ -158,7 +158,8 @@ window.addEventListener('resize', resize);
 canvas.addEventListener('webglcontextlost', () => console.error('WebGL context lost'));
 ctx.bus.on('stage:changed', () => (dirty = true));
 
-window.__game = {
+// For screenshots and checks; the finished game has no such door.
+if (import.meta.env.DEV) window.__game = {
   get state() {
     return state();
   },

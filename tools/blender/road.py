@@ -176,6 +176,10 @@ def rims(option, end, radius, width, rim, stock="paired"):
         lathe_x("dish", [(rim - .004, h * .80), (rim - .010, h * .77), (rim - .016, h * .56), (rim - .030, h * .53), (rim - .033, h * .40)], (0, 0, 0), "steel", part, segments=72)
         spokes(part, rim - .018, width * .62, 5, h * .40, w0=.070, w1=.052, thick=.032)
         hub(part, h * .40, zone="steel")
+    elif option == "stock" and stock == "fine":  # ten slim blades out to the edge, for a large rim
+        rim_blank(part, rim, width, lip=.008)
+        spokes(part, rim, width, 10, h * .46, w0=.030, w1=.020, thick=.026, dish=.4)
+        hub(part, h * .46)
     elif option == "stock":  # ten thin spokes in five pairs
         rim_blank(part, rim, width)
         spokes(part, rim, width, 5, h * .42, twin=.040, w0=.030, w1=.022)

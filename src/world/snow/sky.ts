@@ -38,8 +38,11 @@ export async function loadSky(): Promise<Texture> {
 /** Colour that snow all around throws back up. */
 const FROM_BELOW = [0.2, 0.235, 0.31] as const;
 
-/** The sky as light for every material: a small panorama with the sun straight ahead (-Z). */
-export function skyLight(picture: Texture): Texture {
+/** Light from a closed cover of cloud: grey, from everywhere. */
+const OVERCAST = [0.52, 0.56, 0.62] as const;
+
+/** The sky as light for every material: a small panorama with the sun straight ahead (-Z). `cloud` 0..1 covers it. */
+export function skyLight(picture: Texture, cloud = 0): Texture {
   const w = 256;
   const h = 128;
   const canvas = document.createElement('canvas');
@@ -59,6 +62,7 @@ export function skyLight(picture: Texture): Texture {
         if (y >= h / 2) {
           const v = (pixels[((h - 1 - y) * w + column) * 4 + c]! / 255) ** 2;
           value = v / Math.max(1.004 - v, 0.004);
+          value += (OVERCAST[c]! - value) * cloud;
         }
         data[(y * w + x) * 4 + c] = DataUtils.toHalfFloat(value);
       }
@@ -83,6 +87,8 @@ export interface SkyUniforms {
   readonly uSkyLight: IUniform<Color>;
   /** 0 evening .. 1 night with stars and a moon in place of the sun. */
   readonly uDark: IUniform<number>;
+  /** 1 when cloud covers all of it. */
+  readonly uCloud: IUniform<number>;
 }
 
 const SKY_GLSL = /* glsl */ `
@@ -119,6 +125,7 @@ const DOME_FRAGMENT = /* glsl */ `
 ${SKY_GLSL}
 uniform vec3 uSunLight;
 uniform float uDark;
+uniform float uCloud;
 varying vec3 vDirection;
 
 /** Stars stay with the sky as the road turns, so they are measured from the moon. */
@@ -141,6 +148,9 @@ void main() {
   float bright = max(c.r, max(c.g, c.b));
   float held = bright < 0.45 ? bright : 0.45 + 0.75 * (1.0 - exp((0.45 - bright) / 1.1));
   c *= held / max(bright, 0.001) * vec3(0.94, 0.98, 1.08);
+  // Thin evening cloud: pale blue between, pink where it is thick.
+  float veil = smoothstep(0.32, 0.95, held + 0.10 * d.y);
+  c = mix(c, mix(vec3(0.27, 0.41, 0.66), vec3(1.0, 0.82, 0.81), veil) * (0.62 + 0.42 * held), 0.85);
   if (uDark > 0.0) {
     // The same clouds, lit by the moon, with stars in the gaps.
     float cloud = smoothstep(0.25, 0.9, held);
@@ -148,11 +158,13 @@ void main() {
     night += vec3(0.85, 0.92, 1.0) * 1.6 * stars(d, sunTurn) * (1.0 - cloud) * smoothstep(0.03, 0.25, d.y);
     c = mix(c, night, uDark);
   }
+  // Grey, a little darker overhead, with the faint pattern of the clouds behind it.
+  c = mix(c, uAir * mix(1.08, 0.78, smoothstep(0.05, 0.9, d.y)) * (0.93 + 0.14 * held), uCloud);
   c = mix(airColor(d), c, smoothstep(-0.01, 0.12, d.y));
   float near_ = max(dot(d, uSun), 0.0);
   // The moon is a disc with an edge, the sun only a glare.
   c += uDark * vec3(1.9, 2.0, 2.1) * smoothstep(0.99985, 0.99991, near_);
-  c += uSunLight * (0.9 * (1.0 - uDark) * pow(near_, 2600.0) + 0.04 * pow(near_, 160.0) + 0.006 * pow(near_, 14.0));
+  c += (1.0 - 0.85 * uCloud) * uSunLight * (0.9 * (1.0 - uDark) * (1.0 - uCloud) * pow(near_, 2600.0) + 0.03 * pow(near_, 160.0) + 0.003 * pow(near_, 14.0));
   gl_FragColor = vec4(c, 1.0);
 }
 `;
@@ -252,6 +264,7 @@ ${SKY_GLSL}
 uniform vec3 uSunLight;
 uniform sampler2D uSnowNoise;
 uniform vec3 uSkyLight;
+uniform float uCloud;
 varying vec3 vPlace;
 varying vec3 vUp;
 varying vec3 vMap;
@@ -282,7 +295,7 @@ void main() {
   color = mix(color, vec3(0.13, 0.15, 0.12) * uSkyLight + 0.05 * n3.g * light, trees * 0.8);
   vec3 d = normalize(vPlace);
   float air = mix(0.88, 0.30, smoothstep(0.02, 0.62, vMap.y)) * mix(0.8, 1.05, smoothstep(3.0, 6.5, length(vMap.xz)));
-  gl_FragColor = vec4(mix(color, airColor(d), clamp(air, 0.0, 0.96)), 1.0);
+  gl_FragColor = vec4(mix(color, airColor(d), clamp(air + 0.6 * uCloud, 0.0, 0.97)), 1.0);
 }
 `;
 
@@ -297,6 +310,7 @@ export function createSky(ctx: GameContext, texture: Texture, noise: IUniform<Te
     uAirSun: { value: new Color() },
     uSkyLight: { value: new Color() },
     uDark: { value: 0 },
+    uCloud: { value: 0 },
   };
   const sky = new Mesh(
     new SphereGeometry(1, 48, 32),

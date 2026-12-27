@@ -30,6 +30,12 @@ const PATROL = [
   { cars: 4, skill: 0.82 },
 ] as const;
 
+/** The numbers above are for the top level, 1. This much is taken off towards 0. */
+const EASE = { sight: 45, hide: 1, heat: 3, pace: 21, skill: 0.14, slips: 4 };
+
+/** Below the top level a patrol car sometimes loses touch: how often per second at most, for how long, and its speed then. */
+const LAPSE = { chance: 0.007, seconds: 8, pace: 13 };
+
 /** Points per second on the run, by heat; crashing into patrol cars pays extra. */
 const BOUNTY = 40;
 
@@ -47,33 +53,42 @@ function patrolCar() {
 export function pursuit(): Rules {
   let rng = new Rng(1);
   let patrol: Rival[] = [];
+  /** Seconds that a car is still out of touch, and its usual speed. */
+  let lapses = new Map<Rival, { left: number; readonly pace: number }>();
   let heat = 0;
   let time = 0;
   let hidden = 0;
   let arrest = 0;
   let bounty = 0;
   let caught = false;
+  /** 0 on the top level .. 1. */
+  let ease = 0;
+  /** Nobody can hide from police that has not been there yet. */
+  let seen = false;
+  const sight = () => OUT_OF_SIGHT - EASE.sight * ease;
+  const hide = () => HIDE - EASE.hide * ease;
 
   const join = (sim: Simulation) => {
     const { s } = sim.player;
     // From behind at first; with more heat some wait ahead and pull out.
     const ahead = heat >= 3 && rng.chance(0.4);
-    const at = ahead ? s + 330 : s - 150;
+    const at = ahead ? s + 330 : s - 0.7 * sight();
     const speed = ahead ? 18 : Math.max(30, sim.player.speed + 6);
     const side = rng.chance(0.5) ? -2 : 2;
-    const rival = sim.addRival({ name: `Unit ${patrol.length + 1}`, kind: 'police', style: { pace: 56 + heat * 5, caution: 1.5 - heat * 0.2, skill: PATROL[heat]!.skill, slips: 0.5, seed: patrol.length + 7 }, spec: PATROL_CAR, config: patrolCar() }, at, side, speed);
+    const rival = sim.addRival({ name: `Unit ${patrol.length + 1}`, kind: 'police', style: { pace: 56 + heat * 5 - EASE.pace * ease, caution: 1.5 - heat * 0.2, skill: PATROL[heat]!.skill - EASE.skill * ease, slips: 0.5 + EASE.slips * ease, seed: patrol.length + 7 }, spec: PATROL_CAR, config: patrolCar() }, at, side, speed);
     // They keep on the player's bumper instead of racing past.
     rival.racer.pilot.quarry = sim.dynamics;
     patrol.push(rival);
   };
 
   const outcome = (): Outcome => ({
-    title: caught ? 'Busted' : hidden >= HIDE ? 'Escaped' : 'You gave up',
-    won: hidden >= HIDE && !caught,
+    title: caught ? 'Busted' : hidden >= hide() ? 'Escaped' : 'You gave up',
+    won: hidden >= hide() && !caught,
     place: null,
-    // An arrest costs most of what was at stake.
-    headline: { label: 'Bounty', value: Math.floor(caught ? bounty * 0.25 : bounty), unit: 'points' },
-    counts: hidden >= HIDE || caught,
+    // An arrest costs everything that was at stake.
+    headline: { label: 'Bounty', value: caught ? 0 : Math.floor(bounty), unit: 'points' },
+    // Getting caught is no result, however long it took.
+    counts: hidden >= hide(),
     figures: [
       { label: 'Time on the run', value: time, unit: 'seconds' },
       { label: 'Heat', value: Math.floor(heat), unit: 'count' },
@@ -83,9 +98,12 @@ export function pursuit(): Rules {
   return {
     best: { label: 'Best bounty', unit: 'points', better: 'higher' },
     finish: null,
-    start(sim, { seed }) {
+    start(sim, { seed, level: at }) {
+      ease = 1 - at;
+      seen = false;
       rng = new Rng(seed).fork('pursuit');
       patrol = [];
+      lapses = new Map();
       heat = time = hidden = arrest = bounty = 0;
       caught = false;
       sim.reset(seed);
@@ -94,7 +112,7 @@ export function pursuit(): Rules {
       time += dt;
       const { player } = sim;
       if (time < HEAD_START) return null;
-      const level = Math.min(MOST_HEAT, 1 + Math.floor((time - HEAD_START) / HEAT_EVERY));
+      const level = Math.min(Math.round(MOST_HEAT - EASE.heat * ease), 1 + Math.floor((time - HEAD_START) / HEAT_EVERY));
       if (level !== heat) heat = level;
       bounty += BOUNTY * heat * dt * (player.speed > 15 ? 1 : 0.2);
 
@@ -108,13 +126,29 @@ export function pursuit(): Rules {
         patrol = active;
       }
 
-      const near = Math.min(Infinity, ...patrol.map(({ state }) => Math.hypot(state.s - player.s, state.x - player.x)));
-      if (patrol.length < PATROL[heat]!.cars && (patrol.length === 0 ? hidden < 0.5 : near < OUT_OF_SIGHT)) join(sim);
+      for (const car of patrol) {
+        const { pilot } = car.racer;
+        const lapse = lapses.get(car);
+        if (!lapse) {
+          if (!rng.chance(LAPSE.chance * ease * dt)) continue;
+          lapses.set(car, { left: LAPSE.seconds, pace: pilot.style.pace });
+          pilot.style.pace = LAPSE.pace;
+          pilot.quarry = null;
+        } else if ((lapse.left -= dt) <= 0) {
+          lapses.delete(car);
+          pilot.style.pace = lapse.pace;
+          pilot.quarry = sim.dynamics;
+        }
+      }
 
-      hidden = near > OUT_OF_SIGHT ? hidden + dt : 0;
+      const near = Math.min(Infinity, ...patrol.map(({ state }) => Math.hypot(state.s - player.s, state.x - player.x)));
+      if (patrol.length < PATROL[heat]!.cars && (patrol.length === 0 ? hidden < 0.5 : near < sight())) join(sim);
+
+      seen ||= near < sight();
+      hidden = seen && near > sight() ? hidden + dt : 0;
       arrest = near < CLOSE && Math.abs(player.speed) < SLOW ? arrest + dt : Math.max(0, arrest - dt * 0.7);
       caught = arrest >= ARREST;
-      return caught || hidden >= HIDE ? outcome() : null;
+      return caught || hidden >= hide() ? outcome() : null;
     },
     stop: () => outcome(),
     show(sim, view) {

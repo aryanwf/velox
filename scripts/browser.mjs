@@ -1,11 +1,16 @@
 import { chromium } from 'playwright';
-import { createServer } from 'vite';
+import { createServer, preview } from 'vite';
 
-/** Starts a private dev server and installed Chrome, runs `use`, then always cleans up. */
-export async function withGame({ width, height, headed = false }, use) {
+/**
+ * Starts a private server and installed Chrome, runs `use`, then always cleans up. `dist` is the folder of a production
+ * build to serve instead of the sources: frame times of the dev server are several milliseconds too long.
+ */
+export async function withGame({ width, height, headed = false, dist }, use) {
   // Worktrees may share node_modules, where vite would keep its cache: two runs at once would spoil it for each other.
-  const server = await createServer({ logLevel: 'error', cacheDir: 'shots/.vite', server: { host: '127.0.0.1', port: 0, hmr: false } });
-  await server.listen();
+  const server = dist
+    ? await preview({ logLevel: 'error', build: { outDir: dist }, preview: { host: '127.0.0.1', port: 0 } })
+    : await createServer({ logLevel: 'error', cacheDir: 'shots/.vite', server: { host: '127.0.0.1', port: 0, hmr: false } });
+  if (!dist) await server.listen();
   const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
   let browser;
   try {

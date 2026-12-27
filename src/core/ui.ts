@@ -78,6 +78,8 @@ export interface Difficulty {
   readonly id: string;
   readonly name: string;
   readonly summary: string;
+  /** How often the player may go back in time in one event; null is as often as wanted. */
+  readonly rewinds?: number | null;
 }
 
 /** What the player chooses before a race. Assists are in Preferences. */
@@ -197,11 +199,15 @@ export interface ResultsView {
   readonly place: { readonly now: number; readonly of: number } | null;
   /** The figure that decides the mode, shown large. */
   readonly headline: Figure;
+  /** How often the player went back in time. More than zero is never a best result. */
+  readonly rewinds?: number;
   /** Final order. Seconds are null for a car that did not finish. */
   readonly standings?: readonly (Entrant & { readonly seconds: number | null; readonly bestLap: number | null })[];
   readonly figures: readonly Figure[];
   /** Credits earned, by reason. Empty until there is an economy. */
   readonly rewards: readonly Figure[];
+  /** After a win: the difficulty to try next. It is preselected from now on. */
+  readonly nextDifficulty?: string | null;
 }
 
 /** 0..1 for the bar, `text` for the reading beside it. */
@@ -217,6 +223,8 @@ export interface CarOffer {
   readonly model: VehicleModelId;
   readonly name: string;
   readonly summary: string;
+  /** What it is for, in two or three words. */
+  readonly strength?: string | undefined;
   readonly stats: readonly CarStat[];
   readonly rating?: number | null;
   /** Null once owned. */
@@ -303,6 +311,16 @@ export interface UiView {
   readonly reputation?: number | null;
 }
 
+/** What is in a saved game. */
+export interface SaveSummary {
+  /** When it was written, as an ISO date. */
+  readonly saved: string | null;
+  readonly credits: number;
+  readonly reputation: number;
+  /** The names of the cars that have been bought. */
+  readonly cars: readonly string[];
+}
+
 /** Everything UI may ask for. Buying returns false when the rules refuse. */
 export interface UiActions {
   start(modeId: string): void;
@@ -334,6 +352,16 @@ export interface UiActions {
   /** Back to stock: one page, or everything. */
   resetTuning?(groupId?: string): void;
   selectCar?(model: VehicleModelId): void;
+  /** The career, best results, ghosts and preferences as the text of a file. */
+  exportSave?(): string;
+  /** What is in such a file, or a sentence on why it cannot be used. */
+  inspectSave?(text: string): SaveSummary | string;
+  /** Replaces the present save, which becomes the backup. True when it worked: reload the page then. */
+  importSave?(text: string): boolean;
+  /** What was there before the last import. */
+  inspectBackup?(): SaveSummary | null;
+  /** Swaps the backup and the present save. True when it worked: reload the page then. */
+  restoreBackup?(): boolean;
 }
 
 export interface GameUi {

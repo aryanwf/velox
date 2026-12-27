@@ -5,7 +5,7 @@ import { EventBus } from '../../src/core/events';
 import { LAP_CAR, racingLine } from '../../src/core/racingLine';
 import { loadTrack } from '../../src/core/tracks';
 import { CARS, H7, HATCH } from '../../src/game/car/cars';
-import { bonusOf, lockOf, reward } from '../../src/game/career/career';
+import { bonusOf, gainOf, lockOf, reward } from '../../src/game/career/career';
 import { createGarage, statsOf } from '../../src/game/career/garage';
 import { laps, measure } from '../../src/game/career/performance';
 import { REFERENCE_LAPS } from '../../src/game/career/referenceLaps';
@@ -26,26 +26,21 @@ describe('Career', () => {
   it('pays by place, more for difficulty, and nothing for giving up', () => {
     const save = parseSave({});
     const { credits } = save;
-    reward(save, event('lantern-cup'), finished(1), false, 0, 0);
-    expect(save.credits - credits).toBe(2500);
+    reward(save, event('lantern-cup'), finished(1), 0, 0, 0);
+    expect(save.credits - credits).toBe(event('lantern-cup').reward);
     const first = save.reputation;
     expect(first).toBeGreaterThan(0);
     const before = save.credits;
-    reward(save, event('lantern-cup'), finished(3), false, 0, 0);
-    expect(save.credits - before).toBeLessThan(2500 / 2);
+    reward(save, event('lantern-cup'), finished(3), 0, 0, 0);
+    expect(save.credits - before).toBeLessThan(event('lantern-cup').reward * 0.7);
     const now = save.credits;
-    expect(reward(save, event('lantern-cup'), { ...finished(1), counts: false }, false, 5, 1)).toEqual([]);
+    expect(reward(save, event('lantern-cup'), { ...finished(1), counts: false }, 0, 5, 1)).toEqual([]);
     expect(save.credits).toBe(now);
 
     const { assists } = defaultPreferences();
     const bare = Object.fromEntries(Object.entries(ASSISTS).map(([k, values]) => [k, values.at(-1)])) as unknown as Assists;
     expect(bonusOf('works', bare)).toBeGreaterThan(bonusOf('works', assists));
     expect(bonusOf('works', assists)).toBeGreaterThan(bonusOf('relaxed', assists));
-  });
-
-  it('pays little for an arrest, however long the chase', () => {
-    const prize = (won: boolean) => reward(parseSave({}), event('boulevard-pursuit'), { title: '', won, place: null, headline: { label: 'Bounty', value: 20_000, unit: 'points' }, counts: true, figures: [] }, false, 0, 0)[0]!.value;
-    expect(prize(false)).toBeLessThan(prize(true) / 4);
   });
 
   it('opens events with reputation, and starts with some open on every kind of road', () => {
@@ -58,14 +53,77 @@ describe('Career', () => {
     expect(EVENTS.every((e) => lockOf(e, save) === null)).toBe(true);
     // Every step can be reached by winning what is open before it.
     let reputation = 0;
-    for (let round = 0; round < 60; round++) for (const e of EVENTS) if (e.reputation <= reputation) reputation += Math.round(e.reward / 40);
+    for (let round = 0; round < 60; round++) for (const e of EVENTS) if (e.reputation <= reputation) reputation += 20;
     expect(Math.max(...EVENTS.map((e) => e.reputation))).toBeLessThan(reputation);
+  });
+});
+
+describe('Balance', () => {
+  /** What somebody who neither wins nor loses gets: fourth place, or a result a sixth below the target. Standard difficulty and aids. */
+  const ordinary = (save: ReturnType<typeof parseSave>, e: (typeof EVENTS)[number], place = 4) => {
+    const { assists } = defaultPreferences();
+    const value = e.parLower ? e.par! / 0.84 : (e.par ?? 1) * 0.84;
+    const outcome: Outcome = e.opponents > 0 ? finished(Math.min(place, e.opponents + 1)) : { ...finished(1), place: null, headline: { label: '', value, unit: 'points' } };
+    reward(save, e, outcome, 0, 0, bonusOf(e.opponents > 0 ? 'steady' : null, assists));
+  };
+  /** Credits and reputation after each event, always the next open one that has been driven least. */
+  const career = (events: number, place?: number) => {
+    const save = parseSave({});
+    const driven = new Map<string, number>();
+    return Array.from({ length: events }, () => {
+      const next = EVENTS.filter((e) => lockOf(e, save) === null && e.opponents > 0).sort((a, b) => (driven.get(a.id) ?? 0) - (driven.get(b.id) ?? 0))[0]!;
+      driven.set(next.id, (driven.get(next.id) ?? 0) + 1);
+      ordinary(save, next, place);
+      return { credits: save.credits, reputation: save.reputation };
+    });
+  };
+  const after = career(12);
+  const cheapest = Math.min(...UPGRADES.flatMap((u) => u.kits.slice(1).map((k) => k.price)));
+  const hatchPrice = CARS.find((c) => c.model === 'hatch')!.price;
+  const first = (price: number, list = after) => list.findIndex((a) => a.credits >= price) + 1;
+
+  it('gives a first upgrade after two or three events, or the hatch after about five', () => {
+    expect(parseSave({}).credits).toBeLessThan(cheapest);
+    expect(first(cheapest)).toBeGreaterThanOrEqual(2);
+    expect(first(cheapest)).toBeLessThanOrEqual(3);
+    expect(first(hatchPrice)).toBeGreaterThanOrEqual(4);
+    expect(first(hatchPrice)).toBeLessThanOrEqual(6);
+    // Coming last every time takes longer, but not for ever.
+    expect(first(cheapest, career(12, 8))).toBeLessThanOrEqual(4);
+  });
+
+  it('opens a race on every map after three events, Whitepine first, and everything after a dozen', () => {
+    const open = (events: number) => EVENTS.filter((e) => e.reputation <= (events === 0 ? 0 : after[events - 1]!.reputation));
+    expect(open(2).some((e) => e.id === 'whitepine-rally')).toBe(true);
+    for (const map of ['city', 'snow', 'highway']) expect(open(3).some((e) => e.modeId === 'race' && loadTrack(e.trackId).map === map), map).toBe(true);
+    expect(open(9).length).toBeLessThan(EVENTS.length);
+    expect(open(12)).toHaveLength(EVENTS.length);
+    expect(career(5, 1)[4]!.reputation).toBeGreaterThan(after[4]!.reputation * 1.4);
+  });
+
+  it('pays every event about the same per minute', () => {
+    const rates = EVENTS.map((e) => e.reward / e.minutes);
+    expect(Math.max(...rates) / Math.min(...rates)).toBeLessThan(1.6);
+  });
+
+  it('pays a new best by how much better it is', () => {
+    const best = (gain: number) => reward(parseSave({}), event('lantern-cup'), finished(1), gain, 0, 0).find((r) => r.label === 'New best')?.value ?? 0;
+    expect(best(gainOf(230, undefined))).toBe(Math.round(event('lantern-cup').reward * 0.1));
+    expect(best(gainOf(228, 230))).toBeLessThan(best(1) / 5);
+    expect(best(0)).toBe(0);
+  });
+
+  it('pays nothing for an arrest, and never keeps it as a result', () => {
+    const save = parseSave({});
+    const busted: Outcome = { ...finished(1), won: false, place: null, headline: { label: 'Bounty', value: 0, unit: 'points' }, counts: false };
+    expect(reward(save, event('boulevard-pursuit'), busted, 0, 30, 1)).toEqual([]);
+    expect(save.credits).toBe(parseSave({}).credits);
   });
 });
 
 describe('Garage', () => {
   it('sells and fits kits that change the car, and remembers them', () => {
-    const save = parseSave({ credits: 10_000 });
+    const save = parseSave({ credits: 11_500 });
     const cars: ReturnType<typeof fit>[] = [];
     const garage = createGarage(save, (car) => cars.push(car));
     expect(garage.actions.fitUpgrade('engine', 'race')).toBe(false);
@@ -82,7 +140,7 @@ describe('Garage', () => {
   });
 
   it('locks settings without the parts, keeps them in range, and resets them', () => {
-    const save = parseSave({ credits: 20_000 });
+    const save = parseSave({ credits: 30_000 });
     const garage = createGarage(save, () => {});
     const item = () => garage.view.tuning!.flatMap((g) => g.items).find((i) => i.id === 'springFront')!;
     expect(item().locked).toContain('coilovers');
@@ -123,14 +181,14 @@ describe('Cars', () => {
 
   it('sells the hatch, and keeps kits and looks apart for each car', () => {
     hatch.modelled = true;
-    const save = parseSave({ credits: 10_000 });
+    const save = parseSave({ credits: 14_000 });
     const garage = createGarage(save, () => {});
     const { actions, view } = garage;
     actions.selectCar('hatch');
     expect(view.config.model).toBe('h7');
     expect(actions.buyCar('hyper')).toBe(false);
     expect(actions.buyCar('hatch')).toBe(true);
-    expect(save.credits).toBe(4000);
+    expect(save.credits).toBe(6000);
     expect(view.config.model).toBe('hatch');
     expect(garage.current().spec.name).toBe(HATCH.name);
     // What it comes with is paid for.
@@ -159,6 +217,27 @@ describe('Cars', () => {
     expect(parseSave({ model: 'hatch' }).model).toBe('h7');
   });
 
+  it('gives every car something it is good at for its price', () => {
+    const stock = fit(H7, {});
+    const of = Object.fromEntries(CARS.map(({ model, spec }) => [model, measure(fit(spec, {}), stock)])) as Record<string, ReturnType<typeof measure>>;
+    // The coupe is faster in a straight line than the other cars of its class.
+    for (const other of ['hatch', 'rally']) expect(of['muscle']!.topSpeed).toBeGreaterThan(of[other]!.topSpeed + 5);
+    // The GT is worth more than the car everybody starts with, and the hypercar a lot more than that.
+    expect(of['gt']!.rating).toBeGreaterThan(of['h7']!.rating + 50);
+    expect(of['gt']!.topSpeed).toBeGreaterThan(of['h7']!.topSpeed);
+    expect(of['rally']!.rating).toBeGreaterThan(of['hatch']!.rating + 80);
+    const track = loadTrack('whitepine');
+    const snow = Object.fromEntries(CARS.filter((c) => ['h7', 'hatch', 'rally', 'gt'].includes(c.model)).map(({ model, spec }) => {
+      const sim = new Simulation(1, new EventBus(), new TrackSurface(track, () => 0));
+      sim.fit(fit(spec, {}));
+      sim.reset(1, { s: 20, speed: 0, traffic: 0 });
+      sim.mode = 'playing';
+      while (sim.player.s < 900 && sim.time < 120) sim.step(SIM_DT, neutral(), true);
+      return [model, sim.time];
+    })) as Record<string, number>;
+    expect(snow['rally']!).toBeLessThan(snow['hatch']!);
+    for (const other of ['h7', 'gt']) expect(snow['hatch']!).toBeLessThan(snow[other]!);
+  }, 120_000);
   it('makes the hatch slower on asphalt and faster on snow', () => {
     const stock = fit(H7, {});
     const [h7, hatch] = [measure(stock, stock), measure(fit(HATCH, {}), stock)];
