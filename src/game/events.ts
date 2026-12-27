@@ -86,16 +86,16 @@ const ALL: readonly EventDef[] = [
   },
   {
     id: 'boulevard-weave', name: 'Rush hour weave', summary: 'Ninety seconds in traffic. Near misses score, and buy a little time.',
-    modeId: 'score', trackId: 'boulevard', laps: null, opponents: 0, reward: 1200, reputation: 0, par: 8000, rules: scoreAttack,
+    modeId: 'score', trackId: 'boulevard', laps: null, opponents: 0, reward: 1200, reputation: 0, par: 5000, rules: scoreAttack,
   },
   {
     id: 'boulevard-pursuit', name: 'Boulevard pursuit', summary: 'Shake off the police. The longer it takes, the more come, and the more it is worth.',
-    modeId: 'pursuit', trackId: 'boulevard', laps: null, opponents: 0, reward: 2500, reputation: 100, par: 3000, rules: pursuit,
+    modeId: 'pursuit', trackId: 'boulevard', laps: null, opponents: 0, reward: 2500, reputation: 0, par: 3000, rules: pursuit,
   },
   {
     id: 'whitepine-rally', name: 'Whitepine rally', summary: 'Four cars, one narrow road of packed snow and ice. Start last, finish first.',
     modeId: 'race', trackId: 'whitepine', laps: null, opponents: 3, reward: 4500, reputation: 200, limit: LIMIT_CLUB,
-    rules: () => race({ metres: Infinity, opponents: 3, traffic: 0, kit: CLUB }),
+    rules: () => race({ metres: Infinity, opponents: 3, traffic: 0, kit: CLUB, cars: ['hatch', 'h7', 'hatch'] }),
   },
   {
     id: 'whitepine-stage', name: 'Whitepine stage', summary: 'The whole road alone, against the clock.',
@@ -109,7 +109,7 @@ const ALL: readonly EventDef[] = [
   },
   {
     id: 'varnmoor-weave', name: 'Motorway weave', summary: 'Ninety seconds between lorries and commuters at full speed.',
-    modeId: 'score', trackId: 'varnmoor', laps: null, opponents: 0, reward: 1800, reputation: 100, par: 10_000, rules: scoreAttack,
+    modeId: 'score', trackId: 'varnmoor', laps: null, opponents: 0, reward: 1800, reputation: 100, par: 6500, rules: scoreAttack,
   },
   {
     id: 'varnmoor-trap', name: 'Speed cameras', summary: 'Five cameras on the ring road. Only your speed as you pass them counts.',
@@ -126,7 +126,7 @@ export const EVENTS = ALL.filter((e) => TRACKS[e.trackId]);
 
 export const DIFFICULTIES: readonly (Difficulty & { readonly level: number })[] = [
   { id: 'relaxed', name: 'Relaxed', summary: 'Opponents brake early and make mistakes.', level: 0.15 },
-  { id: 'steady', name: 'Steady', summary: 'A fair fight for a clean lap.', level: 0.5 },
+  { id: 'steady', name: 'Steady', standard: true, summary: 'A fair fight for a clean lap.', level: 0.5 },
   { id: 'sharp', name: 'Sharp', summary: 'They use most of the grip and leave little room.', level: 0.8 },
   { id: 'works', name: 'Works drivers', summary: 'Close to the limit, lap after lap.', level: 1 },
 ];

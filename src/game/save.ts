@@ -1,12 +1,14 @@
-import { parseVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
+import { parseVehicleConfig, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
+import { CARS } from './car/cars';
 
 const STORE = 'nsr-save';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 /** Enough for a first kit or two. */
 const STARTING_CREDITS = 4000;
 
-/** What has been done to a car. */
+/** One car in the garage and what has been done to it. */
 export interface CarSave {
+  config: VehicleConfig;
   /** Bought kits, as 'track:kit'. */
   owned: string[];
   /** Fitted kit by track. */
@@ -18,7 +20,8 @@ export interface CarSave {
 /** Everything Gameplay remembers in this browser. */
 export interface Save {
   version: typeof SAVE_VERSION;
-  config: VehicleConfig;
+  /** The car being driven; always one of `cars`. */
+  model: VehicleModelId;
   /** Best headline per mode, in the unit of that mode. */
   bests: Record<string, number>;
   /** Best laps by track, checked against the track when they are used. */
@@ -27,7 +30,8 @@ export interface Save {
   reputation: number;
   /** Bought body parts, as 'slot:part'. */
   parts: string[];
-  car: CarSave;
+  /** The cars that have been bought, by model. */
+  cars: Partial<Record<VehicleModelId, CarSave>>;
 }
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -39,20 +43,30 @@ const numbers = (value: unknown): Record<string, number> =>
 const words = (value: unknown): string[] => (Array.isArray(value) ? [...new Set(value.filter((v): v is string => typeof v === 'string'))] : []);
 const count = (value: unknown, fallback: number): number => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value) : fallback);
 
+/** A car as it leaves the shop, or as it was saved. */
+export function parseCar(model: VehicleModelId, input: unknown): CarSave {
+  const raw = record(input);
+  const owned = words(raw['owned']);
+  // Only what has been paid for may be fitted.
+  const fitted = Object.fromEntries(Object.entries(record(raw['fitted'])).filter((e): e is [string, string] => e[1] === 'stock' || owned.includes(`${e[0]}:${String(e[1])}`)));
+  return { config: parseVehicleConfig({ ...record(raw['config']), model }), owned, fitted, tuning: numbers(raw['tuning']) };
+}
+
 /** Turns anything, such as an older or damaged save, into a valid one. */
 export function parseSave(input: unknown): Save {
   const raw = record(input);
   const bests = numbers(raw['bests']);
   // Version 1 knew only free run.
   if (typeof raw['bestScore'] === 'number' && raw['bestScore'] > 0) bests['free'] ??= raw['bestScore'];
-  const car = record(raw['car']);
-  const owned = words(car['owned']);
-  // Only what has been paid for may be fitted.
-  const fitted = Object.fromEntries(Object.entries(record(car['fitted'])).filter((e): e is [string, string] => e[1] === 'stock' || owned.includes(`${e[0]}:${String(e[1])}`)));
+  // Before version 4 there was only the H7.
+  const garage = { h7: { ...record(raw['car']), config: raw['config'] }, ...record(raw['cars']) } as Record<string, unknown>;
+  const cars: Save['cars'] = {};
+  for (const { model, price } of CARS) if (price === 0 || model in garage) cars[model] = parseCar(model, garage[model]);
+  const model = CARS.find((c) => c.model === raw['model'] && c.modelled && cars[c.model])?.model ?? CARS[0]!.model;
   return {
-    version: SAVE_VERSION, config: parseVehicleConfig(raw['config']), bests, ghosts: { ...record(raw['ghosts']) },
+    version: SAVE_VERSION, model, bests, ghosts: { ...record(raw['ghosts']) },
     credits: count(raw['credits'], STARTING_CREDITS), reputation: count(raw['reputation'], 0), parts: words(raw['parts']),
-    car: { owned, fitted, tuning: numbers(car['tuning']) },
+    cars,
   };
 }
 

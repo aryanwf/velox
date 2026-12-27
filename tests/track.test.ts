@@ -135,4 +135,17 @@ describe('Track', () => {
     expect(drawnOffset(200, 1 / 18)).toBeLessThan(18);
     expect(drawnOffset(20, 1 / 18)).toBeGreaterThan(drawnOffset(15, 1 / 18));
   });
+
+  it('adds the relief of a map to height, slope and kind of surface', () => {
+    const track = new Track({ id: 'relief', name: 'Relief', map: 'snow', closed: false, segments: [{ length: 256 }] });
+    const out: SurfaceSample = { height: 0, normal: [0, 1, 0], wet: 0, water: 0, curvature: 0, kind: 'asphalt' };
+    const plain = track.surface(50, 8, out).height;
+    track.relief = { height: (_s, x) => Math.max(0, x - 6) * 0.5, kind: (_s, x) => (x > 6 ? 'deepSnow' : null) };
+    track.surface(50, 8, out);
+    expect(out.height).toBeCloseTo(plain + 1);
+    expect(track.height(50, 8)).toBeCloseTo(out.height);
+    expect(out.normal[0] / out.normal[1]).toBeCloseTo(-0.5);
+    expect(out.kind).toBe('deepSnow');
+    expect(track.surface(50, 0, out).normal[0]).toBeCloseTo(0);
+  });
 });

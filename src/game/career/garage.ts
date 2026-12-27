@@ -1,8 +1,8 @@
 import type { CarOffer, CarStat, GarageView, PartOffer, TuningGroup, UiActions, UpgradeTrack } from '../../core/ui';
-import { PART_CATALOG, PART_SLOTS, type VehicleConfig } from '../../core/vehicleConfig';
-import { H7 } from '../car/spec';
-import { storeSave, type Save } from '../save';
-import { measure, type Build, type Figures } from './performance';
+import { defaultVehicleConfig, PART_CATALOG, PART_SLOTS, type VehicleConfig, type VehicleModelId } from '../../core/vehicleConfig';
+import { carOf, CARS, H7 } from '../car/cars';
+import { parseCar, storeSave, type Save } from '../save';
+import { measure, measureAhead, type Build, type Figures } from './performance';
 import { build, fit, lockOf, rangeOf, TUNING_GROUPS, TUNING_ITEMS, UPGRADES, type Fitted } from './upgrades';
 
 /** Body parts are looks only, so they cost little. */
@@ -32,11 +32,16 @@ export interface Garage {
 
 /** Credits, kits, settings and body parts of the player's car. `changed` is told whenever the car drives differently. */
 export function createGarage(save: Save, changed: (car: Build) => void): Garage {
-  const car = save.car;
-  const current = () => build(H7, car.fitted, car.tuning);
+  const car = () => save.cars[save.model]!;
+  const base = () => carOf(save.model).spec;
+  const buildOf = (model: VehicleModelId): Build => {
+    const { fitted, tuning } = save.cars[model] ?? { fitted: {}, tuning: {} };
+    return build(carOf(model).spec, fitted, tuning);
+  };
+  const current = () => buildOf(save.model);
   const figures = (of: Build = current()) => measure(of, STOCK);
   const store = () => storeSave(save);
-  const owned = (id: string) => car.owned.includes(id);
+  const owned = (id: string) => car().owned.includes(id);
 
   const pay = (price: number): boolean => {
     if (price > save.credits) return false;
@@ -51,18 +56,27 @@ export function createGarage(save: Save, changed: (car: Build) => void): Garage 
     upgrades = tuning = null;
     store();
     changed(current());
+    prepare();
   };
+
+  /** The cars the garage is about to show: this one, the others, and this one with every other kit. */
+  function* soon(): Generator<Build> {
+    yield current();
+    for (const { model } of CARS) yield buildOf(model);
+    for (const { id, kits } of UPGRADES) for (const kit of kits) yield build(base(), { ...car().fitted, [id]: kit.id }, car().tuning);
+  }
+  const prepare = () => measureAhead(soon(), STOCK);
 
   const listUpgrades = (): UpgradeTrack[] =>
     UPGRADES.map(({ id, label, summary, kits }) => ({
       id, label, summary,
       options: kits.map((kit, i) => {
-        const fitted: Fitted = { ...car.fitted, [id]: kit.id };
+        const fitted: Fitted = { ...car().fitted, [id]: kit.id };
         let known: Figures | null = null;
-        const get = () => (known ??= figures(build(H7, fitted, car.tuning)));
+        const get = () => (known ??= figures(build(base(), fitted, car().tuning)));
         return {
           id: kit.id, label: kit.label,
-          fitted: (car.fitted[id] ?? kits[0]!.id) === kit.id,
+          fitted: (car().fitted[id] ?? kits[0]!.id) === kit.id,
           price: i === 0 || owned(`${id}:${kit.id}`) ? null : kit.price,
           // Measured only when somebody looks.
           get rating() {
@@ -76,39 +90,50 @@ export function createGarage(save: Save, changed: (car: Build) => void): Garage 
     }));
 
   const listTuning = (): TuningGroup[] => {
-    const plain = fit(H7, car.fitted).spec;
+    const plain = fit(base(), car().fitted).spec;
     const now = current().spec;
     return TUNING_GROUPS.map((group) => ({
       ...group,
       items: TUNING_ITEMS.filter((item) => item.group === group.id).map((item) => {
         const [min, max] = rangeOf(item, plain);
-        return { id: item.id, label: item.label, unit: item.unit, min, max, step: item.step, value: item.read(now), stock: item.read(plain), ends: item.ends, locked: lockOf(item, car.fitted) };
+        return { id: item.id, label: item.label, unit: item.unit, min, max, step: item.step, value: item.read(now), stock: item.read(plain), ends: item.ends, locked: lockOf(item, car().fitted) };
       }),
     }));
   };
 
   const listParts = (): PartOffer[] =>
-    PART_SLOTS.flatMap((slot) => PART_CATALOG[slot].map(({ id }, i) => ({ slot, id, price: i === 0 || save.parts.includes(`${slot}:${id}`) ? null : PART_PRICE })));
+    PART_SLOTS.flatMap((slot) => PART_CATALOG[slot].map(({ id }, i) => ({ slot, id, price: i === 0 || defaultVehicleConfig(save.model).parts[slot] === id || save.parts.includes(`${slot}:${id}`) ? null : PART_PRICE })));
   let parts = listParts();
 
-  const offer: CarOffer = {
-    model: 'h7', name: 'H7', summary: 'Mid-engined, rear-wheel drive, yellow and weathered.', price: null,
+  const cars = CARS.filter((c) => c.modelled).map(({ model, name, summary, price }): CarOffer => ({
+    model, name, summary,
+    get price() {
+      return save.cars[model] ? null : price;
+    },
     get stats() {
-      return statsOf(figures());
+      return statsOf(figures(buildOf(model)));
     },
     get rating() {
-      return figures().rating;
+      return figures(buildOf(model)).rating;
     },
+  }));
+
+  const select = (model: VehicleModelId) => {
+    if (!save.cars[model] || carOf(model).model !== model) return;
+    save.model = model;
+    // A part that one car comes with has to be bought for another.
+    parts = listParts();
+    refresh();
   };
 
   const view: GarageView = {
     get config() {
-      return save.config;
+      return car().config;
     },
     get credits() {
       return save.credits;
     },
-    cars: [offer],
+    cars,
     get parts() {
       return parts;
     },
@@ -126,17 +151,31 @@ export function createGarage(save: Save, changed: (car: Build) => void): Garage 
     },
   };
 
+  prepare();
+
   return {
     view,
     current,
     rating: (of) => figures(of).rating,
     actions: {
       saveConfig(config: VehicleConfig) {
-        save.config = structuredClone(config);
+        // The look belongs to the car it was made for.
+        const owner = save.cars[config.model];
+        if (!owner) return;
+        owner.config = structuredClone(config);
         store();
       },
-      buyCar: () => false,
-      selectCar: () => {},
+      buyCar(model) {
+        const offered = CARS.find((c) => c.model === model);
+        if (!offered?.modelled) return false;
+        if (!save.cars[model]) {
+          if (!pay(offered.price)) return false;
+          save.cars[model] = parseCar(model, {});
+        }
+        select(model);
+        return true;
+      },
+      selectCar: select,
       buyPart(slot, id) {
         const part = parts.find((p) => p.slot === slot && p.id === id);
         if (!part) return false;
@@ -154,21 +193,21 @@ export function createGarage(save: Save, changed: (car: Build) => void): Garage 
         const key = `${trackId}:${optionId}`;
         if (kit !== kits[0] && !owned(key)) {
           if (!pay(kit.price)) return false;
-          car.owned.push(key);
+          car().owned.push(key);
         }
-        car.fitted[trackId] = optionId;
+        car().fitted[trackId] = optionId;
         refresh();
         return true;
       },
       tune(itemId, value) {
         const item = TUNING_ITEMS.find((t) => t.id === itemId);
-        if (!item || !Number.isFinite(value) || lockOf(item, car.fitted) !== null) return;
-        const [min, max] = rangeOf(item, fit(H7, car.fitted).spec);
-        car.tuning[itemId] = Math.min(max, Math.max(min, value));
+        if (!item || !Number.isFinite(value) || lockOf(item, car().fitted) !== null) return;
+        const [min, max] = rangeOf(item, fit(base(), car().fitted).spec);
+        car().tuning[itemId] = Math.min(max, Math.max(min, value));
         refresh();
       },
       resetTuning(groupId) {
-        for (const item of TUNING_ITEMS) if (groupId === undefined || item.group === groupId) delete car.tuning[item.id];
+        for (const item of TUNING_ITEMS) if (groupId === undefined || item.group === groupId) delete car().tuning[item.id];
         refresh();
       },
     },
