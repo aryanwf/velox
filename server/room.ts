@@ -1,9 +1,16 @@
 /**
- * One private race room as a state machine. It has no connections, timers or clock of its own: whoever hosts it calls
- * connect, message, disconnect and alarm with the time, sends what comes back and sets one alarm for `deadline`.
+ * One private race room as a state machine. It has no connections, timers or clock of its own. What has to last is in
+ * save(), which changes only on transitions, never with a car state; what belongs to one connection is in attachment(),
+ * under 2 KB, for a host that sleeps while its sockets stay open.
  *
- * What has to last is in save(), which changes only on transitions (`changed`), never with a car state. What belongs to
- * one connection is in attachment(), under 2 KB, for a host that sleeps while its sockets stay open.
+ * Duties of the host:
+ * - Call connect, message, disconnect and alarm with its clock in ms. Send `send`, then close `close`.
+ * - After every message, keep the sender's attachment(id) with its socket. Store save() when `changed`. A room that is
+ *   `closed` is deleted from storage and thrown away.
+ * - Set the alarm to `deadline` when that differs from what storage.getAlarm() says, and leave it alone when `deadline`
+ *   is null. After every alarm() ask getAlarm() again: a remembered value would lose an alarm that rang early.
+ * - On waking, pass the stored record and the attachments of OPEN sockets only. Close sockets that have none.
+ * - After takeUsage(), keep every socket's attachment again and store save().
  */
 import { loadTrack } from '../src/core/tracks';
 import type { VehicleConfig } from '../src/core/vehicleConfig';
