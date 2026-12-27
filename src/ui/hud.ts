@@ -13,6 +13,8 @@ import './hud.css';
 const REV_STEPS = 100;
 /** How long a split stays up. */
 const SPLIT_SECONDS = 4;
+/** By DriftView.grade. */
+const DRIFT_WORDS = ['Drift', 'Good', 'Great', 'Superb'] as const;
 
 export interface Hud {
   /** `onPad` tells which device to name in prompts. */
@@ -113,7 +115,14 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   const combo = new Reading((n) => (n > 0 ? `x${n}` : ''));
   const comboLeft = new Ticks(12);
   const comboRow = h('div', { class: 'combo' }, comboLeft.el, h('span', { class: 'times' }, combo.node));
-  const scoreBlock = h('div', { class: 'hud-score' }, pointsRow, bestRow, lastRow, distanceRow, cameraRow, comboRow);
+  const open = new Digits(9, thousands);
+  const multiplier = new Reading((n) => `x${n}`);
+  const bankTicks = new Ticks(12);
+  const word = new Reading((n) => (n < 0 ? 'Close!' : DRIFT_WORDS[n]!));
+  const driftRow = h('div', { class: 'drift' }, h('div', { class: 'open' }, open.el, h('span', { class: 'times' }, multiplier.node)), bankTicks.el, h('div', { class: 'word' }, word.node));
+  const noDrift = new Flag(driftRow, 'data-off');
+  const closeWord = new Flag(driftRow, 'data-close');
+  const scoreBlock = h('div', { class: 'hud-score' }, pointsRow, driftRow, bestRow, lastRow, distanceRow, cameraRow, comboRow);
   const noCombo = new Flag(comboRow, 'data-off');
 
   /* Lower left: police, map, tyres, damage */
@@ -135,6 +144,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
 
   /* Middle: only for a moment, or when something is wrong */
   const call = h('div', { class: 'hud-call' });
+  const lostCall = new Flag(call, 'data-bad');
   const big = h('div', { class: 'hud-big' });
   const promptKey = h('kbd');
   const promptText = document.createTextNode('');
@@ -148,7 +158,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     revs: hide(revLine), gear: hide(gearBox), lamps: hide(lampRow),
     place: hide(placeBlock), placeRow: hide(placeRow), lapRow: hide(lapRow), ahead: hide(aheadRow), behind: hide(behindRow),
     clock: hide(clockBlock), split: hide(split), ghost: hide(ghostRow), distance: hide(distanceRow), camera: hide(cameraRow),
-    score: hide(pointsRow), combo: hide(comboRow), best: hide(bestRow), last: hide(lastRow),
+    score: hide(pointsRow), combo: hide(comboRow), best: hide(bestRow), last: hide(lastRow), drift: hide(driftRow),
     map: hide(mapBox), tyres: hide(tyreRow), damage: hide(damageRow), heat: hide(heatRow), state: hide(stateBlock),
     big: hide(big), prompt: hide(prompt), bust: hide(bustRow),
   };
@@ -166,6 +176,9 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   let goUntil = 0;
   let shownPrompt = '';
   let viewSeen = preferences.cameraView;
+  /** Drift combos banked and lost when last looked at; -1 outside a drift run. */
+  let bankedSeen = -1;
+  let lostSeen = -1;
 
   const setBig = (text: string) => {
     if (text === bigText) return;
@@ -174,7 +187,8 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     if (text && !calm()) big.animate([{ transform: 'scale(1.25)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 160, easing: 'ease-out' });
   };
 
-  const announce = (title: string, detail = '') => {
+  const announce = (title: string, detail = '', bad = false) => {
+    lostCall.set(bad);
     call.replaceChildren(title, ...(detail ? [h('span', {}, detail)] : []));
     call.animate(
       calm()
@@ -288,7 +302,8 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
 
     scored = session?.scored === true;
     hidden.score.set(!scored);
-    hidden.combo.set(!scored);
+    // A drift run has no traffic to miss, and its own combo needs the room.
+    hidden.combo.set(!scored || Boolean(session?.drift));
     if (session && scored) {
       points.set(Math.floor(sim.score));
       // Keeps the last combo while it fades out.
@@ -317,6 +332,32 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
       distance.set(Math.floor(far.now / 100));
       goal.set(far.of ?? 0);
     }
+  }
+
+  function drifting(session: SessionView | null, onPad: boolean): void {
+    const drift = session?.drift;
+    hidden.drift.set(!drift);
+    if (!drift) {
+      bankedSeen = lostSeen = -1;
+      return;
+    }
+    // Fades out where it stood, like the combo.
+    if (drift.points >= 1) {
+      open.set(Math.floor(drift.points));
+      multiplier.set(drift.times);
+      word.set(drift.close ? -1 : drift.grade);
+      closeWord.set(drift.close);
+    }
+    noDrift.set(drift.points < 1);
+    bankTicks.set(drift.left);
+    if (bankedSeen < 0) {
+      const code = preferences.keys.handbrake[0];
+      const key = onPad ? padLabel(preferences.pad.handbrake) : code ? keyLabel(code) : '';
+      announce('Slide into the bends', key && `Handbrake: ${key}`);
+    } else if (drift.lost > lostSeen) announce('Lost', thousands(drift.last), true);
+    else if (drift.banked > bankedSeen) announce('Banked', `+${thousands(drift.last)}`);
+    bankedSeen = drift.banked;
+    lostSeen = drift.lost;
   }
 
   function condition(sim: SimState, session: SessionView | null): void {
@@ -391,6 +432,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
       engine(session);
       position(session);
       times(sim, session);
+      drifting(session, onPad);
       condition(sim, session);
       middle(sim, session, onPad);
     },

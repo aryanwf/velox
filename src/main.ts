@@ -156,6 +156,7 @@ function loop(now: number): void {
   if (elapsed > 0) fps += (1 / elapsed - fps) * (fps === 0 ? 1 : 0.05);
   clock.advance(elapsed);
   drawFrame();
+  ui.drawn(now);
 }
 
 window.addEventListener('resize', resize);
