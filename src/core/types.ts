@@ -366,7 +366,7 @@ export interface WorldModule {
   dispose?(): void;
 }
 
-/** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero, ground traffic and the flyers in the sky. */
+/** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero and traffic. */
 export interface VehiclesModule {
   readonly hero: Object3D;
   /** The config now shown. Change it with applyConfig, not in place. */
