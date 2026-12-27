@@ -163,6 +163,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
 
   function useTrials(): void {
     pipeline?.setTrials(trials);
+    probe?.setTrials(trials);
   }
 
   /** Sizes everything but the canvas. */
