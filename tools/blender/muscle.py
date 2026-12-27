@@ -121,10 +121,20 @@ def build_body():
     for side in (-1, 1):
         for y, z, r in ARCHES:
             road.arch_liner(f"liner{side}{z}", side, y, z, r - .004, .50, .925)
-            # Bright lip around the arch.
-            lip = [(r - .003, side * .966), (r + .009, side * .968), (r + .011, side * .960)]
-            x = .952 if z < 0 else .970
-            road.lathe_x(f"archlip{side}{z}", [(a, side * (abs(b) - .966 + x)) for a, b in lip], (0, y, z), "steel", segments=48, start=1.12, sweep=TAU - 2.24)
+            # Bright lip that follows the body round the arch.
+            points = []
+            for k in range(41):
+                a = 1.28 + (TAU - 2.56) * k / 40
+                py, pz = y - (r - .002) * math.cos(a), z + (r - .002) * math.sin(a)
+                points.append((py, pz, body_x(py, pz) + .004, -math.cos(a), math.sin(a)))
+            bm = bmesh.new()
+            rings = [[bm.verts.new(c.G(side * (px + out), py + up * ny, pz + up * nz)) for up, out in ((-.004, -.016), (-.004, .004), (.001, .007), (.009, .006), (.011, -.004))] for py, pz, px, ny, nz in points]
+            for p, q in zip(rings, rings[1:]):
+                for m in range(4):
+                    bm.faces.new((p[m], p[m + 1], q[m + 1], q[m]))
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            c.flip_to(bm, (side, 0, 0))
+            c.new_object(f"archlip{side}{z}", bm, "steel")
     return solid
 
 
