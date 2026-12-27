@@ -35,21 +35,33 @@ interface Hour {
   readonly exposure: number;
   readonly grade: GradeName;
   readonly night: number;
+  /** 0 clear .. 1 a closed cover of cloud, and how much snow falls from it. */
+  readonly cloud: number;
+  readonly snowfall: number;
 }
 
 /** The sun stands a little right of where the route ends, just above the mountains. */
 const EVENING: Hour = {
   turn: 0.36, height: 0.17, light: [1, 0.66, 0.38], power: 7.5, shafts: 0.12, glow: [1, 0.72, 0.52],
   sky: 1.2, skyLight: [0.3, 0.36, 0.5], air: [0.3, 0.37, 0.52], airSun: [0.82, 0.66, 0.54], density: 0.0014,
-  exposure: 0.55, grade: 'goldenHour', night: 0,
+  exposure: 0.55, grade: 'goldenHour', night: 0, cloud: 0, snowfall: 0,
 };
 
 /** Clear and cold. The moon stands high enough to light the road between the trees. */
 const NIGHT: Hour = {
   turn: -0.55, height: 0.5, light: [0.68, 0.79, 1], power: 0.55, shafts: 0, glow: [0.6, 0.75, 1],
   sky: 0.07, skyLight: [0.02, 0.026, 0.04], air: [0.010, 0.0145, 0.025], airSun: [0.024, 0.031, 0.046], density: 0.0014,
-  exposure: 1, grade: 'clearNight', night: 1,
+  exposure: 1, grade: 'clearNight', night: 1, cloud: 0, snowfall: 0,
 };
+
+/** A grey winter day: the sun is only a brighter patch, and the forest fades into the falling snow. */
+const SNOWFALL: Hour = {
+  turn: 0.36, height: 0.42, light: [1, 0.95, 0.9], power: 1.1, shafts: 0, glow: [0.95, 0.96, 1],
+  sky: 0.85, skyLight: [0.4, 0.44, 0.51], air: [0.47, 0.51, 0.57], airSun: [0.56, 0.57, 0.6], density: 0.0042,
+  exposure: 0.72, grade: 'day', night: 0, cloud: 1, snowfall: 1,
+};
+
+const HOURS: Readonly<Record<string, Hour>> = { evening: EVENING, night: NIGHT, snowfall: SNOWFALL };
 
 export function createWorld(ctx: GameContext): WorldModule {
   const field = new SnowField(ctx.track, ctx.rng.fork('snow-field'));
@@ -57,18 +69,19 @@ export function createWorld(ctx: GameContext): WorldModule {
   ctx.track.relief = field.relief;
   const sun = createSunUniforms();
   const sky = createSky(ctx, skyTexture, field.uniforms.uSnowNoise);
+  // Evening is this map's own time. Chosen in the menu, which loads the page with it.
+  const hour = HOURS[new URLSearchParams(location.search).get('weather') ?? ''] ?? EVENING;
   const environment = createEnvironment({
     sky: sky.dome,
     light: skyLight(skyTexture),
     shadows: { reach: [70, 260], mapSize: 2048, softness: 0.12 },
+    precipitation: { kind: hour.snowfall > 0 ? 'snow' : 'none', amount: hour.snowfall },
   });
   const { direction } = environment.sun;
   sun.uSunDirection.value = sky.uniforms.uSun.value = direction;
   sky.uniforms.uAir.value = environment.fog.color;
   sky.uniforms.uAirSun.value = environment.fog.sunColor;
 
-  // Evening is this map's own time. Chosen in the menu, which loads the page with it.
-  const hour = new URLSearchParams(location.search).get('weather') === 'night' ? NIGHT : EVENING;
   environment.sun.color.setRGB(...hour.light);
   environment.sun.intensity = hour.power;
   environment.sun.shafts = hour.shafts;
@@ -83,6 +96,7 @@ export function createWorld(ctx: GameContext): WorldModule {
   sky.uniforms.uSunLight.value.copy(environment.sun.color).multiplyScalar(hour.power);
   sky.uniforms.uSkyLight.value.setRGB(...hour.skyLight);
   sky.uniforms.uDark.value = hour.night;
+  sky.uniforms.uCloud.value = hour.cloud;
 
   const movers = [
     createGround(ctx, field, sun, groundTextures),
