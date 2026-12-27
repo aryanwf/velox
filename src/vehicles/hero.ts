@@ -13,7 +13,7 @@ import { createHeroMaterials } from './heroMaterial';
 import { standOnRoad } from './stance';
 
 // Loaded before createVehicles runs, so a frozen screenshot never misses the car.
-const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl);
+export const heroModel = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl)).scene;
 
 export interface Hero {
   readonly group: Group;
@@ -58,7 +58,7 @@ export function createHero(ctx: GameContext): Hero {
     return { hub, spinner };
   });
   const steering = new Group();
-  const marker = model.scene.getObjectByName('steering_at');
+  const marker = heroModel.getObjectByName('steering_at');
   if (marker) {
     steering.position.copy(marker.position);
     steering.quaternion.copy(marker.quaternion);
@@ -68,7 +68,7 @@ export function createHero(ctx: GameContext): Hero {
   steering.add(column);
   group.add(steering);
 
-  for (const node of [...model.scene.children]) {
+  for (const node of [...heroModel.children]) {
     if (!(node instanceof Mesh)) continue;
     const [, level, base] = LEVEL.exec(node.name) ?? [];
     // The player's car needs no middle level: it is for rivals.
