@@ -130,7 +130,7 @@ export const EVENTS = ALL.filter((e) => TRACKS[e.trackId]);
 
 export const DIFFICULTIES: readonly (Difficulty & { readonly level: number })[] = [
   { id: 'relaxed', name: 'Relaxed', summary: 'Opponents brake early and make mistakes.', level: 0.15 },
-  { id: 'steady', name: 'Steady', standard: true, summary: 'A fair fight for a clean lap.', level: 0.5 },
+  { id: 'steady', name: 'Steady', summary: 'A fair fight for a clean lap.', level: 0.5 },
   { id: 'sharp', name: 'Sharp', summary: 'They use most of the grip and leave little room.', level: 0.8 },
   { id: 'works', name: 'Works drivers', summary: 'Close to the limit, lap after lap.', level: 1 },
 ];

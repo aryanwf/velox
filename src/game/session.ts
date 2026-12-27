@@ -77,8 +77,16 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
   }));
   const garage = createGarage(save, (car) => sim.fit(car));
   sim.fit(garage.current());
+  /** The easiest level until a race has been finished. A win then moves it up, never the player's results down. */
+  const raced = EVENTS.some((e) => e.opponents > 0 && ['', DRY].some((on) => save.bests[e.id + on] !== undefined));
+  const levelOf = (id: string | null) => DIFFICULTIES.findIndex((d) => d.id === id);
+  if (levelOf(save.level) < 0) save.level = raced ? STANDARD : DIFFICULTIES[0]!.id;
   const view = {
-    modes, events, tracks: TRACK_INFOS, difficulties: DIFFICULTIES,
+    modes, events, tracks: TRACK_INFOS,
+    /** `standard` marks the one to preselect. */
+    get difficulties() {
+      return DIFFICULTIES.map((d) => ({ ...d, standard: d.id === save.level }));
+    },
     session: null as Mutable<SessionView> | null,
     results: null as ResultsView | null,
     garage: garage.view,
@@ -175,6 +183,14 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     ];
     const def = run!.event ? EVENTS.find((e) => e.id === id) : undefined;
     const paid = def ? reward(save, def, outcome, record, sim.nearMisses, bonusOf(def.opponents > 0 ? (last?.difficultyId ?? null) : null, help ?? ctx.preferences.assists), track.map === 'city' && surface !== DRY) : [];
+    let next: string | null = null;
+    if (def && def.opponents > 0 && outcome.won) {
+      const now = Math.max(levelOf(last?.difficultyId ?? null), 0);
+      if (now >= levelOf(save.level) && now + 1 < DIFFICULTIES.length) {
+        next = save.level = DIFFICULTIES[now + 1]!.id;
+        storeSave(save);
+      }
+    }
     if (paid.length > 0) {
       storeSave(save);
       // More reputation opens more events.
@@ -189,6 +205,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       headline: { ...outcome.headline, record },
       figures: [...outcome.figures, ...every.filter((f) => !known.has(f.label))],
       rewards: paid,
+      nextDifficulty: next,
       ...(outcome.standings ? { standings: outcome.standings } : {}),
     };
     view.session = null;

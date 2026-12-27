@@ -44,7 +44,7 @@ interface Driver {
  * Share of the grip that opponents use at a level from 0 to 1, before talent and form. An average player uses about 0.63:
  * that is among the first three on the easiest level and mid-field on the standard one. Only the top level is near the limit.
  */
-const paceOf = (level: number) => 0.463 + 0.103 * level + 0.189 * level * level;
+const paceOf = (level: number) => 0.464 + 0.032 * level + 0.259 * level * level;
 /** How much more often they lose their attention on the lower levels. */
 const slipsOf = (level: number) => 2.2 - 1.7 * level;
 

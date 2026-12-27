@@ -68,26 +68,26 @@ export const HATCH: CarSpec = {
   lock: 0.65,
 };
 
-/** A big V8 in front, about 300 kW, a live rear axle and a soft chassis: strong from idle, heavy in bends, and loose under throttle. */
+/** A big V8 in front, about 355 kW, a live rear axle and a soft chassis: strong from idle, heavy in bends, and loose under throttle. */
 export const MUSCLE: CarSpec = {
   ...measures('Muscle coupe', PLAYER_SPECS.muscle),
   yawInertia: 2900,
   rollInertia: 640,
   pitchInertia: 2800,
   wheelInertia: 1.5,
-  tyres: { front: 1.08, rear: 1.13, snow: 'winter', loadLoss: 0.11, peakAngle: 0.155, peakRatio: 0.125, relaxation: 0.38, rolling: 0.013 },
+  tyres: { front: 1.12, rear: 1.28, snow: 'winter', loadLoss: 0.11, peakAngle: 0.155, peakRatio: 0.125, relaxation: 0.38, rolling: 0.013 },
   engine: {
-    torque: [[600, 430], [1500, 560], [2400, 640], [3200, 660], [4000, 635], [4800, 575], [5500, 490], [6000, 340]],
+    torque: [[600, 505], [1500, 660], [2400, 755], [3200, 780], [4000, 750], [4800, 680], [5500, 575], [6000, 400]],
     idle: 750,
     redline: 5700,
     inertia: 0.26,
     braking: 110,
-    clutch: 1100,
+    clutch: 1300,
   },
   gears: { ratios: [2.7, 1.85, 1.38, 1.08, 0.86], reverse: 2.8, final: 3.4, shift: 0.17 },
   drive: { front: 0, lock: 0.5, coastLock: 0.3, preload: 90 },
   brakes: { torque: 7000, bias: 0.63, handbrake: 2800, fade: 0.55 },
-  suspension: { frontHz: 1.5, rearHz: 1.6, damping: 0.45, frontBar: 20000, rearBar: 8000, travel: 0.12 },
+  suspension: { frontHz: 1.5, rearHz: 1.6, damping: 0.45, frontBar: 19000, rearBar: 11000, travel: 0.12 },
   aero: { drag: 0.5, frontLift: 0.02, rearLift: 0.1 },
   lock: 0.6,
 };
