@@ -95,6 +95,8 @@ export interface Preferences {
   pad: PadBindings;
   /** The driving hint has been shown. */
   hintSeen: boolean;
+  /** So has the one for changing gear by hand. */
+  gearHintSeen: boolean;
 }
 
 export function defaultPreferences(): Preferences {
@@ -122,6 +124,7 @@ export function defaultPreferences(): Preferences {
     keys: defaultKeys(),
     pad: defaultPad(),
     hintSeen: false,
+    gearHintSeen: false,
   };
 }
 
@@ -144,7 +147,7 @@ export function parsePreferences(input: unknown): Preferences {
   out.units = oneOf(raw['units'], ['kmh', 'mph'], out.units);
   out.reducedMotion = oneOf(raw['reducedMotion'], ['system', 'on', 'off'], out.reducedMotion);
   for (const key of ['cameraShake', 'fovEffect', 'motionBlur'] as const) out[key] = between(raw[key], 1, out[key]);
-  for (const key of ['lensDrops', 'dynamicResolution', 'hintSeen'] as const) out[key] = flag(raw[key], out[key]);
+  for (const key of ['lensDrops', 'dynamicResolution', 'hintSeen', 'gearHintSeen'] as const) out[key] = flag(raw[key], out[key]);
   for (const key of ['stickDeadzone', 'throttleDeadzone', 'brakeDeadzone'] as const) out[key] = between(raw[key], 0.4, out[key]);
   for (const key of ['steeringSensitivity', 'steeringCurve', 'vibration'] as const) out[key] = between(raw[key], 1, out[key]);
   out.cameraView = oneOf(raw['cameraView'], CAMERA_VIEWS, out.cameraView);
