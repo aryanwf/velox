@@ -10,6 +10,16 @@ export function createSunUniforms(): SunUniforms {
   return { uSunDirection: { value: new Vector3(0, 1, 0) }, uGlowColor: { value: new Color(1, 0.72, 0.52) } };
 }
 
+/**
+ * The light of the cars is balanced for dark asphalt. Snow throws back ten times as much and would burn out, so it
+ * takes a smaller share. render adds that light right after lights_fragment_end.
+ */
+export function softenCarLight(fragment: string, share: string): string {
+  return fragment
+    .replace('#include <lights_fragment_end>', 'vec3 snowUnlit = reflectedLight.directDiffuse;\n#include <lights_fragment_end>')
+    .replace('#include <aomap_fragment>', `reflectedLight.directDiffuse = mix(snowUnlit, reflectedLight.directDiffuse, ${share});\n#include <aomap_fragment>`);
+}
+
 export const SNOW_LIGHT_GLSL = {
   head: /* glsl */ `
 uniform vec3 uSunDirection;
