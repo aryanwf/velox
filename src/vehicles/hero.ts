@@ -91,7 +91,7 @@ export function createHero(ctx: GameContext): Hero {
       }
       group.updateMatrixWorld();
       uCarInverse.value.copy(group.matrixWorld).invert();
-      cockpit.update(player, uCarInverse.value, s, seconds, uStudio.value > 0.5);
+      cockpit.update(player, uCarInverse.value, s, seconds);
       uBrakeHeat.value = car.move(player, s, time);
       uZoneLight.value[0] = 2.6 + 5 * player.brake;
       uZoneLight.value[5] = player.reversing ? 5 : 0;

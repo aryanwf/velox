@@ -26,10 +26,8 @@ const CABINS: Readonly<Record<VehicleModelId, Cabin>> = {
 };
 
 export interface CockpitUniforms {
-  /** 1 while the camera sits inside the car. */
-  readonly uCabin: IUniform<number>;
-  /** The camera in the space of the car. */
-  readonly uEye: IUniform<Vector3>;
+  /** Where the driver's eyes are. The shader compares the camera with it, so that it is right in the very first frame. */
+  readonly uSeat: IUniform<Vector3>;
   readonly uDash: IUniform<Vector3>;
   readonly uMirrorIn: IUniform<Vector2>;
   readonly uMirrorOut: IUniform<Vector3>;
@@ -42,8 +40,7 @@ export interface CockpitUniforms {
 }
 
 export const cockpitUniforms = (): CockpitUniforms => ({
-  uCabin: { value: 0 },
-  uEye: { value: new Vector3() },
+  uSeat: { value: new Vector3(0, -99, 0) },
   uDash: { value: new Vector3() },
   uMirrorIn: { value: new Vector2() },
   uMirrorOut: { value: new Vector3() },
@@ -57,14 +54,15 @@ export const cockpitUniforms = (): CockpitUniforms => ({
 type ZoneIndex = (name: 'accent' | 'rubber' | 'tail' | 'screen' | 'interior' | 'leather' | 'mirror') => number;
 
 export const COCKPIT_VERTEX_HEAD = /* glsl */ `
-uniform float uCabin;
+uniform vec3 uSeat;
+uniform float uStudio;
 uniform float uRain;
 uniform vec4 uGlassEdges;
 `;
 
 /** The parked wipers go while it rains: render draws moving ones on the glass. */
 export const cockpitVertex = (zone: ZoneIndex): string => /* glsl */ `
-if (uCabin > 0.5 && uRain > 0.02 && (int(vZone) == ${zone('rubber')} || int(vZone) == ${zone('mirror')})) {
+if (uRain > 0.02 && uStudio < 0.5 && distance((uCarInverse * vec4(cameraPosition, 1.0)).xyz, uSeat) < 0.35 && (int(vZone) == ${zone('rubber')} || int(vZone) == ${zone('mirror')})) {
   float up = (vPlace.z - uGlassEdges.y) / (uGlassEdges.w - uGlassEdges.y);
   float off = vPlace.y - mix(uGlassEdges.x, uGlassEdges.z, up);
   if (up > -0.02 && up < 0.45 && off > -0.06 && off < 0.035 && abs(vPlace.x) < 0.62) transformed = vec3(0.0, uGlassEdges.x - 0.15, uGlassEdges.y);
@@ -72,8 +70,8 @@ if (uCabin > 0.5 && uRain > 0.02 && (int(vZone) == ${zone('rubber')} || int(vZon
 `;
 
 export const COCKPIT_HEAD = /* glsl */ `
-uniform float uCabin;
-uniform vec3 uEye;
+uniform mat4 uCarInverse;
+uniform vec3 uSeat;
 uniform vec3 uDash;
 uniform vec2 uMirrorIn;
 uniform vec3 uMirrorOut;
@@ -107,7 +105,8 @@ void dial(vec2 p, float value, float pixel, bool tick, bool print, inout vec3 ba
 /** After the paint has decided on carBase, carSurface and carGlow. */
 export const cockpitPaint = (zone: ZoneIndex): string => /* glsl */ `
 vec3 behind = vec3(0.0);
-if (uCabin > 0.5) {
+vec3 eye = (uCarInverse * vec4(cameraPosition, 1.0)).xyz;
+if (uStudio < 0.5 && distance(eye, uSeat) < 0.35) {
   float pixel = max(length(dFdx(vPlace)), length(dFdy(vPlace)));
   vec3 at = vPlace - uDash;
   bool print = zone == ${zone('screen')} || zone == ${zone('tail')};
@@ -153,7 +152,7 @@ if (uCabin > 0.5) {
     bool outside = abs(vPlace.x) > 0.6 && abs(vPlace.z - uMirrorOut.z) < 0.06;
     if (inside || outside) {
       vec3 middle = inside ? vec3(0.0, uMirrorIn) : vec3(sign(vPlace.x) * uMirrorOut.x, uMirrorOut.yz);
-      vec3 off = normalize(vPlace - uEye) - normalize(middle - uEye);
+      vec3 off = normalize(vPlace - eye) - normalize(middle - eye);
       behind = normalize(vec3(off.x * 2.0 + (inside ? 0.0 : sign(vPlace.x) * 0.16), off.y * 2.0 + 0.03, 1.0));
     }
   }
@@ -250,37 +249,36 @@ class CentreScreen {
 }
 
 export interface Cockpit {
-  choose(id: BuiltModel, eye: Triple): void;
+  choose(id: BuiltModel, seat: Triple): void;
   /** `seconds` is the time of the simulation. Call after the car has been placed. */
-  update(player: PlayerState, carInverse: Matrix4, s: number, seconds: number, showroom: boolean): void;
+  update(player: PlayerState, carInverse: Matrix4, s: number, seconds: number): void;
 }
 
 /** Live instruments, screen and mirrors for whoever looks out of the player's car. */
 export function createCockpit(ctx: GameContext, uniforms: CockpitUniforms): Cockpit {
   let screen: CentreScreen | null = null;
-  let seat: Triple = [0, 1, 0];
+  const eye = new Vector3();
   let lap = NaN;
   let since = 0;
   ctx.bus.on('game:reset', () => (lap = NaN));
   return {
-    choose(id, eye) {
+    choose(id, seat) {
       const { dash, inside, outside, glass } = CABINS[id];
-      seat = eye;
+      uniforms.uSeat.value.fromArray(seat);
       uniforms.uDash.value.fromArray(dash);
       uniforms.uMirrorIn.value.fromArray(inside);
       uniforms.uMirrorOut.value.fromArray(outside);
       uniforms.uGlassEdges.value.fromArray(glass);
     },
-    update(player, carInverse, s, seconds, showroom) {
+    update(player, carInverse, s, seconds) {
       const now = ctx.track.lap(s);
       // The first lap counts from the start, like the race does.
       if (Number.isNaN(lap) || seconds < since) since = 0;
       else if (now !== lap) since = seconds;
       lap = now;
-      const eye = uniforms.uEye.value.copy(ctx.camera.position).applyMatrix4(carInverse);
-      const seated = !showroom && Math.hypot(eye.x - seat[0], eye.y - seat[1], eye.z - seat[2]) < 0.35;
-      uniforms.uCabin.value = seated ? 1 : 0;
-      if (!seated) return;
+      // The camera moves after the cars, so this is one frame old. Good enough to save the drawing when nobody looks.
+      eye.copy(ctx.camera.position).applyMatrix4(carInverse);
+      if (ctx.preferences.cameraView !== 'cockpit' && eye.distanceTo(uniforms.uSeat.value) > 0.6) return;
       const revs = player.redline > 0 ? player.rpm / (player.redline * 1.08) : 0;
       uniforms.uGauges.value.set(revs, (Math.abs(player.speed) * 3.6) / TOP_SPEED, Math.max(player.boostCharge, 0));
       uniforms.uWarnings.value.set(player.handbrake ? 1 : 0, player.damage > 0.35 ? 1 : 0, revs > 0.88 ? 1 : 0);

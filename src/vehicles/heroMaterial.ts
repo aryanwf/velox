@@ -450,7 +450,7 @@ const zoneIndex = (name: Zone): number => ZONES.indexOf(name);
 
 function extension(uniforms: HeroUniforms, decal: boolean): SurfaceExtension {
   // Only the player has a cockpit to look out of; rivals pass no uniforms.
-  const cabin = !decal && uniforms.uCabin !== undefined;
+  const cabin = !decal && uniforms.uSeat !== undefined;
   return {
     key: decal ? 'hero-decal' : 'hero-body',
     ownLights: true,
