@@ -207,17 +207,22 @@ describe('Rooms', () => {
     expect([after.grants, after.reports]).toEqual([before.grants, before.reports]);
   });
 
-  it('close a connection that never says who it is, and write nothing for it', async () => {
+  it('sleep over sockets that never say who they are, write nothing for them, and let them keep nobody out', async () => {
     const before = await counts();
-    const silent = await raw('BCDEFG');
-    const from = Date.now();
-    await until('it is turned away', () => silent.error() !== undefined, 20_000);
-    expect(silent.error()).toBe('idle');
-    expect(Date.now() - from).toBeGreaterThan(9000);
-    // Closed from a timer, wrangler dev ends the connection itself some seconds after its close frame.
-    await until('closed', silent.isClosed, 30_000);
-    const after = await counts();
-    expect(written(after)).toBe(written(before));
+    const silent = await Promise.all(Array.from({ length: 16 }, () => raw('BCDEFG')));
+    const connected = await counts();
+    await sleep(25_000);
+    expect(silent.map((s) => s.got.length)).toEqual(silent.map(() => 0));
+    expect(written(await counts())).toBe(written(before));
+    const host = await raw('BCDEFG');
+    host.socket.send(JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'a', car: car(), settings: SETTINGS }));
+    await until('the room is made', () => host.got.some((m) => m.t === 'room'));
+    expect(host.error()).toBeUndefined();
+    await until('the silent are turned away', () => silent.every((s) => s.error() === 'idle'), 5000);
+    // Nothing kept the object in memory: it was built again for the player.
+    expect((await counts()).objects).toBeGreaterThan(connected.objects);
+    host.socket.send(JSON.stringify({ t: 'leave' }));
+    await host.closed;
   });
 
   it('refuse a foreign page, a bad code and a plain request before any room is touched', async () => {

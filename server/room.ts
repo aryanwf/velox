@@ -9,6 +9,8 @@
  *   `closed` is deleted from storage and thrown away.
  * - Set the alarm to `deadline` when that differs from what storage.getAlarm() says, and leave it alone when `deadline`
  *   is null. After every alarm() ask getAlarm() again: a remembered value would lose an alarm that rang early.
+ * - A room that nobody has made has no deadline. Its silent connections are closed when something next happens, before
+ *   that is handled, so they can sleep and do not keep others out.
  * - On waking, pass the stored record and the attachments of OPEN sockets only. Close sockets that have none.
  * - After takeUsage(), keep every socket's attachment again and store save().
  */
@@ -45,8 +47,6 @@ export const ROOM = {
   /** Changes to who sits where and how, which are stored: so many a minute for the whole room. */
   changes: 30,
   connections: 16,
-  /** A room that nobody has made wakes on multiples of this, ms. */
-  tick: 60_000,
   /** An alarm may ring this much before its time, ms. */
   early: 5,
 } as const;
@@ -279,16 +279,12 @@ export class Room {
   }
 
   /**
-   * Moves only when the room changes. A made room closes silent sockets whenever something else happens; one that
-   * nobody has made stores nothing, and wakes for them on a coarse grid.
+   * Moves only when the room changes. Silent sockets are closed whenever something else happens; a room that nobody has
+   * made stores nothing and asks for no alarm.
    */
   private deadline(): number | null {
     const room = this.record;
-    if (!room) {
-      let first = Infinity;
-      for (const peer of this.peers.values()) first = Math.min(first, peer.opened);
-      return first === Infinity ? null : Math.ceil((first + ROOM.join) / ROOM.tick) * ROOM.tick;
-    }
+    if (!room) return null;
     let next: number = Math.min(ROOM.lifetime, room.phase === 'race' ? this.raceEnd(room) : room.activity + ROOM.idle);
     if (room.emptySince !== null) next = Math.min(next, room.emptySince + ROOM.empty);
     for (const seat of room.seats) if (seat.away !== null) next = Math.min(next, seat.away + ROOM.grace);

@@ -508,29 +508,22 @@ describe('Keeping the room cheap', () => {
     expect(host.error('x')).toBe('idle');
   });
 
-  it('waits for the silent on a coarse grid while nobody has made the room', () => {
+  it('asks for no alarm while nobody has made the room', () => {
     const host = new Host();
-    for (let i = 0; i < 20; i++) {
-      host.connect(`x${i}`);
-      host.now += 100;
-      host.drop(`x${i}`);
-    }
-    host.connect('x');
-    expect(host.alarms).toBeLessThanOrEqual(2);
-    expect(host.out.deadline! % ROOM.tick).toBe(0);
-    host.wait(host.out.deadline! - host.now);
-    expect(host.error('x')).toBe('idle');
-    expect([host.writes, host.out.deadline]).toEqual([0, null]);
+    for (let i = 0; i < ROOM.connections; i++) expect(host.connect(`x${i}`).deadline).toBeNull();
+    expect([host.writes, host.alarms]).toEqual([0, 0]);
   });
 
-  it('closes a silent socket however often the unmade room sleeps in between', () => {
+  it('closes silent sockets before it handles what comes next, so that they keep nobody out', () => {
     const host = new Host();
-    host.connect('x');
-    for (let i = 0; i < 20 && !host.closed.has('x'); i++) {
-      host.room = new Room({ random: random(2), attached: [['x', host.room.attachment('x')!]] });
-      host.wait(9000);
-    }
-    expect(host.error('x')).toBe('idle');
+    for (let i = 0; i < ROOM.connections; i++) host.connect(`x${i}`);
+    host.now += ROOM.join;
+    // Asleep in between, as a host with nothing to do may be.
+    host.room = new Room({ random: random(2), attached: Array.from({ length: ROOM.connections }, (_, i) => [`x${i}`, host.room.attachment(`x${i}`)!] as const) });
+    host.create('a');
+    for (let i = 0; i < ROOM.connections; i++) expect(host.error(`x${i}`)).toBe('idle');
+    expect(host.error('a')).toBeUndefined();
+    expect(host.view().players).toHaveLength(1);
   });
 
   /** A minute of a client doing its worst: what it costs in stored rows. */

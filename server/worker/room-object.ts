@@ -6,7 +6,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { MAX_MESSAGE, parseClientMessage, type ServerMessage } from '../../src/net/protocol';
 import { unitsOf, type Tally } from '../budget';
-import { ROOM, Room, type Attachment, type Output, type RoomRecord, type Usage } from '../room';
+import { Room, type Attachment, type Output, type RoomRecord, type Usage } from '../room';
 import type { Env } from './env';
 
 /** Units a room gathers before it tells the ledger: about 2,000 messages. */
@@ -34,7 +34,6 @@ export class RoomObject extends DurableObject<Env> {
   private made: boolean;
   /** What getAlarm() would say; undefined until asked. */
   private alarmAt: number | null | undefined;
-  private timer: ReturnType<typeof setTimeout> | null = null;
   /** Alarms, and counts that a failed call did not deliver, for the next report. */
   private owed: Tally = { messages: 0, connections: 0, alarms: 0 };
 
@@ -165,29 +164,12 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   private async arm(deadline: number | null): Promise<void> {
-    if (!this.made) return this.stayAwake(deadline !== null);
-    this.stayAwake(false);
-    if (deadline === null) return;
+    // A room that nobody has made has no deadline, and must leave nothing in storage.
+    if (!this.made || deadline === null) return;
     if (this.alarmAt === undefined) this.alarmAt = await this.storage.getAlarm();
     if (deadline === this.alarmAt) return;
     this.alarmAt = deadline;
     await this.storage.setAlarm(deadline);
-  }
-
-  /**
-   * A room that nobody has made must leave nothing in storage, an alarm included. A timer stands in: it keeps the
-   * object, and so its sockets' place in the room, in memory until they have joined or been closed.
-   */
-  private stayAwake(waiting: boolean): void {
-    if (!waiting) {
-      if (this.timer !== null) clearTimeout(this.timer);
-      this.timer = null;
-    } else {
-      this.timer ??= setTimeout(() => {
-        this.timer = null;
-        void this.apply(this.room.alarm(Date.now()));
-      }, ROOM.join);
-    }
   }
 
   /** The room is over: nothing of it stays, and a new one can be made under the same code. */
@@ -196,7 +178,6 @@ export class RoomObject extends DurableObject<Env> {
     const made = this.made;
     this.room = this.host(null);
     this.made = false;
-    this.stayAwake(false);
     if (!made) return;
     this.alarmAt = null;
     // Takes the alarm with it.
