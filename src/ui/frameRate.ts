@@ -48,7 +48,7 @@ export function createFrameRate(
   const [fps, low, ms, size] = [field(), field(), field(), field()];
   const sizeLine = h('div', {}, size.node);
   const el = h('div', { class: 'frame-rate', hidden: '', 'aria-hidden': 'true' },
-    h('div', {}, h('b', {}, fps.node), ' fps', h('span', {}, '1% low'), h('b', {}, low.node), h('b', { class: 'frame-ms' }, ms.node), ' ms'),
+    h('div', {}, h('b', {}, fps.node), ' fps', h('span', {}, '1% low'), ' ', h('b', {}, low.node), h('b', { class: 'frame-ms' }, ms.node), ' ms'),
     sizeLine);
   root.append(el);
 
