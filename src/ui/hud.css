@@ -82,6 +82,13 @@
 .hud-score .combo { display: flex; justify-content: flex-end; align-items: center; gap: var(--s2); margin-top: var(--s2); transition: opacity var(--quick); }
 .hud-score .combo[data-off] { opacity: 0; }
 .hud-score .times { font-size: calc(26 * var(--u)); font-weight: 700; color: var(--accent); line-height: 1; }
+/* The open drift combo: large, because it is read while sliding. */
+.hud-score .drift { display: grid; gap: var(--s2); justify-items: end; margin-block: var(--s3); transition: opacity var(--quick); }
+.hud-score .drift[data-off] { opacity: 0; }
+.drift .open { display: flex; align-items: baseline; gap: 0.3em; font-size: calc(44 * var(--u)); font-weight: 700; line-height: 0.8; }
+.drift .ticks { height: calc(12 * var(--u)); }
+.drift .word { font-size: calc(26 * var(--u)); font-weight: 700; line-height: 1; color: var(--accent); }
+.drift[data-close] .word { color: var(--ice); }
 
 /* Lower left */
 .hud-state { left: var(--edge); bottom: 14%; display: grid; gap: var(--s4); justify-items: start; }
@@ -115,6 +122,7 @@
 /* Middle */
 .hud-call { left: 50%; top: calc(6vh + 94 * var(--u)); translate: -50% 0; white-space: nowrap; opacity: 0; font-size: calc(30 * var(--u)); font-weight: 700; line-height: 1; }
 .hud-call span { font-weight: 500; margin-left: 0.5em; }
+.hud-call[data-bad] { color: var(--ember); }
 .hud-big { left: 50%; top: 24vh; translate: -50% 0; font-size: calc(130 * var(--u)); font-weight: 700; line-height: 0.8; white-space: nowrap; }
 .hud-prompt { left: 50%; top: 21vh; translate: -50% 0; display: flex; align-items: center; gap: 0.6em; padding: 0.45em 0.7em; background: var(--panel); font-size: calc(24 * var(--u)); font-weight: 600; white-space: nowrap; }
 .hud-bust { left: 50%; top: 21vh; translate: -50% 0; display: grid; gap: 0.5em; justify-items: center; padding: 0.55em 0.8em; background: var(--panel); font-size: calc(24 * var(--u)); font-weight: 600; white-space: nowrap; }
