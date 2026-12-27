@@ -45,7 +45,7 @@ export async function compareRun({ options, carry }: BenchmarkPage, host: Benchm
   const box = runningBox(() => {
     phase = 'over';
     leave();
-  });
+  }, 'Keep the window in front and the screen on.');
   const why = carry.restarted ? ' again, the tab was hidden' : carry.startedOver ? ', started over: the earlier results were too old' : '';
   box.show(`${scene.name}, scene ${index + 1} of ${SCENES.length}: getting ready${why}`, index / SCENES.length);
 

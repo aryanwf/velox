@@ -9,6 +9,7 @@ import { browserName, type Machine, type Measured, type SceneResult } from './re
 import { failedBox, padPresses, resultScreen, runningBox } from './screen';
 import { leave, page, VERSION, type BenchmarkPage } from './setup';
 import { averageFps, fasterThanRefresh, lowFps, mean, percentile, spread } from './stats';
+import { keepAwake } from './wakeLock';
 
 export interface BenchmarkHost {
   readonly canvas: HTMLCanvasElement;
@@ -217,14 +218,18 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
   requestAnimationFrame(tick);
 }
 
+/** The comparison takes minutes without input, so the screen is kept on. */
 function comparison(of: BenchmarkPage, host: BenchmarkHost): void {
-  compareRun(of, host).catch((error: unknown) => {
-    console.error(error);
-    failedBox(leave);
-    // Stills the sound of the engine.
-    host.game.ui.actions.pause();
-    host.drawFrame();
-  });
+  const release = keepAwake();
+  compareRun(of, host)
+    .catch((error: unknown) => {
+      console.error(error);
+      failedBox(leave);
+      // Stills the sound of the engine.
+      host.game.ui.actions.pause();
+      host.drawFrame();
+    })
+    .finally(release);
 }
 
 export const benchmark: Benchmark | null = page && { size: [page.options.width, page.options.height, 1], run: (host) => (page!.options.compare ? comparison(page!, host) : run(page!, host)) };
