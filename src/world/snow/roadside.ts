@@ -1,5 +1,6 @@
 import { Color, type BufferGeometry } from 'three';
 import type { Rng } from '../../core/rng';
+import { finishLine } from '../../core/finishLine';
 import { LAYER } from '../../core/stages';
 import type { GameContext, SurfaceExtension } from '../../core/types';
 import { Batch, type Placed } from '../shared/batch';
@@ -21,6 +22,7 @@ function planProps(ctx: GameContext, field: SnowField): Prop[] {
   const { track } = ctx;
   const props: Prop[] = [];
   const end = track.length;
+  const finish = finishLine(track);
   /** `out` is metres past the road edge. */
   const put = (node: string, s: number, side: number, out: number, yaw: number, scale = 1, tint = WHITE, sink = 0.05) => {
     const x = side * (track.halfWidth(Math.min(end - 1, Math.max(0, s))) + out);
@@ -59,7 +61,7 @@ function planProps(ctx: GameContext, field: SnowField): Prop[] {
   });
 
   const gate = ctx.rng.fork('gates');
-  for (const [node, s] of [['arch_start', 2], ['arch_finish', end - 6]] as const) {
+  for (const [node, s] of [['arch_start', 2], ['arch_finish', finish]] as const) {
     props.push({ node, s, x: 0, y: 0, yaw: 0, scale: 1, tint: WHITE });
     crowd(s + 7, 1, 18, gate, 8.4);
     crowd(s + 5, -1, 14, gate, 8.4);
@@ -67,11 +69,25 @@ function planProps(ctx: GameContext, field: SnowField): Prop[] {
     put('snowmobile', s - 11, -1, 9.5, 2.1);
   }
 
+  // Behind the finish: marshals slow the cars down, and at the end they stop between the service vans.
+  const stop = ctx.rng.fork('stop');
+  crowd(finish + 34, -1, 16, stop, 8.4);
+  put('marshal_post', finish + 70, -1, 9.5, 0.9);
+  put('marshal_post', finish + 150, 1, 9.5, -0.9);
+  for (let s = finish + 60; s < end - 176; s += 4) put('course_tape', s, 1, 8, Math.PI / 2);
+  for (const side of [-1, 1]) {
+    for (let s = end - 156; s < end - 14; s += 7) put('straw_bale', s, side, 1.4, Math.PI / 2 + stop.range(-0.15, 0.15));
+    put('timing_hut', end - 150, side, 11, side * -1.5);
+    put('snowmobile', end - 141, side, 9.5, stop.range(0, 6));
+    // Mechanics between their vans.
+    for (let i = 0; i < 9; i++) put(stop.pick(PEOPLE), end - 134 + i * 13 + stop.range(-2, 2), side, stop.range(7.6, 9), side * -(Math.PI / 2) + stop.range(-0.9, 0.9), stop.range(0.94, 1.06), stop.pick(JACKETS), 0.02);
+  }
+
   const fence = ctx.rng.fork('fences');
   for (let s = 60; s < end; s += fence.range(150, 330)) {
     const side = fence.chance(0.5) ? 1 : -1;
     const length = fence.range(24, 72);
-    for (let d = 0; d < length; d += 4) if (!onLake(s + d)) put('fence', s + d, side, 8.4, Math.PI / 2, 1, WHITE, 0.15);
+    for (let d = 0; d < length; d += 4) if (!onLake(s + d) && s + d < finish - 20) put('fence', s + d, side, 8.4, Math.PI / 2, 1, WHITE, 0.15);
   }
 
   const rocks = ctx.rng.fork('boulders');
@@ -85,7 +101,7 @@ function planProps(ctx: GameContext, field: SnowField): Prop[] {
     const kind = BOULDER_KINDS.find(([, share]) => (left -= share) <= 0) ?? BOULDER_KINDS[4];
     const metres = 7.4 + 26 * out * out + p.shore;
     const x = (side < 0.5 ? -1 : 1) * (p.half + metres);
-    if (Math.abs(x) > p.room[x < 0 ? 0 : 1] - 3) continue;
+    if (Math.abs(x) > p.room[x < 0 ? 0 : 1] - 3 || (p.apron > 0.05 && Math.abs(x) < p.half + 21)) continue;
     props.push({ node: `boulder_${kind[0]}`, s, x, y: field.height(s, x) - 0.12, yaw: yaw * 6.283, scale: 0.75 + 0.8 * size, tint: WHITE });
   }
   return props.sort((a, b) => a.s - b.s);

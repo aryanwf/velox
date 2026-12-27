@@ -37,8 +37,10 @@ const FIXED: Partial<Record<Zone, [color: number, ...surface: [number, number, n
   rim: [0x74787d, 0.34, 0.75, 0.6, 0],
   leather: [0x17161a, 0.62, 0, 0, 0],
   belt: [0xa01414, 0.75, 0, 0, 0],
-  mirror: [0xd2d8dc, 0.07, 1, 0, 0],
+  mirror: [0xc4ccd4, 0.04, 1, 0, 0],
 };
+/** The muscle coupe wears its mirror zone as chrome: bumpers, arch lips and exhausts. */
+const CHROME = [0xd2d8dc, 0.07, 1, 0, 0] as const;
 
 type Surface = [roughness: number, metalness: number, clearcoat: number, flake: number];
 const zoneColor = new Color();
@@ -48,7 +50,7 @@ export const liveryIndex = (config: VehicleConfig): number => LIVERIES.indexOf(c
 /** Calls back with the colour and surface of every zone of a car. The colour object is reused. */
 export function paintZones(config: VehicleConfig, set: (zone: number, color: Color, surface: Surface) => void): void {
   ZONES.forEach((zone, i) => {
-    const fixed = FIXED[zone];
+    const fixed = zone === 'mirror' && config.model === 'muscle' ? CHROME : FIXED[zone];
     let surface: Surface = fixed ? [fixed[1], fixed[2], fixed[3], fixed[4]] : [0.5, 0, 0, 0];
     zoneColor.set(fixed?.[0] ?? 0x808080);
     if (zone === 'primary' || zone === 'secondary' || zone === 'accent' || zone === 'trim') {

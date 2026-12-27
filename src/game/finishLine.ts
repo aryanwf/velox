@@ -1,5 +1,6 @@
 import { BoxGeometry, Group, Mesh, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { finishLine } from '../core/finishLine';
 import { LAYER } from '../core/stages';
 import type { GameContext } from '../core/types';
 
@@ -33,7 +34,9 @@ export function createFinishLine(ctx: GameContext): (s: number | null) => void {
   group.visible = false;
   scene.add(group);
   return (s) => {
-    const near = s !== null && Math.abs(s - ctx.space.toS(space.pivotZ)) < 900;
+    // The snow stage has a painted arch of its own there.
+    const painted = track.map === 'snow' && s === finishLine(track);
+    const near = s !== null && !painted && Math.abs(s - ctx.space.toS(space.pivotZ)) < 900;
     group.visible = near;
     if (near) group.position.z = space.toZ(s);
   };

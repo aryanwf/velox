@@ -3,7 +3,7 @@ rear posts, a bar at the top, lamp blocks at the feet and a dotted line along th
 import math
 
 from common import Vehicle, above, both, nose, nose_line, side_line, sides
-from kit import curve, loft, prism, rect, ribbon, rounded, symmetric
+from kit import curve, prism, rect, ribbon, rounded, symmetric
 
 CAB = [2.22, 2.30, 2.55, 2.9, 3.3, 3.55, 3.75, 3.95, 4.12, 4.25]
 BOX_REAR, BOX_FRONT, BOX_LOW, BOX_TOP, BOX_HALF = -4.17, 2.06, 1.14, 3.6, 1.25
@@ -52,8 +52,8 @@ def build(spec, lod):
     fine = 0.012 if near else 0
 
     # ---------- cab ----------
-    s = v.shell(*loft(CAB, CAB_LINES, lambda x, z: 0.0, cab_front, creases={'floorE': 0.6, 'mid': 0.55, 'sill': 0.55, 'rail': 0.2},
-                      ring_creases={0: 0.75}, level=v.level, bounds=((-1.2, 2.2, 0.45), (1.2, 4.25, 2.82))))
+    s = v.body(CAB, CAB_LINES, lambda x, z: 0.0, cab_front, creases={'floorE': 0.6, 'mid': 0.55, 'sill': 0.55, 'rail': 0.2},
+                      ring_creases={0: 0.75}, bounds=((-1.2, 2.2, 0.45), (1.2, 4.25, 2.82)))
     if near:
         s.hollow(0.06, prism('x', [(2.32, 1.0), (4.02, 1.0), (4.02, 3.0), (2.32, 3.0)], -3, 3))
     s.carve(sides(rounded([(2.72, 1.50), (2.72, 2.42), (3.52, 2.42), (3.80, 1.98), (3.92, 1.44)], 0.07), 0.7), 0.003, 'gloss')
@@ -119,7 +119,7 @@ def build(spec, lod):
             d.box((0.15, 0.022, 0.06), (h - 0.17, y0 + 0.016, z), 'metal', 0.006, mirror=True)
             d.tube([(h - 0.125, y0 - 0.004, z - 0.05), (h - 0.125, y0 - 0.004, z + 0.05)], 0.014, 'metal', 6, mirror=True)
         # Rivets along the rails.
-        n = 30
+        n = 14
         for i in range(n):
             y = y0 + 0.2 + i * (y1 - y0 - 0.4) / (n - 1)
             for z in (z1 - 0.03, z0 + 0.105):
