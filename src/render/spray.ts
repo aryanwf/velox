@@ -171,9 +171,9 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
           // Torn threads: noise that is stretched along the veil, cut hard enough to leave gaps.
           float across = 1.0 - vCorner.x * vCorner.x;
           float along = 1.0 - vCorner.y * vCorner.y;
-          float threads = texture2D(uPuddleMap, vec2(vCorner.x * 0.16, vCorner.y * 0.05) + vWisp).r * 0.6 + texture2D(uPuddleMap, vec2(vCorner.x * 0.42, vCorner.y * 0.13) - vWisp.yx).r * 0.4;
+          float threads = texture2D(uPuddleMap, vec2(vCorner.x * 0.16, vCorner.y * 0.05) + vWisp).r * 0.6 + texture2D(uPuddleMap, vec2(vCorner.x * 0.6, vCorner.y * 0.3) - vWisp.yx).r * 0.4;
           float body = across * across * along;
-          shape = body * smoothstep(0.2, 0.68, threads + 0.3 * body) * softness(0.35);
+          shape = body * 1.15 * smoothstep(0.3, 0.62, threads + 0.22 * body) * softness(0.35);
         } else {
           shape = (1.0 - vCorner.x * vCorner.x) * (1.0 - vCorner.y * vCorner.y) * softness(0.04);
         }
