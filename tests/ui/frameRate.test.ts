@@ -128,6 +128,13 @@ describe('the frame rate key', () => {
     expect(frameRateAfter('off', press, keys.frameRate)).toBeNull();
   });
 
+  it('gives way to a control that wants its key as a spare', () => {
+    const keys = defaultKeys();
+    expect(bindKey(keys, 'handbrake', 1, 'KeyI')).toBeNull();
+    expect(keys.handbrake).toEqual(['Space', 'KeyI']);
+    expect(keys.frameRate).toEqual([]);
+  });
+
   it('does not take I from a player who uses it for something else', () => {
     const p = defaultPreferences();
     p.keys.boost = ['ShiftLeft', 'KeyI'];
