@@ -7,7 +7,8 @@ import detailUrl from '../assets/asphalt_orm.webp';
 import { loadConifers } from '../shared/conifers';
 import { Forest, plantForest } from './forest';
 import { createUniforms, MAX_CARS } from './glsl';
-import { createGround } from './ground';
+import { createGround, createGroundAt } from './ground';
+import { TUNNEL, valleyTrees } from './landmarks';
 import { createLamps } from './lamps';
 import { createLight, weatherNamed } from './light';
 import { junctions } from './ramps';
@@ -41,15 +42,17 @@ export function createWorld(ctx: GameContext): WorldModule {
   const c = crossSection(track);
   const uniforms = createUniforms();
   const list = junctions(track, c);
-  const ground = createGround(ctx, track, c, uniforms, { asphaltAlbedo, asphaltDetail }, list);
-  const roadside = createRoadside(ctx, track, c, uniforms, ctx.rng.fork('highway'), list, ground);
+  const groundAt = createGroundAt(track, c, list);
+  const ground = createGround(ctx, track, c, uniforms, { asphaltAlbedo, asphaltDetail }, groundAt);
+  const roadside = createRoadside(ctx, track, c, uniforms, ctx.rng.fork('highway'), list, ground, groundAt);
 
   const sky = createSky(ctx);
   const light = createLight(weatherNamed(new URLSearchParams(location.search).get('weather')), sky, uniforms);
 
   // Beside a bridge its embankment and road take the place of the trees.
   const clear = (s: number, _: -1 | 1, off: number) => off > 100 || !roadside.bridges.some((at) => Math.abs(at - s) < 34);
-  const trees = plantForest(track, c, list, ctx.rng.fork('highway-forest'), ctx.quality.propDensity, clear);
+  const trees = plantForest(track, c, list, ctx.rng.fork('highway-forest'), ctx.quality.propDensity, groundAt, clear,
+    valleyTrees(track, ctx.rng.fork('highway-valley'), 1600));
   const forest = new Forest(ctx, c.lap, trees, conifers, light.environment.shadows ? { value: light.environment.sun.direction } : null);
   const moveLamps = createLamps(ctx, c, uniforms.uHwLamps.value);
 
@@ -66,6 +69,10 @@ export function createWorld(ctx: GameContext): WorldModule {
       const from = player.s - VIEW.behind;
       const lap = Math.floor(from / c.lap) * c.lap;
       for (const part of [...ground.strips, ...roadside.parts]) part.show(space.toZ(lap), from - lap);
+
+      // The tunnel ahead, or the one just left, keeps out rain and snow.
+      const nearest = Math.ceil((player.s - TUNNEL.to - 100) / c.lap) * c.lap;
+      ctx.uniforms.uShelter.value.set(space.toZ(nearest + TUNNEL.to), space.toZ(nearest + TUNNEL.from));
 
       uniforms.uHwOrigin.value = track.wrap(space.originS);
       const cars = uniforms.uHwCars.value;

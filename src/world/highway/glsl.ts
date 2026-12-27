@@ -1,5 +1,7 @@
 import { ShaderChunk, Vector4, type IUniform } from 'three';
 import type { SurfaceExtension } from '../../core/types';
+import { TUNNEL_LIGHT } from './landmarks';
+import { f } from './num';
 import { LAMP, type CrossSection } from './section';
 
 export type Patchable = Parameters<SurfaceExtension['patch']>[0];
@@ -24,7 +26,7 @@ export const createUniforms = (): HighwayUniforms => ({
   uHwLamps: { value: 1 },
 });
 
-export const f = (n: number) => n.toFixed(5);
+export { f };
 
 /** Puts code around a three.js include, which stays in place for the render team's own patch. */
 export function around(source: string, include: string, before: string, after = ''): string {
@@ -42,7 +44,16 @@ const POOL_TOKEN = '#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )';
 export function withoutPool(fragment: string): string {
   const chunk = ShaderChunk.lights_fragment_begin;
   if (!chunk.includes(POOL_TOKEN)) throw new Error('three.js lights_fragment_begin has changed; src/world/highway needs an update');
-  return fragment.replace('#include <lights_fragment_begin>', () => chunk.replace(POOL_TOKEN, '#if 0'));
+  // Neither sun nor sky reaches far into the tunnel.
+  const dark = /* glsl */ `#include <lights_fragment_end>
+    float hwDaylight = 1.0 - 0.95 * hwInside(vNsrStraight, hwLap(vNsrStraight.z));
+    reflectedLight.directDiffuse *= hwDaylight;
+    reflectedLight.directSpecular *= hwDaylight;
+    reflectedLight.indirectDiffuse *= hwDaylight;
+    reflectedLight.indirectSpecular *= hwDaylight;`;
+  return fragment
+    .replace('#include <lights_fragment_begin>', () => chunk.replace(POOL_TOKEN, '#if 0'))
+    .replace('#include <lights_fragment_end>', () => dark);
 }
 
 export const NOISE = /* glsl */ `
@@ -86,6 +97,7 @@ uniform int uHwCarCount;
 
 float hwLap(float z) { return mod(uHwOrigin - z, ${f(c.lap)}); }
 
+${TUNNEL_LIGHT}
 const vec3 HW_WARM = vec3(1.0, 0.8, 0.54);
 const vec3 HW_COOL = vec3(0.8, 0.92, 1.0);
 
@@ -102,17 +114,23 @@ void hwHead(vec3 d, vec3 n, vec3 v, float shine, vec3 color, inout vec3 light, i
 
 vec3 hwLamps(vec3 p, vec3 n, vec3 v, float shine, inout vec3 gloss) {
   vec3 light = vec3(0.0);
-  float phase = hwLap(p.z) / ${f(c.lampSpacing)};
-  for (int i = -1; i <= 1; i++) {
+  float lapS = hwLap(p.z);
+  float inside = hwInside(p, lapS);
+  if (inside >= 1.0) return hwTunnelLamps(lapS, n);
+  float phase = lapS / ${f(c.lampSpacing)};
+  // Only the post before and the one after each point, and of the twin arms the one over this carriageway:
+  // everything further away adds less than can be seen.
+  float arm = p.x > ${f(c.median)} ? ${f(c.median + LAMP.medianArm)} : ${f(c.median - LAMP.medianArm)};
+  float side = p.x > ${f(c.median)} ? ${f(c.vergeLamp)} : ${f(c.farLamp)};
+  for (int i = 0; i <= 1; i++) {
     // The lap grows towards -z.
-    float median = (floor(phase + 0.5) + float(i) - phase) * ${f(-c.lampSpacing)};
-    float verge = (floor(phase) + 0.5 + float(i) - phase) * ${f(-c.lampSpacing)};
-    hwHead(vec3(${f(c.median + LAMP.medianArm)} - p.x, ${f(LAMP.height)} - p.y, median), n, v, shine, HW_WARM, light, gloss);
-    hwHead(vec3(${f(c.median - LAMP.medianArm)} - p.x, ${f(LAMP.height)} - p.y, median), n, v, shine, HW_WARM, light, gloss);
-    hwHead(vec3((p.x > ${f(c.median)} ? ${f(c.vergeLamp)} : ${f(c.farLamp)}) - p.x, ${f(LAMP.height)} - p.y, verge), n, v, shine, HW_COOL, light, gloss);
+    float median = (floor(phase) + float(i) - phase) * ${f(-c.lampSpacing)};
+    float verge = (floor(phase - 0.5) + 0.5 + float(i) - phase) * ${f(-c.lampSpacing)};
+    hwHead(vec3(arm - p.x, ${f(LAMP.height)} - p.y, median), n, v, shine, HW_WARM, light, gloss);
+    hwHead(vec3(side - p.x, ${f(LAMP.height)} - p.y, verge), n, v, shine, HW_COOL, light, gloss);
   }
-  gloss *= uHwLamps;
-  return light * uHwLamps * 260.0;
+  gloss *= uHwLamps * (1.0 - inside);
+  return mix(light * uHwLamps * 260.0, hwTunnelLamps(lapS, n), inside);
 }
 
 /** Head and tail lamps of nearby cars on the road. */
@@ -122,6 +140,7 @@ vec3 hwCars(vec3 p) {
     vec4 car = uHwCars[i];
     float ahead = (car.y - p.z) * car.w - 2.2;
     float side = p.x - car.x;
+    if (abs(ahead) > 90.0 || abs(side) > 24.0) continue;
     if (ahead > 0.0) {
       float spread = 1.0 + 0.14 * ahead;
       light += vec3(1.0, 0.95, 0.86) * smoothstep(0.0, 5.0, ahead) * exp(-ahead / 26.0 - side * side / (spread * spread)) * 2.1;

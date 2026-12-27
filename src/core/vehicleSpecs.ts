@@ -56,7 +56,8 @@ export const PLAYER_SPECS: Readonly<Record<VehicleModelId, VehicleSpec>> = {
     // The hover physics is tuned to these; `wheels` is what counts from now on.
     pods: [[-0.69, 0.38, -1.75], [0.69, 0.38, -1.75], [-0.76, 0.38, 1.77], [0.76, 0.38, 1.77]],
   },
-  hatch: car({ name: 'hatch', length: 4.25, width: 1.84, height: 1.42, clearance: 0.13, mass: 1390, front: axle(-1.28, 1.58, 0.325, 0.235, true), rear: axle(1.34, 1.56, 0.325, 0.235, false), cog: [0.53, 0.61] }),
+  /** Boxy rally hatch with four driven wheels. The height includes the wing. */
+  hatch: car({ name: 'hatch', length: 4.08, width: 1.86, height: 1.53, clearance: 0.17, mass: 1180, front: axle(-1.22, 1.6, 0.32, 0.225, true), rear: axle(1.24, 1.6, 0.32, 0.225, true), cog: [0.5, 0.56] }),
   muscle: car({ name: 'muscle', length: 4.85, width: 1.95, height: 1.33, clearance: 0.14, mass: 1720, front: axle(-1.45, 1.62, 0.345, 0.255, false), rear: axle(1.35, 1.62, 0.355, 0.305, true), cog: [0.54, 0.54] }),
   rally: car({ name: 'rally', length: 4.55, width: 1.87, height: 1.47, clearance: 0.16, mass: 1480, front: axle(-1.37, 1.6, 0.33, 0.245, true), rear: axle(1.3, 1.6, 0.33, 0.245, true), cog: [0.52, 0.57] }),
   gt: car({ name: 'gt', length: 4.65, width: 1.94, height: 1.28, clearance: 0.12, mass: 1590, front: axle(-1.42, 1.66, 0.345, 0.265, false), rear: axle(1.28, 1.63, 0.355, 0.305, true), cog: [0.48, 0.49] }),
