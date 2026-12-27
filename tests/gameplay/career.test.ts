@@ -13,7 +13,7 @@ import { fit, UPGRADES } from '../../src/game/career/upgrades';
 import { EVENTS } from '../../src/game/events';
 import type { Outcome } from '../../src/game/modes/rules';
 import { neutral } from '../../src/game/controls';
-import { parseSave } from '../../src/game/save';
+import { parseSave, SAVE_VERSION } from '../../src/game/save';
 import { Simulation } from '../../src/game/simulation';
 import { TrackSurface } from '../../src/game/surface';
 
@@ -78,18 +78,19 @@ describe('Balance', () => {
     });
   };
   const after = career(12);
-  const cheapest = Math.min(...UPGRADES.flatMap((u) => u.kits.slice(1).map((k) => k.price)));
-  const hatchPrice = CARS.find((c) => c.model === 'hatch')!.price;
+  const hyperPrice = CARS.find((c) => c.model === 'hyper')!.price;
   const first = (price: number, list = after) => list.findIndex((a) => a.credits >= price) + 1;
 
-  it('gives a first upgrade after two or three events, or the hatch after about five', () => {
-    expect(parseSave({}).credits).toBeLessThan(cheapest);
-    expect(first(cheapest)).toBeGreaterThanOrEqual(2);
-    expect(first(cheapest)).toBeLessThanOrEqual(3);
-    expect(first(hatchPrice)).toBeGreaterThanOrEqual(4);
-    expect(first(hatchPrice)).toBeLessThanOrEqual(6);
-    // Coming last every time takes longer, but not for ever.
-    expect(first(cheapest, career(12, 8))).toBeLessThanOrEqual(4);
+  it('starts a new player with enough for any car but the hypercar, which is a few events away', () => {
+    const { credits } = parseSave({});
+    expect(credits).toBe(50_000);
+    for (const { model, price } of CARS) if (model !== 'hyper') expect(price, model).toBeLessThan(credits);
+    expect(first(hyperPrice)).toBeGreaterThanOrEqual(3);
+    expect(first(hyperPrice)).toBeLessThanOrEqual(5);
+    // Winning every time is quicker, coming last every time takes longer, but not for ever.
+    expect(first(hyperPrice, career(12, 1))).toBeGreaterThanOrEqual(2);
+    expect(first(hyperPrice, career(12, 1))).toBeLessThan(first(hyperPrice));
+    expect(first(hyperPrice, career(12, 8))).toBeLessThanOrEqual(7);
   });
 
   it('opens a race on every map after three events, the snow rally first, everything up to the finals after a dozen, and the open class later', () => {
@@ -106,6 +107,14 @@ describe('Balance', () => {
   it('pays every event about the same per minute', () => {
     const rates = EVENTS.map((e) => e.reward / e.minutes);
     expect(Math.max(...rates) / Math.min(...rates)).toBeLessThan(1.6);
+  });
+
+  it('pays generously: a win by the minute of the event, and the extras in proportion', () => {
+    expect(['lantern-cup', 'ringway-grand', 'varnmoor-sprint', 'ringway-finals'].map((id) => event(id).reward)).toEqual([2970, 4190, 4500, 10_380]);
+    const extras = reward(parseSave({}), event('lantern-cup'), finished(1), 1, 100, 0.5);
+    expect(extras.filter((r) => r.unit === 'credits').map((r) => r.value)).toEqual([2970, 1485, 500, 297]);
+    // Credits stay whole numbers.
+    expect(reward(parseSave({}), event('lantern-cup'), finished(1), 0, 3, 0).find((r) => r.label === 'Near misses')!.value).toBe(38);
   });
 
   it('pays a new best by how much better it is', () => {
@@ -125,7 +134,7 @@ describe('Balance', () => {
 
 describe('Garage', () => {
   it('sells and fits kits that change the car, and remembers them', () => {
-    const save = parseSave({ credits: 11_500 });
+    const save = parseSave({ version: SAVE_VERSION, credits: 11_500 });
     const cars: ReturnType<typeof fit>[] = [];
     const garage = createGarage(save, (car) => cars.push(car));
     expect(garage.actions.fitUpgrade('engine', 'race')).toBe(false);
@@ -142,7 +151,7 @@ describe('Garage', () => {
   });
 
   it('locks settings without the parts, keeps them in range, and resets them', () => {
-    const save = parseSave({ credits: 30_000 });
+    const save = parseSave({ version: SAVE_VERSION, credits: 30_000 });
     const garage = createGarage(save, () => {});
     const item = () => garage.view.tuning!.flatMap((g) => g.items).find((i) => i.id === 'springFront')!;
     expect(item().locked).toContain('coilovers');
@@ -157,8 +166,8 @@ describe('Garage', () => {
   });
 
   it('repairs a damaged or tampered save: nothing is fitted that was not bought', () => {
-    const save = parseSave({ credits: 'lots', reputation: -4, parts: [3, 'rims:mesh'], car: { owned: ['engine:street'], fitted: { engine: 'race', brakes: 'stock' }, tuning: { final: 'x' } } });
-    expect(save.credits).toBe(4000);
+    const save = parseSave({ version: SAVE_VERSION, credits: 'lots', reputation: -4, parts: [3, 'rims:mesh'], car: { owned: ['engine:street'], fitted: { engine: 'race', brakes: 'stock' }, tuning: { final: 'x' } } });
+    expect(save.credits).toBe(50_000);
     expect(save.reputation).toBe(0);
     expect(save.parts).toEqual(['rims:mesh']);
     expect(save.cars.h7!.fitted).toEqual({ brakes: 'stock' });
@@ -173,7 +182,7 @@ describe('Cars', () => {
 
   it('does not sell a car that cannot be drawn yet, but keeps it in the save', () => {
     hatch.modelled = false;
-    const save = parseSave({ credits: 10_000, model: 'hatch', cars: { hatch: { config: { number: '42' } } } });
+    const save = parseSave({ version: SAVE_VERSION, credits: 10_000, model: 'hatch', cars: { hatch: { config: { number: '42' } } } });
     const { view, actions } = createGarage(save, () => {});
     expect(view.cars.map((c) => c.model)).not.toContain('hatch');
     expect(actions.buyCar('hatch')).toBe(false);
@@ -183,7 +192,7 @@ describe('Cars', () => {
 
   it('sells the hatch, and keeps kits and looks apart for each car', () => {
     hatch.modelled = true;
-    const save = parseSave({ credits: 14_000 });
+    const save = parseSave({ version: SAVE_VERSION, credits: 14_000 });
     const garage = createGarage(save, () => {});
     const { actions, view } = garage;
     actions.selectCar('hatch');
