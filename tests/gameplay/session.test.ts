@@ -35,6 +35,7 @@ describe('Session', () => {
     (offer as { locked: string | null }).locked = null;
     actions.enter!({ modeId: event.modeId, eventId: event.id, difficultyId: 'steady' } as Parameters<NonNullable<typeof actions.enter>>[0]);
     expect(view.session?.modeId).toBe(event.modeId);
+    if (event.id === 'whitepine-rally') expect(sim.rivals.map((r) => r.config.model)).toEqual(['hatch', 'h7', 'hatch']);
     if (view.session!.grid) actions.launch!();
     expect(view.session!.grid).toBeNull();
     drive(5);

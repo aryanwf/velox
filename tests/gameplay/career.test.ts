@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { ASSISTS, defaultPreferences, type Assists } from '../../src/core/preferences';
-import { H7 } from '../../src/game/car/cars';
+import { SIM_DT } from '../../src/core/config';
+import { EventBus } from '../../src/core/events';
+import { loadTrack } from '../../src/core/tracks';
+import { H7, HATCH } from '../../src/game/car/cars';
 import { bonusOf, lockOf, reward } from '../../src/game/career/career';
 import { createGarage } from '../../src/game/career/garage';
 import { measure } from '../../src/game/career/performance';
 import { fit, UPGRADES } from '../../src/game/career/upgrades';
 import { EVENTS } from '../../src/game/events';
 import type { Outcome } from '../../src/game/modes/rules';
+import { neutral } from '../../src/game/controls';
 import { parseSave } from '../../src/game/save';
+import { Simulation } from '../../src/game/simulation';
+import { TrackSurface } from '../../src/game/surface';
 
 const event = (id: string) => EVENTS.find((e) => e.id === id)!;
 const finished = (place: number): Outcome => ({
@@ -89,6 +95,56 @@ describe('Garage', () => {
     expect(save.cars.h7!.fitted).toEqual({ brakes: 'stock' });
     expect(save.cars.h7!.tuning).toEqual({});
   });
+});
+
+describe('Cars', () => {
+  it('sells the hatch, and keeps kits and looks apart for each car', () => {
+    const save = parseSave({ credits: 10_000 });
+    const garage = createGarage(save, () => {});
+    const { actions, view } = garage;
+    actions.selectCar('hatch');
+    expect(view.config.model).toBe('h7');
+    expect(actions.buyCar('muscle')).toBe(false);
+    expect(actions.buyCar('hatch')).toBe(true);
+    expect(save.credits).toBe(4000);
+    expect(view.config.model).toBe('hatch');
+    expect(garage.current().spec.name).toBe(HATCH.name);
+    // What it comes with is paid for.
+    expect(view.parts.filter((p) => view.config.parts[p.slot] === p.id).every((p) => p.price === null)).toBe(true);
+    expect(actions.fitUpgrade('engine', 'street')).toBe(true);
+    actions.saveConfig({ ...view.config, number: '42' });
+    const again = createGarage(parseSave(JSON.parse(JSON.stringify(save))), () => {});
+    expect(again.view.config).toMatchObject({ model: 'hatch', number: '42' });
+    expect(again.current()).toEqual(garage.current());
+    actions.selectCar('h7');
+    expect(garage.current().spec).toEqual(fit(H7, {}).spec);
+    expect(view.config).toMatchObject({ model: 'h7', number: '07' });
+  });
+
+  it('takes over the car of older saves', () => {
+    const save = parseSave({ version: 3, credits: 7, config: { model: 'h7', number: '55' }, car: { owned: ['engine:street'], fitted: { engine: 'street' }, tuning: {} } });
+    expect(save.model).toBe('h7');
+    expect(save.cars.h7).toMatchObject({ fitted: { engine: 'street' }, config: { number: '55' } });
+    expect(save.cars.hatch).toBeUndefined();
+    expect(parseSave({ model: 'hatch' }).model).toBe('h7');
+  });
+
+  it('makes the hatch slower on asphalt and faster on snow', () => {
+    const stock = fit(H7, {});
+    const [h7, hatch] = [measure(stock, stock), measure(fit(HATCH, {}), stock)];
+    expect(hatch.rating).toBeLessThan(h7.rating - 80);
+    expect(hatch.sprint).toBeGreaterThan(h7.sprint + 0.3);
+    const track = loadTrack('whitepine');
+    const seconds = [H7, HATCH].map((spec) => {
+      const sim = new Simulation(1, new EventBus(), new TrackSurface(track, () => 0));
+      sim.fit(fit(spec, {}));
+      sim.reset(1, { s: 20, speed: 0, traffic: 0 });
+      sim.mode = 'playing';
+      while (sim.player.s < 1500 && sim.time < 150) sim.step(SIM_DT, neutral(), true);
+      return sim.time;
+    });
+    expect(seconds[1]).toBeLessThan(seconds[0]! * 0.96);
+  }, 60_000);
 });
 
 describe('Upgrades', () => {
