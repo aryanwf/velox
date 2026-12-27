@@ -28,6 +28,7 @@ import { FULLSCREEN_VERTEX, OUTPUT_FRAGMENT } from './postShaders';
 import type { Particles } from './particles';
 import type { VehicleBoxes } from './vehicleBoxes';
 import { Volumetrics } from './volumetrics';
+import { Windscreen } from './windscreen';
 
 /** Horizontal slice of the screen in pixels. */
 export interface Slice {
@@ -61,6 +62,7 @@ export class Pipeline {
   private readonly volumetrics: Volumetrics;
   private readonly motionBlur: MotionBlur;
   private readonly lens: LensDrops;
+  readonly windscreen: Windscreen;
   private readonly output = new ShaderMaterial({
     vertexShader: FULLSCREEN_VERTEX,
     fragmentShader: OUTPUT_FRAGMENT,
@@ -118,6 +120,7 @@ export class Pipeline {
     this.volumetrics = new Volumetrics(renderer, ctx);
     this.occlusion = new Occlusion(renderer, ctx, boxes);
     this.lens = new LensDrops(ctx);
+    this.windscreen = new Windscreen(renderer, ctx);
     this.output.uniforms['uDrops']!.value = this.lens.drops;
     this.motionBlur = new MotionBlur(renderer, ctx, boxes);
     ctx.uniforms.uReflectionMap.value = this.mirrorTarget.texture;
@@ -138,10 +141,14 @@ export class Pipeline {
     this.finalTarget.setSize(width, height);
     this.occlusion.setSize(width, height);
     this.motionBlur.setSize(width, height);
+    this.windscreen.setSize(width, height);
     const scale = this.ctx.quality.reflectionScale;
     this.mirrorTarget.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
     this.volumetrics.setSize(width, height, this.mirrorTarget.width, this.mirrorTarget.height);
     this.bloom.setSize(width, height);
+    // three.js leaves the old size in the depth texture. The road reads the mirror's before the mirror is drawn again, which
+    // would allocate it too small or too large for good, and the street would lose its reflections.
+    for (const { depthTexture, width: w, height: h } of [this.sceneTarget, this.mirrorTarget]) Object.assign(depthTexture!.image, { width: w, height: h });
   }
 
   /** Compiles the materials as they are bound now, for the target the scene is drawn into. */
@@ -169,6 +176,7 @@ export class Pipeline {
     renderer.render(scene, camera);
 
     let lit = this.sceneTarget;
+    const seated = features.volumetrics && !indoors && this.windscreen.inside();
     if (features.volumetrics) {
       this.uvToWorld.multiplyMatrices(BIAS, camera.projectionMatrix).multiply(camera.matrixWorldInverse).invert();
       const occlusion = this.occlusion.render(this.sceneTarget.depthTexture, this.uvToWorld);
@@ -177,6 +185,8 @@ export class Pipeline {
       if (!indoors) {
         this.motionBlur.apply(this.sceneTarget, this.postTarget, this.blurTarget, this.uvToWorld, frame);
         this.particles.draw(renderer, camera, this.sceneTarget.depthTexture, this.postTarget);
+        const { value: rain } = ctx.uniforms.uRain;
+        if (seated && rain > 0) lit = this.windscreen.apply(this.postTarget.texture, this.sceneTarget.depthTexture, this.uvToWorld, frame, rain);
       }
     }
     const o = this.output.uniforms as Record<string, { value: any }>;
@@ -200,7 +210,7 @@ export class Pipeline {
     (o['uTone']!.value as Vector3).fromArray(grade.tone);
     o['uBoost']!.value = features.grade && !indoors ? frame.sim.feel.boost : 0;
     o['uWipeX']!.value = wipeX;
-    this.lens.update(frame, size.x / size.y, features.grade && !indoors ? ctx.uniforms.uRain.value : 0);
+    this.lens.update(frame, size.x / size.y, features.grade && !indoors && !seated ? ctx.uniforms.uRain.value : 0);
     this.quad.material = this.output;
     renderer.setRenderTarget(this.finalTarget);
     this.quad.render(renderer);
