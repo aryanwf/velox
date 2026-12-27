@@ -31,9 +31,10 @@ interface Weather {
 }
 
 const CLOUDY_NIGHT: Weather = {
-  top: [0.008, 0.018, 0.048], horizon: [0.042, 0.066, 0.12], cloud: [0.052, 0.066, 0.092], cover: 0.5, stars: 1,
-  sunAt: [-50, 52], sun: [0.55, 0.7, 1], sunPower: 0.22, disc: 0, ambient: 0.32,
-  fog: [0.034, 0.054, 0.1], fogDensity: 0.00075, exposure: 1, night: 1, grade: 'clearNight', snowfall: 0.3,
+  top: [0.014, 0.016, 0.046], horizon: [0.066, 0.06, 0.112], cloud: [0.07, 0.062, 0.092], cover: 0.5, stars: 1,
+  // A low moon behind the cloud, ahead and to the right of the start.
+  sunAt: [24, 13], sun: [0.78, 0.78, 1], sunPower: 0.26, disc: 0.32, ambient: 0.32,
+  fog: [0.052, 0.05, 0.094], fogDensity: 0.00075, exposure: 1, night: 1, grade: 'clearNight', snowfall: 0.3,
 };
 
 export const WEATHERS = {

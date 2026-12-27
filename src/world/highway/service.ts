@@ -1,4 +1,4 @@
-import { CanvasTexture, SRGBColorSpace, type BufferGeometry, type Color } from 'three';
+import type { BufferGeometry, Color } from 'three';
 import type { Rng } from '../../core/rng';
 import type { ParkedVehicle } from '../../core/types';
 import { TRAFFIC_SPECS, TRAFFIC_WEIGHTS } from '../../core/vehicleSpecs';
@@ -105,34 +105,4 @@ export function parkAtServices(at: Services, rng: Rng): ParkedVehicle[] {
   const police = TRAFFIC_SPECS.findIndex((spec) => spec.name === 'police');
   if (police >= 0) park(police, 7, -118, 0.5);
   return parked;
-}
-
-/** Face of the pylon: the road and what there is, no brand. */
-export function pylonFace(): CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 1024;
-  const g = canvas.getContext('2d')!;
-  g.fillStyle = '#0d2238';
-  g.fillRect(0, 0, 256, 1024);
-  g.fillStyle = '#ff7a1a';
-  g.fillRect(0, 0, 256, 250);
-  g.fillStyle = '#ffffff';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = 'bold 84px Arial, sans-serif';
-  g.fillText('N14', 128, 95, 220);
-  g.font = 'bold 46px Arial, sans-serif';
-  g.fillText('SERVICES', 128, 180, 220);
-  g.font = 'bold 44px Arial, sans-serif';
-  ['Fuel', 'Food', 'Rest', 'Charge', '24 h'].forEach((word, i) => {
-    g.fillStyle = i % 2 ? '#1a3a5a' : '#16304b';
-    g.fillRect(14, 272 + i * 148, 228, 132);
-    g.fillStyle = '#eaf2f8';
-    g.fillText(word, 128, 340 + i * 148);
-  });
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
 }
