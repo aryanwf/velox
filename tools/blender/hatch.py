@@ -1,4 +1,5 @@
 """The rally hatch: a compact three-door with four driven wheels, rounded blisters over them and a short, upright tail.
+Our own design.
 blender --background --factory-startup --python tools/blender/hatch.py -- [--views chase,front34] [--export]
 """
 import math
