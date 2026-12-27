@@ -76,7 +76,7 @@ def build_body():
     if inside_out:
         bmesh.ops.reverse_faces(whole, faces=whole.faces)
     bmesh.ops.delete(whole, geom=[f for f in whole.faces if abs(f.calc_center_median().x) < .66 and -.88 < -f.calc_center_median().y < 1.60], context="FACES")
-    road.cut_arches(whole, ARCHES, flare=.010)
+    road.cut_arches(whole, ARCHES, flare=.010, inner=.80)
     whole.normal_update()
     for v in whole.verts:
         v.co -= v.normal * .015
@@ -92,7 +92,7 @@ def build_body():
         if name in ("hood", "deck"):
             solid[name] = panel(name, bm, "primary", part="hood_stock" if name == "hood" else "body", gap=.0025)
             continue
-        road.cut_arches(bm, ARCHES, flare=.010)
+        road.cut_arches(bm, ARCHES, flare=.010, inner=.80)
         left, right = c.split_sides(bm)
         solid[name + "_L"] = panel(name + "_L", left, "primary", thick=.022, dents=.0008, seed=1)
         solid[name + "_R"] = panel(name + "_R", right, "primary", thick=.022, dents=.0008, seed=2)

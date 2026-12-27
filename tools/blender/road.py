@@ -28,11 +28,12 @@ def lathe_x(name, profile, at, zone, part="body", segments=64, start=0.0, sweep=
 
 # ---------- wheel arches ----------
 
-def cut_arches(bm, arches, flare=0.012, reach=0.13):
+def cut_arches(bm, arches, flare=0.012, reach=0.13, inner=.58):
     """Cuts true circles into the sides of a dense surface and swells the metal around them.
 
     arches: (y, z, radius). The grid is refined around each circle, faces inside it go, and the new border is
-    moved onto it, so the edge is round however the grid runs.
+    moved onto it, so the edge is round however the grid runs. Only what lies outside `inner` is cut: on a low nose the
+    slope between hood and wing is inside the circle too.
     """
     for y0, z0, radius in arches:
         def dist(co):
@@ -40,21 +41,21 @@ def cut_arches(bm, arches, flare=0.012, reach=0.13):
 
         def near(f):
             m = f.calc_center_median()
-            return abs(m.x) > .58 and abs(dist(m) - radius) < .055
+            return abs(m.x) > inner and abs(dist(m) - radius) < .055
         for _ in range(2):
             edges = {e for f in bm.faces if near(f) for e in f.edges if e.calc_length() > .012}
             if edges:
                 bmesh.ops.subdivide_edges(bm, edges=list(edges), cuts=1, use_grid_fill=True, smooth=0)
         for v in bm.verts:
             r = dist(v.co)
-            if abs(v.co.x) > .60 and radius * .9 < r < radius + reach:
+            if abs(v.co.x) > inner + .02 and radius * .9 < r < radius + reach:
                 t = 1 - max(0, r - radius) / reach
                 v.co.x += math.copysign(flare * t * t * (3 - 2 * t), v.co.x)
         old = {v for v in bm.verts if v.is_boundary}
         gone = []
         for f in bm.faces:
             m = f.calc_center_median()
-            if abs(m.x) > .58 and dist(m) < radius:
+            if abs(m.x) > inner and dist(m) < radius:
                 gone.append(f)
         bmesh.ops.delete(bm, geom=gone, context="FACES")
         for v in bm.verts:
