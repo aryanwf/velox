@@ -2,7 +2,7 @@ import { parseVehicleConfig, type VehicleConfig, type VehicleModelId } from '../
 import { CARS } from './car/cars';
 
 const STORE = 'nsr-save';
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 /** Since version 5 the finish at Whitepine is 230 m earlier, so older times there cannot be compared. */
 const SHORTENED = ['whitepine-rally', 'whitepine-stage'];
 /** Enough for a first kit or two. */
@@ -26,10 +26,14 @@ export interface Save {
   model: VehicleModelId;
   /** Best headline per mode, in the unit of that mode. */
   bests: Record<string, number>;
+  /** Keys in bests from before version 6, when tyres never got warm: times that are easier to beat now. */
+  older: string[];
   /** Best laps by track, checked against the track when they are used. */
   ghosts: Record<string, unknown>;
   credits: number;
   reputation: number;
+  /** Difficulty to suggest, or null as long as it follows from the results. */
+  level: string | null;
   /** Bought body parts, as 'slot:part'. */
   parts: string[];
   /** The cars that have been bought, by model. */
@@ -61,13 +65,14 @@ export function parseSave(input: unknown): Save {
   // Version 1 knew only free run.
   if (typeof raw['bestScore'] === 'number' && raw['bestScore'] > 0) bests['free'] ??= raw['bestScore'];
   if (!(typeof raw['version'] === 'number' && raw['version'] >= 5)) for (const id of SHORTENED) delete bests[id];
+  const older = typeof raw['version'] === 'number' && raw['version'] >= 6 ? words(raw['older']) : Object.keys(bests);
   // Before version 4 there was only the H7.
   const garage = { h7: { ...record(raw['car']), config: raw['config'] }, ...record(raw['cars']) } as Record<string, unknown>;
   const cars: Save['cars'] = {};
   for (const { model, price } of CARS) if (price === 0 || model in garage) cars[model] = parseCar(model, garage[model]);
   const model = CARS.find((c) => c.model === raw['model'] && c.modelled && cars[c.model])?.model ?? CARS[0]!.model;
   return {
-    version: SAVE_VERSION, model, bests, ghosts: { ...record(raw['ghosts']) },
+    version: SAVE_VERSION, model, level: typeof raw['level'] === 'string' ? raw['level'] : null, bests, older, ghosts: { ...record(raw['ghosts']) },
     credits: count(raw['credits'], STARTING_CREDITS), reputation: count(raw['reputation'], 0), parts: words(raw['parts']),
     cars,
   };
