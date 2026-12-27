@@ -28,6 +28,8 @@ export class Tyre {
   right = 0;
   /** Combined slip in multiples of the peak: below 1 it grips, above it slides. */
   rho = 0;
+  /** Most force it can give right now, N. */
+  limit = 0;
   /** Degrees Celsius. Races start on warm tyres. */
   temperature = 72;
   /** 0 new .. 1 worn out. */
@@ -79,11 +81,12 @@ export class Tyre {
       this.rho = MOST_SLIP;
     }
     if (load <= 0) {
-      this.forward = this.right = 0;
+      this.forward = this.right = this.limit = 0;
       return;
     }
     // A tyre under more load grips a little less for each newton.
     const most = friction * load * (1 - spec.loadLoss * (load / rest - 1));
+    this.limit = most;
     const share = gripCurve(Math.max(1e-6, this.rho), ground.shape) / Math.max(1e-6, this.rho);
     this.forward = most * share * x;
     this.right = -most * share * y;
