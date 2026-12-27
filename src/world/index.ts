@@ -28,33 +28,35 @@ interface PartSetup {
   /** Metres ahead at which the part is still drawn. */
   reach: number;
   reflect?: boolean;
+  /** Too small, too high up or too close to its wall for a shadow that anyone would miss. */
+  shadeless?: boolean;
 }
 
 /** Small parts end where haze and distance hide them. Tall and lit ones go all the way. */
 const PARTS: Readonly<Record<KitName, PartSetup>> = {
   box: { max: 300, reach: 1000, reflect: true },
-  strip: { max: 190, reach: 1000, reflect: true },
+  strip: { max: 190, reach: 1000, reflect: true, shadeless: true },
   lightStrip: { max: 6, reach: 640, reflect: true },
   pipe: { max: 40, reach: 400, reflect: true },
-  pipeBracket: { max: 4, reach: 64 },
-  acUnit: { max: 90, reach: 256 },
+  pipeBracket: { max: 4, reach: 64, shadeless: true },
+  acUnit: { max: 90, reach: 256, shadeless: true },
   balcony: { max: 60, reach: 384, reflect: true },
   fireEscape: { max: 50, reach: 320, reflect: true },
-  louvre: { max: 30, reach: 192 },
-  duct: { max: 60, reach: 320 },
+  louvre: { max: 30, reach: 192, shadeless: true },
+  duct: { max: 60, reach: 320, shadeless: true },
   awning: { max: 20, reach: 256 },
-  waterTank: { max: 8, reach: 384 },
-  roofUnit: { max: 18, reach: 256 },
-  roofHut: { max: 8, reach: 384 },
-  antenna: { max: 16, reach: 512 },
+  waterTank: { max: 8, reach: 384, shadeless: true },
+  roofUnit: { max: 18, reach: 256, shadeless: true },
+  roofHut: { max: 8, reach: 384, shadeless: true },
+  antenna: { max: 16, reach: 512, shadeless: true },
   lamp: { max: 4, reach: 1000, reflect: true },
-  bollard: { max: 36, reach: 448 },
+  bollard: { max: 36, reach: 448, shadeless: true },
   gantry: { max: 1, reach: 1000, reflect: true },
   footbridge: { max: 1, reach: 1000, reflect: true },
-  cables: { max: 4, reach: 384 },
+  cables: { max: 4, reach: 384, shadeless: true },
   bin: { max: 10, reach: 192 },
   cabinet: { max: 10, reach: 192 },
-  standpipe: { max: 8, reach: 128 },
+  standpipe: { max: 8, reach: 128, shadeless: true },
   newsbox: { max: 8, reach: 192 },
   dumpster: { max: 10, reach: 256 },
   barrier: { max: 8, reach: 256 },
@@ -65,16 +67,16 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   guardRail: { max: 32, reach: 256 },
   jersey: { max: 32, reach: 320 },
   hoarding: { max: 32, reach: 384, reflect: true },
-  cone: { max: 24, reach: 192 },
+  cone: { max: 24, reach: 192, shadeless: true },
   pipeBridge: { max: 1, reach: 512, reflect: true },
-  lightString: { max: 3, reach: 384, reflect: true },
+  lightString: { max: 3, reach: 384, reflect: true, shadeless: true },
   signGantry: { max: 1, reach: 1000, reflect: true },
   tunnelSection: { max: 8, reach: 1000, reflect: true },
   tunnelPortal: { max: 1, reach: 1000, reflect: true },
-  laneSignal: { max: 1, reach: 512, reflect: true },
-  exitDoor: { max: 1, reach: 512, reflect: true },
-  sosPoint: { max: 1, reach: 512, reflect: true },
-  jetFan: { max: 2, reach: 256 },
+  laneSignal: { max: 1, reach: 512, reflect: true, shadeless: true },
+  exitDoor: { max: 1, reach: 512, reflect: true, shadeless: true },
+  sosPoint: { max: 1, reach: 512, reflect: true, shadeless: true },
+  jetFan: { max: 2, reach: 256, shadeless: true },
   parapet: { max: 32, reach: 384 },
   noiseWall: { max: 32, reach: 448, reflect: true },
   scaffold: { max: 48, reach: 256, reflect: true },
@@ -88,9 +90,9 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   tank: { max: 5, reach: 512, reflect: true },
   chimney: { max: 2, reach: 1000 },
   crane: { max: 2, reach: 1000 },
-  rumble: { max: 20, reach: 320 },
-  tyreWall: { max: 14, reach: 256 },
-  catchFence: { max: 18, reach: 256 },
+  rumble: { max: 20, reach: 320, shadeless: true },
+  tyreWall: { max: 14, reach: 256, shadeless: true },
+  catchFence: { max: 18, reach: 256, shadeless: true },
   chevronL: { max: 5, reach: 384, reflect: true },
   chevronR: { max: 5, reach: 384, reflect: true },
   brake1: { max: 2, reach: 320, reflect: true },
@@ -154,6 +156,8 @@ export function createWorld(ctx: GameContext): WorldModule {
     const set = ALONG.has(name) ? along : upright;
     const pool = new Pool(scene, kit[name], set.pbr, layer, setup.max, reach(setup.reach), PART_ATTRIBUTES);
     pool.mesh.name = name;
+    // Render lets everything cast that has not chosen for itself.
+    if (setup.shadeless) pool.mesh.receiveShadow = true;
     ctx.stageMaterials.bind(pool.mesh, set);
     parts.set(name, pool);
   }
