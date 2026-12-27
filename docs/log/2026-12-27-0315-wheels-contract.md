@@ -1,6 +1,6 @@
 # Contract for road cars
 
-The user changed direction: road cars with wheels, in the manner of Forza, instead of hovercars.
+The user changed direction: road cars with wheels instead of hovercars.
 
 **Added**
 - `VehicleSpec`: `wheels` (position, radius, width, steered, driven), `wheelbase`, `trackFront`, `trackRear`, `centreOfGravity`. All derived from two axles per car, so they cannot disagree.

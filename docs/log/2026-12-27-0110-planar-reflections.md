@@ -19,9 +19,9 @@ The visible film reaches further than the standing water in `ctx.wetness`. Grip 
 
 1920x1080, `high`, s=1134, other sessions running: stage 3 3.74 ms, stage 4 4.74 ms, stage 6 4.30 ms mean. Portrait stage 6 was 3.97 ms before and 4.06 ms after, which is within the noise.
 
-## Compared with the reference
+## Compared with the art bible
 
-Matches: vertical columns of horizontal glints, curls close to the camera, detached pod rings and red smear, matte patches. Differs: near ripples are larger and smoother than in the reel, and the pavement is not reflective.
+Matches: vertical columns of horizontal glints, curls close to the camera, detached pod rings and red smear, matte patches. Differs: near ripples are larger and smoother than wanted, and the pavement is not reflective.
 
 ## Failed on the way
 

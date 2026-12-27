@@ -18,6 +18,9 @@ it('gives the new factory look to a car in the former one, and to nobody else', 
   const own = former();
   own.paint.primary.color = '#c23a1e';
   expect(load(own)).toEqual(own);
+  const glossy = former();
+  glossy.paint.primary.finish = 'gloss';
+  expect(load(glossy)).toEqual(glossy);
   // Whoever picks the former colours from now on keeps them.
   expect(load(former(), 7)).toEqual(former());
 });

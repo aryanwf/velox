@@ -3,7 +3,7 @@ import { CARS } from './car/cars';
 
 const STORE = 'nsr-save';
 export const SAVE_VERSION = 7;
-/** Since version 5 the finish at Whitepine is 230 m earlier, so older times there cannot be compared. */
+/** Since version 5 the finish of the snow stage is 230 m earlier, so older times there cannot be compared. */
 const SHORTENED = ['whitepine-rally', 'whitepine-stage'];
 /** Enough for a first kit or two. */
 const STARTING_CREDITS = 4000;
