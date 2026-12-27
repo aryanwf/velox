@@ -24,7 +24,7 @@ IF IT DOES NOT START
   - Keep all files of this folder together.
   - The picture stays black or the game is very slow: turn on hardware acceleration in the browser's settings.
   - Very slow on a computer with a separate graphics card: open Windows Settings > System > Display > Graphics,
-    choose your browser, then Options > High performance. Close the browser completely and start the game again.
+    choose your browser and set it to High performance (on some versions under Options). Close the browser completely and start the game again.
     Settings, Graphics in the game shows which chip is in use.
   - The small window tells you when another program is in the way.
 

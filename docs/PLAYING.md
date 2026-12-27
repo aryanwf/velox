@@ -30,4 +30,4 @@ Progress is kept in the browser, on this computer only. The finished game and `n
 
 ## If it runs slowly
 
-Settings, Graphics shows the chip the browser draws with. When that is no chip at all, or the one built into the processor, the title screen says so and lists the steps. On Windows with a separate graphics card: Settings > System > Display > Graphics, choose the browser, Options > High performance, then close the browser completely and open it again.
+Settings, Graphics shows the chip the browser draws with. When that is no chip at all, or the one built into the processor, the title screen says so and lists the steps. On Windows with a separate graphics card: Settings > System > Display > Graphics, choose the browser and set it to High performance (on some versions under Options), then close the browser completely and open it again.

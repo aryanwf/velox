@@ -62,7 +62,7 @@ export function chipScreen(host: MenuHost, chip: SlowChip): Screen {
         steps(
           'Open Windows Settings > System > Display > Graphics.',
           'Choose your browser. Add it to the list first if it is missing.',
-          'Choose Options, then High performance, and save.',
+          'Set its graphics preference to High performance and save. Some versions show this under Options.',
           restart,
         ),
         h('p', {}, 'Without a separate card there is nothing to switch. A lower quality under Settings, Graphics may help.'),
