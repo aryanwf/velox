@@ -13,6 +13,8 @@ A racing game for the browser: city streets at night, a winter motorway and a sn
   </tr>
 </table>
 
+[More pictures: latest progress](docs/PROGRESS.md)
+
 ## Play
 
 You need Windows, a graphics card made for games, and a current Chrome.

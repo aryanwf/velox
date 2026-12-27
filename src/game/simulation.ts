@@ -11,6 +11,7 @@ import { H7 } from './car/cars';
 import { enginePower, type CarSpec } from './car/spec';
 import type { Body, Contact } from './contact';
 import type { Controls } from './controls';
+import type { Obstacle } from './armRoom';
 import { cornerSpeeds } from './cornerSpeeds';
 import { lanesOf, type Lanes } from './lanes';
 import { linesBeside, Pilot, type Route } from './pilot';
@@ -121,6 +122,11 @@ export class Simulation implements SimState {
     return [...this.racers.map((r) => r.car), ...this.traffic];
   }
 
+  /** The same, with their heights, for cameras. Racing cars are all about as low as each other. */
+  get obstacles(): readonly Obstacle[] {
+    return [...this.racers.map((r) => ({ body: r.car, height: 1.6 })), ...this.traffic.map((car) => ({ body: car, height: car.spec.height }))];
+  }
+
   get dynamics(): Car {
     return this.me.car;
   }
@@ -194,6 +200,11 @@ export class Simulation implements SimState {
     this.moveCamera(dt);
   }
 
+  /** Finding it takes about a tenth of a second, so it is asked for once while the game loads. */
+  opponentsLine(track: Track): RacingLine {
+    return (this.raceLine ??= new RacingLine(track, { ...LAP_CAR, clearance: RACE_CLEARANCE }));
+  }
+
   /** What a racer knows about the road: the shared racing line, driven with this car, these tyres and this courage. */
   private routeFor({ style, spec = H7 }: RivalOptions): Route {
     const { track } = this.road;
@@ -201,8 +212,7 @@ export class Simulation implements SimState {
     const grip = this.gripOf(spec, this.compoundFor(spec, 'street'));
     const lift = spec.aero.frontLift + spec.aero.rearLift;
     // Opponents keep further from the walls than the line drawn for the player, because nobody follows it exactly.
-    this.raceLine ??= new RacingLine(track, { ...LAP_CAR, clearance: RACE_CLEARANCE });
-    const line = this.raceLine.for({
+    const line = this.opponentsLine(track).for({
       grip: (grip / 9.81) * style.skill,
       power: (enginePower(spec) * 0.85) / spec.mass,
       brakes: grip * style.skill * 0.85,
