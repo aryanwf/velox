@@ -13,6 +13,8 @@ const BEHIND = 3;
 const PARKED_REACH = 60;
 /** World lowers parked vehicles by this share of their clearance. */
 const PARKED_SAG = 0.7;
+/** Patrol cars are drawn as this, whatever car their physics and config name. */
+const PATROL = TRAFFIC_SPECS.find(({ name }) => name === 'police')!;
 
 interface Candidate {
   readonly key: object;
@@ -56,7 +58,7 @@ export class VehicleBoxes {
     const add = (state: VehicleState, spec: VehicleSpec) => moving.push({ key: state, state, parked: null, spec, distance: away(state.s) });
     for (const car of traffic) add(car, TRAFFIC_SPECS[car.type]!);
     // A ghost is see-through and touches nothing.
-    for (const rival of rivals) if (rival.kind !== 'ghost') add(rival, PLAYER_SPECS[rival.config.model]);
+    for (const rival of rivals) if (rival.kind !== 'ghost') add(rival, rival.kind === 'police' ? PATROL : PLAYER_SPECS[rival.config.model]);
     const standing: Candidate[] = [];
     for (const car of this.parked) {
       const distance = away(car.s);

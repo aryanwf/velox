@@ -94,7 +94,7 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
   add(merge(ribs), steel);
   // Lifting frame around the car, tool cabinets and pipes.
   const frame: BufferGeometry[] = [];
-  for (const x of [-5, 5]) for (const z of [-4.5, 4.5]) frame.push(box(0.3, 4.4, 0.3, x, 2.2, z), box(0.7, 0.06, 0.7, x, 0.03, z));
+  const posts = [-5, 5].flatMap((x) => [-4.5, 4.5].map((z) => ({ x, z, mesh: add(merge([box(0.3, 4.4, 0.3, x, 2.2, z), box(0.7, 0.06, 0.7, x, 0.03, z)]), steel) })));
   for (const x of [-5, 5]) frame.push(box(0.3, 0.3, 9.3, x, 4.4, 0));
   for (const z of [-4.5, 4.5]) frame.push(box(10.3, 0.3, 0.3, 0, 4.4, z));
   for (let k = 0; k < 4; k++) frame.push(new CylinderGeometry(0.07, 0.07, 25, 10).rotateX(Math.PI / 2).translate(-12.3 + k * 0.02, 5 + k * 0.2, 0));
@@ -179,6 +179,8 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
       // From further away the camera would look at the back of a panel instead of the car.
       const side = Math.sin(yaw) * flat;
       for (const { x, mesh } of panels) mesh.visible = x < 0 ? side > x + 0.2 : side < x - 0.2;
+      // A post on the side of the camera would stand in front of the car.
+      for (const { x, z: along, mesh } of posts) mesh.visible = (x * Math.sin(yaw) + along * Math.cos(yaw)) / Math.hypot(x, along) < 0.3;
       camera.lookAt(ROOM_X, 0.68, z);
       camera.fov = camera.aspect < 1 ? 58 : 34;
       camera.updateProjectionMatrix();

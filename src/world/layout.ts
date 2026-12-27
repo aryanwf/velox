@@ -102,7 +102,8 @@ export class ChunkPlan {
 
   /** `layer` -1 keeps the texture layers of the part itself. */
   part(part: KitName, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, yaw = 0, tint: Rgb = WHITE, layer = -1): void {
-    const name = part === 'box' && sz > 4 ? 'strip' : part;
+    // Long boxes bend with the road. Thin ones are trim on a wall and cast no shadow.
+    const name = part === 'box' && sz > 4 ? (Math.max(sx, sy) > BEAM ? 'beam' : 'strip') : part;
     let list = this.parts.get(name);
     if (!list) this.parts.set(name, (list = new InstanceList(PART_EXTRA)));
     const o = list.add(x, y, z, sx, sy, sz, yaw);
@@ -113,6 +114,8 @@ export class ChunkPlan {
   }
 }
 const WHITE: Rgb = [1, 1, 1];
+/** Metres across from which a long box is more than trim. */
+const BEAM = 0.9;
 
 interface Style {
   bay: number;
