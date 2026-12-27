@@ -15,6 +15,10 @@ class Host {
   out!: Output;
   private readonly inbox = new Map<string, (ServerMessage | Uint8Array)[]>();
   readonly closed = new Set<string>();
+  /** Rows a host would write: for the record, and for moving the alarm. */
+  writes = 0;
+  alarms = 0;
+  private alarm: number | null = null;
 
   constructor(options: Partial<RoomOptions> = {}) {
     this.room = new Room({ random: random(), ...options });
@@ -22,6 +26,11 @@ class Host {
 
   take(out: Output): Output {
     this.out = out;
+    if (out.changed) this.writes++;
+    if (out.deadline !== null && out.deadline !== this.alarm) {
+      this.alarm = out.deadline;
+      this.alarms++;
+    }
     for (const { to, data } of out.send) {
       const box = this.inbox.get(to) ?? [];
       box.push(typeof data === 'string' ? (JSON.parse(data) as ServerMessage) : data);
@@ -236,15 +245,6 @@ describe('Lobby', () => {
     expect(host.closed).toContain('b');
   });
 
-  it('lets the lobby be changed, but not over and over', () => {
-    const host = new Host();
-    host.create('a');
-    const writes = () => host.send('a', { t: 'ready', ready: true }).changed;
-    expect([writes(), writes()]).toEqual([true, false]);
-    for (let i = 0; i < 40 && !host.closed.has('a'); i++) host.send('a', { t: 'ready', ready: i % 2 === 1 });
-    expect(host.error('a')).toBe('rate');
-  });
-
   it('answers a ping with the room time', () => {
     const host = new Host();
     host.create('a');
@@ -420,13 +420,91 @@ describe('Race in the room', () => {
 });
 
 describe('Keeping the room cheap', () => {
-  it('closes a connection that does not say who it is', () => {
+  it('closes a connection that does not say who it is, when something else happens', () => {
     const host = new Host();
     host.create('a');
+    const { deadline } = host.out;
     host.connect('x');
-    expect(host.out.deadline).toBe(host.now + ROOM.join);
-    host.wait(ROOM.join);
+    expect(host.out.deadline).toBe(deadline);
+    host.now += ROOM.join;
+    host.send('a', { t: 'ping', at: 1 });
     expect(host.error('x')).toBe('idle');
+  });
+
+  it('waits for the silent on a coarse grid while nobody has made the room', () => {
+    const host = new Host();
+    for (let i = 0; i < 20; i++) {
+      host.connect(`x${i}`);
+      host.now += 100;
+      host.drop(`x${i}`);
+    }
+    host.connect('x');
+    expect(host.alarms).toBeLessThanOrEqual(2);
+    expect(host.out.deadline! % ROOM.tick).toBe(0);
+    host.wait(host.out.deadline! - host.now);
+    expect(host.error('x')).toBe('idle');
+    expect([host.writes, host.out.deadline]).toEqual([0, null]);
+  });
+
+  /** A minute of a client doing its worst: what it costs in stored rows. */
+  function abuse(act: (host: Host, i: number) => void) {
+    const host = new Host();
+    host.create('a');
+    host.join('b');
+    const before = [host.writes, host.alarms] as const;
+    for (let i = 0; i < 600; i++) {
+      host.now += 100;
+      act(host, i);
+    }
+    return { host, writes: host.writes - before[0], alarms: host.alarms - before[1] };
+  }
+
+  it('writes nothing for sockets that never join, and still counts them', () => {
+    const { host, writes, alarms } = abuse((h, i) => {
+      h.connect(`x${i}`);
+      h.send(`x${i}`, { t: 'ping', at: i });
+      h.drop(`x${i}`);
+    });
+    expect([writes, alarms]).toEqual([0, 0]);
+    expect(host.room.unreported()).toEqual({ connections: 602, messages: 602 });
+  });
+
+  it.each([
+    ['the same message again', (h: Host) => h.send('a', { t: 'ready', ready: false })],
+    ['the same car again', (h: Host) => h.send('a', { t: 'car', name: 'a', car: car() })],
+    ['the same settings again', (h: Host) => h.send('a', { t: 'settings', settings: SETTINGS })],
+  ] as const)('writes nothing for %s', (_, act) => {
+    const { writes, alarms } = abuse((h) => act(h));
+    expect([writes, alarms]).toEqual([0, 0]);
+  });
+
+  it.each([
+    ['cars', (h: Host, i: number) => h.send('b', { t: 'car', name: `b${i}`, car: car() })],
+    ['ready and not', (h: Host, i: number) => h.send('b', { t: 'ready', ready: i % 2 === 0 })],
+    ['settings', (h: Host, i: number) => h.send('a', { t: 'settings', settings: { ...SETTINGS, laps: 1 + (i % 2) } })],
+    ['leaving and joining', (h: Host, i: number) => (h.send(`b${i - 1}`, { t: 'leave' }), h.join(`b${i}`))],
+    ['reconnecting', (h: Host, i: number) => {
+      const token = h.token('b');
+      h.drop(i === 0 ? 'b' : `r${i - 1}`);
+      h.connect(`r${i}`);
+      h.send(`r${i}`, { t: 'resume', v: PROTOCOL_VERSION, token });
+    }],
+  ] as const)('allows about thirty lobby changes a minute: %s', (name, act) => {
+    const { writes, alarms } = abuse((h, i) => {
+      // A refused resume leaves no token behind to try again with.
+      if (name !== 'reconnecting' || !h.closed.has(`r${i - 1}`)) act(h, i);
+    });
+    // Thirty at once and thirty more over the minute, and each may be followed by a leave or a disconnect.
+    expect(writes).toBeLessThanOrEqual(4 * ROOM.changes);
+    expect(alarms).toBeLessThanOrEqual(4 * ROOM.changes);
+  });
+
+  it('takes changes again once the minute has passed', () => {
+    const { host } = abuse((h, i) => h.send('b', { t: 'ready', ready: i % 2 === 0 }));
+    host.now += 60_000;
+    host.send('b', { t: 'car', name: 'Bee', car: car() });
+    expect(host.view().players[1]!.name).toBe('Bee');
+    expect(host.closed.size).toBe(0);
   });
 
   it('closes when it stays empty', () => {

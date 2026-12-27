@@ -33,9 +33,11 @@ export const ROOM = {
   /** Messages a second that one connection may keep up, and at once. */
   rate: 30,
   burst: 120,
-  /** A change in the lobby is stored, so it counts as this many messages. */
-  change: 6,
+  /** Changes to who sits where and how, which are stored: so many a minute for the whole room. */
+  changes: 30,
   connections: 16,
+  /** A room that nobody has made wakes on multiples of this, ms. */
+  tick: 60_000,
 } as const;
 
 interface Seat {
@@ -79,6 +81,9 @@ export interface RoomRecord {
   emptySince: number | null;
   /** Counted and not yet reported, from connections that are gone. */
   usage: Usage;
+  /** Lobby changes left, and the room time at which that was so. */
+  budget: number;
+  spent: number;
 }
 
 export interface Attachment extends Usage {
@@ -106,6 +111,9 @@ export interface RoomOptions {
   /** Connections that are still open, with their last attachment. */
   attached?: Iterable<readonly [id: string, attachment: Attachment]>;
 }
+
+/** Both are parsed, so their keys are in the same order. */
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export class Room {
   readonly stateRate: number;
@@ -249,16 +257,31 @@ export class Room {
     else if (room.phase !== 'race' && t >= room.activity + ROOM.idle) this.end('idle');
   }
 
+  /**
+   * Moves only when the room changes. A made room closes silent sockets whenever something else happens; one that
+   * nobody has made stores nothing, and wakes for them on a coarse grid.
+   */
   private deadline(): number | null {
-    let next = Infinity;
-    for (const peer of this.peers.values()) if (peer.slot === null) next = Math.min(next, peer.opened + ROOM.join);
     const room = this.record;
-    if (room) {
-      next = Math.min(next, ROOM.lifetime, room.phase === 'race' ? this.raceEnd(room) : room.activity + ROOM.idle);
-      if (room.emptySince !== null) next = Math.min(next, room.emptySince + ROOM.empty);
-      for (const seat of room.seats) if (seat.away !== null) next = Math.min(next, seat.away + ROOM.grace);
+    if (!room) {
+      let first = Infinity;
+      for (const peer of this.peers.values()) first = Math.min(first, peer.opened);
+      return first === Infinity ? null : Math.ceil((this.epoch! + first + ROOM.join) / ROOM.tick) * ROOM.tick;
     }
-    return next === Infinity ? null : this.epoch! + next;
+    let next: number = Math.min(ROOM.lifetime, room.phase === 'race' ? this.raceEnd(room) : room.activity + ROOM.idle);
+    if (room.emptySince !== null) next = Math.min(next, room.emptySince + ROOM.empty);
+    for (const seat of room.seats) if (seat.away !== null) next = Math.min(next, seat.away + ROOM.grace);
+    return this.epoch! + next;
+  }
+
+  /** Takes one lobby change out of the room's budget, if there is one. */
+  private spend(t: number): boolean {
+    const room = this.record!;
+    const left = Math.min(ROOM.changes, room.budget + ((t - room.spent) * ROOM.changes) / 60_000);
+    if (left < 1) return false;
+    room.budget = left - 1;
+    room.spent = t;
+    return true;
   }
 
   private raceEnd(room: RoomRecord): number {
@@ -281,13 +304,12 @@ export class Room {
     const peer = this.peers.get(id);
     if (!peer) return;
     this.peers.delete(id);
+    // Counted in memory, and stored with the next real change: a socket that never joins must not cost a write.
     const usage = this.record?.usage ?? this.loose;
     usage.messages += peer.messages;
     usage.connections += peer.connections;
     const room = this.record;
-    if (!room) return;
-    this.out.changed = true;
-    if (peer.slot === null || this.peerOf(peer.slot)) return;
+    if (!room || peer.slot === null || this.peerOf(peer.slot) !== null) return;
     const seat = room.seats.find((s) => s.slot === peer.slot);
     if (seat?.token) {
       this.gone(seat, this.t);
@@ -353,6 +375,7 @@ export class Room {
       if (message.t === 'resume') return this.resume(id, peer, message.token, t);
       if (this.record.phase === 'race') return this.refuse(id, 'started');
       if (this.record.seats.length >= this.record.settings.max) return this.refuse(id, 'full');
+      if (!this.spend(t)) return this.refuse(id, 'rate');
       return this.sit(id, peer, message.name, message.car, t);
     }
     const room = this.record;
@@ -370,14 +393,17 @@ export class Room {
       if (room.phase === 'results') this.toLobby(t);
       return;
     }
-    if (room.phase !== 'lobby' || (message.t === 'ready' && seat.ready === message.ready)) return;
-    peer.tokens -= ROOM.change - 1;
+    if (room.phase !== 'lobby') return;
+    const nothing =
+      message.t === 'ready' ? seat.ready === message.ready
+      : message.t === 'car' ? seat.name === message.name && same(seat.car, message.car)
+      : seat.slot !== this.view().host || message.settings.max < room.seats.length || same(room.settings, message.settings);
+    if (nothing || !this.spend(t)) return;
     if (message.t === 'ready') seat.ready = message.ready;
     else if (message.t === 'car') {
       seat.name = message.name;
       seat.car = message.car;
     } else {
-      if (seat.slot !== this.view().host || message.settings.max < room.seats.length) return;
       room.settings = message.settings;
       for (const s of room.seats) s.ready = false;
     }
@@ -391,7 +417,7 @@ export class Room {
     this.record = {
       version: 1, created: this.epoch!, seed: 1 + (this.random() % 1_000_000), settings: message.settings, phase: 'lobby',
       start: 0, firstFinish: null, seats: [], results: null, last: [], joins: 0, activity: t, emptySince: null,
-      usage: { messages: 0, connections: 0 },
+      usage: { messages: 0, connections: 0 }, budget: ROOM.changes, spent: t,
     };
     this.sit(id, peer, message.name, message.car, t);
   }
@@ -412,6 +438,7 @@ export class Room {
   private resume(id: string, peer: Attachment, token: string, t: number): void {
     const seat = this.record!.seats.find((s) => s.token === token);
     if (!seat) return this.refuse(id, 'token');
+    if (!this.spend(t)) return this.refuse(id, 'rate');
     const other = this.peerOf(seat.slot);
     if (other !== null) {
       this.peers.get(other)!.slot = null;
