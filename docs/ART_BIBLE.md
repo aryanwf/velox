@@ -112,38 +112,34 @@ What the city should look like in rain at night, its standard look. The snow sta
 
 ## 9. Atmosphere
 
-- **Rain:** thin pale streaks, mostly vertical but fanning out from the vanishing point, at low opacity and in moderate number. Near streaks are long and few.
-- **Lens drops:** 10 to 15 small round drops, each refracting the street. They stay put for a while.
-- **Haze:** strongest at the vanishing point, warm, and hides everything past about 150 to 200 m. `#CEB290` to `#D6B896` there, thinning upward to a blue-grey sky.
-- **Light cones:** each lamp has a soft downward cone, bright at the bar and faded before the ground. Lamp core `#FDF8D4`. The rows of cones form a V towards the vanishing point.
-- **Bloom:** wide and warm. Glyphs near the camera stay readable; distant signs burn out to cream.
+Cold air outside, warm rooms behind the glass. The air is part of the city's light: it takes the colour of the street lamps and never adds warmth of its own.
+
+- **Sky:** deep indigo, `#0C1022` overhead to `#26284A` at the roofs, with a trace of violet at the horizon.
+- **Haze:** silver-blue, about `#8FA6BC` between the lamps and up to `#AFC1D2` around them. Densest at the far end of the street and thinning upward. Traffic must be recognisable 150 m ahead in rain. Drizzle and clear nights have less, a storm has more.
+- **Light cones:** pearl, bright at the lamp and faded before the ground. They take the colour of the lamp.
+- **Rain:** thin pale streaks that fan out from the vanishing point as the car speeds up. It never hides the road, not even in a storm.
+- **Spray:** a thin veil behind the wheels, lit by what is around it. It is never brighter than the lamps.
+- **Lens drops:** a few small round ones that bend the street behind them. None in the cockpit, where the rain lies on the windscreen.
+- **Bloom:** tight around tail lamps and signs, wider in haze. Signs near the camera stay readable.
 
 ## 10. Color grade
 
-Average colour at each brightness percentile, without the HUD. The city should fall between a bright and a dark place:
+The numbers are in `src/render/grades.ts`, the light and the air in `looks.ts` and `conditions.ts`.
 
-| Percentile | Bright place | Dark place |
-|---|---|---|
-| 2 | `#07090B` | `#040506` |
-| 10 | `#0B0E0F` | `#06070A` |
-| 25 | `#141616` | `#0D0B0D` |
-| 50 | `#252B29` | `#2B2C26` |
-| 75 | `#535C55` | `#5E5949` |
-| 90 | `#B09370` | `#AB8F6B` |
-| 98 | `#E8D0AC` | `#E2C79D` |
-| Mean luma (0 to 255) | 63 | 60 |
+**What the grade of the night city does**
 
-Mean luma may range from 46 to 71.
+1. Keeps a little detail in the shade: dark blue, about `#0A0D16`, in which kerbs and dark cars can still be made out.
+2. Leaves highlights a neutral pearl, about `#E6ECF0`. Warm light comes only from windows and shops, so it has to look warm next to everything else.
+3. Keeps colours of signs and tail lamps strong, and mutes them in the shade.
+4. Raises the contrast of the middle tones and darkens the corners slightly.
 
-**What the grade does**
+**Targets for rain at night**, measured on a screenshot without the HUD:
 
-1. Pulls the milky brown blacks of the haze down to near black.
-2. Shifts shadows and sky from brown to **green-teal**.
-3. Keeps highlights **warm cream**, never pure white.
-4. Pushes yellow towards saturated gold and turns red lights orange-red.
-5. Adds a vignette, strongest at the bottom and the corners.
+- Mean brightness 45 to 80 of 255.
+- An eighth to two fifths of the picture darker than 21 of 255.
+- The off-white car is the brightest large shape in the lower half. Its green band can be told from its black parts.
 
-The balance between cool and warm changes from place to place with nearby signs.
+Clear nights use `clearNight`, which is a little cooler. Dawn, day and dusk have grades of their own and should look like the same city at another hour. By day the road in the sun is a mid grey, darker than the off-white car.
 
 ## 11. HUD
 
@@ -170,21 +166,16 @@ The line of a wipe is vertical and white with a soft glow. It moves from left to
 
 ## 13. Judging checklist
 
-Take a screenshot on a straight at about 200 km/h. Ordered by visual importance.
+Take a screenshot on a straight in rain at night, at about 200 km/h. The first five matter most.
 
-1. [ ] **Overall darkness:** mean luma 46 to 71, and at least a quarter of the pixels darker than about `#171512`.
-2. [ ] **Single warm focus:** the brightest large area is a cream glow at the vanishing point, about `#D0B492`, not white and not purple.
-3. [ ] **Wet road:** the light of signs and lamps runs down the road in broken vertical columns of horizontal glints.
-4. [ ] **Framing:** the car seen from behind and slightly above, roof below the horizon, dark road below it. Horizon at 42 to 43 %.
-5. [ ] **Car:** the largest saturated shape, clear against the road, with orange-red tail lamps.
-6. [ ] **Street walls:** continuous on both sides, the sky only a narrow slot, towers behind.
-7. [ ] **Lamp cones:** two rows of flat bar lamps with soft cones forming a V.
-8. [ ] **Grade:** shadows and sky lean green-teal, highlights lean cream, blacks are not milky.
-9. [ ] **Signs:** 8 to 14 visible, mostly tall blades, mostly white or cream, with some amber, red and cyan.
-10. [ ] **Windows:** most are dark, lit ones clump and show content; shops show goods.
-11. [ ] **Puddles:** matte patches of asphalt and worn lane dashes are visible between the mirrors.
-12. [ ] **Rain:** thin streaks fan out from the vanishing point, plus a few lens drops, without hiding the scene.
-13. [ ] **Traffic:** 2 to 4 dark vehicles, tail lights only, each with its own shape of light and a red reflection.
-14. [ ] **Overhead:** a gantry or a bridge appears regularly, plus sagging cables.
-15. [ ] **Kerb line:** small amber caps form dotted lines on both sides.
-16. [ ] **HUD:** white, bold and quiet; the speed at the lower left.
+1. [ ] **The road can be read:** its edges, the next bend and the traffic 150 m ahead are clear at a glance.
+2. [ ] **The car stands out** from the road and the walls, with its tail lamps as the clearest red in the picture.
+3. [ ] **Cold air, warm rooms:** street light, haze and cones are pearl to silver-blue, and only windows and shops are warm.
+4. [ ] **Wet road:** lamps and signs run down it in broken streaks, with matte patches of asphalt between them.
+5. [ ] **Dark, not black:** the targets of section 10 are met, and the shade is blue, not brown or green.
+6. [ ] **Depth:** the street gets paler and cooler with distance, and its end stays the calm, bright focus.
+7. [ ] **Signs** glow in clear colours, and those nearby can be made out. None has the colour of tail lamps.
+8. [ ] **Spray, rain and smoke** look thin and never hide the road.
+9. [ ] **Speed:** walls and lamps streak past while the car and the road ahead stay sharp.
+10. [ ] **Reflections on the car** show the street around it.
+11. [ ] **HUD:** white, bold and quiet; the speed at the lower left.
