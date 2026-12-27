@@ -12,6 +12,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { withAllShown } from './allShown';
 import { layerMask, stageFeatures, type Stage } from '../core/stages';
 import type { MapEnvironment } from '../core/environment';
 import type { FrameInfo, GameContext } from '../core/types';
@@ -155,6 +156,25 @@ export class Pipeline {
   compile(): void {
     this.renderer.setRenderTarget(this.sceneTarget);
     this.renderer.compile(this.ctx.scene, this.ctx.camera);
+  }
+
+  /**
+   * Draws the whole scene into one pixel, and runs the passes that otherwise wait for the first drive: shapes, pictures,
+   * shaders and targets are all made by drawing.
+   */
+  warm(): void {
+    const { renderer, ctx } = this;
+    const { scene, camera } = ctx;
+    const { mask } = camera.layers;
+    camera.layers.enableAll();
+    this.sceneTarget.scissorTest = true;
+    this.sceneTarget.scissor.set(0, 0, 1, 1);
+    renderer.setRenderTarget(this.sceneTarget);
+    withAllShown(scene, () => renderer.render(scene, camera));
+    camera.layers.mask = mask;
+    this.particles.warm(renderer, camera, this.postTarget);
+    this.motionBlur.warm(this.postTarget, this.blurTarget);
+    this.windscreen.warm();
   }
 
   render(stage: Stage, slice: Slice, wipeX: number, frame: FrameInfo, exposure: number): void {

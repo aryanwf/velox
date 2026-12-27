@@ -1,4 +1,5 @@
 import { LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
+import { fileUrl } from '../../core/download';
 import type { GameContext, ParkedVehicle, WorldModule } from '../../core/types';
 import { lerpState } from '../../core/types';
 // Files only, no code: both maps use the same asphalt pictures.
@@ -21,7 +22,7 @@ import { createSky } from './sky';
 const [asphaltAlbedo, asphaltDetail, conifers] = await Promise.all([load(albedoUrl, true), load(detailUrl, false), loadConifers()]);
 
 async function load(url: string, srgb: boolean): Promise<Texture> {
-  const response = await fetch(url);
+  const response = await fetch(fileUrl(url));
   if (!response.ok) throw new Error(`Texture ${url}: HTTP ${response.status}`);
   const texture = new Texture(
     await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' }),

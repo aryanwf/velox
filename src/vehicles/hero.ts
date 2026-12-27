@@ -1,4 +1,4 @@
-import { Group, Vector3, type IUniform, type Matrix4 } from 'three';
+import { Group, Vector3, type IUniform, type Matrix4, type Mesh } from 'three';
 import { trackPoint } from '../core/track';
 import type { AttachPoint, GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
@@ -45,14 +45,21 @@ export function createHero(ctx: GameContext): Hero {
   // Only for the showroom: on the street, render draws the shade under every car.
   const shadows = perModel((id) => createContactShadow(ctx, cars[id].spec));
   group.add(...Object.values(shadows));
+  for (const shadow of Object.values(shadows)) shadow.userData['cold'] = true;
 
   let config = defaultVehicleConfig();
+  let shapes = '';
   const applyConfig = (next: VehicleConfig) => {
     config = structuredClone(next);
     const id = builtModel(config.model);
+    // Only the chosen car is in the memory of the graphics card; the one left behind gives its room back.
+    if (car !== cars[id]) car.group.traverse((node) => (node as Mesh).geometry?.dispose());
     car = cars[id];
     attach = PLAYER_ATTACH[id];
-    for (const [key, { group: body }] of Object.entries(cars)) body.visible = key === id;
+    for (const [key, { group: body }] of Object.entries(cars)) {
+      body.visible = key === id;
+      body.userData['cold'] = key !== id;
+    }
     materials.apply(config);
     materials.uniforms.uTail.value.set(...tailOf(id));
     const [halfWidth, halfLength, front, rear, radius] = dentShape(car.spec);
@@ -61,6 +68,10 @@ export function createHero(ctx: GameContext): Hero {
     cockpit.choose(id, attach.cockpit);
     atlas.draw(config);
     car.choose(config);
+    // Paint and lettering need no new shapes.
+    const fitted = `${id} ${Object.values(config.parts).join(' ')}`;
+    if (fitted !== shapes) ctx.bus.emit('scene:changed', {});
+    shapes = fitted;
   };
   applyConfig(config);
 
@@ -101,6 +112,7 @@ export function createHero(ctx: GameContext): Hero {
       const { uStudio, uCarInverse, uZoneLight, uHits, uDentMore, uBrakeHeat, uSnow } = materials.uniforms;
       for (const [key, shadow] of Object.entries(shadows)) {
         shadow.visible = uStudio.value > 0.5 && cars[key as BuiltModel] === car;
+        shadow.userData['cold'] = !shadow.visible;
         shadow.position.y = 0.012 - player.bob;
         shadow.rotation.set(-player.pitch, 0, player.roll);
       }

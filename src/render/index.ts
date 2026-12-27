@@ -25,6 +25,7 @@ import type { Stage } from '../core/stages';
 import type { SurfaceKind, SurfaceSample } from '../core/track';
 import type { FrameInfo, GameContext, RenderModule, SharedUniforms } from '../core/types';
 import type { WetnessField } from '../core/wetness';
+import { withAllShown } from './allShown';
 import { CityConditions } from './conditions';
 import { useDrawOrder } from './drawOrder';
 import type { GroundSampler } from './ground';
@@ -154,6 +155,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   let lastFrame = Number.NaN;
   let adaptive = true;
   let warm = false;
+  /** Something may be needed that is not on the graphics card yet. */
+  let cold = true;
 
   /** Sizes everything but the canvas. */
   function sizeTargets(): void {
@@ -262,6 +265,15 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     warm = false;
   }
 
+  /** Sends everything that may be needed to the graphics card. */
+  function sendAll(): void {
+    cold = false;
+    probe!.warm();
+    // Shadows have shaders and shapes of their own.
+    withAllShown(ctx!.scene, () => shadows?.render());
+    pipeline!.warm();
+  }
+
   /** Builds the shaders of the look on screen, including those of objects that are still out of sight. */
   function warmUp(frame: FrameInfo): void {
     warm = true;
@@ -280,6 +292,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     attach(context) {
       ctx = context;
       uniforms.uPath.value = new DataTexture(ctx.space.path, PATH_SAMPLES, 2, RGBAFormat, FloatType);
+      ctx.bus.on('scene:changed', () => (cold = true));
       ctx.scene.fog = fog;
       // render() does it once per frame; three.js would go through every object again for each pass.
       ctx.scene.matrixWorldAutoUpdate = false;
@@ -304,17 +317,17 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       // Missing in the types of three.js. Without the browser's help it always answers yes.
       const programs = [...(renderer.info.programs ?? [])] as unknown as { isReady(): boolean; getUniforms(): unknown }[];
       let before = 0;
-      let still = 0;
+      let since = performance.now();
       return () => {
         const waiting = programs.filter((p) => !p.isReady());
-        still = waiting.length === before ? still + 1 : 0;
+        if (waiting.length !== before) since = performance.now();
         before = waiting.length;
         // Only asking can take much longer than insisting, so now and then this waits for one of them.
-        if (still >= 3 && waiting.length > 0) {
+        if (performance.now() - since > 300 && waiting.length > 0) {
           waiting[0]!.getUniforms();
-          still = 0;
+          since = performance.now();
         }
-        return programs.length === 0 ? 1 : 1 - waiting.length / programs.length;
+        return [programs.length - waiting.length, programs.length];
       };
     },
 
@@ -369,6 +382,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       ctx.camera.updateMatrixWorld();
       shadows?.update();
       ctx.scene.updateMatrixWorld();
+      // Before the shadows, which are then drawn again without what is hidden. Frozen pictures draw only what they show.
+      if (cold && ctx.params.t === null) sendAll();
       shadows?.render();
 
       selectFaded(ctx.lights, ctx.camera.position, pool.length, candidates, selected);

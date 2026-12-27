@@ -63,6 +63,8 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
   const room = new Group();
   room.name = 'garage';
   room.visible = false;
+  // Sent to the graphics card when somebody walks in.
+  room.userData['cold'] = true;
   const add = (geometry: BufferGeometry, material: ReturnType<typeof surfaces.standard>, layer: number = LAYER.SHARED) => {
     const mesh = new Mesh(geometry, material);
     mesh.layers.set(layer);
@@ -134,6 +136,7 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
       if (active) return;
       active = true;
       room.visible = true;
+      room.userData['cold'] = false;
       studio.value = 1;
       ctx.uniforms.uIndoors.value = 1;
     },

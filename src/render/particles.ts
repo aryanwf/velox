@@ -1,4 +1,5 @@
 import { BufferAttribute, DoubleSide, InstancedBufferGeometry, Mesh, Scene, ShaderMaterial, Vector2, type IUniform, type PerspectiveCamera, type ShaderMaterialParameters, type Texture, type WebGLRenderer, type WebGLRenderTarget } from 'three';
+import { withAllShown } from './allShown';
 
 /**
  * Rain, splashes and spray. They are drawn after the motion blur, because their streaks already contain their own motion,
@@ -29,6 +30,11 @@ export class Particles {
     mesh.renderOrder = order;
     this.scene.add(mesh);
     return material;
+  }
+
+  /** As draw(), but of every effect, including those that are not there at the moment. */
+  warm(renderer: WebGLRenderer, camera: PerspectiveCamera, target: WebGLRenderTarget): void {
+    withAllShown(this.scene, () => this.draw(renderer, camera, null, target));
   }
 
   draw(renderer: WebGLRenderer, camera: PerspectiveCamera, depth: Texture | null, target: WebGLRenderTarget): void {

@@ -36,8 +36,8 @@ it('never moves the bar back', async () => {
   const loading = await open();
   const shares: number[] = [];
   loading.listen((share) => shares.push(share));
-  await loading.step('Building the road', 0.58);
-  await loading.track(Promise.resolve());
+  await loading.step('building the road', 0.58);
+  loading.download(1, 10, 10);
   await loading.step('Ready', 1);
-  expect(shares).toEqual([0.58, 1]);
+  expect(shares).toEqual([0.58, 0.58, 1]);
 });

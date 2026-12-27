@@ -217,6 +217,16 @@ export class Windscreen {
     this.material.uniforms['uAspect']!.value = width / height;
   }
 
+  /** Builds the shader and the target before anyone first looks out in the rain. */
+  warm(): void {
+    // Any matrix and place will do; three.js cannot send an empty one.
+    Object.assign(this.material.uniforms['uUvToWorld']!, { value: this.toCar });
+    Object.assign(this.material.uniforms['uCamera']!, { value: this.eye });
+    this.quad.material = this.material;
+    this.renderer.setRenderTarget(this.target);
+    this.quad.render(this.renderer);
+  }
+
   /** Whether the camera sits behind the glass. Also places the glass for apply(). */
   inside(): boolean {
     const hero = this.ctx.scene.getObjectByName('hero');

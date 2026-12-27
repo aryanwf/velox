@@ -2,6 +2,15 @@ import { chromium } from 'playwright';
 import { createServer, preview } from 'vite';
 
 /**
+ * NSR_SOFTWARE=1: for a machine without a graphics card. Playwright's Chromium draws on the processor, good for counts,
+ * logic and single stills, never for frame times.
+ */
+export const SOFTWARE = process.env.NSR_SOFTWARE === '1';
+export const BROWSER = SOFTWARE
+  ? { channel: 'chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }
+  : { channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--force_high_performance_gpu'] };
+
+/**
  * Starts a private server and installed Chrome, runs `use`, then always cleans up. `dist` is the folder of a production
  * build to serve instead of the sources: frame times of the dev server are several milliseconds too long.
  */
@@ -15,11 +24,7 @@ export async function withGame({ width, height, headed = false, dist }, use) {
   let browser;
   try {
     // Installed Chrome in its new headless mode uses the GPU; Playwright's own headless shell does not.
-    browser = await chromium.launch({
-      channel: 'chrome',
-      headless: !headed,
-      args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--force_high_performance_gpu'],
-    });
+    browser = await chromium.launch({ ...BROWSER, headless: !headed });
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
     await use(context, base);
   } finally {
