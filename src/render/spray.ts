@@ -108,7 +108,7 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
         if (mist) {
           vec3 through = textureLod(uStreetB, normalize(p - cameraPosition) + vec3(0.0, 0.12, 0.0), 3.0).rgb;
           vec3 around = textureLod(uStreetB, vec3(side * 0.4, 1.0, -0.3), 6.0).rgb;
-          vLight = 0.45 * min(around, vec3(2.0)) + 0.18 * min(sky, vec3(4.0)) + 0.16 * min(through, vec3(4.0)) + tail * 0.25;
+          vLight = 0.6 * min(around, vec3(2.0)) + 0.3 * min(sky, vec3(3.0)) + 0.25 * min(through, vec3(3.0)) + tail * 0.25;
         }
         // White and rough, snow scatters everything that falls on it.
         vLight = mix(vLight, min(sky, vec3(3.0)) * 0.34 + vec3(0.03, 0.034, 0.04) + tail * 0.3, powder);
@@ -134,8 +134,8 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
           clip.xy += (vec2(-along.y, along.x) * position.x + along * vCorner.y * 0.7) * size / uResolution;
           gl_Position = clip;
           // Seen from the end, many lie behind each other; close to the eye one alone would fill the picture.
-          float thin = clamp(length(path) / (size / far) * 0.5, 0.35, 1.0) * smoothstep(1.8, 5.0, min(a.w, b.w));
-          vAlpha = water * fade * (1.0 - 0.5 * age) * seen * thin * (hero ? 0.42 + 0.35 * uFeel : 0.42) * (1.0 + 0.9 * powder);
+          float thin = clamp(length(path) / (size / far) * 0.5, 0.35, 1.0) * smoothstep(1.2, 3.4, min(a.w, b.w));
+          vAlpha = water * fade * (1.0 - 0.5 * age) * seen * thin * (hero ? 0.95 + 0.5 * uFeel : 1.0) * (1.0 + 0.9 * powder);
         } else {
           // A streak along the path that the camera sees while its shutter is open.
           vec3 drift = turned(kick - vec3(0.0, 9.8 * t, 0.0), place) + vec3(0.0, 0.0, uBox[0].w - box.w);
@@ -173,7 +173,7 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
           float along = 1.0 - vCorner.y * vCorner.y;
           float threads = texture2D(uPuddleMap, vec2(vCorner.x * 0.16, vCorner.y * 0.05) + vWisp).r * 0.6 + texture2D(uPuddleMap, vec2(vCorner.x * 0.42, vCorner.y * 0.13) - vWisp.yx).r * 0.4;
           float body = across * across * along;
-          shape = body * smoothstep(0.3, 0.75, threads + 0.3 * body) * softness(0.35);
+          shape = body * smoothstep(0.2, 0.68, threads + 0.3 * body) * softness(0.35);
         } else {
           shape = (1.0 - vCorner.x * vCorner.x) * (1.0 - vCorner.y * vCorner.y) * softness(0.04);
         }
