@@ -1,5 +1,5 @@
 // node scripts/snow/rally.mjs [--size 720x1280] [--name rally]
-// Goes through the menus to the Whitepine rally in the rally hatch, and takes pictures of the grid and of the start.
+// Goes through the menus to the Frozen Lake rally in the rally hatch, and takes pictures of the grid and of the start.
 import { mkdir } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { openGame, withGame } from '../browser.mjs';
@@ -24,7 +24,7 @@ await withGame({ width, height }, async (context, base) => {
     await page.waitForTimeout(1200);
     await click(/^(Race|Drive)/);
     await click(/Snow rally/);
-    await click(/Whitepine rally/);
+    await click(/Frozen Lake rally/);
     await shot('setup');
     await Promise.all([page.waitForURL(/track=whitepine/, { timeout: 60_000 }), click(/^To the grid/)]);
     await page.waitForFunction(() => window.__game?.state.ready === true, null, { timeout: 90_000 });

@@ -34,7 +34,7 @@ const boulevard: TrackDefinition = {
 /** Through the bright part of town: medium bends that run into each other, one hard stop. */
 const lanternMile: TrackDefinition = {
   id: 'lantern-mile',
-  name: 'Lantern Mile',
+  name: 'Market Loop',
   map: 'city',
   closed: true,
   segments: [
@@ -151,7 +151,7 @@ const RIGHT = 0.06;
 /** Through the forest, down to the lake, across the ice and up the other side. About 4 km. */
 const whitepine: TrackDefinition = {
   id: 'whitepine',
-  name: 'Whitepine',
+  name: 'Frozen Lake Stage',
   map: 'snow',
   closed: false,
   halfWidth: 4.5,
@@ -199,10 +199,10 @@ const run = (length: number, more: Omit<TrackSegment, 'length' | 'radius'> = {})
 /** The fifth lane. They come in pairs: the first leads to an exit, the second starts at an entry. */
 const ramp = (length: number, more: Omit<TrackSegment, 'length' | 'radius'> = {}): TrackSegment => straight(length, { ease: 140, lanes: 5, ...more });
 
-/** Winter motorway around the invented city of Varnmoor, for top speed: no bend is tighter than 900 m. About 21 km. */
+/** Winter motorway around an invented city, for top speed: no bend is tighter than 900 m. About 21 km. */
 const varnmoor: TrackDefinition = {
   id: 'varnmoor',
-  name: 'Varnmoor Ring',
+  name: 'Moorland Motorway',
   map: 'highway',
   closed: true,
   lanes: 5,

@@ -573,7 +573,7 @@ function kerbLine(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, roadw
   const [from, length] = roadworks ? [0, CHUNK_LENGTH / RAIL_MODULE] : [start, span];
   const missing = Array.from({ length: 18 }, () => rng.chance(0.05));
   const modules = CHUNK_LENGTH / RAIL_MODULE;
-  // Bollards as in the reel wherever nothing heavier stands.
+  // Bollards wherever nothing heavier stands.
   const [first, last] = kind < 0.5 ? [0, 0] : kind < 0.72 ? [0, modules] : [from, from + length];
   missing.forEach((gone, i) => {
     const z = (i + 0.5) * BOLLARD_PITCH;
