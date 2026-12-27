@@ -20,10 +20,12 @@ export const builtModel = (id: VehicleModelId): BuiltModel => BUILT_MODELS.find(
 export const perModel = <T>(make: (id: BuiltModel) => T): Record<BuiltModel, T> =>
   Object.fromEntries(BUILT_MODELS.map((id) => [id, make(id)])) as Record<BuiltModel, T>;
 
-/** Metres on snow until a clean car is about two thirds caked. */
-const SNOW_BUILDS = 1400;
+/** Cars come to a snow stage caked already, and are fully covered after so many metres. */
+const SNOW_AT_START = 0.6;
+const SNOW_FULL = 0.95;
+const SNOW_BUILDS = 1000;
 /** Snow on a car after so many metres of snow road, 0..1. */
-export const snowAfter = (metres: number): number => 0.9 * (1 - Math.exp(-Math.max(0, metres) / SNOW_BUILDS));
+export const snowAfter = (metres: number): number => SNOW_AT_START + (SNOW_FULL - SNOW_AT_START) * Math.min(1, Math.max(0, metres) / SNOW_BUILDS);
 
 /** For uTail in heroMaterial.ts: half width, height and place of the light bar. */
 export const tailOf = ({ tail_R: [x, y, z] }: Readonly<Record<AttachPoint, Vec3>>): [number, number, number] => [x + 0.09, y + 0.03, z + 0.03];
