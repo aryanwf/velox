@@ -33,7 +33,7 @@ export function createGame(ctx: GameContext): GameModule {
 
   // Pausing and starting are up to the menus in src/ui/.
   const input = new Input(window, ctx.preferences);
-  const looking = new LookAround(document.querySelector<HTMLElement>('#view')!);
+  const looking = new LookAround(window);
 
   const degrees = (radians: number) => ((radians * 180) / Math.PI).toFixed(1);
   const updatePanel = query.get('tune') === '1'

@@ -7,6 +7,7 @@ import { loadTrack } from '../../src/core/tracks';
 import type { FrameInfo, GameContext } from '../../src/core/types';
 import type { VehicleModelId } from '../../src/core/vehicleConfig';
 import { updateCamera } from '../../src/game/chaseCamera';
+import { LookAround } from '../../src/game/lookAround';
 import { Simulation } from '../../src/game/simulation';
 import { TrackSurface } from '../../src/game/surface';
 
@@ -24,6 +25,34 @@ function look(view: CameraView, { yaw = 0, lift = 0, back = false, x = 0, s = 20
   const car = new Vector3(sim.player.x, 0.6, space.toZ(s));
   return { camera, sim, car, seen: car.clone().project(camera), distance: camera.position.distanceTo(car) };
 }
+
+describe('Looking around', () => {
+  it('turns with a drag over the instruments, not in a menu, and swings back once the car moves', () => {
+    const surface = new EventTarget();
+    const looking = new LookAround(surface as Window);
+    const send = (type: string, clientX: number, menu = false) => {
+      const event = Object.assign(new Event(type, { cancelable: true }), { clientX, clientY: 0, pointerId: 1 });
+      Object.defineProperty(event, 'target', { value: { closest: () => (menu ? {} : null) } });
+      surface.dispatchEvent(event);
+      return event;
+    };
+    const drag = (menu: boolean) => {
+      send('pointerdown', 0, menu);
+      send('pointermove', 200, menu);
+      send('pointerup', 200, menu);
+    };
+    drag(true);
+    looking.update(0, 0, 0, false);
+    expect(looking.yaw).toBe(0);
+    expect(send('mousedown', 0, true).defaultPrevented).toBe(false);
+    drag(false);
+    looking.update(0.1, 0, 0, false);
+    expect(Math.abs(looking.yaw)).toBeGreaterThan(1);
+    expect(send('mousedown', 0).defaultPrevented).toBe(true);
+    for (let t = 0; t < 6; t += 0.05) looking.update(0.1 + t, 0, 0, true);
+    expect(looking.yaw).toBe(0);
+  });
+});
 
 describe('Cameras', () => {
   it('keeps the car in the frame all the way round, high and low', () => {
