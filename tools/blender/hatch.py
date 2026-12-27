@@ -304,7 +304,7 @@ def build_tail(part):
         box(f"lampbed{side}", (.385, .200, .02), (side * .590, .789, tail(.590) - .018), "rubber", rot=(0, turn, 0), edge=0)
         # Two capsules, one above the other: red on top with a dark core, amber and white below.
         capsule(f"red{side}", .300, .080, .026, (side * .592, .834, tail(.592) + .003), "tail", rot=(0, turn, 0))
-        capsule(f"redcore{side}", .204, .026, .010, (side * .592, .834, tail(.592) + .014), "rubber", rot=(0, turn, 0), edge=.002)
+        capsule(f"redcore{side}", .212, .036, .012, (side * .592, .834, tail(.592) + .015), "rubber", rot=(0, turn, 0), edge=.002)
         capsule(f"amber{side}", .142, .060, .024, (side * .670, .748, tail(.670) + .002), "amber", rot=(0, turn, 0))
         capsule(f"white{side}", .142, .060, .024, (side * .514, .748, tail(.514) + .002), "reverse", rot=(0, turn, 0))
         capsule(f"reflector{side}", .110, .024, .010, (side * .610, .500, tail(.61) + .080), "tail", part, rot=(0, turn, 0), edge=.002)
