@@ -219,7 +219,10 @@ function mountainRing(rng: Rng): BufferGeometry {
     for (let i = 0; i < AROUND; i++) {
       const turn = i / AROUND;
       const massif = 0.45 + 0.9 * tall(turn, 0.3);
-      const y = envelope * massif * (0.35 + 1.05 * height(turn, out * 1.6)) * 1.55;
+      const peak = envelope * massif * (0.35 + 1.05 * height(turn, out * 1.6)) * 1.35;
+      // Table mountains: the ice has planed their tops off, each at a height of its own.
+      const top = 0.34 + 0.34 * tall(turn, 0.9);
+      const y = peak < top ? peak : top + (peak - top) * 0.1;
       const angle = turn * Math.PI * 2;
       position.set([Math.sin(angle) * radius, y, -Math.cos(angle) * radius], at(i, j));
     }

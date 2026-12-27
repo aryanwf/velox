@@ -6,6 +6,7 @@ import { createConifers, loadConifers } from '../shared/conifers';
 import { SNOW_MODELS } from './assets';
 import { SnowField } from './field';
 import { planTrees } from './forest';
+import { createBeacon } from './harbour';
 import { createGround, loadGround } from './ground';
 import { createSunUniforms } from './light';
 import { createStopLights, planService } from './stopArea';
@@ -104,6 +105,7 @@ export function createWorld(ctx: GameContext): WorldModule {
     createRoadside(ctx, field, sun, roadside),
   ];
   const lights = createStopLights(ctx, field, hour.night);
+  const beacon = createBeacon(ctx, hour.night);
   const lake = findLake(ctx);
   const here = trackPoint();
 
@@ -122,6 +124,7 @@ export function createWorld(ctx: GameContext): WorldModule {
       environment.mirrorY = lake && s > lake.from - 260 && s < lake.to + 6 ? lake.height - here.height : null;
       for (const move of movers) move(s);
       lights(s);
+      beacon(s, frame.time);
     },
   };
 }
