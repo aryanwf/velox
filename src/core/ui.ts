@@ -1,3 +1,4 @@
+import type { MapId } from './track';
 import type { PartSlot, VehicleConfig, VehicleModelId } from './vehicleConfig';
 
 /**
@@ -45,6 +46,9 @@ export interface TrackInfo {
   /** One sentence about how it drives. */
   readonly summary: string;
   readonly metres: number;
+  readonly corners?: number;
+  /** Left out: the city. */
+  readonly map?: MapId;
   readonly shape: TrackShape;
 }
 
@@ -67,6 +71,8 @@ export interface EventInfo {
 }
 
 export interface Difficulty {
+  /** Chosen until the player picks another one. Without it the first is. */
+  readonly standard?: boolean;
   readonly id: string;
   readonly name: string;
   readonly summary: string;
@@ -74,8 +80,13 @@ export interface Difficulty {
 
 /** What the player chooses before a race. Assists are in Preferences. */
 export interface RaceSetup {
-  readonly eventId: string;
+  /** Null when the player picked a mode on a route rather than one of the events. */
+  readonly eventId: string | null;
+  readonly modeId: string;
+  readonly trackId: string;
   readonly difficultyId: string | null;
+  /** Id of a MapOffer.conditions entry, or null when the map offers no choice. The map has loaded with it already. */
+  readonly condition: string | null;
 }
 
 export interface Entrant {
@@ -165,6 +176,14 @@ export interface SessionView {
   readonly damage: boolean;
   /** Police attention, 0..5, in steps or anything between. */
   readonly heat: number | null;
+  /** Seconds until the start signal, 0 once it is given. */
+  readonly startsIn?: number | null;
+  /** Seconds to the opponent ahead and behind; null when there is none. */
+  readonly gap?: { readonly ahead: number | null; readonly behind: number | null } | null;
+  /** Seconds against the ghost; negative is faster. */
+  readonly delta?: number | null;
+  /** 0..1, how close the police are to an arrest. */
+  readonly bust?: number | null;
 }
 
 export interface ResultsView {
@@ -279,7 +298,10 @@ export interface UiView {
 /** Everything UI may ask for. Buying returns false when the rules refuse. */
 export interface UiActions {
   start(modeId: string): void;
-  /** Puts the cars on the grid of an event, or starts at once if the mode has no grid. */
+  /**
+   * Puts the cars on the grid of an event, or starts at once if the mode has no grid. The route is loaded already:
+   * going to another one reloads the page, and UI calls this on arrival.
+   */
   enter?(setup: RaceSetup): void;
   /** Extra reward for this difficulty and the chosen assists: 0.25 is 25 % more. Null without an economy. */
   bonus?(setup: RaceSetup): number | null;

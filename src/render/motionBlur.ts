@@ -2,6 +2,7 @@ import { HalfFloatType, Matrix4, NearestFilter, RGFormat, ShaderMaterial, Vector
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { FrameInfo, GameContext } from '../core/types';
 import { FULLSCREEN_VERTEX } from './postShaders';
+import { ROAD_GLSL } from './surfaces';
 import { MAX_VEHICLES, sideways, type VehicleBoxes } from './vehicleBoxes';
 
 /**
@@ -19,9 +20,14 @@ uniform float uShutter;
 uniform vec2 uSize;
 uniform float uBend;
 uniform float uBendZ;
+uniform float uWetness;
+${ROAD_GLSL}
 uniform int uCount;
 uniform vec4 uPlace[${MAX_VEHICLES}];
 uniform vec4 uBox[${MAX_VEHICLES}];
+uniform float uGroundY[${MAX_VEHICLES}];
+/** w is the ground clearance: below it lies road or snow, not car. */
+uniform vec4 uWheels[${MAX_VEHICLES}];
 
 void main() {
   // The nearest of the neighbours owns the pixel, so that antialiased edges move with the object in front.
@@ -35,21 +41,29 @@ void main() {
   float turned = -2.0 * uBend * uTravel.z;
   vec2 around = vec2(p.x, p.z - uBendZ);
   vec3 before = vec3(around.x * cos(turned) - around.y * sin(turned), p.y, uBendZ + around.x * sin(turned) + around.y * cos(turned)) + uTravel;
+  // Snow can lie higher than the floor of a car, but unlike the car's back it faces up.
+  vec3 facing = cross(dFdx(p), dFdy(p));
+  bool flat_ = abs(facing.y) > 0.6 * length(facing);
   float amount = 1.0;
-  if (p.y > 0.06) {
+  // Height above the road where it is drawn. The way along the bend is close to the straight distance.
+  float height = p.y - nsrRoad(uBendZ - sign(uBendZ - p.z) * length(vec2(p.x, p.z - uBendZ))).height;
+  bool road = height < 0.06 || (flat_ && height < 0.35);
+  if (!road) {
     for (int i = 0; i < ${MAX_VEHICLES}; i++) {
       if (i >= uCount) break;
       vec2 d = p.xz - uPlace[i].xy;
       vec2 local = vec2(d.x * uPlace[i].w - d.y * uPlace[i].z, d.x * uPlace[i].z + d.y * uPlace[i].w);
-      if (abs(local.x) < uBox[i].x + 0.25 && abs(local.y) < uBox[i].z + 0.25 && p.y < uBox[i].y + 0.35) {
+      if (abs(local.x) < uBox[i].x + 0.25 && abs(local.y) < uBox[i].z + 0.25 && p.y - uGroundY[i] > (flat_ ? 0.4 : uWheels[i].w * 0.6) && p.y - uGroundY[i] < uBox[i].y + 0.35) {
         before = p + uTravel + vec3(0.0, 0.0, uBox[i].w * uShutter);
-        if (i == 0) amount = 0.0;
+        // The eye follows cars that move along; only what the player really passes streaks.
+        amount = i == 0 ? 0.0 : 0.3;
         break;
       }
     }
   } else {
-    // Wet road mostly shows reflections, which move far less than the asphalt under them.
-    amount = 0.28;
+    // Dry road moves like everything else, so that nothing marks where it begins.
+    // A wet road mostly shows reflections. Their glints sit still on the screen while the asphalt rushes past under them.
+    amount = mix(1.0, 0.07, uWetness);
   }
   vec4 then = uWorldToUv * vec4(before, 1.0);
   vec2 pixels = (vUv - then.xy / then.w) * uSize * amount;
@@ -98,7 +112,7 @@ void main() {
     float w = clamp(reach * 0.5 + 1.0, 0.0, 1.0);
     // Holding back single hot pixels avoids dotted trails.
     vec3 c = texture2D(tColor, uv).rgb;
-    w /= 1.0 + 0.12 * max(c.r, max(c.g, c.b));
+    w /= 1.0 + 0.04 * max(c.r, max(c.g, c.b));
     sum += c * w;
     total += w;
   }
@@ -128,7 +142,7 @@ export class MotionBlur {
     boxes: VehicleBoxes,
   ) {
     const taps = { low: 7, medium: 9, high: 13, ultra: 21 }[ctx.quality.name];
-    const { uBend, uBendZ, uTime } = ctx.uniforms;
+    const { uBend, uBendZ, uPath, uPathZ, uTime, uWetness } = ctx.uniforms;
     this.velocityMaterial = new ShaderMaterial({
       vertexShader: FULLSCREEN_VERTEX,
       fragmentShader: VELOCITY_FRAGMENT,
@@ -143,9 +157,14 @@ export class MotionBlur {
         uSize: { value: this.size },
         uBend,
         uBendZ,
+        uWetness,
+        uPath,
+        uPathZ,
         uCount: { value: 0 },
         uPlace: { value: boxes.place },
         uBox: { value: boxes.size },
+        uGroundY: { value: boxes.groundY },
+        uWheels: { value: boxes.wheels },
       },
     });
     this.gatherMaterial = new ShaderMaterial({

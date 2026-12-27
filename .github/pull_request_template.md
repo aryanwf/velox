@@ -7,10 +7,10 @@ Closes #
 - [ ] `npm run typecheck`
 - [ ] `npm run build`
 - [ ] `npm test`
-- [ ] `npm run shot -- --stage all --t 12 --bench 1`
+- [ ] `npm run shot -- --t 12 --bench 1`
 - [ ] `npm run play`
 
-## Performance at stage 6, 1920x1080
+## Performance at 1920x1080, quality high
 | | Before | After |
 |---|---|---|
 | ms per frame (mean / p95) | | |

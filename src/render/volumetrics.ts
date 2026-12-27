@@ -15,6 +15,7 @@ import {
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { LightEmitter } from '../core/lights';
+import type { MapEnvironment } from '../core/environment';
 import type { GameContext } from '../core/types';
 import { selectFaded, type PooledLight } from './lightPool';
 import { FULLSCREEN_VERTEX } from './postShaders';
@@ -44,6 +45,9 @@ uniform float uHaze;
 uniform float uMist;
 uniform vec3 uGlow;
 uniform vec3 uGlowHigh;
+/** Colour of the haze towards the sun, and where the sun is. All zero without one. */
+uniform vec3 uGlowSun;
+uniform vec3 uSunDirection;
 /** Slow, tileable noise; borrowed from the puddles. */
 uniform sampler2D uNoise;
 uniform float uTime;
@@ -80,7 +84,9 @@ void main() {
   float haze = uHaze * layer(uCamera.y, dir.y, hazeStart, end, 9.0) + uMist * layer(uCamera.y, dir.y, hazeStart, min(end, 160.0), 0.9);
   haze *= 0.3 * bank(dir, min(end, 22.0)) + 0.4 * bank(dir, min(end, 55.0)) + 0.3 * bank(dir, min(end, 110.0));
   float through = exp(-haze);
-  vec3 light = mix(uGlow, uGlowHigh, smoothstep(0.02, 0.26, dir.y)) * (1.0 - through);
+  vec3 glow = mix(uGlow, uGlowHigh, smoothstep(0.02, 0.26, dir.y));
+  if (uGlowSun.r > 0.0) glow = mix(glow, uGlowSun, pow(max(dot(dir, uSunDirection), 0.0), 5.0));
+  vec3 light = glow * (1.0 - through);
 
   for (int i = 0; i < ${MAX_LIGHTS}; i++) {
     if (i >= uCount) break;
@@ -116,6 +122,7 @@ uniform sampler2D tScene;
 uniform sampler2D tDepth;
 uniform sampler2D tScatter;
 uniform sampler2D tOcclusion;
+uniform vec3 uShaftColor;
 uniform vec2 uSmall;
 uniform vec2 uNearFar;
 
@@ -132,6 +139,7 @@ void main() {
   float here = metres(vUv);
   vec4 sum = vec4(0.0);
   float open_ = 0.0;
+  float shaft = 0.0;
   float total = 0.0;
   for (int i = 0; i < 4; i++) {
     vec2 o = vec2(float(i & 1), float(i >> 1));
@@ -139,7 +147,9 @@ void main() {
     vec2 side = mix(1.0 - f, f, o);
     float w = (side.x * side.y + 0.001) / (0.02 + abs(metres(uv) - here) / here);
     sum += texture2D(tScatter, uv) * w;
-    open_ += texture2D(tOcclusion, uv).r * w;
+    vec3 air = texture2D(tOcclusion, uv).rgb;
+    open_ += air.r * w;
+    shaft += air.b * w;
     total += w;
   }
   sum /= total;
@@ -148,7 +158,7 @@ void main() {
   // Things that shine by themselves are not shaded.
   float shine = smoothstep(0.5, 1.5, max(scene.r, max(scene.g, scene.b)));
   scene *= mix(open_ / total, 1.0, shine);
-  gl_FragColor = vec4(scene * sum.a + sum.rgb, 1.0);
+  gl_FragColor = vec4(scene * sum.a + sum.rgb + uShaftColor * shaft / total, 1.0);
 }
 `;
 
@@ -188,6 +198,8 @@ export class Volumetrics {
       uTime: { value: 0 },
       uGlow: { value: new Color(0.66, 0.54, 0.41) },
       uGlowHigh: { value: new Color(0.05, 0.065, 0.07) },
+      uGlowSun: { value: new Color(0, 0, 0) },
+      uSunDirection: { value: new Vector3() },
     },
   });
   private readonly composite = new ShaderMaterial({
@@ -200,6 +212,7 @@ export class Volumetrics {
       tDepth: { value: null },
       tScatter: { value: null },
       tOcclusion: { value: null },
+      uShaftColor: { value: new Color(0) },
       uSmall: { value: new Vector2() },
       uNearFar: { value: new Vector2() },
     },
@@ -236,7 +249,7 @@ export class Volumetrics {
   }
 
   /** Once per stage, before the two calls below. */
-  prepare(look: Haze): void {
+  prepare(look: Haze, map: MapEnvironment | null = null): void {
     const { camera, lights, quality, space } = this.ctx;
     const u = this.scatter.uniforms as Record<string, { value: any }>;
     selectFaded(lights, camera.position, Math.min(MAX_LIGHTS, quality.maxVolumetricLights), this.candidates, this.selected, true);
@@ -247,9 +260,18 @@ export class Volumetrics {
       (u['uLight']!.value[i] as Vector4).set(LAMP_AT.x, LAMP_AT.y, LAMP_AT.z, e.kind === 'lamp' ? 1 : 0);
       (u['uLightColor']!.value[i] as Color).copy(e.color).lerp(WHITE, 0.35).multiplyScalar(e.intensity * e.volumetric * weight);
     });
-    u['uScatter']!.value = look.scatter;
-    u['uHaze']!.value = look.haze;
-    u['uMist']!.value = look.mist;
+    if (map && !map.haze) {
+      (u['uGlow']!.value as Color).copy(map.fog.color);
+      (u['uGlowHigh']!.value as Color).copy(map.fog.color);
+      (u['uGlowSun']!.value as Color).copy(map.fog.sunColor);
+      (u['uSunDirection']!.value as Vector3).copy(map.sun.direction);
+      (this.composite.uniforms['uShaftColor']!.value as Color).copy(map.sun.color).multiplyScalar(map.sun.intensity);
+    }
+    // A map without haze of its own gets its fog drawn here, where it can take the colour of the sun.
+    const { haze, mist, scatter } = map ? (map.haze ?? { haze: map.fog.density, mist: map.fog.density, scatter: look.scatter }) : look;
+    u['uScatter']!.value = scatter;
+    u['uHaze']!.value = haze;
+    u['uMist']!.value = mist;
   }
 
   addToMirror(target: WebGLRenderTarget, uvToWorld: Matrix4, camera: Vector3): void {

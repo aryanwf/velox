@@ -1,4 +1,4 @@
-import { BufferGeometry, CanvasTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type Color, type Material, type Matrix4, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type Color, type Material, type Matrix4, type Texture } from 'three';
 import type { GameContext, SurfaceExtension, Vec3 } from '../core/types';
 
 /*
@@ -105,8 +105,8 @@ float carBox(float x, float half_, float soft) {
 }
 
 /**
- * The street as a reflection sees it: sky slot, two walls with lit windows, rows of lamps, glow at the vanishing point.
- * Stands in for an environment map. Being fixed to the world, it slides over the body as the car drives.
+ * A drawn stand-in for the city street: sky slot, two walls with lit windows, rows of lamps, glow at the vanishing point.
+ * Being fixed to the world, it slides over the body as the car drives.
  */
 vec3 carStreet(vec3 ro, vec3 rd, float blur) {
   vec3 glow = vec3(1.0, 0.74, 0.47);
@@ -162,6 +162,21 @@ float carPlate(vec2 uv, float seed) {
   return textureGrad(uCarGlyphs, (cell + vec2(fract(at.x), at.y)) * size, dFdx(at) * size, dFdy(at) * size).r;
 }
 
+/**
+ * What the surface mirrors in a direction along the road: the real street from nsrStreet().
+ * That takes the walls to stand beside the player, which is wrong for a car far round a bend. There, and where nothing
+ * was captured, the drawn street of the city fills in; other maps have no such street and show the sky alone.
+ */
+vec3 carSeen(vec3 ro, vec3 rd, float blur) {
+  vec4 real = nsrStreet(nsrAlongRoad(rd), blur);
+  #ifdef CAR_CITY
+    real.a *= smoothstep(17.0, 10.5, abs(vNsrWorld.x));
+    return real.a > 0.999 ? real.rgb : mix(carStreet(ro, rd, blur), real.rgb, real.a);
+  #else
+    return mix(mix(vec3(0.03), vec3(0.10, 0.12, 0.14), smoothstep(-0.1, 0.4, rd.y)), real.rgb, real.a);
+  #endif
+}
+
 /** Light arriving from all around a surface, for the diffuse part. */
 vec3 carAmbient(vec3 n) {
   return vec3(0.012, 0.016, 0.019) * (1.0 + n.y) + vec3(1.0, 0.76, 0.5) * (0.035 * max(0.0, n.y) + 0.030 * abs(n.x) + 0.05 * max(0.0, -n.z) + 0.022 * max(0.0, n.z));
@@ -190,7 +205,21 @@ if (vCarMore.z > 0.0 && length(vCarPos.yz) > vCarMore.z * 0.955) {
   vec2 grain = fwidth(tread);
   float groove = smoothstep(0.34, 0.42, abs(fract(tread.x) - 0.5)) * smoothstep(0.7, 0.3, grain.x);
   float cut = smoothstep(0.36, 0.44, abs(fract(tread.y) - 0.5)) * smoothstep(0.7, 0.3, min(grain.y, 1.0));
-  carAlbedo *= 1.0 - 0.75 * max(groove, cut * 0.8);
+  // Cuts run together at speed, as the spokes do.
+  carAlbedo *= 1.0 - 0.75 * max(groove, cut * 0.8 * (1.0 - vCarPaint.r));
+}
+// Fast wheels: the spokes give way to a smooth ring, as they do for the eye and for a camera.
+// A wheel has no paint, so its instance carries blur, spoke cover and rim radius in that place.
+if (vCarMore.z > 0.0) {
+  float blur = vCarPaint.r;
+  float along = length(vCarPos.yz) / vCarPaint.b;
+  float door = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  bool spoke = carKind == 0 && along > 0.32 && along < 0.86 && vCarPos.x > 0.0;
+  if (carKind == 11) {
+    if (blur < 0.999 && door >= blur) discard;
+    // Spokes are wide at the hub and leave more dark between them further out.
+    carAlbedo = mix(vec3(0.012), carAlbedo, clamp(vCarPaint.g * mix(1.3, 0.85, along), 0.0, 1.0));
+  } else if (spoke && blur > 0.0 && (blur >= 0.999 || door < blur)) discard;
 }
 float carAo = vCarMat.b;
 // A turning wheel cannot carry baked shade: darken whatever is up in the arch.
@@ -215,7 +244,7 @@ carFilm += (1.0 - carFacing.y) * smoothstep(0.45, 0.80, carRun) * 0.16 * carWear
 carFilm += smoothstep(0.75, 0.35, carAo) * 0.35;
 // Soot and scuffs around the damage.
 carFilm += carDamage * smoothstep(0.35, 0.75, carBlotch) * 0.45;
-float carDirt = carKind == 0 || carKind == 10 ? clamp(carFilm * (0.35 + 0.95 * carWear), 0.0, 0.85) : 0.0;
+float carDirt = carKind == 0 || carKind >= 10 ? clamp(carFilm * (0.35 + 0.95 * carWear), 0.0, 0.85) : 0.0;
 carAlbedo = mix(carAlbedo, vec3(0.040, 0.036, 0.031) * (0.7 + 0.6 * carFine), carDirt);
 carRough = mix(carRough, 0.85, carDirt);
 // Stone chips down to the primer, low on the body.
@@ -303,10 +332,12 @@ const REFLECTION = /* glsl */ `
   float grazing = pow(1.0 - facing, 5.0);
   float open = smoothstep(0.15, 0.85, carAo);
   outgoingLight *= mix(1.0, carAo, 0.85);
-  outgoingLight += diffuseColor.rgb * carAmbient(n) * 2.0 * carAo * (1.0 - vCarMat.g);
+  #ifndef USE_ENVMAP
+    outgoingLight += diffuseColor.rgb * carAmbient(n) * 2.0 * carAo * (1.0 - vCarMat.g);
+  #endif
   if (carKind == 7 || carKind == 8) {
     float mirror = 0.05 + 0.85 * grazing;
-    vec3 seen = carStreet(vNsrStraight, bounce, 0.03) * mirror;
+    vec3 seen = carSeen(vNsrStraight, bounce, 0.03) * mirror;
     #ifdef CAR_GLASS
       // Metalness marks clear lamp covers, which must not dim what is behind them.
       float tint = mix(0.42, 0.03, vCarMat.g);
@@ -319,15 +350,20 @@ const REFLECTION = /* glsl */ `
       outgoingLight = (seen + carAmbient(n) * crack * 1.6) / diffuseColor.a;
     #else
       // Further away the pane is solid; let some of the street ahead show through it.
-      vec3 through = carKind == 7 ? carStreet(vNsrStraight, -toEye, 0.35) * vec3(0.10, 0.11, 0.11) * facing : vec3(0.0);
+      vec3 through = carKind == 7 ? carSeen(vNsrStraight, -toEye, 0.35) * vec3(0.10, 0.11, 0.11) * facing : vec3(0.0);
       outgoingLight += seen + through;
     #endif
   } else {
     float gloss = 1.0 - carRough;
     // Clear coat over a base with a little metal flake.
-    vec3 coat = carStreet(vNsrStraight, bounce, 0.05) * (0.045 + 0.80 * grazing) * carCoat;
+    vec3 coat = carSeen(vNsrStraight, bounce, 0.03) * (0.045 + 0.80 * grazing) * carCoat;
     vec3 base = mix(vec3(0.035 + 0.35 * grazing * gloss), carAlbedo, max(vCarMat.g, carCoat * 0.45));
-    vec3 wide = carStreet(vNsrStraight, bounce, 0.15 + carRough * 0.7) * base * (0.25 + 0.75 * gloss);
+    #ifdef USE_ENVMAP
+      // The map brings its own image-based light; three.js has already added the rough reflection.
+      vec3 wide = vec3(0.0);
+    #else
+      vec3 wide = carSeen(vNsrStraight, bounce, 0.15 + carRough * 0.7) * base * (0.25 + 0.75 * gloss);
+    #endif
     outgoingLight += (coat + wide) * open;
   }
 }
@@ -359,16 +395,17 @@ export interface TrafficMaterials {
   readonly wheel: Material;
 }
 
-export function createTrafficMaterials({ surfaces }: GameContext): TrafficMaterials {
+export function createTrafficMaterials({ surfaces, track }: GameContext): TrafficMaterials {
   const glyphs = plateGlyphs();
+  const city = track.map === 'city' ? '#define CAR_CITY\n' : '';
   const params = { color: 0xffffff, roughness: 1, metalness: 1, emissive: 0xffffff };
   const glass = surfaces.standard({ ...params, transparent: true, depthWrite: false }, 'surface', {
     key: 'traffic-glass',
-    patch: patch('#define CAR_GLASS', glyphs),
+    patch: patch(`${city}#define CAR_GLASS`, glyphs),
   }, 'vehicle');
   return {
-    body: surfaces.standard(params, 'surface', { key: 'traffic', patch: patch('', glyphs) }, 'vehicle'),
-    wheel: surfaces.standard(params, 'surface', { key: 'traffic-wheel', patch: patch('#define CAR_WHEEL', glyphs) }, 'vehicle'),
+    body: surfaces.standard(params, 'surface', { key: 'traffic', ownLights: true, patch: patch(city, glyphs) }, 'vehicle'),
+    wheel: surfaces.standard(params, 'surface', { key: 'traffic-wheel', patch: patch(`${city}#define CAR_WHEEL`, glyphs) }, 'vehicle'),
     glass,
   };
 }
@@ -407,6 +444,58 @@ export interface Look {
   damage: number;
   /** Power of the lamps: 1 is healthy; anything less is a wreck. */
   lights: number;
+}
+
+/** The part of a wheel that shows when its spokes blur: a shallow cone between hub and rim, just behind their faces. */
+export interface BlurRing {
+  /** Metres, as modelled. */
+  readonly rim: number;
+  /** Distance of the ring from the middle of the wheel along the axle, at the hub and at the rim. */
+  readonly hubFace: number;
+  readonly rimFace: number;
+  /** sRGB colour 0..1 of the spokes. */
+  readonly shade: number;
+}
+
+/** A copy of a wheel with its blur ring. `scale` is that of the quantised positions. */
+export function withBlurRing(source: BufferGeometry, scale: number, { rim, hubFace, rimFace, shade }: BlurRing): BufferGeometry {
+  const SEGMENTS = 36;
+  const ROWS = [
+    [0.30 * rim, hubFace],
+    [0.88 * rim, rimFace],
+  ] as const;
+  const slope = Math.atan2(hubFace - rimFace, 0.58 * rim);
+  const count = source.getAttribute('position').count;
+  const extra = SEGMENTS * ROWS.length;
+  const out = new BufferGeometry();
+  const ring = {
+    position: (row: number, y: number, z: number) => [ROWS[row]![1] / scale, (y * ROWS[row]![0]) / scale, (z * ROWS[row]![0]) / scale],
+    normal: (_: number, y: number, z: number) => [Math.cos(slope), Math.sin(slope) * y, Math.sin(slope) * z],
+    _col: () => [shade, shade, shade, 0],
+    // Roughness, metalness, occlusion, kind 11 as in SETUP.
+    _mat: () => [0.42, 0.75, 0.75, (11 * 20) / 255],
+    _glow: () => [0],
+    _extra: () => [0],
+  };
+  for (const [name, values] of Object.entries(ring)) {
+    const from = source.getAttribute(name);
+    const data = new Float32Array((count + extra) * from.itemSize);
+    for (let i = 0; i < count; i++) for (let k = 0; k < from.itemSize; k++) data[i * from.itemSize + k] = from.getComponent(i, k);
+    for (let i = 0; i < extra; i++) {
+      const angle = ((i % SEGMENTS) / SEGMENTS) * 2 * Math.PI;
+      data.set(values(Math.floor(i / SEGMENTS), Math.cos(angle), Math.sin(angle)), (count + i) * from.itemSize);
+    }
+    out.setAttribute(name, new BufferAttribute(data, from.itemSize));
+  }
+  const index = Array.from(source.index!.array);
+  for (let i = 0; i < SEGMENTS; i++) {
+    const a = count + i;
+    const b = count + ((i + 1) % SEGMENTS);
+    // Counter-clockwise seen from outside, where the axle points at the viewer.
+    index.push(a, a + SEGMENTS, b + SEGMENTS, a, b + SEGMENTS, b);
+  }
+  out.setIndex(index);
+  return out;
 }
 
 /** Instances of one model that share the look of their vehicles. */
