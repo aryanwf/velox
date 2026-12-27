@@ -7,11 +7,13 @@ export const ROOM_SERVER: string = import.meta.env['VITE_ROOM_SERVER'] || 'wss:/
 /** A greeting or ping that nothing has followed for this many ticks, of TICK ms each, means the line is dead. */
 const TICK = 2000;
 const SILENT = 5;
+const CONNECTING = 0;
 const OPEN = 1;
 
 /**
  * Never throws. What is said before the line is open waits for it, except car states, which would be old by then.
- * A lost or dead line calls onClose once; close() does not.
+ * A lost or dead line calls onClose once; close() does not. A goodbye to a room that the line is still coming back to
+ * is sent before closing, or the seat would stay taken for a minute.
  */
 export function socketTransport(url: string, Socket: new (url: string) => WebSocket = WebSocket): Transport {
   let socket: WebSocket | null = null;
@@ -28,6 +30,10 @@ export function socketTransport(url: string, Socket: new (url: string) => WebSoc
     if (done) return;
     done = true;
     clearInterval(timer);
+    const goodbye = socket?.readyState === CONNECTING && queue[0]?.startsWith('{"t":"resume"') && queue.includes('{"t":"leave"}');
+    if (!goodbye) hangUp();
+  };
+  const hangUp = () => {
     queue = [];
     try {
       socket?.close();
@@ -62,7 +68,12 @@ export function socketTransport(url: string, Socket: new (url: string) => WebSoc
     socket = new Socket(url);
     socket.binaryType = 'arraybuffer';
     socket.onopen = () => {
-      for (const data of queue.splice(0)) transport.send(data);
+      try {
+        for (const data of queue.splice(0)) socket!.send(data);
+      } catch {
+        lose();
+      }
+      if (done) hangUp();
     };
     socket.onmessage = ({ data }) => {
       if (done) return;

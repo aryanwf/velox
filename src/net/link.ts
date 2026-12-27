@@ -66,9 +66,13 @@ export class RoomLink {
   }
 
   leave(): void {
-    if (this.timer !== null) clearTimeout(this.timer);
-    this.timer = null;
-    this.token = null;
+    const { timer, token } = this;
+    this.timer = this.token = null;
+    if (timer !== null) {
+      clearTimeout(timer);
+      // Between two tries there is no line: one is opened to give the seat back.
+      if (token !== null) this.connect({ kind: 'resume', token });
+    }
     if (!this.session.error) return this.session.leave();
     if (this.problem) return;
     this.problem = 'closed';

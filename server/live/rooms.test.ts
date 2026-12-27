@@ -180,6 +180,22 @@ describe('Rooms', () => {
     }
   });
 
+  it('free the seat at once of a player who leaves while the line is being got back', async () => {
+    const wire = await line(PORT);
+    try {
+      const host = table.create('p0');
+      await until('the room is made', () => host.session.room !== null);
+      const guest = table.join(host.link.code, 'p1', 100, wire.port);
+      await until('both are in', () => host.session.room?.players.length === 2 && guest.session.room?.players.length === 2);
+      wire.cut();
+      await until('the cut is noticed', () => guest.link.reconnecting);
+      guest.link.leave();
+      await until('the seat is free', () => host.session.room!.players.length === 1, 5000);
+    } finally {
+      wire.close();
+    }
+  });
+
   it('say why for a code without a room, and write nothing for it', async () => {
     const before = await counts();
     const guest = table.join('ABCDEF', 'lost');

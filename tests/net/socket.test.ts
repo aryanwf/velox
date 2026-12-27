@@ -59,6 +59,26 @@ describe('The connection to a room', () => {
     expect(line.binaryType).toBe('arraybuffer');
   });
 
+  it('gets a goodbye out before closing a line that was coming back', () => {
+    const resume = JSON.stringify({ t: 'resume', v: 1, token: 'a' });
+    const leave = JSON.stringify({ t: 'leave' });
+    const back = socket();
+    back.transport.send(resume);
+    back.transport.send(leave);
+    back.transport.close();
+    expect(back.line.closed).toBe(false);
+    back.line.open();
+    expect(back.line.sent).toEqual([resume, leave]);
+    expect(back.line.closed).toBe(true);
+    expect(back.lost).not.toHaveBeenCalled();
+    // Nobody has a seat to give back who never had one.
+    const first = socket();
+    first.transport.send(JSON.stringify({ t: 'join' }));
+    first.transport.send(leave);
+    first.transport.close();
+    expect(first.line.closed).toBe(true);
+  });
+
   it('says once that the line is lost, and nothing after close()', () => {
     const { lost, line } = socket();
     line.onerror!();
@@ -200,8 +220,19 @@ describe('A link to a room', () => {
     net.admit();
     net.drop();
     gone.leave();
+    // One line more, to say goodbye with the token, and no further tries.
+    expect(net.all[3]!.sent.map((m) => m['t'])).toEqual(['resume', 'leave']);
     vi.advanceTimersByTime(120_000);
-    expect(net.all).toHaveLength(3);
+    expect(net.all).toHaveLength(4);
     expect(gone.problem).toBe('closed');
+
+    // Left while the new line is still on its way.
+    const slow = RoomLink.join('ABCDEF', 'Di', car(), options(net));
+    net.admit();
+    net.drop();
+    vi.advanceTimersByTime(RETRY[0]);
+    slow.leave();
+    expect(net.all.at(-1)!.sent.map((m) => m['t'])).toEqual(['resume', 'leave']);
+    expect(slow.problem).toBe('closed');
   });
 });
