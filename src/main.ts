@@ -60,7 +60,7 @@ const MAPS: Partial<Record<MapId, () => Promise<{ createWorld(ctx: GameContext):
   city: () => import('./world'),
   highway: () => import('./world/highway'),
 };
-await loading.step(track.map === 'city' ? 'Building the road' : 'Building the road', 0.58);
+await loading.step('Building the road', 0.58);
 const { createWorld } = await (MAPS[track.map] ?? MAPS.city!)();
 const world = createWorld(ctx);
 render.setEnvironment(world.environment ?? null);

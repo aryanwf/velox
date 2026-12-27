@@ -2,19 +2,12 @@ import type { EventBus } from '../core/events';
 import { LAP_CAR, RacingLine } from '../core/racingLine';
 import { Rng } from '../core/rng';
 import type { Track } from '../core/track';
-<<<<<<< HEAD
-import type { GameMode, PlayerState, SimState, SpeedFeel, VehicleState } from '../core/types';
-import { HERO_SPEC } from '../core/vehicleSpecs';
-import { neutral, type Controls } from './controls';
-import { hitBarriers, type Contact } from './contact';
-=======
 import type { GameMode, PlayerState, RivalState, SimState, SpeedFeel } from '../core/types';
->>>>>>> origin/feat/races
 import { DEFAULT_ASSISTS, type AssistLevels } from './car/aids';
 import { FEWER_SUBSTEPS, type Car, type Surface } from './car/car';
 import { mixGround, type Patch } from './car/ground';
 import { enginePower, H7 } from './car/spec';
-import { collide, type Body, type Contact } from './contact';
+import { type Body, type Contact } from './contact';
 import type { Controls } from './controls';
 import { cornerSpeeds } from './cornerSpeeds';
 import { lanesOf, type Lanes } from './lanes';
@@ -158,16 +151,10 @@ export class Simulation implements SimState {
     return rival;
   }
 
-<<<<<<< HEAD
   step(dt: number, input: Controls, autodrive: boolean, still = false): void {
     if (still || this.mode === 'paused') {
-      this.remember(this.player);
-=======
-  step(dt: number, input: Controls, autodrive: boolean): void {
-    if (this.mode === 'paused') {
       for (const { racer } of this.field) racer.remember();
       this.me.remember();
->>>>>>> origin/feat/races
       this.street.remember();
       this.rememberCamera();
       return;
@@ -321,22 +308,12 @@ export class Simulation implements SimState {
     }
   }
 
-<<<<<<< HEAD
-  /** The player against one car. */
-  private touch(car: TrafficCar): boolean {
-    const body = this.dynamics;
-    const { speed, vx } = body;
-    const hit = this.street.shocked(car, null, () => this.street.touch(body, car));
-    if (!hit) return false;
-    this.felt(hit, Math.hypot(body.speed - speed, body.vx - vx));
-    return true;
-=======
   /** A racer against one traffic car. */
   private touch(racer: Racer, traffic: TrafficCar): void {
     const { car } = racer;
-    if (Math.abs(car.s - traffic.s) > 12) return;
+    if (Math.abs(car.s - traffic.s) > 24) return;
     const { speed, vx } = car;
-    const hit = this.street.shocked(traffic, null, () => collide(car, traffic));
+    const hit = this.street.shocked(traffic, null, () => this.street.touch(car, traffic));
     if (!hit) return;
     const shock = Math.hypot(car.speed - speed, car.vx - vx);
     if (racer === this.me) this.felt(hit, shock);
@@ -350,9 +327,9 @@ export class Simulation implements SimState {
     for (let i = 0; i < racers.length; i++) {
       for (let j = i + 1; j < racers.length; j++) {
         const pair = [racers[i]!, racers[j]!] as const;
-        if (Math.abs(pair[0].car.s - pair[1].car.s) > 8) continue;
+        if (Math.abs(pair[0].car.s - pair[1].car.s) > 24) continue;
         const before = pair.map(({ car }) => [car.speed, car.vx] as const);
-        const hit = collide(pair[0].car, pair[1].car);
+        const hit = this.street.touch(pair[0].car, pair[1].car);
         if (!hit) continue;
         pair.forEach((racer, k) => {
           const shock = Math.hypot(racer.car.speed - before[k]![0], racer.car.vx - before[k]![1]);
@@ -361,6 +338,5 @@ export class Simulation implements SimState {
         });
       }
     }
->>>>>>> origin/feat/races
   }
 }
