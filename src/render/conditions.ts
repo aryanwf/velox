@@ -6,9 +6,8 @@ import { HAZE, STAGE_LOOKS, type StageLook } from './looks';
 
 /** The city at night. Rain is the look of the reel, down to the last number. */
 const NIGHTS: Readonly<Record<Weather, StageLook>> = {
-  // Dry air, and puddles that nothing stirs: they mirror the signs almost cleanly.
   clear: {
-    ...HAZE, skyTop: 0x0a1424, skyHorizon: 0x1c2738, cover: 0.2, stars: 1, rain: 0, ripple: 0.1, wetness: 0.55,
+    ...HAZE, skyTop: 0x0a1424, skyHorizon: 0x1c2738, cover: 0.2, stars: 1, rain: 0, ripple: 0, wetness: 0, reflection: 0,
     haze: 0.0032, mist: 0.002, scatter: 0.0012, exposure: 0.66, grade: 'clearNight',
   },
   drizzle: { ...HAZE, rain: 0.4, ripple: 0.55, wetness: 0.85, haze: 0.0062, mist: 0.007, scatter: 0.0019, exposure: 0.63 },
@@ -108,7 +107,6 @@ export class CityConditions {
       grade: rain >= 1 ? 'dusk' : d.grade,
       night,
       wetness,
-      // Dry streets mirror nothing, which saves drawing the city twice.
       mirrorY: wetness > 0 ? 0 : null,
       precipitation: { kind: rain > 0 ? 'rain' : 'none', amount: rain },
       haze: { haze: d.density * (1 + 1.2 * grey), mist: 0.003 * rain, scatter: 0.0016 * night },

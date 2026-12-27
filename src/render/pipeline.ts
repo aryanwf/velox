@@ -159,7 +159,8 @@ export class Pipeline {
     const map = this.environment;
     if (features.volumetrics) this.volumetrics.prepare(this.looks(stage), map);
     if (map) this.occlusion.setShafts(map.sun.shafts, map.sun.direction);
-    if (features.reflections && map?.mirrorY !== null) this.renderMirror(stage, map?.mirrorY ?? 0);
+    // Dry streets mirror nothing, which saves drawing the city twice.
+    if (features.reflections && map?.mirrorY !== null && (map || this.looks(stage).reflection > 0)) this.renderMirror(stage, map?.mirrorY ?? 0);
 
     this.sceneTarget.scissorTest = true;
     this.sceneTarget.scissor.set(slice.x, 0, slice.width, size.y);
