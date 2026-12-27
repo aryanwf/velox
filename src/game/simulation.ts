@@ -87,6 +87,7 @@ export class Simulation implements SimState {
   private readonly patch: Patch = { kind: 'asphalt', other: 'asphalt', share: 0 };
   private readonly ground = { friction: 1, peak: 1, shape: 1.42, drag: 0 };
   private roadGrip = 11.5;
+  private arrivals = 0;
   private ticks = 0;
   private jolt = 0;
   private raceLine: RacingLine | null = null;
@@ -119,7 +120,7 @@ export class Simulation implements SimState {
   reset(seed: number, options: RunOptions = {}): void {
     const s = options.s ?? this.start;
     const lanes = this.lanes(s);
-    this.ticks = 0;
+    this.ticks = this.arrivals = 0;
     this.time = this.score = this.combo = this.nearMisses = this.crashes = this.comboTimer = 0;
     this.held = false;
     this.field.length = this.rivals.length = 0;
@@ -137,7 +138,7 @@ export class Simulation implements SimState {
 
   /** Puts another driver on the road. */
   addRival(options: RivalOptions, s: number, x: number, speed: number): Rival {
-    const state = createRivalState(this.field.length, options);
+    const state = createRivalState(this.arrivals++, options);
     const route = this.routeFor(options);
     const racer = new Racer(state, new Pilot(options.style, route), this.lanes, options.spec);
     racer.car.compound = this.compound;
@@ -149,6 +150,15 @@ export class Simulation implements SimState {
     this.rivals.push(state);
     if (options.kind !== 'ghost') this.racers.push(racer);
     return rival;
+  }
+
+  /** Takes a driver off the road, for example a patrol car that has lost sight. */
+  retire(rival: Rival): void {
+    const i = this.field.indexOf(rival);
+    if (i < 0) return;
+    this.field.splice(i, 1);
+    this.rivals.splice(i, 1);
+    this.racers = this.racers.filter((r) => r !== rival.racer);
   }
 
   step(dt: number, input: Controls, autodrive: boolean, still = false): void {
