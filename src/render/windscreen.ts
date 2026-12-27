@@ -141,16 +141,17 @@ void main() {
   float now = swing(uWiper.x);
   for (int i = 0; i < 2; i++) {
     vec2 pivot = vec2(uHalf.x * (i == 0 ? -0.80 : 0.02), -0.035);
-    float arm = min(height * 0.86, uHalf.x * (i == 0 ? 0.98 : 0.92));
+    // Long enough to clear the glass above the driver's eyes.
+    float arm = min(height * 0.93, uHalf.x * (i == 0 ? 1.42 : 1.3));
     vec2 d = p - pivot;
     float r = length(d);
     float angle = (atan(d.y, d.x) - 0.10) / 1.75;
-    if (r > 0.30 * arm && r < arm && angle > 0.0 && angle < 1.0) wait = min(wait, since(angle));
+    if (r > 0.22 * arm && r < arm && angle > 0.0 && angle < 1.0) wait = min(wait, since(angle));
     float at = 0.10 + 1.75 * now;
     vec2 along = vec2(cos(at), sin(at));
     float l = dot(d, along);
     float off = abs(d.x * along.y - d.y * along.x);
-    float thick = l > 0.30 * arm ? 0.0065 : 0.0042;
+    float thick = l > 0.22 * arm ? 0.0065 : 0.0042;
     if (l > 0.0 && l < arm) blade = max(blade, smoothstep(thick + 0.0015, thick - 0.0005, off));
   }
 
