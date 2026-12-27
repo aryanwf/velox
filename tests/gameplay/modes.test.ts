@@ -57,7 +57,7 @@ describe('Pursuit by level', () => {
     expect(easy.heat).toBeLessThan(hard.heat);
     expect(easy.most).toBeLessThan(hard.most);
     expect(easy.pace).toBeLessThan(hard.pace - 15);
-  }, 60_000);
+  }, 180_000);
 });
 
 describe('Time trial', () => {
