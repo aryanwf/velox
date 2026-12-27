@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## The frame rate on screen
+
+27 December 2026, 22:55, waiting for review
+
+![City race at night with the frame rate, 1 % low, frame time and drawn resolution in small figures in the top right corner](images/progress/frame-rate.webp)
+
+Press I to see the frame rate in the top corner, in menus and races: frames per second, the 1 % low and the time per frame, or also the resolution really drawn and the graphics chip. It is off until you choose it, under the key or in Settings, Graphics. The numbers in the picture mean nothing: the server has no graphics card.
+
 ## The game is online
 
 27 December 2026, 22:40
