@@ -85,7 +85,7 @@ void main() {
   haze *= 0.3 * bank(dir, min(end, 22.0)) + 0.4 * bank(dir, min(end, 55.0)) + 0.3 * bank(dir, min(end, 110.0));
   float through = exp(-haze);
   vec3 glow = mix(uGlow, uGlowHigh, smoothstep(0.02, 0.26, dir.y));
-  if (uGlowSun.r > 0.0) glow = mix(glow, uGlowSun, pow(max(dot(dir, uSunDirection), 0.0), 5.0));
+  if (uGlowSun.r > 0.0) glow = mix(glow, uGlowSun, 0.8 * pow(max(dot(dir, uSunDirection), 0.0), 6.0));
   vec3 light = glow * (1.0 - through);
 
   for (int i = 0; i < ${MAX_LIGHTS}; i++) {
