@@ -63,9 +63,8 @@ const MAPS: Partial<Record<MapId, () => Promise<{ createWorld(ctx: GameContext):
 };
 // The address of this file changes with every build.
 const first = params.t === null && loading.isFirst(import.meta.url, `${track.map} ${params.quality}`);
-if (!first) await loading.step('Building the road', 0.58);
 const { createWorld } = await (MAPS[track.map] ?? MAPS.city!)();
-if (first) await loading.step('Building the road', 0.42);
+await loading.step('Building the road', first ? 0.42 : 0.58);
 const world = createWorld(ctx);
 render.setEnvironment(world.environment ?? null);
 if (world.drawDistance !== undefined) ctx.camera.far = world.drawDistance + 200;

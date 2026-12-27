@@ -15,6 +15,7 @@ type Listener = (share: number, label: string) => void;
 
 class LoadProgress {
   private listener: Listener | null = null;
+  private shown = 0;
   private expected = 0;
   private arrived = 0;
   private files = 0;
@@ -60,15 +61,22 @@ class LoadProgress {
     this.expected++;
     return download.then((result) => {
       this.arrived++;
-      if (!this.observer) this.listener?.(FILES_SHARE * (this.arrived / this.expected), 'Loading the road');
+      if (!this.observer) this.show(FILES_SHARE * (this.arrived / this.expected), 'Loading the road');
       return result;
     });
+  }
+
+  /** The bar never goes back: news that comes late, such as another file, is left out. */
+  private show(share: number, label: string): void {
+    if (share < this.shown) return;
+    this.shown = share;
+    this.listener?.(share, label);
   }
 
   private watchFiles(): void {
     this.observer = new PerformanceObserver((list) => {
       for (let i = list.getEntries().length; i > 0; i--) this.files += (FIRST_FILES_SHARE - this.files) * PER_FILE;
-      this.listener?.(this.files, 'Loading the road');
+      this.show(this.files, 'Loading the road');
     });
     this.observer.observe({ type: 'resource', buffered: true });
   }
@@ -79,7 +87,7 @@ class LoadProgress {
     const start = performance.now();
     for (let ready = share(); ready < 1; ready = share()) {
       const text = performance.now() - start < FIRST_TIME_AFTER ? 'Preparing graphics' : 'Preparing graphics for the first time. Later starts are faster.';
-      this.listener(SHADERS_FROM + (SHADERS_TO - SHADERS_FROM) * ready, text);
+      this.show(SHADERS_FROM + (SHADERS_TO - SHADERS_FROM) * ready, text);
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
   }
@@ -89,7 +97,7 @@ class LoadProgress {
     if (!this.listener) return;
     // The files are there; later ones, such as sounds, are no progress.
     this.observer?.disconnect();
-    this.listener(share, label);
+    this.show(share, label);
     // A page in the background gets no animation frames, but should go on loading.
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));

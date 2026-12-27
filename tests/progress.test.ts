@@ -30,3 +30,14 @@ it('starts without storage', async () => {
   expect(loading.isFirst('a', 'city high')).toBe(true);
   expect(() => loading.finished()).not.toThrow();
 });
+
+it('never moves the bar back', async () => {
+  vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
+  const loading = await open();
+  const shares: number[] = [];
+  loading.listen((share) => shares.push(share));
+  await loading.step('Building the road', 0.58);
+  await loading.track(Promise.resolve());
+  await loading.step('Ready', 1);
+  expect(shares).toEqual([0.58, 1]);
+});
