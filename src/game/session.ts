@@ -25,6 +25,8 @@ export interface Session extends GameUi {
   rewinding(wanted: boolean): boolean;
   /** Distance of the finish line of the running mode. */
   readonly finish: number | null;
+  /** Whether the player has asked for a picture since the last call. */
+  shot(): boolean;
 }
 
 /** What is being driven: a mode on its own, or an event with a difficulty. */
@@ -89,6 +91,9 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
   const raced = EVENTS.some((e) => e.opponents > 0 && ['', DRY].some((on) => save.bests[e.id + on] !== undefined));
   const levelOf = (id: string | null) => DIFFICULTIES.findIndex((d) => d.id === id);
   if (levelOf(save.level) < 0) save.level = raced ? STANDARD : DIFFICULTIES[0]!.id;
+  let photo = false;
+  /** A picture is to be saved with the next frame. */
+  let shutter = false;
   const view = {
     modes, events, tracks: TRACK_INFOS,
     /** `standard` marks the one to preselect. */
@@ -98,6 +103,9 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     session: null as Mutable<SessionView> | null,
     results: null as ResultsView | null,
     garage: garage.view,
+    get photo() {
+      return photo && sim.mode === 'paused';
+    },
     get reputation() {
       return save.reputation;
     },
@@ -249,6 +257,11 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     get finish() {
       return view.session && run ? run.rules.finish : null;
     },
+    shot() {
+      const taken = shutter;
+      shutter = false;
+      return taken;
+    },
     rewinding(wanted) {
       const { session } = view;
       if (sim.mode !== 'playing' || !session || !rewind.rules) return false;
@@ -292,9 +305,17 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         session.actions.launch!();
       },
       pause() {
+        photo = false;
         if (sim.mode === 'playing') sim.mode = 'paused';
       },
+      photo(on) {
+        photo = on;
+      },
+      takePhoto() {
+        shutter = view.photo;
+      },
       resume() {
+        photo = false;
         if (sim.mode === 'paused') sim.mode = 'playing';
       },
       finish() {
