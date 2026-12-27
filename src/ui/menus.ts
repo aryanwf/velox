@@ -2,18 +2,19 @@ import type { FrameInfo, GameContext, VehiclesModule } from '../core/types';
 import type { GameUi, RaceSetup, SHIPPED } from '../core/ui';
 import { savePreferences, type Preferences } from '../core/preferences';
 import { Flag, h } from './dom';
-import { drivingHints, keyLabel, padLabel } from './labels';
+import { drivingHints, gearHints, keyLabel, padLabel } from './labels';
 import { Navigator } from './navigation';
 import { garageScreen } from './garage';
 import { depart, journey } from '../core/journey';
 import { eventsScreen, firstQuestion, gridScreen, mapsScreen, setupScreen, type Go } from './race';
-import { currentTrackId, type Plan } from './routes';
+import { currentCondition, currentMap, currentTrackId, type Plan } from './routes';
 import { layOut, outlineOf } from './trackMap';
 import { modesScreen, pauseScreen, resultsScreen, titleScreen, type MenuHost, type Press, type Screen } from './screens';
 import { settingsScreen } from './settings';
 import './menu.css';
 
 const HINT_SECONDS = 9;
+type Hint = 'keys' | 'aids' | 'gears';
 
 export interface Menus {
   readonly open: boolean;
@@ -38,6 +39,8 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
   let current: string | null = null;
   let mode = '';
   let hintUntil = 0;
+  let shownHint: Hint = 'keys';
+  const pending: Hint[] = [];
   let lastFrame = 0;
   let captured: ((press: Press) => void) | null = null;
 
@@ -96,15 +99,14 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
     },
   );
 
-  const plan: Plan = { map: null, offer: null, difficultyId: null, weather: null, timeOfDay: null };
+  const plan: Plan = { map: null, offer: null, difficultyId: null, condition: null };
+  plan.map = currentMap();
   const start = (setup: RaceSetup) => {
-    if (setup.weather) ctx.settings.weather = setup.weather;
-    if (setup.timeOfDay) ctx.settings.timeOfDay = setup.timeOfDay;
     if (actions.enter) actions.enter(setup);
     else actions.start(setup.modeId);
   };
   const go: Go = (setup, track, map) => {
-    if (track.id === currentTrackId()) {
+    if (track.id === currentTrackId() && setup.condition === currentCondition()) {
       start(setup);
       return;
     }
@@ -165,9 +167,35 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
     );
   }
 
+  /** The keys on the first drive, then the gears and aids; the gear keys again when the player first changes by hand. */
+  function queueHints(): void {
+    const { assists } = preferences;
+    const manual = shipped.gearbox && assists.gearbox !== 'automatic';
+    pending.length = 0;
+    if (!preferences.hintSeen) {
+      pending.push('keys');
+      if (!manual && shipped.gearbox) pending.push('aids');
+    }
+    if (manual && !preferences.gearHintSeen) pending.push('gears');
+    if (pending.length === 0) return;
+    preferences.hintSeen = true;
+    if (manual) preferences.gearHintSeen = true;
+    savePreferences(preferences);
+  }
+
   function writeDrivingHint(): void {
+    drivingHint.toggleAttribute('data-text', shownHint === 'aids');
+    if (shownHint === 'aids') {
+      const pause = navigator.onPad ? padLabel(preferences.pad.pause) : keyLabel(preferences.keys.pause[0]!);
+      const on = Object.entries({ abs: 'on', traction: 'on', stability: 'on' }).some(([name, value]) => preferences.assists[name as 'abs'] === value);
+      drivingHint.replaceChildren(
+        h('span', {}, on ? 'The car changes gear by itself, and driving aids catch most mistakes.' : 'The car changes gear by itself.'),
+        h('span', {}, h('kbd', {}, pause), 'then Settings, Assists to drive without'),
+      );
+      return;
+    }
     drivingHint.replaceChildren(
-      ...drivingHints(preferences.keys, preferences.pad, navigator.onPad).map(([keys, text]) => h('span', {}, ...keys.map((k) => h('kbd', {}, k)), text)),
+      ...(shownHint === 'gears' ? gearHints : drivingHints)(preferences.keys, preferences.pad, navigator.onPad).map(([keys, text]) => h('span', {}, ...keys.map((k) => h('kbd', {}, k)), text)),
     );
   }
 
@@ -231,17 +259,17 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
       mode = sim.mode;
       const wanted = view.results ? 'results' : view.session?.grid ? 'grid' : mode === 'paused' ? 'pause' : mode === 'menu' ? 'title' : null;
       if (wanted !== base) {
-        if (mode === 'playing' && !preferences.hintSeen) {
-          preferences.hintSeen = true;
-          savePreferences(preferences);
-          hintUntil = time + HINT_SECONDS;
-          writeDrivingHint();
-        }
+        if (wanted === null) queueHints();
         base = wanted;
         stack.length = 0;
         present();
       }
-      noHint.set(mode !== 'playing' || time >= hintUntil);
+      if (base === null && time >= hintUntil && pending.length > 0) {
+        shownHint = pending.shift()!;
+        hintUntil = time + HINT_SECONDS;
+        writeDrivingHint();
+      }
+      noHint.set(base !== null || time >= hintUntil);
     },
   };
 }
