@@ -122,7 +122,7 @@ void main() {
   float total = 0.0;
   for (int y = -2; y < 2; y++) {
     for (int x = -2; x < 2; x++) {
-      vec4 s = texture2D(tOcclusion, vUv + (vec2(float(x), float(y)) + 0.5) / uSize).rgb;
+      vec4 s = texture2D(tOcclusion, vUv + (vec2(float(x), float(y)) + 0.5) / uSize);
       float w = max(0.0, 1.0 - abs(s.g - here) / (0.03 * here + 0.05)) + 0.0001;
       sum += s.rba * w;
       total += w;
