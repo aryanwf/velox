@@ -95,7 +95,7 @@ varying vec4 vCarCol;
 varying vec4 vCarMat;
 varying vec4 vCarPaint; // linear paint colour, wear 0..1
 varying vec4 vCarState; // brake, seed, lamp signal, model scale
-varying vec4 vCarMore; // damage, fade, wheel radius or 0, lamp power
+varying vec4 vCarMore; // damage, fade, wheel radius or minus the siren, lamp power
 varying vec3 vCarPos;
 varying vec3 vCarNormal;
 varying vec2 vCarSpill;
@@ -225,7 +225,9 @@ float carAo = vCarMat.b;
 // A turning wheel cannot carry baked shade: darken whatever is up in the arch.
 if (vCarMore.z > 0.0) carAo *= mix(1.0, 0.45, smoothstep(1.1, 1.9, vNsrStraight.y / vCarMore.z));
 float carRough = vCarMat.r;
-float carCoat = step(0.5, carMask);
+// Fixed colours are lacquered when they are as smooth as the paint: the livery of the police car.
+float carLacquer = max(step(0.5, carMask), carKind == 0 && vCarMat.g < 0.1 && abs(carRough - 0.30) < 0.01 ? 1.0 : 0.0);
+float carCoat = carLacquer;
 
 // Wear, in the space of the body. The noise plane follows the way the surface faces.
 vec3 carFacing = abs(normalize(vCarNormal));
@@ -244,7 +246,7 @@ carFilm += (1.0 - carFacing.y) * smoothstep(0.45, 0.80, carRun) * 0.16 * carWear
 carFilm += smoothstep(0.75, 0.35, carAo) * 0.35;
 // Soot and scuffs around the damage.
 carFilm += carDamage * smoothstep(0.35, 0.75, carBlotch) * 0.45;
-float carDirt = carKind == 0 || carKind >= 10 ? clamp(carFilm * (0.35 + 0.95 * carWear), 0.0, 0.85) : 0.0;
+float carDirt = carKind == 0 || carKind == 10 || carKind == 11 ? clamp(carFilm * (0.35 + 0.95 * carWear), 0.0, 0.85) : 0.0;
 carAlbedo = mix(carAlbedo, vec3(0.040, 0.036, 0.031) * (0.7 + 0.6 * carFine), carDirt);
 carRough = mix(carRough, 0.85, carDirt);
 // Stone chips down to the primer, low on the body.
@@ -256,7 +258,7 @@ carRough = mix(carRough, 0.8, carChip);
 vec2 carDrag = vec2(carUv.x * 0.97 + carUv.y * 0.26, carUv.y * 0.97 - carUv.x * 0.26);
 float carScrape = smoothstep(0.70, 0.88, nsrNoise(carUv * vec2(1.7, 74.0) + carSeed)) + smoothstep(0.76, 0.92, nsrNoise(carDrag * vec2(2.3, 96.0) + carSeed));
 carScrape *= smoothstep(0.92 - 0.42 * carDamage, 1.10 - 0.42 * carDamage, nsrNoise(carUv * 1.9 + carSeed) * 0.75 + carBlotch * 0.35) * step(0.01, carDamage);
-carScrape = min(1.0, carScrape) * step(0.01, carMask + step(0.5, vCarMat.g));
+carScrape = min(1.0, carScrape) * step(0.01, max(carMask, carLacquer) + step(0.5, vCarMat.g));
 carAlbedo = mix(carAlbedo, vec3(0.30, 0.29, 0.28), carScrape * 0.7);
 carRough = mix(carRough, 0.42, carScrape);
 carCoat *= 1.0 - max(max(carDirt, carChip), carScrape);
@@ -288,10 +290,18 @@ float carAlive = carPower > 0.99 ? 1.0 : carPower * step(0.45, nsrHash(vec2(carS
 float carSignal = floor(vCarState.z + 0.5);
 bool carFlash = (carSignal == 3.0 || carSignal == carSide) && abs(vCarPos.x) > 0.3;
 const vec3 carLamp = vec3(1.0, 0.055, 0.016);
+// Light bar: two quick red flashes on the left, then two blue ones on the right. uTime is frame.time.
+float carSiren = max(0.0, -vCarMore.z) * carPower;
+float carBeat = fract(uTime * 1.5 + vCarState.y);
+float carPulse = carSiren * smoothstep(0.0, 0.10, fract(carBeat * 4.0)) * smoothstep(0.62, 0.45, fract(carBeat * 4.0));
+vec3 carRed = carBeat < 0.5 ? vec3(1.0, 0.03, 0.02) * carPulse : vec3(0.0);
+vec3 carBlue = carBeat < 0.5 ? vec3(0.0) : vec3(0.05, 0.17, 1.0) * carPulse;
 vec3 carGlow = vec3(0.0);
 if (carKind == 1) carGlow = carLamp * (2.6 + 5.4 * carBrake) * carAlive;
 // The outer brake lamps and the daytime strips at the front double as indicators. Hazards have their own battery.
 else if (carKind == 2) carGlow = carFlash ? CAR_AMBER * 11.0 : carLamp * mix(0.5, 15.0, carBrake) * carAlive;
+else if (carKind == 3) carGlow = carRed * 24.0;
+else if (carKind == 12) carGlow = carBlue * 30.0;
 else if (carKind == 4) carGlow = vec3(1.0, 0.78, 0.50) * 2.2 * carPower;
 else if (carKind == 5) carGlow = CAR_AMBER * (carFlash ? 11.0 : 2.0 * carAlive);
 else if (carKind == 6) carGlow = carFlash ? CAR_AMBER * 9.0 : vec3(0.86, 0.92, 1.0) * 0.8 * carAlive;
@@ -306,6 +316,15 @@ if (carKind != 10) {
   float carSpill = vCarSpill.x * vCarSpill.x * 4.0;
   vec3 near = carFlash ? CAR_AMBER * 1.6 : carLamp * (0.40 + 1.3 * carBrake) * carAlive;
   carGlow += (carAlbedo + 0.02) * near * carSpill;
+  if (carSiren > 0.0) {
+    // Its light on the roof and glass around it; the bar stands where tools/blender/traffic/police.py puts it.
+    vec3 toRed = vec3(-0.35, 1.485, 0.28) - vCarPos;
+    vec3 toBlue = vec3(0.35, 1.485, 0.28) - vCarPos;
+    vec3 out_ = normalize(vCarNormal);
+    carGlow += (carAlbedo + 0.02) * 0.6 * (
+      carRed * max(0.0, dot(out_, normalize(toRed)) + 0.1) / (dot(toRed, toRed) + 0.06) +
+      carBlue * max(0.0, dot(out_, normalize(toBlue)) + 0.1) / (dot(toBlue, toBlue) + 0.06));
+  }
 }
 totalEmissiveRadiance = carGlow;
 `;
@@ -442,6 +461,8 @@ export interface Look {
   signal: Signal;
   /** 0 intact .. 1: scrapes, dents, cracked glass. */
   damage: number;
+  /** 0 off .. 1: police light bar. */
+  siren: number;
   /** Power of the lamps: 1 is healthy; anything less is a wreck. */
   lights: number;
 }
@@ -532,7 +553,7 @@ export class Fleet {
     this.mesh.setMatrixAt(i, matrix);
     this.paint.setXYZW(i, paint.r, paint.g, paint.b, this.wheelRadius > 0 ? look.wear * 0.3 : look.wear);
     this.state.setXYZW(i, look.brake, look.seed, look.signal, this.scale);
-    this.more.setXYZW(i, this.wheelRadius > 0 ? 0 : look.damage, fade, this.wheelRadius, look.lights);
+    this.more.setXYZW(i, this.wheelRadius > 0 ? 0 : look.damage, fade, this.wheelRadius > 0 ? this.wheelRadius : -look.siren, look.lights);
   }
 
   begin(): void {
