@@ -43,6 +43,86 @@ vHouse = vec4(cityHash(vec2(aLook.x, 71.0)), cityHash(vec2(aLook.x, 83.0)), city
 const PALETTE = `const vec3 SIGN_COLORS[${SIGN_COLORS.length}] = vec3[](${SIGN_COLORS.map((c) => `vec3(${c.map((n) => n.toFixed(3)).join(',')})`).join(',')});`;
 
 /**
+ * The layout of one front, shared with its stand-in for the reflections: which cell of the wall a point is in, its
+ * opening, and whether there is light behind it.
+ */
+const FRONT = /* glsl */ `  vec3 T = vec3(n.z, 0.0, -n.x);
+  float width = abs(n.x) > 0.5 ? vBoxSize.z : vBoxSize.x;
+  vec2 p = vec2(dot(vBox, T) + width * 0.5, vBox.y);
+  if (abs(n.x) > 0.5) {
+    // Metres along the wall as it is drawn: longer than laid out on the outside of a bend. See wall.ts.
+    float laid = vBox.z;
+    float drawn = vWall.x * (laid + width * 0.5) + 0.5 * vWall.y * (laid * laid - width * width * 0.25);
+    width *= vWall.x;
+    p.x = T.z > 0.0 ? drawn : width - drawn;
+  }
+  vec2 fw = fwidth(p);
+  vec3 ray = -toEye;
+  vec3 rd = vec3(dot(ray, T), ray.y, max(-dot(ray, n), 0.02));
+  float sideSeed = seed + n.x * 3.0 + n.z * 7.0;
+  float distant = smoothstep(0.12, 0.45, max(fw.x, fw.y));
+
+  // Industrial buildings have loading doors where others have shops.
+  bool works = vLook.z >= 2.0;
+  float litShare = works ? vLook.z - 2.0 : vLook.z;
+
+  // Which cell: a shop bay on the ground floor, a window bay above.
+  bool isGround = p.y < groundH;
+  vec2 cellSize;
+  vec2 cell;
+  vec2 halfSize;
+  vec2 centre;
+  float recess;
+  bool shop = false;
+  bool opening;
+  float shutter = 0.0;
+  vec4 h;
+  if (isGround) {
+    float count = max(1.0, floor(width / 4.0 + 0.5));
+    cellSize = vec2(width / count, groundH);
+    cell = vec2(floor(p.x / cellSize.x), 0.0);
+    h = cityHash4(vec2(cell.x + 5.0, sideSeed));
+    halfSize = vec2(cellSize.x * 0.5 - 0.35 - 0.5 * h.y * h.y, 1.38);
+    centre = vec2((cell.x + 0.5) * cellSize.x, 1.95);
+    recess = 0.35;
+    shop = !works && h.x < 0.68;
+    shutter = !shop && h.x < (works ? 0.6 : 0.84) ? 1.0 : 0.0;
+    opening = shop || shutter > 0.5;
+    if (h.x > 0.92) { opening = true; halfSize = vec2(0.6, 1.15); centre.y = 1.3; shutter = 2.0; }
+  } else {
+    float count = max(1.0, floor(width / vGrid.x + 0.5));
+    cellSize = vec2(width / count, vGrid.y);
+    float floors = floor((H - groundH - 0.8) / vGrid.y + 0.01);
+    cell = floor((p - vec2(0.0, groundH)) / cellSize);
+    h = cityHash4(vec2(cell.x + cell.y * 37.0, sideSeed));
+    halfSize = cellSize * vGrid.zw * 0.5;
+    centre = (cell + vec2(0.5, 0.54)) * cellSize + vec2(0.0, groundH);
+    recess = kind == 2.0 ? 0.55 : kind == 4.0 ? 0.14 : 0.27;
+    opening = cell.y < floors && h.w < presence;
+  }
+  vec2 q = p - centre;
+  float cover = opening ? rectCover(q, halfSize, fw) : 0.0;
+  // Arched shop windows in half of the houses, and arched windows in half of those of brick and plaster.
+  float vaulted = vHouse.x;
+  float arch = isGround ? (shop && vaulted < 0.5 ? 0.75 : 0.0) : (kind == 0.0 && vaulted > 0.35 && vaulted < 0.85 ? halfSize.x * 0.6 : 0.0);
+  if (arch > 0.0) {
+    float bow = q.x / halfSize.x;
+    cover *= edge(halfSize.y - arch * bow * bow - q.y, fw.y + 2.0 * arch * abs(bow) / halfSize.x * fw.x);
+  }
+
+  // One shop fills two bays. Its neighbour is never of the same kind.
+  float shopPair = floor(cell.x * 0.5);
+  int shopKind = int(mod(floor(vHouse.z * 8.0) + shopPair * (1.0 + 2.0 * floor(vHouse.w * 3.0)), 8.0));
+  float shopSeed = cityHash(vec2(shopPair + 3.0, sideSeed));
+
+  // Lit windows come in clumps: neighbouring rooms, sometimes a whole floor.
+  float group = floor((cell.x + cell.y * 1.7) / 3.0);
+  vec4 g4 = cityHash4(vec2(group + 11.0, cell.y + sideSeed));
+  bool wholeFloor = cityHash(vec2(cell.y + 3.0, sideSeed)) < litShare * 0.3;
+  bool lit = shop ? h.z < 0.86 : wholeFloor || (g4.x < litShare * 1.15 ? h.z < 0.75 : h.z < litShare * 0.22);
+`;
+
+/**
  * A whole facade on a plain box. Window openings are recessed by tracing the view ray to the glass,
  * and lit rooms by tracing it on into a box behind the glass, so both show parallax at driving speed.
  */
@@ -127,81 +207,7 @@ void facade(vec3 toEye) {
     return;
   }
 
-  vec3 T = vec3(n.z, 0.0, -n.x);
-  float width = abs(n.x) > 0.5 ? vBoxSize.z : vBoxSize.x;
-  vec2 p = vec2(dot(vBox, T) + width * 0.5, vBox.y);
-  if (abs(n.x) > 0.5) {
-    // Metres along the wall as it is drawn: longer than laid out on the outside of a bend. See wall.ts.
-    float laid = vBox.z;
-    float drawn = vWall.x * (laid + width * 0.5) + 0.5 * vWall.y * (laid * laid - width * width * 0.25);
-    width *= vWall.x;
-    p.x = T.z > 0.0 ? drawn : width - drawn;
-  }
-  vec2 fw = fwidth(p);
-  vec3 ray = -toEye;
-  vec3 rd = vec3(dot(ray, T), ray.y, max(-dot(ray, n), 0.02));
-  float sideSeed = seed + n.x * 3.0 + n.z * 7.0;
-  float distant = smoothstep(0.12, 0.45, max(fw.x, fw.y));
-
-  // Industrial buildings have loading doors where others have shops.
-  bool works = vLook.z >= 2.0;
-  float litShare = works ? vLook.z - 2.0 : vLook.z;
-
-  // Which cell: a shop bay on the ground floor, a window bay above.
-  bool isGround = p.y < groundH;
-  vec2 cellSize;
-  vec2 cell;
-  vec2 halfSize;
-  vec2 centre;
-  float recess;
-  bool shop = false;
-  bool opening;
-  float shutter = 0.0;
-  vec4 h;
-  if (isGround) {
-    float count = max(1.0, floor(width / 4.0 + 0.5));
-    cellSize = vec2(width / count, groundH);
-    cell = vec2(floor(p.x / cellSize.x), 0.0);
-    h = cityHash4(vec2(cell.x + 5.0, sideSeed));
-    halfSize = vec2(cellSize.x * 0.5 - 0.35 - 0.5 * h.y * h.y, 1.38);
-    centre = vec2((cell.x + 0.5) * cellSize.x, 1.95);
-    recess = 0.35;
-    shop = !works && h.x < 0.68;
-    shutter = !shop && h.x < (works ? 0.6 : 0.84) ? 1.0 : 0.0;
-    opening = shop || shutter > 0.5;
-    if (h.x > 0.92) { opening = true; halfSize = vec2(0.6, 1.15); centre.y = 1.3; shutter = 2.0; }
-  } else {
-    float count = max(1.0, floor(width / vGrid.x + 0.5));
-    cellSize = vec2(width / count, vGrid.y);
-    float floors = floor((H - groundH - 0.8) / vGrid.y + 0.01);
-    cell = floor((p - vec2(0.0, groundH)) / cellSize);
-    h = cityHash4(vec2(cell.x + cell.y * 37.0, sideSeed));
-    halfSize = cellSize * vGrid.zw * 0.5;
-    centre = (cell + vec2(0.5, 0.54)) * cellSize + vec2(0.0, groundH);
-    recess = kind == 2.0 ? 0.55 : kind == 4.0 ? 0.14 : 0.27;
-    opening = cell.y < floors && h.w < presence;
-  }
-  vec2 q = p - centre;
-  float cover = opening ? rectCover(q, halfSize, fw) : 0.0;
-  // Arched shop windows in half of the houses, and arched windows in half of those of brick and plaster.
-  float vaulted = vHouse.x;
-  float arch = isGround ? (shop && vaulted < 0.5 ? 0.75 : 0.0) : (kind == 0.0 && vaulted > 0.35 && vaulted < 0.85 ? halfSize.x * 0.6 : 0.0);
-  if (arch > 0.0) {
-    float bow = q.x / halfSize.x;
-    cover *= edge(halfSize.y - arch * bow * bow - q.y, fw.y + 2.0 * arch * abs(bow) / halfSize.x * fw.x);
-  }
-
-  // One shop fills two bays. Its neighbour is never of the same kind.
-  float shopPair = floor(cell.x * 0.5);
-  int shopKind = int(mod(floor(vHouse.z * 8.0) + shopPair * (1.0 + 2.0 * floor(vHouse.w * 3.0)), 8.0));
-  float shopSeed = cityHash(vec2(shopPair + 3.0, sideSeed));
-
-  // Lit windows come in clumps: neighbouring rooms, sometimes a whole floor.
-  float group = floor((cell.x + cell.y * 1.7) / 3.0);
-  vec4 g4 = cityHash4(vec2(group + 11.0, cell.y + sideSeed));
-  bool wholeFloor = cityHash(vec2(cell.y + 3.0, sideSeed)) < litShare * 0.3;
-  bool lit = shop ? h.z < 0.86 : wholeFloor || (g4.x < litShare * 1.15 ? h.z < 0.75 : h.z < litShare * 0.22);
-
+${FRONT}
   // ---- wall ----
   vec3 wallColor = skin;
   vec3 wallNormal = n;
