@@ -1,4 +1,4 @@
-"""High-roof panel van. Light signature: two vertical bars and a strip under the roof."""
+"""High-roof panel van. Light signature: a squat block low in each corner, two square cells high."""
 from common import Vehicle, above, back, back_line, both, nose, nose_line, side_line, sides, top_line
 from kit import curve, prism, rect, ribbon, rounded, symmetric
 
@@ -67,9 +67,9 @@ def build(spec, lod):
         s.carve([prism('x', rect(-2.35, 1.24, -1.24, 1.275, 0.01), 0.6, 9)], 0.02, 'gap', 'plastic')
         s.carve([ribbon('x', rect(-1.72, 0.90, -1.52, 0.99 + 0.10, 0.03), 0.006, -9, -0.5, True)], 0.012)
         # Rear doors: centre shut line, outer frame, hinges, handle.
-        s.carve([back_line(rounded([(-0.90, 0.80), (-0.875, 2.24), (0.875, 2.24), (0.90, 0.80)], 0.08), 0.009, -2.2, True)], 0.022)
+        s.carve([back_line(rounded([(-0.765, 0.80), (-0.765, 1.12), (-0.895, 1.12), (-0.875, 2.24), (0.875, 2.24), (0.895, 1.12), (0.765, 1.12), (0.765, 0.80)], [0.04, 0.03, 0.04, 0.08, 0.08, 0.04, 0.03, 0.04]), 0.009, -2.2, True)], 0.022)
         s.carve([back_line([(0, 0.795), (0, 2.245)], 0.010, -2.2)], 0.022)
-        for z in (1.02, 1.62, 2.10):
+        for z in (1.20, 1.66, 2.10):
             for sign in (1, -1):
                 co, _ = s.hit('y', sign * 0.885, z, -1)
                 v.d.box((0.07, 0.03, 0.10), (sign * 0.90, co.y - 0.004, z), 'paint', 0.01, 2)
@@ -81,20 +81,19 @@ def build(spec, lod):
     s.slab([back(rounded([(0.07, 1.265), (0.27, 1.265), (0.27, 1.30), (0.07, 1.30)], 0.01), -2.2)], -0.012, 0.004, 'plastic')
 
     # ----- tail -----
-    for o in both(rounded([(0.895, 0.98), (1.05, 0.98), (1.05, 1.78), (0.895, 1.78)], 0.02)):
+    for o in both(rounded([(0.80, 0.785), (1.05, 0.785), (1.05, 1.085), (0.80, 1.085)], 0.025)):
         s.carve([back(o, -2.3)], 0.034, 'gloss', 'gloss')
         v.cover(s, [back(o, -2.3)])
-    for o in both(rounded([(0.925, 1.27), (0.972, 1.27), (0.972, 1.75), (0.925, 1.75)], 0.008, 2)):
-        s.slab([back(o, -2.3)], 0.010, 0.032, 'tail')
-    for o in both(rect(0.925, 1.005, 0.972, 1.245)):
-        s.slab([back(o, -2.3)], 0.012, 0.032, 'brake')
+    # Two square cells: tail lamp below, brake lamp above.
+    for z0, z1, mat in ((0.812, 0.925, 'tail'), (0.945, 1.058, 'brake')):
+        for o in both(rounded([(0.828, z0), (0.972, z0), (0.972, z1), (0.828, z1)], 0.014, 2)):
+            s.slab([back(o, -2.3)], 0.012, 0.032, mat)
     if v.near:
-        for k in range(10):
-            for sign in (1, -1):
-                z = 1.16 + k * 0.06
-                s.slab([back(rect(sign * 0.9485 - 0.027, z, sign * 0.9485 + 0.027, z + 0.004), -2.3)], 0.007, 0.03, 'gloss')
-    s.carve([back(rounded(symmetric([(0.60, 2.285), (0.60, 2.335)]), 0.012), -2.2)], 0.014, 'gloss', 'gloss')
-    s.slab([back(symmetric([(0.58, 2.30), (0.58, 2.322)]), -2.2)], 0.002, 0.013, 'tail')
+        for z0 in (0.812, 0.945):
+            for k in range(3):
+                for sign in (1, -1):
+                    x = sign * (0.864 + k * 0.036)
+                    s.slab([back(rect(x - 0.002, z0, x + 0.002, z0 + 0.113), -2.3)], 0.009, 0.03, 'gloss')
     v.plate(s, 1.10, x=-0.45)
     s.carve([back(rounded(symmetric([(1.2, 0.40), (1.2, 0.755)]), 0.01), -2.3)], 0.003, 'plastic', 'plastic')
     s.slab([back(rounded(symmetric([(0.86, 0.60), (0.86, 0.735)]), 0.02), -2.3)], -0.03, 0.01, 'plastic')
@@ -103,6 +102,7 @@ def build(spec, lod):
     if v.near:
         for x in (-0.6, -0.3, 0.0, 0.3, 0.6):
             s.slab([back(rect(x - 0.10, 0.742, x + 0.10, 0.75), -2.3)], -0.036, 0.0, 'metal')
+        v.d.text('VAN  3.5 T', 0.065, (0.46, s.hit('y', 0.46, 1.10, -1)[0].y - 0.012, 1.10), 'chrome')
         v.wiper(s, (0.12, 1.50), (0.62, 1.58), 'y', -1)
         v.wiper(s, (-0.12, 1.50), (-0.62, 1.58), 'y', -1)
         for sign in (1, -1):

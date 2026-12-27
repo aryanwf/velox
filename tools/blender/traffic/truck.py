@@ -1,5 +1,5 @@
-"""Box truck: rounded cab, corrugated cargo box, chassis. Light signature: a thin red line up both
-rear posts, a bar at the top, lamp blocks at the feet and a dotted line along the lower side."""
+"""Box truck: rounded cab, corrugated cargo box, chassis. Light signature: lamp blocks in the rear bumper, brake lamp
+outside and tail lamp inside, and four separate amber markers on each side."""
 import math
 
 from common import Vehicle, above, both, nose, nose_line, side_line, sides
@@ -92,16 +92,10 @@ def build(spec, lod):
     d.box((1.5, 0.30, 0.50), (0, y1 + 0.10, z1 - 0.34), 'panel', 0.04 if near else 0, 2)
 
     # ---------- lights ----------
-    d.box((0.030, 0.014, z1 - z0 - 0.42), (h - 0.05, y0 - 0.005, (z0 + z1) / 2 + 0.06), 'tail', mirror=True)
-    d.box((0.050, 0.012, z1 - z0 - 0.38), (h - 0.05, y0 + 0.001, (z0 + z1) / 2 + 0.06), 'gloss', mirror=True)
-    d.box((0.80, 0.014, 0.035), (0, y0 - 0.005, z1 - 0.085), 'tail')
-    d.box((0.86, 0.012, 0.055), (0, y0 + 0.001, z1 - 0.085), 'gloss')
-    dots = 13
-    for i in range(dots):
-        y = y0 + 0.35 + i * (y1 - y0 - 0.7) / (dots - 1)
-        d.box((0.014, 0.075, 0.028), (h + 0.004, y, z0 + 0.05), 'tail', mirror=True)
+    for y in (-3.55, -1.85, -0.15, 1.55):
+        d.box((0.014, 0.10, 0.034), (h + 0.004, y, z0 + 0.05), 'amber', mirror=True)
         if near:
-            d.box((0.010, 0.10, 0.05), (h + 0.001, y, z0 + 0.05), 'gloss', mirror=True)
+            d.box((0.010, 0.13, 0.06), (h + 0.001, y, z0 + 0.05), 'gloss', mirror=True)
     if near:
         for x in (-0.95, 0.95):
             d.box((0.07, 0.014, 0.024), (x, y0 - 0.004, z1 - 0.04), 'amber')
@@ -114,13 +108,13 @@ def build(spec, lod):
     # Tail beam with lamp blocks, plate, and the under-run bar below it.
     beam = y0 + 0.02
     d.box((2 * h - 0.06, 0.12, 0.20), (0, beam + 0.05, 0.86), 'plastic', 0.02 if near else 0, 2)
-    d.box((0.46, 0.03, 0.15), (0.94, beam - 0.02, 0.86), 'gloss', 0.01 if near else 0, mirror=True)
-    d.box((0.20, 0.014, 0.10), (1.05, beam - 0.036, 0.86), 'brake', mirror=True)
-    d.box((0.09, 0.012, 0.10), (0.885, beam - 0.036, 0.86), 'tail', mirror=True)
-    d.box((0.07, 0.012, 0.10), (0.785, beam - 0.036, 0.86), 'reflector', mirror=True)
+    d.box((0.56, 0.03, 0.17), (0.90, beam - 0.02, 0.86), 'gloss', 0.01 if near else 0, mirror=True)
+    d.box((0.20, 0.014, 0.12), (1.045, beam - 0.036, 0.86), 'brake', mirror=True)
+    d.box((0.17, 0.012, 0.12), (0.845, beam - 0.036, 0.86), 'tail', mirror=True)
+    d.box((0.08, 0.012, 0.12), (0.700, beam - 0.036, 0.86), 'reflector', mirror=True)
     if near:
         for k in range(3):
-            d.box((0.20, 0.006, 0.004), (1.05, beam - 0.044, 0.835 + k * 0.025), 'gloss', mirror=True)
+            d.box((0.20, 0.006, 0.004), (1.045, beam - 0.044, 0.835 + k * 0.025), 'gloss', mirror=True)
     d.box((0.50, 0.012, 0.115), (0, beam - 0.018, 0.86), 'plate', 0.003 if near else 0)
     d.box((2 * h - 0.16, 0.09, 0.10), (0, beam + 0.10, 0.52), 'metal', 0.015 if near else 0)
     d.box((0.07, 0.07, 0.30), (0.52, beam + 0.14, 0.68), 'under', mirror=True)

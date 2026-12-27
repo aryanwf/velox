@@ -92,7 +92,7 @@ def build(spec, lod):
     if near:
         for sign in (1, -1):
             co, _ = s.hit('x', 1.75, 3.27, sign)
-            d.text('COACH', 0.15, (co.x + sign * 0.022, 1.75, 3.255), 'decal', (math.pi / 2 - 0.42, 0, sign * math.pi / 2))
+            d.text('COACH  TOURS', 0.15, (co.x + sign * 0.022, 1.75, 3.255), 'decal', (math.pi / 2 - 0.42, 0, sign * math.pi / 2))
 
     # ----- tail -----
     for o in both(rounded([(0.86, 0.72), (1.20, 0.72), (1.20, 1.86), (1.02, 1.86), (1.02, 0.98), (0.86, 0.98)], 0.04)):
