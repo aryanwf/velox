@@ -1,4 +1,4 @@
-import { DoubleSide, FrontSide, Vector3, Vector4, type Color, type IUniform } from 'three';
+import { DoubleSide, FrontSide, Vector2, Vector3, Vector4, type Color, type IUniform } from 'three';
 import type { GameContext, SurfaceExtension } from '../../../core/types';
 import { ALPHA_CUT, TREE_NAMES, type ConiferModels } from './models';
 import { IMPOSTORS } from './meta';
@@ -88,9 +88,10 @@ const TOWARDS_SUN = 'normalize(uSunDirection.xz)';
 
 /**
  * A flat picture of a whole tree, from the nearest of eight sides, and with a sun the depth material that lets the same
- * card throw the shadow of the tree.
+ * card throw the shadow of the tree. `clearing` is render z and radius of a place where no cards are drawn, because
+ * models stand there.
  */
-export function impostorMaterials(ctx: GameContext, glow: IUniform<Color>, { textures }: ConiferModels, sun: IUniform<Vector3> | null) {
+export function impostorMaterials(ctx: GameContext, glow: IUniform<Color>, { textures }: ConiferModels, sun: IUniform<Vector3> | null, clearing: IUniform<Vector2> = { value: new Vector2(0, 0) }) {
   const cells = TREE_NAMES.map((name) => {
     const [u0, v0, u1, v1] = IMPOSTORS[name].cells[0]!;
     return new Vector4(u0, v0, u1 - u0, v1 - v0);
@@ -101,14 +102,16 @@ export function impostorMaterials(ctx: GameContext, glow: IUniform<Color>, { tex
     /* glsl */ `
           attribute vec2 kind;
           uniform vec3 uSunDirection;
+          uniform vec2 uClearing;
           uniform vec4 uCells[${count}];
           uniform vec4 uSizes[${count}];
           varying vec2 vSpin;
         ` + vertex
           .replace('#include <begin_vertex>', /* glsl */ `
             int boardKind = int(kind.x + 0.5);
-            NsrRoad boardAt = nsrRoad(instanceMatrix[3].z);
-            float boardX = nsrOffset(instanceMatrix[3].x, boardAt.curvature);
+            vec3 boardStands = (modelMatrix * instanceMatrix[3]).xyz;
+            NsrRoad boardAt = nsrRoad(boardStands.z);
+            float boardX = nsrOffset(boardStands.x, boardAt.curvature);
             vec2 boardPlace = boardAt.at + boardX * vec2(boardAt.turn.y, boardAt.turn.x);
             vec2 toEye = ${towards};
             // Undo the turn of the road, which is added again below.
@@ -116,10 +119,11 @@ export function impostorMaterials(ctx: GameContext, glow: IUniform<Color>, { tex
             vec4 size = uSizes[boardKind];
             vec3 transformed = vec3(toEye.y * position.x * size.x, size.z + (position.y + 0.5) * size.y, -toEye.x * position.x * size.x);
             float side = mod(floor((atan(toEye.x, toEye.y) - kind.y) / 0.78539816 + 0.5), 8.0);
+            if (length(vec2(boardStands.z - uClearing.x, boardStands.x)) < uClearing.y) transformed = vec3(0.0);
             vec4 cell = uCells[boardKind];
             vMapUv = vec2(cell.x + (side + position.x + 0.5) * cell.z, cell.y + (0.5 - position.y) * cell.w);
             vSpin = vec2(sin(kind.y), cos(kind.y));`);
-  const uniforms = { uCells: { value: cells }, uSizes: { value: sizes }, uSunDirection: sun ?? { value: new Vector3(0, 1, 0) } };
+  const uniforms = { uCells: { value: cells }, uSizes: { value: sizes }, uClearing: clearing, uSunDirection: sun ?? { value: new Vector3(0, 1, 0) } };
   const material = ctx.surfaces.standard(
     { map: textures.impostorsAlbedo, alphaTest: ALPHA_CUT, side: FrontSide, alphaToCoverage: ctx.quality.msaa > 0 },
     'none',

@@ -123,6 +123,15 @@ export interface Relief {
   kind(s: number, x: number): SurfaceKind | null;
 }
 
+/** Where one place on the track lies, seen from another. */
+export interface Relative {
+  /** Metres along and to the right of the road's direction at the first place. */
+  ahead: number;
+  right: number;
+  /** Direction of the road at the second place compared with the first, radians, + is to the right. */
+  turn: number;
+}
+
 /** Metres between stored samples. Shaders read the same samples. */
 export const TRACK_STEP = 2;
 const FINE = 8;
@@ -384,6 +393,25 @@ export class Track {
     const at = s / TRACK_STEP;
     const i = Math.floor(at);
     return between(this.stored(i, A), this.stored(i + 1, B), at - i, out);
+  }
+
+  /**
+   * True position of `to` seen from `from`, bends included. On a circuit it does not matter how many laps lie between
+   * them. For places near each other: contacts, slipstream, a car alongside.
+   */
+  relative(from: { readonly s: number; readonly x: number }, to: { readonly s: number; readonly x: number }, out: Relative): Relative {
+    const a = this.sample(from.s, P);
+    const { x, z, heading } = a;
+    const sin = Math.sin(heading);
+    const cos = Math.cos(heading);
+    const b = this.sample(to.s, P);
+    const dx = b.x + Math.cos(b.heading) * to.x - x - cos * from.x;
+    const dz = b.z + Math.sin(b.heading) * to.x - z - sin * from.x;
+    out.ahead = dx * sin - dz * cos;
+    out.right = dx * cos + dz * sin;
+    const turn = b.heading - heading;
+    out.turn = turn - 2 * Math.PI * Math.round(turn / (2 * Math.PI));
+    return out;
   }
 
   curvature(s: number): number {
