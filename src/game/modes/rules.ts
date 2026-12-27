@@ -27,6 +27,13 @@ export interface Start {
   readonly level: number;
 }
 
+/** What a mode has to remember so that the player can go back in time. */
+export interface Memory {
+  /** A copy of the mode's own state. */
+  save(): unknown;
+  load(memory: unknown): void;
+}
+
 /** One game mode or event. It sets up the road, watches the run and says when it is over. */
 export interface Rules {
   readonly best: { readonly label: string; readonly unit: Figure['unit']; readonly better: 'higher' | 'lower' };
@@ -34,6 +41,8 @@ export interface Rules {
   least?(track: Track): number;
   /** Distance of the next finish line, for the arch over the road. */
   readonly finish: number | null;
+  /** Absent when going back in time would be cheating. */
+  readonly memory?: Memory;
   start(sim: Simulation, start: Start): void;
   /** Everybody on the grid, before the start. Absent when a mode starts rolling. */
   entrants?(): readonly Entrant[];

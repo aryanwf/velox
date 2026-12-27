@@ -17,6 +17,10 @@ export function scoreAttack(): Rules {
   return {
     best: { label: 'Best score', unit: 'points', better: 'higher' },
     finish: null,
+    memory: {
+      save: () => ({ left, misses, crashes, bonus }),
+      load: (memory) => void ({ left, misses, crashes, bonus } = memory as { left: number; misses: number; crashes: number; bonus: number }),
+    },
     start(sim, { seed }) {
       left = SECONDS;
       misses = crashes = 0;
