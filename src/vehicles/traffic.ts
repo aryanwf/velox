@@ -4,7 +4,7 @@ import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type ParkedVehicle, type TrafficCarState, type VehicleSpec } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { TRAFFIC_MODELS } from './assets/traffic';
-import { createTrafficMaterials, Fleet, WheelFleet, type Look } from './trafficMaterial';
+import { createTrafficMaterials, Fleet, WheelFleet, withBlurRing, type BlurRing, type Look } from './trafficMaterial';
 
 /** Metres from the player's car. */
 const NEAR = 20;
@@ -116,7 +116,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
 
       const distance = distanceFrom(player, s);
       show(type, distance, NEAR);
-      if (distance < NEAR + BLEND) wheels.add(type.spec, position.setY(0), yaw, s, steerOf(car, type.spec, ctx.track.curvature(s)), look, inside(distance, NEAR));
+      if (distance < NEAR + BLEND) wheels.add(type.spec, position.setY(0), yaw, s, car.speed, steerOf(car, type.spec, ctx.track.curvature(s)), look, inside(distance, NEAR));
     }
     let standing = 0;
     for (const { s, x, y, yaw, type: index, variant } of parked) {
@@ -130,7 +130,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       const distance = distanceFrom(player, s);
       show(type, distance, NEAR_PARKED);
       // Left as they were parked: each wheel at some angle, some with the steering turned.
-      if (distance < NEAR_PARKED + BLEND) wheels.add(type.spec, position, yaw, variant * 9, (fraction(variant * 7.7) - 0.5) * 0.5, look, inside(distance, NEAR_PARKED));
+      if (distance < NEAR_PARKED + BLEND) wheels.add(type.spec, position, yaw, variant * 9, 0, (fraction(variant * 7.7) - 0.5) * 0.5, look, inside(distance, NEAR_PARKED));
     }
     for (const type of types) for (const fleet of type.all) fleet.end();
     wheels.end();
@@ -155,7 +155,25 @@ const DESIGNS: Readonly<Record<string, readonly [radius: number, width: number]>
   heavy: [0.48, 0.28],
   dual: [0.48, 0.58],
 };
+/** How each design blurs: number of spokes or holes, and how much of the circle they cover. */
+const BLUR: Readonly<Record<string, BlurRing & { spokes: number; cover: number }>> = {
+  coupe: { rim: 0.248, hubFace: 0.062, rimFace: 0.086, shade: 0.16, spokes: 10, cover: 0.3 },
+  sedan: { rim: 0.236, hubFace: 0.066, rimFace: 0.084, shade: 0.62, spokes: 10, cover: 0.42 },
+  suv: { rim: 0.258, hubFace: 0.068, rimFace: 0.09, shade: 0.62, spokes: 6, cover: 0.4 },
+  van: { rim: 0.208, hubFace: 0.05, rimFace: 0.05, shade: 0.49, spokes: 10, cover: 0.85 },
+  heavy: { rim: 0.29, hubFace: 0.07, rimFace: 0.07, shade: 0.49, spokes: 10, cover: 0.82 },
+  dual: { rim: 0.29, hubFace: 0.078, rimFace: 0.078, shade: 0.49, spokes: 10, cover: 0.82 },
+};
+/** The picture is thought of as exposed this long, whatever the real frame rate: screenshots must not depend on it. */
+const EXPOSURE = 1 / 60;
 const MAX_STEER = 0.55;
+
+/** 0 sharp .. 1 a smooth ring, from the share of a spoke gap that passes during one exposure. */
+function blurOf(speed: number, radius: number, spokes: number): number {
+  const passed = ((Math.abs(speed) / radius) * EXPOSURE * spokes) / (2 * Math.PI);
+  const t = Math.min(1, Math.max(0, (passed - 0.2) / 0.6));
+  return t * t * (3 - 2 * t);
+}
 
 /** The wheel angle that turns this wheelbase as fast as the car does; a spinning car would ask for silly ones. */
 function steerOf(car: TrafficCarState, spec: VehicleSpec, curvature: number): number {
@@ -169,7 +187,7 @@ function createWheels({ scene }: GameContext, material: Material, max: number) {
   const { parts, scale } = TRAFFIC_MODELS['wheels']!;
   const fleets = new Map(
     Object.entries(DESIGNS).map(([name, [radius]]) => {
-      const fleet = new WheelFleet(parts.get(`wheel_${name}`)!, material, max * 4, scale, radius);
+      const fleet = new WheelFleet(withBlurRing(parts.get(`wheel_${name}`)!, scale, BLUR[name]!), material, max * 4, scale, radius);
       fleet.mesh.name = `traffic-wheel-${name}`;
       fleet.mesh.layers.set(LAYER.DETAIL_NO_REFLECT);
       scene.add(fleet.mesh);
@@ -177,6 +195,7 @@ function createWheels({ scene }: GameContext, material: Material, max: number) {
     }),
   );
   const car = new Matrix4();
+  const wheelLook: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1 };
 
   return {
     begin(): void {
@@ -186,7 +205,9 @@ function createWheels({ scene }: GameContext, material: Material, max: number) {
       for (const fleet of fleets.values()) fleet.end();
     },
     /** `at` is the point on the road under the middle of the car. */
-    add(spec: VehicleSpec, at: Vector3, yaw: number, s: number, steer: number, look: Look, fade: number): void {
+    add(spec: VehicleSpec, at: Vector3, yaw: number, s: number, speed: number, steer: number, look: Look, fade: number): void {
+      const { paint } = wheelLook;
+      Object.assign(wheelLook, look, { paint });
       car.makeRotationY(yaw).setPosition(at);
       for (const wheel of spec.wheels) {
         const [x, , z] = wheel.position;
@@ -196,7 +217,9 @@ function createWheels({ scene }: GameContext, material: Material, max: number) {
         const left = x < 0;
         const angle = (s % (2 * Math.PI * wheel.radius)) / wheel.radius;
         const aim = (wheel.steered ? steer : 0) + (left ? Math.PI : 0);
-        fleets.get(name)!.addWheel(car, look, fade, wheel.position, aim, left ? angle : -angle, wheel.width / width, wheel.radius / radius);
+        const { spokes, cover, rim } = BLUR[name]!;
+        paint.setRGB(blurOf(speed, wheel.radius, spokes), cover, rim);
+        fleets.get(name)!.addWheel(car, wheelLook, fade, wheel.position, aim, left ? angle : -angle, wheel.width / width, wheel.radius / radius);
       }
     },
   };
