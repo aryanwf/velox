@@ -3,11 +3,12 @@ import { roadCondition } from '../core/roadCondition';
 import type { GameContext, GameModule } from '../core/types';
 import { createAudio } from './audio';
 import { assistLevels } from './car/aids';
-import { updateCamera } from './chaseCamera';
+import { NOSE, updateCamera } from './chaseCamera';
 import { Input } from './controls';
 import { createFinishLine } from './finishLine';
 import { LookAround } from './lookAround';
 import { createSession } from './session';
+import { roomAtNose } from './noseRoom';
 import { placeRoadside } from './roadside';
 import { PhotoCamera, savePicture } from './photo';
 import { Simulation } from './simulation';
@@ -100,7 +101,12 @@ export function createGame(ctx: GameContext): GameModule {
         photo.place(ctx, frame, looking.yaw, looking.lift);
         if (session.shot()) savePicture(canvas);
       } else if (replay?.camera === 'roadside') placeRoadside(ctx, frame);
-      else updateCamera(ctx, frame, sim.camera, comfort(), { view, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
+      else {
+        const { dynamics } = sim;
+        // The camera sits just in front of the nose, and would end up inside the car that is being pushed.
+        const retreat = view === 'bumper' ? roomAtNose(ctx.track, dynamics, sim.everybody, dynamics.halfLength + NOSE) : 0;
+        updateCamera(ctx, frame, sim.camera, comfort(), { view, retreat, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
+      }
       placeFinish(session.finish);
       updateSparks(frame);
       updateAudio(frame);

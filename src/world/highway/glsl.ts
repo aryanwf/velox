@@ -2,7 +2,7 @@ import { ShaderChunk, Vector2, Vector4, type IUniform } from 'three';
 import type { SurfaceExtension } from '../../core/types';
 import { TUNNEL_LIGHT } from './landmarks';
 import { f } from './num';
-import { LAMP, type CrossSection } from './section';
+import { LAMP, LAMPLIGHT, type CrossSection } from './section';
 
 export type Patchable = Parameters<SurfaceExtension['patch']>[0];
 
@@ -105,8 +105,8 @@ uniform int uHwCarCount;
 float hwLap(float z) { return mod(uHwOrigin - z, ${f(c.lap)}); }
 
 ${TUNNEL_LIGHT}
-const vec3 HW_WARM = vec3(1.0, 0.8, 0.54);
-const vec3 HW_COOL = vec3(0.8, 0.92, 1.0);
+const vec3 HW_MEDIAN = vec3(${LAMPLIGHT.median.map(f).join(', ')});
+const vec3 HW_VERGE = vec3(${LAMPLIGHT.verge.map(f).join(', ')});
 
 void hwHead(vec3 d, vec3 n, vec3 v, float shine, vec3 color, inout vec3 light, inout vec3 gloss) {
   float r2 = dot(d, d);
@@ -133,11 +133,11 @@ vec3 hwLamps(vec3 p, vec3 n, vec3 v, float shine, inout vec3 gloss) {
     // The lap grows towards -z.
     float median = (floor(phase) + float(i) - phase) * ${f(-c.lampSpacing)};
     float verge = (floor(phase - 0.5) + 0.5 + float(i) - phase) * ${f(-c.lampSpacing)};
-    hwHead(vec3(arm - p.x, ${f(LAMP.height)} - p.y, median), n, v, shine, HW_WARM, light, gloss);
-    hwHead(vec3(side - p.x, ${f(LAMP.height)} - p.y, verge), n, v, shine, HW_COOL, light, gloss);
+    hwHead(vec3(arm - p.x, ${f(LAMP.height)} - p.y, median), n, v, shine, HW_MEDIAN, light, gloss);
+    hwHead(vec3(side - p.x, ${f(LAMP.height)} - p.y, verge), n, v, shine, HW_VERGE, light, gloss);
   }
   gloss *= uHwLamps * (1.0 - inside);
-  light = light * uHwLamps * 260.0;
+  light = light * uHwLamps * ${f(LAMPLIGHT.strength)};
   if (uHwFlash.y > 0.0) {
     // The cameras hang in a row over our lanes; one light in their middle will do.
     vec3 d = vec3(clamp(p.x, -7.2, 3.6) - p.x, 6.4 - p.y, uHwFlash.x - p.z);
@@ -157,7 +157,7 @@ vec3 hwCars(vec3 p) {
     if (abs(ahead) > 90.0 || abs(side) > 24.0) continue;
     if (ahead > 0.0) {
       float spread = 1.0 + 0.14 * ahead;
-      light += vec3(1.0, 0.95, 0.86) * smoothstep(0.0, 5.0, ahead) * exp(-ahead / 26.0 - side * side / (spread * spread)) * 2.1;
+      light += vec3(1.0, 0.985, 0.96) * smoothstep(0.0, 5.0, ahead) * exp(-ahead / 26.0 - side * side / (spread * spread)) * 2.1;
     } else {
       float back = -ahead - 4.4;
       float r2 = side * side * 0.55 + max(back, 0.0) * max(back, 0.0);
