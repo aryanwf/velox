@@ -2,6 +2,7 @@ import type { GraphicsSettings, PhotoLook } from '../core/settings';
 import { PHOTO_RANGE, type PhotoSettings } from '../core/ui';
 import { choice, stepper } from './controls';
 import { h } from './dom';
+import { reach } from './garage';
 import { keyLabel, padLabel } from './labels';
 import type { MenuHost, Press, Screen } from './screens';
 
@@ -12,6 +13,9 @@ const DEGREE = Math.PI / 180;
 const HALF_FILM = 12;
 export const lensName = (degrees: number): number => HALF_FILM / Math.tan((degrees * DEGREE) / 2);
 export const lensAngle = (millimetres: number): number => (2 * Math.atan(HALF_FILM / millimetres)) / DEGREE;
+
+/** Where the camera stands at first, in radians from behind. The game turns it there. */
+const FIRST_TURN = 0.65;
 
 /** What the keys and buttons do besides Back. X and Y are free: nobody drives while taking pictures. */
 const SHORTCUTS = { save: { key: 'KeyS', button: 2 }, hide: { key: 'KeyH', button: 3 }, leave: { key: 'Escape', button: 1 } } as const;
@@ -66,6 +70,9 @@ export function photoScreen(host: MenuHost, graphics: GraphicsSettings, calm: ()
     el,
     open() {
       hide(false);
+      // An upright picture is narrow: from the usual distance the ends of the car would be cut off.
+      const half = Math.tan((now().lens * DEGREE) / 2) * (window.innerWidth / window.innerHeight);
+      set({ distance: Math.max(now().distance, reach(view.garage.config.model, FIRST_TURN, half * 0.94)) });
       refresh();
       window.addEventListener('pointerdown', down);
       window.addEventListener('pointerup', up);

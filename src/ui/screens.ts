@@ -48,7 +48,11 @@ export interface MenuHost {
 export function item(label: string, run: () => void, note = ''): HTMLButtonElement {
   const el = h('button', { type: 'button', class: 'item' }, h('span', {}, label));
   if (note) el.append(h('small', {}, note));
-  el.addEventListener('click', run);
+  el.addEventListener('click', () => {
+    // Not every click brings the highlight along, and Back returns to where it was.
+    el.focus();
+    run();
+  });
   return el;
 }
 
