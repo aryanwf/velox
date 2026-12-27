@@ -566,19 +566,17 @@ type Moon = 'ring' | 'half' | 'full';
  * so that they can be told apart by shape alone and by colour alone.
  */
 const LANE_MOONS: readonly (readonly [number, Moon, Paint])[] = [
-  [-4, 'ring', light(0.24, 0.45, 1, 5)],
-  [0, 'half', light(1, 0.9, 0.74, 3)],
-  [4, 'full', light(1, 0.5, 0.04, 3)],
+  [-4, 'ring', light(0.24, 0.45, 1, 3.4)],
+  [0, 'half', light(1, 0.9, 0.74, 1.9)],
+  [4, 'full', light(1, 0.5, 0.04, 2.2)],
 ];
 
 /** A lit moon on a dark disc, facing +Z. */
 function moon(b: Builder, x: number, y: number, z: number, radius: number, phase: Moon, m: Paint): void {
   const r = radius * 0.8;
   if (phase === 'full') b.disc([x, y, z], [0, 0, 1], r, 16, m);
-  else b.ring([x, y, z], [0, 0, 1], r * 0.72, r, 0, 16, m);
-  if (phase !== 'half') return;
-  const rim = Array.from({ length: 9 }, (_, i): Vec => [x + Math.cos(Math.PI * (1 + i / 8)) * r * 0.74, y + Math.sin(Math.PI * (1 + i / 8)) * r * 0.74, z]);
-  b.face(rim, m);
+  else if (phase === 'ring') b.ring([x, y, z], [0, 0, 1], r * 0.7, r, 0, 16, m);
+  else b.face(Array.from({ length: 9 }, (_, i): Vec => [x + Math.cos(Math.PI * (1 + i / 8)) * r, y + Math.sin(Math.PI * (1 + i / 8)) * r, z]), m);
 }
 
 /** A shallow copper arch over the road, with one disc hanging above each lane. */
@@ -747,7 +745,7 @@ function barrier(b: Builder): void {
 
 /** A round poster column with a lit drum and a copper dome. */
 function adPanel(b: Builder): void {
-  const glass = light(1, 0.92, 0.78, 2);
+  const glass = light(1, 0.88, 0.7, 0.9);
   const [ink, red, blue] = [paint(METAL, 0.05, 0.055, 0.06), paint(METAL, 0.34, 0.05, 0.03), paint(METAL, 0.04, 0.09, 0.26)];
   b.tube([0, 0, 0], [0, 0.42, 0], 0.62, 0.55, 12, IRON, 'b');
   b.tube([0, 0.42, 0], [0, 2.3, 0], 0.5, 0.5, 12, glass);

@@ -90,9 +90,9 @@ const WALL: KitName[] = ['pipeBracket', 'acUnit', 'balcony', 'fireEscape', 'louv
 
 /** Strongest emissive value of each lit part. */
 const LIT: Partial<Record<KitName, number>> = {
-  antenna: 3, lamp: 9, bollard: 4, gantry: 5, footbridge: 5, barrier: 4, adPanel: 2, shelter: 4, kiosk: 1.5,
+  antenna: 3, lamp: 9, bollard: 4, gantry: 3.4, footbridge: 5, barrier: 4, adPanel: 0.9, shelter: 4, kiosk: 1.5,
   guardRail: 1.6, jersey: 3, hoarding: 4, lightString: 6, lightStrip: 3, tunnelSection: 7,
-  tunnelPortal: 5, laneSignal: 5, orrery: 3, exitDoor: 3, sosPoint: 4, conveyor: 2, pipeRack: 4, gatehouse: 2.2, parapet: 3, silo: 4, chimney: 5, crane: 5,
+  tunnelPortal: 5, laneSignal: 3.4, orrery: 3, exitDoor: 3, sosPoint: 4, conveyor: 2, pipeRack: 4, gatehouse: 2.2, parapet: 3, silo: 4, chimney: 5, crane: 5,
   chevronL: 1.7, chevronR: 1.7, brake1: 0.9, brake2: 0.9, brake3: 0.9, startGantry: 5, grandstand: 5,
 };
 
