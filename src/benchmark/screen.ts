@@ -1,9 +1,10 @@
 /** What the benchmark shows: a small box while it drives, and the result. */
 import { h } from '../ui/dom';
 import { cells, comparisonText, HEADINGS, noiseCells, sceneNotes } from './comparison';
-import { gamepads, hearKeys } from './input';
+import { gamepads, hearEscape, hearKeys } from './input';
 import { SCENES, type Carry, type Options } from './plan';
 import { biggest, cardText, remarks, reportText, triangleText, type Machine, type SceneResult } from './report';
+import { pictureViewer, type PictureSet } from './viewer';
 import './benchmark.css';
 
 const button = (label: string, run: () => void) => {
@@ -86,9 +87,9 @@ function comparisonTable(machine: Machine, results: readonly SceneResult[]): HTM
   return h('table', { class: 'rows' }, h('thead', {}, head), ...bodies);
 }
 
-export function resultScreen(machine: Machine, options: Options, { results, startedOver }: Carry, problem: string, actions: ResultActions): void {
+export function resultScreen(machine: Machine, options: Options, { results, startedOver }: Carry, problem: string, actions: ResultActions, pictures: readonly PictureSet[] = []): void {
   const report = options.compare
-    ? comparisonText(machine, options, results, startedOver, true)
+    ? comparisonText(machine, options, results, startedOver, pictures.length > 0)
     : reportText(machine, options, results, startedOver);
   const text = h('textarea', { readonly: '', rows: String(report.split('\n').length + 1), 'aria-label': 'Result as text', spellcheck: 'false' });
   text.value = report;
@@ -108,11 +109,13 @@ export function resultScreen(machine: Machine, options: Options, { results, star
     if (!navigator.clipboard) return byHand();
     navigator.clipboard.writeText(report).then(() => (status.textContent = 'Copied. Paste it into the chat.'), byHand);
   });
+  const viewer = pictures.length > 0 ? pictureViewer(pictures, () => compare!.focus({ preventScroll: true })) : null;
+  const compare = viewer && button('Compare pictures', () => viewer.open());
   const table = options.compare ? comparisonTable(machine, results) : measurementTable(machine, results);
   const intro = options.compare
-    ? 'Press Copy result and paste it into the chat. Card and processor time: the mean per frame without the slowest hundredth.'
+    ? 'Press Copy result and paste it into the chat. Then look at the pictures. Card and processor time: the mean per frame without the slowest hundredth.'
     : 'Press Copy result and paste it into the chat. Times are the middle one and the one that 95 % of frames stay under.';
-  const buttons = [copy, button('Run again', actions.again), button('Back to the game', actions.back)];
+  const buttons = [copy, ...(compare ? [compare] : []), button('Run again', actions.again), button('Back to the game', actions.back)];
   const el = h('section', { class: 'benchmark-result', 'aria-label': 'Benchmark result' },
     h('h1', {}, 'Velox benchmark'),
     h('p', {}, problem || intro),
@@ -121,7 +124,12 @@ export function resultScreen(machine: Machine, options: Options, { results, star
     table,
     text,
   );
-  document.body.append(el);
+  document.body.append(el, ...(viewer ? [viewer.element] : []));
+  hearEscape(() => {
+    if (!viewer?.shown) return false;
+    viewer.close();
+    return true;
+  });
   copy.focus({ preventScroll: true });
 
   const move = (by: number) => {
@@ -130,7 +138,10 @@ export function resultScreen(machine: Machine, options: Options, { results, star
   };
   const scroll = (by: number) => el.scrollBy({ top: by * el.clientHeight * 0.3 });
   hearKeys((e) => {
-    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') move(e.code === 'ArrowLeft' ? -1 : 1);
+    if (viewer?.shown) {
+      // Space would otherwise press whichever button has the focus.
+      if (viewer.key(e.code)) e.preventDefault();
+    } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') move(e.code === 'ArrowLeft' ? -1 : 1);
     else if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && document.activeElement !== text) scroll(e.code === 'ArrowUp' ? -1 : 1);
     else return;
     e.preventDefault();
@@ -141,7 +152,8 @@ export function resultScreen(machine: Machine, options: Options, { results, star
   const poll = () => {
     requestAnimationFrame(poll);
     for (const pressed of presses()) {
-      if (pressed === 0) (document.activeElement as HTMLElement | null)?.click();
+      if (viewer?.shown) viewer.pad(pressed);
+      else if (pressed === 0) (document.activeElement as HTMLElement | null)?.click();
       else if (pressed === 1) actions.back();
       else if (pressed === 14 || pressed === 15) move(pressed === 14 ? -1 : 1);
       else if (pressed === 12 || pressed === 13) scroll(pressed === 12 ? -1 : 1);

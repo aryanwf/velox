@@ -1,16 +1,18 @@
 /**
- * Drives the scene of this page over and over, twice for every variant and switching between them in place, then goes on
- * to the next scene or shows the result.
+ * Drives the scene of this page over and over, once or twice for every variant and switching between them in place, then
+ * takes a picture of each, and goes on to the next scene or shows the result.
  */
 import { SIM_DT } from '../core/config';
 import { CardTimer, type TimerExtension } from './cardTimer';
 import { BLOCKS, compare, trimmedMean, VARIANTS, type Block, type Variant } from './comparison';
+import { keepPicture, readPicture } from './pictures';
 import { DIFFICULTY, keepCarry, sceneAddress, SCENES, startAddress, type Carry } from './plan';
 import { browserName, type Machine, type SceneResult } from './report';
 import type { BenchmarkHost } from './run';
 import { padPresses, resultScreen, runningBox } from './screen';
 import { leave, VERSION, type BenchmarkPage } from './setup';
 import { fasterThanRefresh, percentile } from './stats';
+import type { PictureSet } from './viewer';
 
 const IDLE_SKIP = 10;
 const IDLE_FRAMES = 60;
@@ -23,11 +25,13 @@ const START_BUTTON = 9;
 const BACK_BUTTON = 1;
 /** Simulated seconds of the warm-up of each variant. */
 const WARM = 0.25;
-/** Seconds that a page takes besides its blocks, for the time left: loading and warming up. */
+/** Seconds from the start of a block to the moment in the pictures. */
+const PICTURE_AT = 2;
+/** Seconds that a page takes besides its blocks, for the time left: loading, warming up and pictures. */
 const PAGE_SECONDS = 25;
 
 export async function compareRun({ options, carry }: BenchmarkPage, host: BenchmarkHost): Promise<void> {
-  const { canvas, clock, game, render, uniforms } = host;
+  const { canvas, clock, game, render, uniforms, settings } = host;
   const index = carry.results.length;
   const scene = SCENES[index]!;
   const gl = canvas.getContext('webgl2')!;
@@ -177,6 +181,18 @@ export async function compareRun({ options, carry }: BenchmarkPage, host: Benchm
     if (problem) break;
   }
 
+  progress('taking pictures', BLOCKS.length);
+  const blur = settings.motionBlur;
+  for (const variant of VARIANTS) {
+    await nextFrame();
+    // Sharp, so that only the variant differs.
+    settings.motionBlur = 0;
+    restart(variant, options.warmup + Math.min(PICTURE_AT, options.seconds));
+    // In the same task as the drawing, after which the canvas is empty again.
+    const picture = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    await keepPicture(scene.id, variant.name, picture);
+  }
+  settings.motionBlur = blur;
   render.setTrials(new Set());
 
   const comparison = compare(blocks);
@@ -197,11 +213,20 @@ export async function compareRun({ options, carry }: BenchmarkPage, host: Benchm
   // Stills the sound of the engine before the last picture.
   game.ui.actions.pause();
   host.drawFrame();
+  const pictures: PictureSet[] = [];
+  for (const { id, name } of SCENES) {
+    const kept = new Map<string, Blob>();
+    for (const variant of VARIANTS) {
+      const picture = await readPicture(id, variant.name);
+      if (picture) kept.set(variant.name, picture);
+    }
+    if (kept.size > 0) pictures.push({ name, pictures: kept });
+  }
   phase = 'over';
   box.remove();
   document.removeEventListener('visibilitychange', onVisibility);
   resultScreen(steady, options, next, failed, {
     again: () => location.replace(startAddress(location.pathname, options)),
     back: leave,
-  });
+  }, pictures);
 }
