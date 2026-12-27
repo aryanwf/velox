@@ -256,10 +256,13 @@ export interface Cockpit {
 
 /** Live instruments, screen and mirrors for whoever looks out of the player's car. */
 export function createCockpit(ctx: GameContext, uniforms: CockpitUniforms): Cockpit {
-  let screen: CentreScreen | null = null;
+  // Made at load, so that the first look inside does not stall.
+  const screen = new CentreScreen(ctx);
+  uniforms.uScreen.value = screen.texture;
   const eye = new Vector3();
   let lap = NaN;
   let since = 0;
+  let drawn = false;
   ctx.bus.on('game:reset', () => (lap = NaN));
   return {
     choose(id, seat) {
@@ -276,14 +279,13 @@ export function createCockpit(ctx: GameContext, uniforms: CockpitUniforms): Cock
       if (Number.isNaN(lap) || seconds < since) since = 0;
       else if (now !== lap) since = seconds;
       lap = now;
-      // The camera moves after the cars, so this is one frame old. Good enough to save the drawing when nobody looks.
-      eye.copy(ctx.camera.position).applyMatrix4(carInverse);
-      if (ctx.preferences.cameraView !== 'cockpit' && eye.distanceTo(uniforms.uSeat.value) > 0.6) return;
       const revs = player.redline > 0 ? player.rpm / (player.redline * 1.08) : 0;
       uniforms.uGauges.value.set(revs, (Math.abs(player.speed) * 3.6) / TOP_SPEED, Math.max(player.boostCharge, 0));
       uniforms.uWarnings.value.set(player.handbrake ? 1 : 0, player.damage > 0.35 ? 1 : 0, revs > 0.88 ? 1 : 0);
-      screen ??= new CentreScreen(ctx);
-      uniforms.uScreen.value = screen.texture;
+      // The camera moves after the cars, so this is one frame old. Good enough to save the drawing when nobody looks.
+      eye.copy(ctx.camera.position).applyMatrix4(carInverse);
+      if (drawn && ctx.preferences.cameraView !== 'cockpit' && eye.distanceTo(uniforms.uSeat.value) > 0.6) return;
+      drawn = true;
       screen.draw(player, s, seconds - since);
     },
   };
