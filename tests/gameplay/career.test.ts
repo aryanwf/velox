@@ -200,7 +200,7 @@ describe('Cars', () => {
     expect(again.current()).toEqual(garage.current());
     actions.selectCar('h7');
     expect(garage.current().spec).toEqual(fit(H7, {}).spec);
-    expect(view.config).toMatchObject({ model: 'h7', number: '07' });
+    expect(view.config).toMatchObject({ model: 'h7', number: '31' });
   });
 
   it('drops times from before the finish at Whitepine moved, and no others', () => {

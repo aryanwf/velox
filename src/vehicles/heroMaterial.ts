@@ -271,9 +271,25 @@ vec4 ink = texture2D(uDecals, vPart);
 carBase = ink.rgb;
 diffuseColor.a = ink.a * (1.0 - smoothstep(0.66, 0.76, fine + 0.06 * big + (carWear - 0.6) * 0.45) * 0.85);
 painted = true;` : /* glsl */ `
+if (uLivery == ${LIVERIES.indexOf('band')}.0) {
+  // The accent colour is for the band alone: wings, mirrors and sills stay dark, and the roof of the sports coupe is painted.
+  if (zone == 2) {
+    carBase = uZoneColor[3];
+    carSurface = uZoneSurface[3];
+  }
+  if (zone == 3 && vCarNormal.y > 0.7 && vCar.y > 1.09 && abs(vCar.x) > 0.06 && abs(vCar.x) < 0.41 && vCar.z > -0.17 && vCar.z < 0.45) {
+    zone = 0;
+    carBase = uZoneColor[0];
+    carSurface = uZoneSurface[0];
+  }
+}
 if (zone < 2) {
   float deck = abs(vCar.x);
-  if (uLivery == ${LIVERIES.indexOf('stripes')}.0) {
+  if (uLivery == ${LIVERIES.indexOf('band')}.0) {
+    // One band beside the middle, from the nose over the roof to the tail.
+    float over = max(step(0.35, vCarNormal.y), step(uTail.z - 0.12, vCar.z)) * step(0.5, vCar.y);
+    carBase = mix(carBase, uZoneColor[2], smoothstep(0.004, 0.0, abs(vCar.x - 0.32) - 0.105) * over);
+  } else if (uLivery == ${LIVERIES.indexOf('stripes')}.0) {
     // Over hood, roof and deck, and down over the edge above the tail lamps.
     float over = max(step(0.35, vCarNormal.y) * step(0.5, vCar.y), step(uTail.z - 0.12, vCar.z) * step(uTail.y, vCar.y));
     float s = smoothstep(0.004, 0.0, abs(deck - 0.17) - 0.08) * over;

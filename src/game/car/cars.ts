@@ -22,7 +22,7 @@ function measures(name: string, v: VehicleSpec) {
 
 /** Mid-engined, rear-wheel drive, about 335 kW. A little understeer until the throttle opens. */
 export const H7: CarSpec = {
-  ...measures('H7', PLAYER_SPECS.h7),
+  ...measures('Sports coupe', PLAYER_SPECS.h7),
   yawInertia: 2150,
   rollInertia: 520,
   pitchInertia: 2000,
@@ -173,7 +173,7 @@ export interface PlayableCar {
 
 /** Every car that can be driven. A new one needs an entry here, its size in core/vehicleSpecs.ts and a model from Vehicles. */
 export const CARS: readonly PlayableCar[] = [
-  { model: 'h7', name: H7.name, summary: 'Mid-engined, rear-wheel drive, yellow and weathered.', price: 0, modelled: true, spec: H7 },
+  { model: 'h7', name: H7.name, summary: 'Mid-engined, rear-wheel drive, off-white with a green band.', price: 0, modelled: true, spec: H7 },
   { model: 'hatch', name: HATCH.name, summary: 'Small, four-wheel drive and turbocharged. Left behind on asphalt, at home on snow and ice.', price: 8000, modelled: true, spec: HATCH },
   { model: 'muscle', name: MUSCLE.name, summary: 'A big V8 and rear-wheel drive. Leaves hard, slides early and needs room to stop.', price: 9000, modelled: true, spec: MUSCLE },
   { model: 'rally', name: RALLY.name, summary: 'Four doors, four driven wheels and a big turbo. Quick on every road, quickest on a loose one.', price: 14000, modelled: true, spec: RALLY },
