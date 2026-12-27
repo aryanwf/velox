@@ -387,8 +387,8 @@ diffuseColor.rgb = carBase;
 /** Sheet metal is never flat: shallow oil-canning, plus the folds of the dents that the vertex shader made. */
 const FRAGMENT_DENTS = /* glsl */ `#include <normal_fragment_maps>
 {
-  float height = carNoise(vCar * 4.2) * 0.0005 + carNoise(vCar * 17.0) * 0.0002 * carWear
-    + (bent ? dot(dentMove(vCar, carFold.x, ${IN_CABIN} ? 1.0 : 0.0), vCarNormal) : 0.0);
+  float height = carNoise(vCar * 4.2) * 0.0005 + carNoise(vCar * 17.0) * 0.0002 * carWear;
+  if (bent) height += dot(dentMove(vCar, carFold.x, ${IN_CABIN} ? 1.0 : 0.0), vCarNormal);
   vec3 px = dFdx(-vViewPosition);
   vec3 py = dFdy(-vViewPosition);
   vec3 r1 = cross(py, normal);

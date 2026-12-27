@@ -21,7 +21,7 @@ export interface Hero {
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
   /** Overrides the snow on the car, 0..1, for screenshots. Null lets it build up with the distance driven on snow. */
   setSnow(amount: number | null): void;
-  /** Makes the chosen car ready for dents. Call when it drives off; only the first call per model does anything. */
+  /** Makes the chosen car ready for dents. Only the first call per model does anything. */
   prepare(): void;
   /** Overrides PlayerState.hits, for screenshots. */
   setHits(hits: readonly number[] | null): void;
