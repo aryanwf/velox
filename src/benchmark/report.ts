@@ -1,4 +1,5 @@
 /** The results of a run, and the text that the player copies. */
+import type { Comparison } from './comparison';
 import { isStandard, SCENES, type Options } from './plan';
 import { refreshSteps, type Spread } from './stats';
 
@@ -39,6 +40,8 @@ export interface Measured {
 }
 
 export interface SceneResult {
+  /** Of a comparison, which then has no `measured`. */
+  readonly comparison?: Comparison | null;
   readonly id: string;
   /** Why there is nothing, or less than there should be. */
   readonly problem: string | null;
@@ -81,10 +84,11 @@ export function remarks(result: SceneResult, refresh: number | null): string[] {
   return out;
 }
 
-export function reportText(machine: Machine, options: Options, results: readonly SceneResult[], startedOver = false): string {
+/** What the numbers were measured on. */
+export function headerLines(title: string, machine: Machine, options: Options, startedOver: boolean): string[] {
   const { window: [width, height], scene: [sceneWidth, sceneHeight] } = machine;
   const lines = [
-    `Velox benchmark, version ${machine.version}`,
+    `${title}, version ${machine.version}`,
     `Quality ${options.quality}, automatic resolution off, drawn at ${options.width}x${options.height} (scene ${sceneWidth}x${sceneHeight}), window ${width}x${height} at ${+machine.pixelRatio.toFixed(2)}x`,
     `Chip: ${machine.chip}`,
     `${machine.browser}, screen ${machine.refresh === null ? 'refresh rate unknown' : `${machine.refresh} Hz`}`,
@@ -92,7 +96,13 @@ export function reportText(machine: Machine, options: Options, results: readonly
   if (!isStandard(options)) {
     lines.push(`NOT A STANDARD RUN (${options.width}x${options.height}, ${options.seconds} s measured after ${options.warmup} s): do not compare`);
   }
+  if (options.trials.length > 0) lines.push(`Options on trial were on, from the address: ${options.trials.join(', ')}. This is not the game as it is.`);
   if (startedOver) lines.push('The run was started over: what an earlier page of it had left was too old.');
+  return lines;
+}
+
+export function reportText(machine: Machine, options: Options, results: readonly SceneResult[], startedOver = false): string {
+  const lines = headerLines('Velox benchmark', machine, options, startedOver);
   for (const result of results) {
     const scene = SCENES.find((s) => s.id === result.id);
     const name = scene ? `${scene.name} (${scene.shows})` : result.id;

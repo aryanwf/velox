@@ -1,0 +1,31 @@
+// The Worker that runs the race rooms. Free plan only; no secrets and no account ID belong here.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nsr-rooms",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-17",
+  // Its workers.dev address would show the account's name, and players come through the website.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Nothing about players is logged.
+  "observability": { "enabled": false },
+  "logpush": false,
+  "send_metrics": false,
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "RoomObject" },
+      { "name": "LEDGER", "class_name": "LedgerObject" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject", "LedgerObject"] }],
+  "vars": {
+    "ALLOWED_ORIGINS": "https://veloxrace.pages.dev,http://127.0.0.1:*,http://localhost:*",
+    // Car states a second while driving, 10 to 20. 10 gives twice the race time for the same budget.
+    "STATE_RATE": 20,
+    // The daily budget, see budget.ts.
+    "NEW_ROOM_UNITS": 40000,
+    "SHUTDOWN_UNITS": 60000,
+    "OPEN_ROOMS": 10,
+    "ROOMS_A_DAY": 300
+  }
+}

@@ -24,8 +24,8 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
 | `src/game/` | Gameplay | `createGame(ctx): GameModule` |
 | `src/ui/` | UI | `createUi(ctx, root, game.ui, vehicles, preferences): UiModule`: HUD, menus, garage, settings |
-| `src/net/` | Multiplayer | protocol, `Session`: the browser's side of a race room; imports `src/core/` only |
-| `server/` | Multiplayer | `Room`: the race room itself; imports `src/core/` and `src/net/` |
+| `src/net/` | Multiplayer | protocol, `Session`, `RoomLink`: the browser's side of a race room; imports `src/core/` only |
+| `server/` | Multiplayer | `Room`: the race room itself, and the Cloudflare code that runs it; imports `src/core/` and `src/net/` |
 | `src/core/`, `src/main.ts`, `src/benchmark/`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
 
 - Teams import from `src/core/` and their own folder only, never from each other. `main.ts` connects the modules.
@@ -300,7 +300,7 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 
 ## Multiplayer
 
-Private rooms for up to eight on the closed city circuits, without traffic or contact. Each browser simulates its own car; the room sets track, seed, grid, clock and start, checks the positions it is told, and decides the finish order. **The game does not use it yet, and nothing hosts a room yet.**
+Private rooms for up to eight on the closed city circuits, without traffic or contact. Each browser simulates its own car; the room sets track, seed, grid, clock and start, checks the positions it is told, and decides the finish order. **The game does not use it yet, and the server is not deployed yet.**
 
 - Plain TypeScript without DOM, three.js or host code. The room has no timers and no clock: every call gets `now`, so tests run whole races in simulated time (`tests/net/`).
 - Control messages are JSON, checked on both sides (`src/net/protocol.ts`). A car is 34 bytes, passed on with the sender's slot (`state.ts`). A change to either raises `PROTOCOL_VERSION` or `STATE_VERSION`.
@@ -311,13 +311,22 @@ Private rooms for up to eight on the closed city circuits, without traffic or co
 
 - calls `connect`, `message`, `disconnect` and `alarm` with its clock in ms, sends `output.send`, then closes `output.close`;
 - after every message keeps the sender's `attachment(id)` with its socket, and stores `save()` when `output.changed` (never for a car state). A room that is `closed` is deleted from storage and thrown away;
-- sets the alarm to `output.deadline` when that differs from what `storage.getAlarm()` says, and leaves it when the deadline is null. After every `alarm()` it asks `getAlarm()` again: compared with a remembered value, an alarm that rang early would be lost;
+- sets the alarm to `output.deadline` when `storage.getAlarm()` says there is none or a later one, and leaves it otherwise: `alarm()` may come early. After every `alarm()` it asks `getAlarm()` again: compared with a remembered value, an alarm that rang early would be lost;
 - on waking passes the record and the attachments of **open** sockets only to the constructor, and closes sockets that have none;
 - hands `takeUsage()` to a daily budget, then keeps every attachment again and stores `save()`. `shutdown('limit', now)` ends a room when the budget is used up.
 
 Stored rows are limited per day, so the room changes its record and deadline only for real changes, and allows about 30 changes in the lobby a minute.
 
-**Whoever uses a `Session`** provides a `Transport`, calls `frame(own)` once per frame with `readCar()` of the player's car, and:
+**The server** (`server/`, Cloudflare, free plan):
+
+- The Worker `nsr-rooms` (`worker/`) hosts one `Room` per room code in a Durable Object, with WebSocket Hibernation. It has no public address. A code without a room stores nothing, not even an alarm.
+- A second object keeps the daily budget (`budget.ts`): it grants new rooms, and rooms report what they used every 100 units or so (about 2,000 messages) and on closing. Every row written counts as a unit too. Past 40,000 request units a day (UTC) no room opens, past 60,000 running rooms end with `limit`; 10 rooms at once, 300 a day. These, the allowed origins and the state rate are vars in `wrangler.jsonc`.
+- The website passes `/room/<code>` on to it (`pages/`, one Pages Function, bound in production only). `public/_routes.json` keeps every other path a static file, which costs nothing and works when the day's requests are used up.
+- It has its own dependencies and typecheck: after the game's `npm ci`, run `npm ci`, `npm run typecheck` and `npm run test:live` in `server/` (the last drives players against `wrangler dev` on this machine).
+
+**Whoever uses a `RoomLink`** (`src/net/link.ts`) creates or joins with it and uses its `session`, which is a new one after each return over a lost line; `problem` says why it is over (`UNREACHABLE` is the text for never having got in). The server's address is `ROOM_SERVER` in `socket.ts`; for development set `VITE_ROOM_SERVER=ws://127.0.0.1:8787/room/` and run `npm run dev` in `server/`.
+
+**Whoever uses a `Session`** (as given by a `RoomLink`) calls `frame(own)` once per frame with `readCar()` of the player's car, and:
 
 - loads track, weather, time and the room's seed, puts the car on `track.gridSlot(session.me.grid)` and lets go when `startsIn` reaches 0;
 - allows no pause or rewind, and after a reload during a race puts the car at `session.you`, or the room takes it for a jump;
@@ -356,6 +365,7 @@ URL parameters:
 | `speed=150` | holds this speed in km/h, to compare stills |
 | `tune=1` | sliders for the driving and camera values |
 | `benchmark` | three fixed drives, measured (`src/benchmark/`), on a store of its own in place of `localStorage`; also works on the built game. `size=320x180`, `seconds=` and `warmup=` shorten it for testing, and the result says so |
+| `trial=scale75,msaa2,probe2` | cheaper ways of drawing on trial (`src/core/trials.ts`), off unless named; works on the built game. `benchmark=compare` measures them against the game as it is (`settle=` also shortens it) |
 | `hud=1`, `speed` or `0` | everything, km/h only, nothing |
 | `quality=low`, `medium`, `high` or `ultra` | preset |
 | `stage=0..6`, `wipe=0.5&wipeFrom=0` | development looks of the city, and a line between two of them; development builds only |

@@ -16,6 +16,7 @@ import { RoadSpace } from './core/space';
 import { StageMaterials, toStage } from './core/stages';
 import { loadTrack } from './core/tracks';
 import type { MapId } from './core/track';
+import { parseTrials } from './core/trials';
 import { lerpState, type FrameInfo, type GameContext, type WorldModule } from './core/types';
 import { WetnessField } from './core/wetness';
 import { createGame } from './game';
@@ -39,6 +40,7 @@ const params = benchmark ? { ...chosen, autodrive: true } : chosen;
 const rng = new Rng(params.seed);
 const wetness = new WetnessField(rng.fork('wetness'));
 const render = createRender(canvas, params, wetness);
+render.setTrials(parseTrials(location.search));
 const quality = QUALITY_PRESETS[params.quality];
 
 const track = loadTrack(params.track);
@@ -109,13 +111,16 @@ function drawFrame(): void {
   dirty = false;
 }
 
+/** Back to the first moment, as when the page had just loaded. */
+function restart(): void {
+  clock.reset();
+  lastFrameTime = 0;
+  game.reset(params.seed);
+}
+
 function stepTo(t: number): DebugState {
   frozen = true;
-  if (t < clock.time) {
-    clock.reset();
-    lastFrameTime = 0;
-    game.reset(params.seed);
-  }
+  if (t < clock.time) restart();
   clock.stepTo(t);
   drawFrame();
   return state();
@@ -217,5 +222,5 @@ else {
 await loading.step('Ready', 1);
 lastReal = performance.now();
 ready = true;
-if (benchmark) benchmark.run({ canvas, clock, drawFrame, game, render, uniforms: ctx.uniforms });
+if (benchmark) benchmark.run({ canvas, clock, drawFrame, restart, settings: ctx.settings, game, render, uniforms: ctx.uniforms });
 else requestAnimationFrame(loop);

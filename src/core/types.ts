@@ -26,6 +26,7 @@ import type { GraphicsSettings } from './settings';
 import type { RoadSpace } from './space';
 import type { Stage, StageMaterials } from './stages';
 import type { Track } from './track';
+import type { Trials } from './trials';
 import type { GameUi } from './ui';
 import type { VehicleConfig, VehicleModelId } from './vehicleConfig';
 import type { WetnessField } from './wetness';
@@ -462,6 +463,8 @@ export interface RenderModule {
   /** `pixelRatio` sets the drawing resolution outright, whatever the screen's scaling. */
   resize(width: number, height: number, pixelRatio?: number): void;
   render(frame: FrameInfo): void;
+  /** Switches the cheaper ways of drawing that are on trial. The next picture shows them. */
+  setTrials(trials: Trials): void;
   /** For the benchmark alone: tells `timer` about every pass from now on. Call after the first frame. */
   timePasses(timer: PassTimer): void;
   readonly stats: { drawCalls: number; triangles: number; textures: number; programs: number };
