@@ -1,10 +1,14 @@
 import { Vector4 } from 'three';
+import type { VehicleState } from '../core/types';
 import type { VehicleBoxes } from './vehicleBoxes';
 
 /** Vehicles whose lights fall on the road: the player and the nearest others. */
 export const LIT_VEHICLES = 6;
 /** Tail lamps as a share of full brake lights. */
 const TAIL = 0.07;
+
+/** The lamps of a wreck fail or stutter: too little to light the road, and its place is free for another car. */
+const isWreck = (state: VehicleState): boolean => 'wrecked' in state && state.wrecked === true;
 
 /** Headlight pools and the red glow behind each car, computed in the surface shaders. Real lights are too few for this. */
 export class VehicleLights {
@@ -21,7 +25,10 @@ export class VehicleLights {
     const { order } = this;
     order.length = 0;
     // Those just behind still matter: their beams reach past the player.
-    for (let i = 1; i < boxes.count; i++) if (boxes.states[i] && boxes.place[i]!.y - from.y < 30) order.push(i);
+    for (let i = 1; i < boxes.count; i++) {
+      const state = boxes.states[i];
+      if (state && !isWreck(state) && boxes.place[i]!.y - from.y < 30) order.push(i);
+    }
     const gap = (i: number) => Math.abs(boxes.place[i]!.y - from.y + 12);
     order.sort((a, b) => gap(a) - gap(b));
     // Tail lamps only tint the road; the brake lights are what one notices.

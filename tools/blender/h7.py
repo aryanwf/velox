@@ -1,4 +1,5 @@
-"""The #07: a mid-engined road car.  blender --background --factory-startup --python tools/blender/h7.py -- [--views chase,side] [--export]
+"""The Tessark 31: a wide, low road car with its engine behind the seats.
+blender --background --factory-startup --python tools/blender/h7.py -- [--views chase,side] [--export]
 
 The body is one subdivision surface cut into panels, so highlights run on across the gaps.
 """
@@ -16,6 +17,7 @@ from mathutils import Vector  # noqa: E402
 import carlib as c  # noqa: E402
 import road  # noqa: E402
 from carlib import G, box, cage, lathe, panel, prism, strip, tube  # noqa: E402
+from shell import Shell  # noqa: E402
 
 TAU = math.tau
 # Keep in step with PLAYER_SPECS.h7 in src/core/vehicleSpecs.ts.
@@ -30,38 +32,28 @@ FLOOR_Y = .13
 Z = [-2.26, -2.08, -1.80, -1.40, -1.00, -.65, -.15, .35, .75, 1.05, 1.30, 1.65, 2.02, 2.20]
 # One line per column, from the centre line out and down to the sill: x and y at each station.
 COLS = [
-    ([0] * 14,
-     [.560, .640, .712, .772, .812, .840, .860, .880, .892, .895, .890, .880, .870, .862]),
-    ([.26, .28, .30, .31, .31, .31, .31, .31, .30, .30, .30, .30, .30, .30],
-     [.560, .632, .698, .752, .795, .828, .850, .872, .888, .892, .888, .878, .868, .860]),
-    ([.42, .46, .49, .50, .52, .54, .55, .55, .55, .55, .55, .54, .53, .53],
-     [.555, .622, .682, .735, .772, .790, .805, .840, .868, .876, .874, .867, .858, .852]),
-    ([.50, .555, .59, .595, .60, .60, .60, .615, .63, .635, .635, .63, .625, .62],
-     [.565, .662, .770, .822, .800, .782, .795, .848, .905, .935, .940, .930, .905, .888]),
-    ([.66, .73, .775, .785, .775, .755, .752, .775, .805, .82, .825, .82, .808, .798],
-     [.572, .690, .812, .862, .828, .792, .806, .866, .935, .966, .970, .955, .925, .902]),
-    ([.79, .87, .925, .942, .922, .892, .888, .908, .938, .952, .957, .952, .938, .925],
-     [.560, .655, .752, .792, .770, .750, .768, .815, .868, .892, .898, .888, .872, .864]),
-    ([.835, .925, .972, .985, .952, .920, .908, .915, .958, .985, .996, .990, .976, .965],
-     [.470, .530, .600, .640, .610, .590, .590, .605, .650, .690, .710, .715, .725, .740]),
-    ([.845, .935, .975, .982, .962, .940, .935, .945, .968, .982, .990, .982, .966, .955],
-     [.330, .330, .340, .360, .330, .285, .280, .300, .350, .400, .450, .520, .590, .610]),
-    ([.80, .89, .935, .945, .935, .920, .915, .922, .942, .952, .957, .948, .935, .925],
-     [.190, .165, .158, .155, .150, .145, .145, .148, .155, .170, .230, .360, .495, .520]),
+    ([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+     [.56, .64, .712, .772, .812, .84, .86, .88, .886, .884, .876, .862, .838, .818]),
+    ([.26, .28, .3, .31, .31, .31, .31, .31, .3, .3, .29, .28, .27, .26],
+     [.56, .632, .698, .752, .795, .828, .85, .874, .882, .881, .874, .86, .836, .816]),
+    ([.42, .46, .49, .5, .52, .54, .55, .55, .55, .54, .53, .5, .47, .45],
+     [.555, .622, .682, .735, .772, .79, .805, .842, .866, .876, .876, .862, .836, .815]),
+    ([.5, .555, .59, .595, .6, .6, .6, .615, .63, .64, .64, .63, .61, .595],
+     [.565, .662, .77, .822, .8, .782, .795, .848, .89, .916, .92, .898, .857, .831]),
+    ([.66, .73, .775, .785, .775, .755, .752, .775, .805, .82, .825, .812, .782, .755],
+     [.572, .69, .812, .862, .828, .792, .806, .866, .91, .936, .938, .912, .866, .838]),
+    ([.79, .87, .925, .942, .922, .892, .888, .908, .938, .952, .957, .945, .912, .884],
+     [.56, .655, .752, .792, .77, .75, .768, .815, .85, .868, .87, .85, .815, .794]),
+    ([.835, .925, .972, .985, .952, .92, .908, .915, .958, .985, .996, .985, .955, .928],
+     [.47, .53, .6, .64, .61, .59, .59, .605, .64, .668, .685, .692, .694, .692]),
+    ([.845, .935, .975, .982, .962, .94, .935, .945, .968, .982, .99, .978, .95, .922],
+     [.33, .33, .34, .36, .33, .285, .28, .3, .345, .39, .42, .465, .505, .515]),
+    ([.8, .89, .935, .945, .935, .92, .915, .922, .942, .952, .957, .948, .926, .905],
+     [.19, .165, .158, .155, .15, .145, .145, .148, .155, .17, .22, .29, .355, .37]),
 ]
 
 
-def body_rows():
-    rows = []
-    for i, z in enumerate(Z):
-        row = []
-        for xs, ys in COLS:
-            x = xs[i]
-            back = {0: 0.30, 1: 0.20, 2: 0.06}.get(i, 0.0) * (x / 0.9) ** 2.2
-            tuck = {13: 0.10, 12: 0.04}.get(i, 0.0) * (x / 0.95) ** 3
-            row.append((x, ys[i], z + back - tuck))
-        rows.append(row)
-    return rows
+SHELL = Shell(Z, COLS, {0: .30, 1: .20, 2: .06, 12: -.05, 13: -.14}, edge=5, power=2.2)
 
 
 def at_z(table, z):
@@ -74,12 +66,10 @@ def at_z(table, z):
 
 
 def body_ids(i, j):
-    if 4 <= i <= 8 and j <= 1:
+    if 4 <= i <= 9 and j <= 1:
         return None  # cabin
-    if i >= 9 and j == 0:
-        return None  # engine bay
-    if i >= 9 and j == 1:
-        return "deck"
+    if i >= 10 and j <= 1:
+        return "cover"  # over the engine
     if i == 0 and j <= 1:
         return "nosecap"
     if i <= 3 and j <= 1:
@@ -90,13 +80,15 @@ def body_ids(i, j):
         return "door"
     if i == 7:
         return None if j == 5 else "quarter"
-    return "haunch" if j <= 4 else "flank"
+    if i >= 12 and j >= 5:
+        return "corner"
+    return "haunch"
 
 
 def build_body():
     panels, whole = cage(
-        body_rows(), body_ids,
-        crease_cols={1: lambda i: .8 if i < 4 else 0, 2: .95, 3: .88, 4: lambda i: .75 if i < 5 else .4, 5: lambda i: .98, 6: lambda i: .35, 7: .8, 8: 1},
+        SHELL.rows(), body_ids,
+        crease_cols={1: lambda i: .8 if i < 4 else 0, 2: .95, 3: .88, 4: lambda i: .75 if i < 5 else .4, 5: lambda i: .98 if i < 8 else .55, 6: lambda i: .35 if i < 8 else .7, 7: .8, 8: 1},
         crease_rows={8: lambda j: 0.25 if j > 2 else 0}, level=3)
     # The panels share one orientation; the hood shows whether it is the right one.
     panels["hood"].normal_update()
@@ -104,7 +96,7 @@ def build_body():
     # A dark skin just under the panels, seen through the gaps; open where the cabin is.
     if inside_out:
         bmesh.ops.reverse_faces(whole, faces=whole.faces)
-    bmesh.ops.delete(whole, geom=[f for f in whole.faces if abs(f.calc_center_median().x) < .56 and -1.02 < -f.calc_center_median().y < 1.08], context="FACES")
+    bmesh.ops.delete(whole, geom=[f for f in whole.faces if abs(f.calc_center_median().x) < .56 and -1.02 < -f.calc_center_median().y < 1.30], context="FACES")
     road.cut_arches(whole, ARCHES)
     whole.normal_update()
     for v in whole.verts:
@@ -118,15 +110,14 @@ def build_body():
     for name, bm in panels.items():
         if inside_out:
             bmesh.ops.reverse_faces(bm, faces=bm.faces)
-        if name in ("hood", "nosecap"):
+        if name in ("hood", "nosecap", "cover"):
             solid[name] = panel(name, bm, "primary", part="hood_stock" if name == "hood" else "body", gap=.003, edge=.004)
             continue
-        if name in ("fender", "haunch", "flank", "quarter", "door"):
+        if name in ("fender", "haunch", "corner", "quarter", "door"):
             road.cut_arches(bm, ARCHES)
         left, right = c.split_sides(bm)
-        grey = name in ("haunch", "flank")
-        solid[name + "_L"] = panel(name + "_L", left, "secondary" if grey else "primary", dents=0.005 if grey else 0.0015, seed=1, thick=.022)
-        solid[name + "_R"] = panel(name + "_R", right, "primary", dents=0.0015, seed=2, thick=.022)
+        solid[name + "_L"] = panel(name + "_L", left, "primary", dents=0.0008, seed=1, thick=.022)
+        solid[name + "_R"] = panel(name + "_R", right, "primary", dents=0.0008, seed=2, thick=.022)
     for side in (-1, 1):
         for y, z, r in ARCHES:
             road.arch_liner(f"liner{side}{z}", side, y, z, r - .004, .52, .925)
@@ -135,7 +126,7 @@ def build_body():
 
 # ---------- cabin ----------
 
-ROOF = [(-1.10, .800), (-1.01, .842), (-.28, 1.112), (-.18, 1.138), (.12, 1.168), (.44, 1.146), (.52, 1.124), (1.02, .945), (1.12, .905)]
+ROOF = [(-1.10, .800), (-1.01, .842), (-.28, 1.112), (-.18, 1.138), (.12, 1.168), (.42, 1.150), (.56, 1.120), (1.14, .952), (1.38, .858)]
 
 
 def roof_y(z):
@@ -146,12 +137,12 @@ def roof_y(z):
 
 
 def build_cabin():
-    x2 = [.575, .565, .452, .452, .458, .448, .442, .392, .385]
-    x3 = [.612, .605, .592, .592, .596, .590, .584, .480, .450]
-    x4 = [.625, .622, .628, .630, .636, .632, .626, .530, .490]
-    drop = [.010, .016, .036, .036, .036, .036, .036, .018, .008]
-    y3 = [.782, .790, .805, .808, .816, .838, .846, .874, .876]
-    y4 = [.752, .758, .770, .774, .786, .812, .820, .852, .860]
+    x2 = [.575, .565, .452, .452, .458, .454, .452, .476, .486]
+    x3 = [.612, .605, .592, .592, .598, .604, .606, .586, .560]
+    x4 = [.625, .622, .628, .630, .638, .640, .634, .604, .574]
+    drop = [.010, .016, .036, .036, .036, .036, .034, .022, .010]
+    y3 = [.782, .790, .805, .808, .820, .850, .866, .894, .872]
+    y4 = [.752, .758, .770, .774, .786, .814, .828, .856, .840]
     rows = []
     for i, (z, y) in enumerate(ROOF):
         wrap = .16 if i < 2 else .08 if i == 2 else .03 if i == 3 else 0
@@ -176,7 +167,7 @@ def build_cabin():
         if inside_out:
             bmesh.ops.reverse_faces(bm, faces=bm.faces)
         if name == "frame":
-            panel("frame", bm, "trim", gap=.0012, thick=.028)
+            panel("frame", bm, "primary", gap=.0008, thick=.028)
         elif name == "roof":
             # An inner skin, so the headlining shows from inside.
             lining = bm.copy()
@@ -184,7 +175,7 @@ def build_cabin():
                 v.co.z -= .026
             bmesh.ops.reverse_faces(lining, faces=lining.faces)
             c.new_object("lining", lining, "interior")
-            panel("roof", bm, "trim", gap=.002)
+            panel("roof", bm, "primary", gap=.0008)
         else:
             bmesh.ops.inset_region(bm, faces=bm.faces[:], thickness=.0016, use_boundary=True)
             bm.normal_update()
@@ -192,23 +183,12 @@ def build_cabin():
                 v.co -= v.normal * .005
             c.new_object(name, bm, "glass", part="glass")
     for side in (-1, 1):
-        roof_patch(side)
-
-    # Spine from the roof to the engine deck.
-    line = [(z, roof_y(z) + .004) for z in (-.24, -.10, .12, .40, .60, .90, 1.10)] + [(1.45, .905), (1.98, .885)]
-    rows = []
-    for z, y in line:
-        w = .040 + .014 * min(1, max(0, (z - .2) / .8))
-        rows.append([(0, y + .024, z), (w * .75, y + .022, z), (w, y + .008, z), (w * 1.08, y - .04, z)])
-    panels, _ = cage(rows, lambda i, j: "spine", crease_cols={1: .8, 2: .6}, level=2)
-    c.flip_to(panels["spine"], (0, 1, 0))
-    panel("spine", panels["spine"], "trim", gap=0, thick=.02)
-    slope = math.atan2(roof_y(.56) - roof_y(.90), .34)
-    for k in range(6):
-        z = .60 + k * .034
-        box(f"led{k}", (.034, .012, .015), (0, roof_y(z) + .029, z), "tail", rot=(slope, 0, 0), edge=.002, segments=1)
-    box("ledbed", (.054, .008, .235), (0, roof_y(.685) + .0255, .685), "rubber", rot=(slope, 0, 0), edge=.002)
-    prism("fin", [(-.005, 0), (.005, 0), (.003, .055), (-.003, .055)], .09, (0, 1.150, -.10), "trim", rot=(-.12, 0, 0), edge=.002)
+        # Seal along the side glass, and a thin bright line at its foot.
+        strip(f"seal{side}", [(side * (x + .006), y + .004, z) for x, y, z in ((.598, .808, -.62), (.594, .808, -.25), (.597, .818, .10), (.603, .846, .38))], (0, 1, 0), .010, "trim", depth=.007, depth_dir=(side, 0, 0))
+    # Behind the glass: a shelf, and the engine's plenum under it.
+    box("shelf", (1.02, .02, .60), (0, .800, 1.02), "interior", edge=.004)
+    for side in (-1, 1):
+        box(f"plenum{side}", (.15, .050, .40), (side * .13, .835, 1.02), "steel", edge=.020, segments=4)
     # Wipers and the scuttle they sit on.
     strip("scuttle", [(x, .806 - .02 * (x / .5) ** 2, -1.075 + .13 * (x / .56) ** 2) for x in (-.46, -.32, -.16, 0, .16, .32, .46)], (0, .3, 1), .07, "rubber", depth=.012, depth_dir=(0, 1, 0))
     for x0, x1 in ((-.42, .02), (.06, .46)):
@@ -216,239 +196,143 @@ def build_cabin():
         tube(f"wiper{x0}", pts, .005, "rubber", sides=6)
 
 
-def roof_patch(side):
-    """Yellow L on the roof, laid on the curved surface."""
-    roof = bpy.data.objects["roof"]
-    def on(x, z):
-        hit = c.surface_hit(roof, x, z)
-        p = hit[0] + hit[1] * 0.0028 if hit else G(x, 1.16, z)
-        return p
-    for name, (xa, xb, za, zb) in {"a": (.060, .385, .26, .42), "b": (.200, .385, .02, .26)}.items():
-        bm = bmesh.new()
-        nx, nz = 6, 5
-        grid = [[bm.verts.new(on(side * (xa + (xb - xa) * i / nx), za + (zb - za) * j / nz)) for j in range(nz + 1)] for i in range(nx + 1)]
-        for i in range(nx):
-            for j in range(nz):
-                bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]))
-        c.flip_to(bm, (0, 1, 0))
-        c.new_object(f"roofpatch_{name}{side}", bm, "primary")
+# ---------- engine cover ----------
 
-
-# ---------- engine deck ----------
-
-def build_deck(solid):
-    deck_y = lambda z: at_z(COLS[1][1], z)  # noqa: E731
-    box("bayfloor", (.60, .02, 1.06), (0, .76, 1.62), "rubber", rot=(.03, 0, 0), edge=0)
-    # The engine: block, cam covers, plenum and runners below the slats.
-    box("block", (.34, .12, .62), (0, .80, 1.52), "metal", edge=.02)
+def build_cover(solid):
+    """A closed, painted cover with two rows of outlets that fan out towards the tail."""
+    cover = solid["cover"]
     for side in (-1, 1):
-        box(f"camcover{side}", (.105, .05, .60), (side * .135, .853, 1.52), "caliper", rot=(0, 0, side * -.35), edge=.014, segments=3)
         for k in range(5):
-            tube(f"runner{side}{k}", [(side * .035, .865, 1.28 + k * .12), (side * .09, .885, 1.28 + k * .12), (side * .17, .845, 1.28 + k * .12)], .015, "steel", sides=8)
-        rail = [(side * .286, deck_y(z) + .022, z) for z in (1.10, 1.35, 1.70, 2.12)]
-        strip(f"rail{side}", rail, (1, 0, 0), .036, "trim", depth=-.10, depth_dir=(0, 1, 0))
-        for k in range(12):
-            z = 1.17 + k * .078
-            box(f"slat{side}{k}", (.205, .007, .044), (side * .165, deck_y(z) + .012, z), "trim", rot=(-.42, 0, 0), edge=.0025, segments=1)
-        prism(f"wedge{side}", [(side * .42, .86), (side * .53, .86), (side * .52, .915), (side * .45, .945)], .20, (0, 0, .88), "primary", edge=.006)
-
-    def lay(x, z):
-        hit = c.surface_hit(solid["deck_R" if x > 0 else "deck_L"], x, z)
-        return hit[0].z if hit else .88
-    # Right strip: hatch, fuel cap, hatch.
-    box("hatchA", (.115, .008, .035), (.42, lay(.42, 1.18) + .002, 1.18), "rubber", edge=.003)
-    box("hatchB", (.105, .010, .12), (.42, lay(.42, 1.86) + .002, 1.86), "rubber", edge=.008)
-    y = lay(.42, 1.40)
-    lathe("filler", [(.066, -.01), (.066, .006), (.058, .012), (.050, .012), (.047, .006), (.036, .006), (.034, .014), (.0, .015)], (.42, y, 1.40), "steel", segments=28)
-    box("fillerbar", (.078, .014, .014), (.42, y + .017, 1.40), "trim", rot=(0, .5, 0), edge=.004)
-    # Left strip: antenna and the cable bundle.
-    y = lay(-.42, 1.78)
-    lathe("antbase", [(.040, -.01), (.040, .008), (.026, .016), (.022, .045), (.010, .06), (.0, .062)], (-.42, y, 1.80), "rubber", segments=20)
-    tube("ant1", [(-.42, y + .05, 1.80), (-.43, y + .24, 1.75), (-.45, y + .46, 1.68)], .0038, "trim", sides=6)
-    y = lay(-.42, 1.35)
-    path = [(-.70, .985, 1.36), (-.62, .985, 1.41), (-.55, .955, 1.46), (-.47, y + .045, 1.47), (-.41, y + .050, 1.39), (-.385, y + .050, 1.27), (-.35, y + .055, 1.17), (-.27, y + .035, 1.13)]
-    for k, (dx, dy, zone) in enumerate(((0, 0, "copper"), (.016, .006, "rubber"), (-.014, .008, "rubber"), (.004, .017, "copper"))):
-        tube(f"cable{k}", [(p[0] + dx * (1 if n % 2 else .7), p[1] + dy, p[2] + dx) for n, p in enumerate(path)], .0085, zone, sides=8, resolution=5)
-    for p, r in ((path[2], 0), (path[4], .9), (path[5], 1.2)):
-        box(f"clip{p[2]}", (.062, .048, .022), p, "trim", rot=(0, r, 0), edge=.008)
-    box("plug", (.085, .040, .07), (-.722, .978, 1.345), "trim", rot=(0, -.35, .15), edge=.01)
+            z = 1.47 + k * .088
+            a, b = .085 + k * .012, .400 - k * .010
+            points = []
+            for n in range(9):
+                x = a + (b - a) * n / 8
+                hit = c.surface_hit(cover, side * x, z + .050 * (n / 8) ** 1.5)
+                if hit:
+                    points.append((side * x, hit[0].z, z + .050 * (n / 8) ** 1.5))
+            if len(points) > 3:
+                strip(f"outletbed{side}{k}", [(x, y + .0006, q) for x, y, q in points], (0, 0, 1), .050, "rubber", depth=.0015, depth_dir=(0, 1, 0))
+                strip(f"outlet{side}{k}", [(x, y + .004, q - .010) for x, y, q in points], (0, .18, 1), .036, "primary", depth=.006, depth_dir=(0, 1, 0))
+    # Flush filler flap on the right haunch.
+    hit = c.surface_hit(solid["haunch_R"], .72, 1.02)
+    if hit:
+        point, normal = hit
+        roll, pitch = math.atan2(normal.x, normal.z), math.atan2(-normal.y, normal.z)
+        lathe("flapgap", [(.062, 0), (.062, .0012), (.057, .0012), (.057, 0)], (.72, point.z, 1.02), "rubber", segments=40, rot=(-pitch, 0, -roll))
 
 
-# ---------- tail ----------
-
-TX = [0, .18, .36, .52, .60, .67, .87, .935, .968]
-TZ = [2.300, 2.300, 2.297, 2.287, 2.275, 2.262, 2.222, 2.175, 2.08]
-LIP_TOP = [.857, .857, .857, .852, .868, .900, .908, .895, .872]
-LIP_LOW = [.814, .814, .816, .820, .845, .874, .884, .872, .85]
-BAND_LOW = [.668, .668, .668, .670, .694, .744, .758, .752, .745]
-FRAME_LOW = [.640, .640, .640, .642, .660, .712, .722, .716, .712]
-VENT_LOW = [.600, .600, .600, .600, .606, .640, .655, .650, .652]
-SKIRT = [.520, .520, .518, .510, .505, .515, .530, .530, .530]
-
+# ---------- tail: a painted panel with a hook of light in each corner ----------
 
 def tail_z(x):
-    """How far back the tail is at a distance from the centre line."""
-    x = abs(x)
-    for a in range(len(TX) - 1):
-        if x <= TX[a + 1]:
-            t = (x - TX[a]) / (TX[a + 1] - TX[a])
-            return TZ[a] + (TZ[a + 1] - TZ[a]) * t
-    return TZ[-1]
+    return SHELL.end_z(1, x)
 
 
-def interp(table, x):
-    x = abs(x)
-    for a in range(len(TX) - 1):
-        if x <= TX[a + 1]:
-            t = (x - TX[a]) / (TX[a + 1] - TX[a])
-            return table[a] + (table[a + 1] - table[a]) * t
-    return table[-1]
+def tail_y(x, y):
+    """Heights above .60 follow the upper edge of the body."""
+    return y if y <= .60 else .60 + (y - .60) * (SHELL.end_height(1, x) - .60) / .218
 
 
-def build_tail():
-    def row(ys, dz):
-        return [(x, y, z + dz) for x, y, z in zip(TX, ys, TZ)]
+def tail_reach(y):
+    if y > .60:
+        return .926
+    return SHELL.side_x(y, 2.20) - .001 if y > .375 else .904 - (.375 - y) * .85
 
-    # Yellow lip above the light band.
-    lip = [row([y + .004 for y in LIP_TOP], -.09), row([y + .004 for y in LIP_TOP], -.035), row([y - .012 for y in LIP_TOP], .004), row(LIP_LOW, .0), row([y - .004 for y in LIP_LOW], -.05)]
-    panels, _ = cage(lip, lambda i, j: "lipC" if j < 3 else "lipS", crease_cols={3: .8, 5: .7}, crease_rows={2: .6, 3: .85}, level=2)
-    c.flip_to(panels["lipC"], (0, .4, 1))
-    panel("lipC", panels["lipC"], "primary", edge=.003)
-    left, right = c.split_sides(panels["lipS"])
-    for bm, zone, n in ((left, "secondary", "L"), (right, "primary", "R")):
-        c.flip_to(bm, (0, .4, 1))
-        panel("lipS" + n, bm, zone, edge=.003)
 
-    # Recessed black band that carries the lights.
-    band = [row([y - .001 for y in LIP_LOW], -.052), row([y - .006 for y in LIP_LOW], -.050), row([(a + b) / 2 for a, b in zip(LIP_LOW, BAND_LOW)], -.046), row([y + .006 for y in BAND_LOW], -.040), row([y + .001 for y in BAND_LOW], -.006)]
-    panels, _ = cage(band, lambda i, j: "band", crease_cols={3: .6, 5: .6}, crease_rows={1: .5, 3: .8}, level=2)
-    c.flip_to(panels["band"], (0, 0, 1))
-    panel("band", panels["band"], "accent", gap=0, thick=.01, edge=.002)
-
-    # Yellow bumper with a vent opening in each corner.
-    low = [row(BAND_LOW, -.012), row([y - .008 for y in BAND_LOW], .006), row(FRAME_LOW, .012), row(VENT_LOW, .014), row([y + .008 for y in SKIRT], .004), row(SKIRT, -.03)]
+def build_tail(part):
+    shares = (0, .25, .47, .80, .945, 1)
+    rows = ((.818, 0), (.806, .012), (.752, .026), (.690, .036), (.600, .052), (.535, .066), (.512, .052), (.345, .046), (.322, .062), (.225, .015))
+    grid = []
+    for y, out in rows:
+        row = []
+        for share in shares:
+            x = share * tail_reach(y)
+            row.append((x, tail_y(x, y), tail_z(x) + out * (1 - share ** 5)))
+        grid.append(row)
 
     def ids(i, j):
-        if j == 5 and i == 2:
-            return None
-        return "bumperC" if j < 3 else "bumperS"
-    panels, _ = cage(low, ids, crease_cols={3: .8, 4: .5, 5: .85, 6: .85}, crease_rows={1: .7, 2: .75, 3: .75, 4: .6}, level=2)
-    for n, bm in panels.items():
-        c.flip_to(bm, (0, 0, 1))
-        panel(n, bm, "primary", gap=.003 if n == "bumperC" else .0035, thick=.022)
+        if i == 2 and j in (2, 3):
+            return "lens"  # upper arm of the lamp
+        if i in (3, 4) and j == 3:
+            return "lens"  # the arm that turns down
+        if i == 6 and j <= 3:
+            return None  # open grille
+        if i >= 8:
+            return "lower"
+        return "lid" if i <= 1 else "shell"
+    panels, _ = cage(grid, ids, crease_rows={1: .5, 2: .85, 3: .85, 5: .6, 6: .85, 7: .85, 8: .8}, crease_cols={2: lambda i: .8 if i < 4 else .3, 3: lambda i: .85 if i < 6 else .3, 4: .85}, level=2)
+    # A clear cover over both arms, flush with the metal around it.
+    lens = panels["lens"]
+    c.flip_to(lens, (0, 0, 1))
+    bmesh.ops.inset_region(lens, faces=lens.faces[:], thickness=.0015, use_boundary=True)
+    c.new_object("taillens", lens, "mirror", part="glass")
+    for key, zone, where in (("lid", "primary", "body"), ("shell", "primary", part), ("lower", "trim", part)):
+        c.flip_to(panels[key], (0, 0, 1))
+        panel("tail" + key, panels[key], zone, where, gap=.0010, thick=.045, edge=.003)
+
+    wide = [k * .84 / 14 for k in range(-14, 15)]
+    strip("grillebed", [(x, .428, tail_z(x) - .045) for x in wide], (0, 1, 0), .22, "rubber", part, depth=.010, depth_dir=(0, 0, 1))
+    for k in range(5):
+        reach = .945 * tail_reach(.365 + k * .032) + .012
+        strip(f"grillebar{k}", [(x * reach / .84, .365 + k * .032, tail_z(x * reach / .84) + .010) for x in wide], (0, 1, 0), .008, "trim", part, depth=.022, depth_dir=(0, 0, 1))
     for side in (-1, 1):
-        zc, yc = tail_z(.77) - .03, .683
-        turn = side * .21
-        box(f"ventbox{side}", (.23, .085, .03), (side * .77, yc, zc - .035), "rubber", rot=(0, turn, side * .05), edge=0)
-        for k in range(4):
-            box(f"ventslat{side}{k}", (.205, .006, .034), (side * .77, yc - .026 + k * .0175, zc + .012), "trim", rot=(.35, turn, side * .05), edge=.002, segments=1)
-    # Centre slot in the bumper.
-    box("slot", (.32, .046, .02), (0, .603, 2.306), "rubber", edge=.006)
-    for k in range(3):
-        box(f"slotbar{k}", (.30, .005, .012), (0, .590 + k * .013, 2.313), "metal", edge=.0015, segments=1)
-
-    # Light bar: one line that climbs to the lamps.
-    xs = [k * .02 for k in range(27)] + [.56, .60, .64, .67]
-    line = [(x, interp(LIP_LOW, x) - .018, tail_z(x) - .046) for x in xs]
-    whole = [(-x, y, z) for x, y, z in reversed(line[1:])] + line
-    strip("lightbar", whole, (0, 1, 0), .021, "tail", depth=.016)
-    strip("lightbar_bed", [(x, y - .003, z - .002) for x, y, z in whole], (0, 1, 0), .034, "rubber", depth=.010)
-    for side in (-1, 1):
-        for k in range(18):
-            x = .115 + k * .0232
-            box(f"tick{side}{k}", (.0095, .064, .012), (side * x, .738, tail_z(x) - .036), "tail", rot=(0, 0, side * .06), edge=.0015, segments=1)
-        box(f"tickbed{side}", (.430, .076, .010), (side * .312, .738, 2.250), "rubber", rot=(0, side * .02, 0), edge=.003)
-        lamp(side)
-    # Maker's badge: a broken ring.
-    lathe("badge", [(.022, 0), (.022, .008), (.016, .010), (.016, 0)], (0, .745, 2.254), "steel", axis="z", segments=24, start=.7, sweep=5.2)
-    box("badgebar", (.03, .006, .008), (.004, .745, 2.258), "steel", rot=(0, 0, .35), edge=.001, segments=1)
-
-
-def lamp(side):
-    """Recessed rounded rectangle: glowing outline, three bars inside, smoked cover."""
-    x0, x1 = .660, .896
-    turn = side * .20
-
-    def at(x, y, dz=0.0):
-        return (side * x, y, tail_z(x) - .040 + dz)
-    mid = (x0 + x1) / 2
-    lean = .13
-    def outline(inset):
-        a, b = x0 + inset, x1 - inset
-        t, u = .868 - inset, .778 + inset
-        r = .009
-        pts = []
-        for cx, cy, q in ((b - r, t - r, 0), (b - r, u + r, 1), (a + r, u + r, 2), (a + r, t - r, 3)):
-            for n in range(5):
-                h = (q + n / 4) * TAU / 4
-                pts.append((cx + r * math.sin(h), cy + r * math.cos(h)))
-        return [(x, y + (x - mid) * lean) for x, y in pts]
-    loop = outline(0)
-    pts = [at(x, y) for x, y in loop + loop[:1]]
-    tube(f"lampring{side}", pts, .0085, "tail", sides=8, smooth_curve=False)
-    inner = outline(.022)
-    tube(f"lampring2{side}", [at(x, y, -.004) for x, y in inner + inner[:1]], .0028, "tail", sides=6, smooth_curve=False)
-    box(f"lampbed{side}", (.232, .105, .012), (side * mid, .823, tail_z(mid) - .050), "rubber", rot=(0, turn, side * lean), edge=.004)
-    for k in range(3):
-        x = x0 + .052 + k * .054
-        for n in range(2):
-            box(f"lampbar{side}{k}{n}", (.040, .0085, .014), at(x, .831 - n * .018 + (x - mid) * lean, .002), "amber" if k == 2 else "tail", rot=(0, turn, side * lean), edge=.002, segments=1)
-    box(f"marker{side}", (.012, .020, .030), (side * .962, .735, 2.13), "tail", rot=(0, side * .5, 0), edge=.003)
-
-
-def build_rear(part):
-    """Everything below the painted bumper: black valance, twin pipes, plate, strakes."""
-    xs = [0, .20, .38, .48, .54, .565]
-    rows = []
-    for ys, dz in ((lambda x: interp(SKIRT, x) + .012, -.035), (lambda x: interp(SKIRT, x) - .004, -.012), (lambda x: .30 + .02 * (x / .8) ** 2, -.045), (lambda x: .215, -.02), (lambda x: .195, -.10)):
-        rows.append([(x, ys(x), tail_z(x) + dz) for x in xs])
-    panels, _ = cage(rows, lambda i, j: "valance", crease_cols={3: .5}, crease_rows={1: .6, 3: .85}, level=2)
-    c.flip_to(panels["valance"], (0, 0, 1))
-    panel("valance", panels["valance"], "trim", part, gap=0, thick=.02)
-    for side in (-1, 1):
-        road.tailpipe(f"pipe{side}", side * .31, .375, 2.315, .062, part)
-        lathe(f"pipesurround{side}", [(.082, -.10), (.082, -.006), (.074, .002), (.068, -.004), (.068, -.10)], (side * .31, .375, 2.292), "accent", part, axis="z", segments=40)
-        box(f"reflector{side}", (.11, .022, .010), (side * .47, .375, tail_z(.47) - .034), "tail", part, rot=(0, side * .18, 0), edge=.003)
-        box(f"reverse{side}", (.075, .020, .010), (side * .47, .345, tail_z(.47) - .036), "reverse", part, rot=(0, side * .18, 0), edge=.003)
-    # Diffuser ramp with strakes.
-    rows = [[(x, y, z) for x in (0, .20, .40, .565)] for y, z in ((.120, 1.62), (.128, 1.85), (.170, 2.10), (.215, 2.27))]
-    panels, _ = cage(rows, lambda i, j: "ramp", level=2)
+        def at(x, y, dz=0.0):
+            return (side * x, tail_y(x, y), tail_z(x) + dz)
+        arm = [.455 + k * .038 for k in range(11)]
+        strip(f"lampbed{side}", [at(x, .721, -.020) for x in arm], (0, 1, 0), .100, "rubber", depth=.010, depth_dir=(0, 0, 1))
+        box(f"lampbed2{side}", (.15, .22, .010), at(.800, .615, -.022), "rubber", rot=(0, side * .32, 0), edge=0)
+        # One continuous lens: along the top, round the corner, down. Thick at the outside, thin towards the middle.
+        path = [(.462, .722), (.54, .722), (.62, .722), (.70, .722), (.760, .721), (.793, .714), (.806, .696), (.808, .660), (.806, .610), (.802, .556)]
+        for name, zone, lift, wide_ in (("glass", "tail", .006, 1.0), ("core", "rubber", .026, .22)):
+            rows_ = []
+            for n, (x, y) in enumerate(path):
+                (xa, ya), (xb, yb) = path[max(0, n - 1)], path[min(len(path) - 1, n + 1)]
+                dx, dy = xb - xa, yb - ya
+                d = math.hypot(dx, dy)
+                w = (.010 + .012 * min(1, n / 6)) * wide_
+                nx, ny = -dy / d * w, dx / d * w
+                rows_.append([at(x + nx, y + ny, lift - .024), at(x + nx, y + ny, lift), at(x - nx, y - ny, lift), at(x - nx, y - ny, lift - .024)])
+            panels, _ = cage(rows_, lambda i, j: "lens", crease_cols={0: 1, 1: .8, 2: .8, 3: 1}, level=2, mirror=False)
+            c.flip_to(panels["lens"], (0, 0, 1))
+            c.new_object(f"lamp{name}{side}", panels["lens"], zone)
+        for k in range(3):
+            x = .700 + k * .030
+            box(f"amber{side}{k}", (.018, .022, .010), at(x, .688, -.004), "amber", rot=(0, side * .22, 0), edge=.003, segments=2)
+        box(f"white{side}", (.075, .016, .010), at(.590, .688, -.004), "reverse", rot=(0, side * .16, 0), edge=.003, segments=2)
+        # One large pipe on each side, in the grille.
+        road.tailpipe(f"pipe{side}", side * .515, .428, tail_z(.515) + .086, .064, part, zone="mirror")
+        lathe(f"pipesurround{side}", [(.086, -.06), (.086, -.004), (.079, .004), (.071, -.004), (.071, -.06)], (side * .515, .428, tail_z(.515) + .036), "steel", part, axis="z", segments=40)
+        box(f"reflector{side}", (.110, .014, .008), (side * .64, .285, tail_z(.64) + .046), "tail", part, rot=(0, side * .18, 0), edge=.003)
+        # Outlet behind the rear wheel, in the corner of the bumper.
+        for k in range(3):
+            y = .600 - k * .040
+            hit = c.surface_hit(HELD_CORNER[side], 0, 2.085, down=(-side, 0, 0), start=(side * 1.4, y, 0))
+            if hit:
+                box(f"cornerslot{side}{k}", (.010, .018, .085), (side * (abs(hit[0].x) - .003), y, 2.085), "rubber", rot=(0, side * .20, 0), edge=.004)
+    box("plateframe", (.36, .115, .012), (0, .428, tail_z(0) + .046), "metal", part, edge=.004)
+    box("plate", (.335, .092, .006), (0, .428, tail_z(0) + .054), "plate", part, edge=.002)
+    # Diffuser: a floor that rises between five blades.
+    rows_ = [[(x, y, z) for x in (0, .22, .43, .60)] for y, z in ((.120, 1.62), (.130, 1.84), (.172, 2.06), (.228, 2.215))]
+    panels, _ = cage(rows_, lambda i, j: "ramp", level=2)
     c.flip_to(panels["ramp"], (0, -1, 0))
-    panel("ramp", panels["ramp"], "accent", part, gap=0, thick=.012, edge=.004)
-    for x in (-.55, -.39, -.24, -.08, .08, .24, .39, .55):
-        bm = bmesh.new()
-        outline = [(1.66, .122), (1.95, .140), (2.28, .218), (2.315, .205), (2.30, .118), (2.05, .092), (1.75, .100)]
-        a, b = ([bm.verts.new(G(x + dx, y, z)) for z, y in outline] for dx in (-.004, .004))
-        bm.faces.new(a)
-        bm.faces.new(b[::-1])
-        for k in range(len(outline)):
-            n = (k + 1) % len(outline)
-            bm.faces.new((a[k], a[n], b[n], b[k]))
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        c.bevel(c.new_object(f"strake{x}", bm, "accent", part, 30), .002)
-    # Plate, its lamp, rain light and tow eye.
-    box("plateframe", (.36, .115, .012), (0, .425, 2.288), "metal", edge=.004)
-    box("plate", (.335, .092, .006), (0, .425, 2.2955), "plate", edge=.002)
-    box("platelamp", (.12, .012, .02), (0, .490, 2.300), "trim", edge=.004)
-    box("rainlight", (.085, .032, .014), (0, .262, 2.292), "tail", part, edge=.004)
-    lathe("tow", [(.024 + .007 * math.cos(q * TAU / 8), .007 * math.sin(q * TAU / 8)) for q in range(9)], (.48, .262, 2.310), "caliper", part, axis="z", segments=20)
+    panel("ramp", panels["ramp"], "trim", part, gap=0, thick=.012, edge=.004)
+    for x in (-.50, -.25, 0, .25, .50):
+        prism(f"strake{x}", [(-.004, 0), (.004, 0), (.003, .085), (-.003, .085)], .40 - .10 * abs(x), (x, .140, 1.80 + .08 * abs(x)), "trim", part, edge=.002)
+
+
+HELD_CORNER = {}
 
 
 def build_wing(part):
-    xs = [0, .14, .28, .42, .52, .565, .585]
-    y0 = [.918, .918, .918, .917, .915, .912, .902]
-    zb = [2.225, 2.225, 2.222, 2.214, 2.200, 2.190, 2.180]
+    """The deck turns up into one wide, painted edge with a thin dark blade on top."""
     rows = []
-    for x, y, z in zip(xs, y0, zb):
-        chord = .175 if x < .5 else .13
-        rows.append([(x, y - .034, z - chord), (x, y + .004, z - chord * .85), (x, y + .008, z - chord * .4), (x, y + .012, z - .004), (x, y + .006, z + .002), (x, y - .036, z - .008), (x, y - .044, z - chord * .5), (x, y - .034, z - chord)])
-    panels, _ = cage(rows, lambda i, j: "wing", crease_cols={0: 1, 1: .85, 3: .9, 4: .9, 5: .8, 7: 1}, crease_rows={5: .5}, level=2)
-    bm = panels["wing"]
-    bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    c.new_object("wing", bm, "trim", part)
-    for side in (-1, 1):
-        lathe(f"wingcap{side}", [(0, -.018), (.022, -.016), (.028, 0), (.022, .016), (0, .018)], (side * .582, .888, 2.115), "rubber", part, segments=16)
+    for x, h in ((0, .062), (.28, .062), (.52, .058), (.70, .042), (.80, .020), (.84, .006)):
+        y, z = SHELL.end_height(1, x) - .003, tail_z(x)
+        rows.append([(x, y + .010, z - .330), (x, y + .006 + h * .30, z - .180), (x, y + h * .82, z - .045), (x, y + h, z + .016), (x, y + h * .84, z + .022), (x, y - .012, z - .004)])
+    panels, _ = cage(rows, lambda i, j: "lip", crease_cols={3: .85, 4: .8, 0: 1, 5: 1}, level=2)
+    c.flip_to(panels["lip"], (0, 1, 0))
+    panel("decklip", panels["lip"], "primary", part, gap=0, thick=.010, edge=.002)
+    strip("blade", [(x, SHELL.end_height(1, x) - .003 + h, tail_z(x) + .010) for x, h in ((-.60, .052), (-.44, .060), (-.22, .063), (0, .063), (.22, .063), (.44, .060), (.60, .052))], (0, .25, 1), .042, "trim", part, depth=.007, depth_dir=(0, 1, 0))
 
 
 # ---------- front ----------
@@ -479,7 +363,7 @@ def build_front(part):
     low = lambda x: .478 - .010 * (x / .8)  # noqa: E731
     # Lamp recess right under the hood edge.
     fascia("nose", (lambda x: edge_y(x) - .003, lambda x: edge_y(x) - .009, lambda x: (edge_y(x) + low(x)) / 2, lambda x: low(x) + .004, low),
-           (.014, .062, .078, .062, .004), lambda i, j: "band", "accent", "body", crease_rows={1: .8, 3: .8})
+           (.014, .062, .078, .062, .004), lambda i, j: "band", "trim", "body", crease_rows={1: .8, 3: .8})
     for side in (-1, 1):
         xs = [.40 + k * .030 for k in range(14)]
         strip(f"drl{side}", [(side * x, edge_y(x) - .014, fz(x) + .016) for x in xs], (0, 1, 0), .009, "head", depth=.012)
@@ -513,16 +397,16 @@ def build_front(part):
         turn = -side * .52
         box(f"duct{side}", (.27, .22, .03), (side * x, .315, fz(x) + .16), "rubber", part, rot=(0, turn, 0), edge=0)
         for k in range(3):
-            box(f"blade{side}{k}", (.012, .185, .075), (side * (.60 + k * .065), .315, fz(.60 + k * .065) + .01), "accent", part, rot=(0, -side * .25, side * .10), edge=.004)
+            box(f"blade{side}{k}", (.012, .185, .075), (side * (.60 + k * .065), .315, fz(.60 + k * .065) + .01), "trim", part, rot=(0, -side * .25, side * .10), edge=.004)
         lathe(f"fog{side}", [(.021, .012), (.021, -.006), (.013, -.011), (0, -.012)], (side * .635, .262, fz(.635) - .002), "head", part, axis="z", segments=18, rot=(0, turn, 0))
-        prism(f"canard{side}", [(0, 0), (side * .055, .008), (side * .050, .016), (0, .010)], .20, (side * .845, .300, -2.00), "accent", part, rot=(-.20, 0, 0), edge=.002)
+        prism(f"canard{side}", [(0, 0), (side * .055, .008), (side * .050, .016), (0, .010)], .20, (side * .845, .300, -2.00), "trim", part, rot=(-.20, 0, 0), edge=.002)
         for x in (.22, .46):
             tube(f"splitstay{side}{x}", [(side * x, .138, fz(x) - .085), (side * x * .97, .215, fz(x) - .045)], .0055, "steel", part, sides=8, smooth_curve=False)
     line = [(x * 1.06, fz(x) - .115) for x in FX] + [(.925, -1.84)]
     rows = [[(x, .128, z) for x, z in line], [(x * .97, .133, z + .10) for x, z in line], [(x * .92, .136, max(z + .34, -1.86)) for x, z in line]]
     panels, _ = cage(rows, lambda i, j: "splitter", level=2)
     c.flip_to(panels["splitter"], (0, 1, 0))
-    panel("splitter", panels["splitter"], "accent", part, gap=0, thick=.018, edge=.005)
+    panel("splitter", panels["splitter"], "trim", part, gap=0, thick=.018, edge=.005)
 
 
 # ---------- sides, vents, underbody ----------
@@ -549,7 +433,7 @@ def build_details(solid):
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
         bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        c.new_object(f"mirror{side}", bm, "accent")
+        c.new_object(f"mirror{side}", bm, "trim")
         box(f"mirrorglass{side}", (.170, .070, .004), (side * .936, .895, -.652), "mirror", rot=(0, side * -.10, 0), edge=.001, segments=1)
         box(f"mirrorlamp{side}", (.075, .007, .010), (side * .99, .895, -.805), "amber", rot=(0, side * -.45, 0), edge=.002, segments=1)
         # Sill.
@@ -558,8 +442,10 @@ def build_details(solid):
             rows.append([(side * (x - .04), .205, z), (side * (x + .006), .200, z), (side * (x + .034), .160, z), (side * (x + .030), .130, z), (side * (x - .10), .122, z)])
         panels, _ = cage(rows, lambda i, j: "sill", crease_cols={1: .7, 2: .85, 3: .85}, level=2, mirror=False)
         c.flip_to(panels["sill"], (side, .3, 0))
-        panel(f"sill{side}", panels["sill"], "accent", "sideSkirts_stock", gap=0, thick=.01)
-        box(f"sidemark{side}", (.010, .014, .10), (side * .978, .600, -1.90), "amber", rot=(0, side * .10, 0), edge=.003)
+        panel(f"sill{side}", panels["sill"], "trim", "sideSkirts_stock", gap=0, thick=.01)
+        hit = c.surface_hit(solid["fender_" + tag], 0, -1.84, down=(-side, 0, 0), start=(side * 1.4, .600, 0))
+        if hit:
+            box(f"sidemark{side}", (.008, .014, .090), (side * (abs(hit[0].x) + .001), .600, -1.84), "amber", rot=(0, side * -.20, 0), edge=.003)
 
     hood = solid["hood"]
     for side in (-1, 1):
@@ -576,21 +462,6 @@ def build_details(solid):
     for side in (-1, 1):
         for a in (FRONT, REAR):
             box(f"inner{side}{a['z']}", (.03, .55, .80), (side * .505, .45, a["z"]), "rubber", edge=0)
-
-    # Rivets on the replacement haunch and along the joints that are bolted.
-    spots = []
-
-    def add(target, points):
-        for x, z in points:
-            hit = c.surface_hit(target, x, z)
-            if hit and hit[1].z > .1:
-                spots.append(hit)
-    for side, tag in ((-1, "L"), (1, "R")):
-        add(solid["haunch_" + tag], [(side * .60, z) for z in (.84, 1.0, 1.18, 1.36, 1.54, 1.72, 1.90, 2.08)])
-        add(solid["haunch_" + tag], [(side * x, .80) for x in (.66, .76, .86)] + [(side * x, 2.09) for x in (.67, .77, .87)])
-        add(solid["fender_" + tag], [(side * .565, z) for z in (-1.75, -1.5, -1.25, -1.0)])
-        add(solid["deck_" + tag], [(side * .325, z) for z in (1.10, 1.5, 1.98)] + [(side * .505, z) for z in (1.12, 1.55, 1.98)])
-    c.rivets("rivets", spots, radius=.006)
 
 
 def louvres(target, side, x, z, count, width, tag, part="body", sweep=0.0):
@@ -614,10 +485,10 @@ def build():
     road.cockpit(driver_x=-.30, dash_z=-.50, dash_y=.800, seat_z=.24, floor_y=FLOOR_Y + .02, half_width=.545, back_z=.72)
     road.steering_wheel((-.30, .765, -.335), -.36)
     road.mirror_inside(1.045, -.18)
-    build_deck(solid)
-    build_tail()
+    build_cover(solid)
+    HELD_CORNER.update({-1: solid["corner_L"], 1: solid["corner_R"]})
+    build_tail("rearBumper_stock")
     build_wing("spoiler_stock")
-    build_rear("rearBumper_stock")
     build_front("frontBumper_stock")
     build_details(solid)
     road.wheel_set((FRONT["r"], FRONT["w"], .254, .190), (REAR["r"], REAR["w"], .267, .180))
