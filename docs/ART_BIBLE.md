@@ -8,7 +8,7 @@ What the city should look like in rain at night, its standard look. The snow sta
 
 ## 1. The picture in one paragraph
 
-A low chase camera follows the player's car down a one-way, three-lane street between tall buildings, at night, in rain. The frame is mostly near-black. The light sits in one place: a warm cream glow at the vanishing point, made by rows of street lamps and pale signs dissolving into haze. The wet road drags that light towards the viewer in broken vertical streaks. The player's car is the largest saturated object.
+**Cold air, warm rooms.** An old foundry port of copper and glass, at night, in rain. A low chase camera follows the player's car down a one-way, three-lane street between tall buildings. Outside, the light is cold: pearl-white street lamps in silver-blue haze under an indigo sky, brightest at the vanishing point. Warm light comes only from windows and shops, honey-coloured, low along both sides. Signs in five clear colours stand between the two. The wet road drags all of it towards the viewer in broken vertical streaks. Circles and arcs keep coming back: ring lamps, moon signals, round signs, arched windows and, over the Boulevard, the Orrery.
 
 ## 2. Camera
 
@@ -30,7 +30,8 @@ A low chase camera follows the player's car down a one-way, three-lane street be
 
 - Models are built by the scripts in `tools/blender/`. Paint, number and livery are in `src/core/vehicleConfig.ts`, and the lettering in `src/vehicles/heroDecals.ts`. All makers, names and plates are invented.
 - The car stays readable in the dark, as if a soft light sat above and behind it.
-- Its paint is the most saturated large area in the picture, clear against the dark road.
+- The main car, the Tessark 31, is off-white with a dark green band. It is the brightest large shape in the picture, clear against the dark road; its dark parts must still stand out from the asphalt.
+- Nothing beside it at road height is a large area of green, so the band stays its own.
 - Tail lamps and light bar are orange-red after the grade, `#DC5930` with a peak of `#FF8759`. Their reflection is a dim red smear on the road.
 - Wear is dirt in seams, chipped edges and light scratches. Worn paint is satin, not mirror gloss.
 
@@ -45,7 +46,7 @@ A low chase camera follows the player's car down a one-way, three-lane street be
 
 - Patches of standing water with soft, irregular outlines, not one uniform mirror. Roughly 60 to 75 % of the road reflects, with matte asphalt between.
 - Ripples break the mirror into **vertical columns of short horizontal glints**. Their width stays close to that of the light; close to the camera, ripples become visible rings.
-- Reflections are the main thing lighting the road. Unlit road is almost black: `#08090C` to `#161B1A`.
+- Reflections are the main thing lighting the road. Unlit road is a dark blue, almost black, but the kerb can always be seen.
 - Low mist lies on the road between about 30 m and 80 m and hides the join between road and haze.
 
 ## 5. Buildings
@@ -53,34 +54,53 @@ A low chase camera follows the player's car down a one-way, three-lane street be
 - **Continuous street walls** on both sides. The sky is a narrow slot.
 - **Two layers:** street-wall blocks of about 5 to 9 floors, then towers of 25 to 50 floors behind and at the end of the street.
 - **Setbacks:** a heavy cornice above the ground floor; towers step back behind the wall. The line of the fronts varies by only 1 to 2 m.
-- **Kinds of front:** masonry with punched windows, vertical fins or pilasters, a deep square grid, horizontal ribbon windows, and towers with small square windows.
+- **Kinds of front:** masonry with punched or arched windows, vertical fins or pilasters, a deep square grid, horizontal ribbon windows, and towers with small square windows.
 - **Detail:** vertical pipes, air conditioners, balconies with railings, ledges, streaked and stained walls. Cables sag across the street.
-- **Windows:** tall, often with mullions; lit ones show blinds, shelves or ceiling lights. Cream `#FAE4BE`, amber, a few cool blue-white.
+- **Windows:** tall, often with mullions; lit ones show blinds, shelves or ceiling lights. Honey `#F2B866`, some candle orange, very few cool ones.
 - **Lit share:** 15 to 25 % of the street wall, 10 to 20 % of the towers. Lit windows clump, and some towers have whole lit floors.
-- **Ground floor:** 4 to 5 m. Shop windows alternate with blank wall and shutters. Shops are warm and show goods, not a flat glow.
-- **Wall colour:** near-black green-brown, `#15100E`, to `#494930` where haze catches it.
+- **Ground floor:** 4 to 5 m. Shop windows alternate with blank wall and shutters. Shops are warm and show goods, not a flat glow. In half of the houses their windows are arched.
+- **Walls:** limewash, stone, slate, bone, oxblood and dark brick, sea green, blue plaster, all dark at night. Every third house has a ground floor of glazed tiles in sea green, oxblood or navy with a band of another colour.
+- **Metal** is copper: dark where it is handled, verdigris where it has aged.
 
 ## 6. Street furniture
 
 | Prop | Description | Spacing |
 |---|---|---|
-| Street lamp | dark tapered pole of 8 to 9 m, single arm over the road, flat horizontal bar lamp, cream-yellow | 25 to 30 m, both sides |
-| Bollards | knee-high posts with a small amber cap; they form a dotted line along both kerbs | 3 to 4 m |
-| Signal gantry | dark truss across the whole road, 6 to 7 m up, with three black boxes, each holding a mint-green glyph | 80 to 120 m |
-| Footbridge | heavy enclosed bridge between buildings, with one warm strip of light or lit windows | 200 to 300 m |
-| Cables | thin sagging lines, in groups | 20 to 40 m |
-| Lit panel | upright white box at pavement level | 30 to 50 m |
-| Cabinets, bins | small grey boxes against walls | occasional |
+| Street lamp | slim copper pole whose neck swings over the road in one curve and carries a flat ring of pearl light, 8.5 m up | 32 m, both sides |
+| Kerb posts | knee-high copper stems with a band of pearl light under a wide cap; they form a dotted line along both kerbs | 3.6 m |
+| Moon signals | shallow copper arch across the road with a disc over each lane: a cobalt ring, a bone half moon and a marigold full moon | about 130 m |
+| Footbridge | heavy enclosed bridge between buildings, with lit windows | about 250 m |
+| Cables | thin sagging lines, in groups | 16 m |
+| Poster column | round lit drum under a copper dome | 30 to 60 m |
+| Cabinets, bins, boxes | small, enamelled in navy or oxblood | occasional |
 
-The signal glyph is `#B1C6BB` in haze and about `#5FFFD0` up close.
+**The moons** stand for the lanes from left to right: slow, middle, fast. Shape alone or colour alone must be enough to tell them apart at 200 km/h.
+
+**The Orrery** stands over the Boulevard, 288 m after the start, in a square where the buildings step back:
+
+- Two copper rings, 50 m across, stand side by side like a gate. Inside them hang three tilted orbits with six coloured globes around a pearl one.
+- The globes move slowly and shine steadily. Nothing hangs lower than 9 m above the road.
+- No bridge or cable crosses the street between the start and the square.
+- On low quality it has fewer sides, and only the globes are mirrored in the road.
 
 ## 7. Signs
 
-- **Tall blade signs dominate:** height 4 to 6 times the width, sticking out from the wall at floors 2 to 5. Smaller lightboxes sit above shops.
+- **Blade signs dominate:** height 4 to 6 times the width, sticking out from the wall at floors 2 to 5. Smaller ones sit above shops.
+- **Outlines:** capsules, arches, strings of discs and pennants with a cut end, besides a few plain boards.
 - **Two builds:** a bright panel with dark glyphs, or a dark panel with a thin glowing frame and glowing glyphs.
-- **Glyphs** are our own script, drawn by `src/world/signs.ts`: simple strokes, hooks, circles and corners, often under an icon. No real brands and no real words.
-- **Share of colours:** white and cream 50 %, amber and yellow 20 %, red and coral 15 %, cyan and blue 15 %. No purple or magenta wash.
-- **Density:** 8 to 14 readable signs in view, merging into a continuous glow with distance.
+- **Glyphs** are our own script, drawn by `src/world/signs.ts`: letters of one or two bows, with dots. Blades often begin with the picture of a trade, such as a cogwheel, a bell, a key or a fish. No real brands and no real words.
+
+| Colour | In the picture | Share |
+|---|---|---|
+| Bone | `#F1E6D2` | 30 % |
+| Vermilion | `#F0503A` | 20 % |
+| Marigold | `#F5B32E` | 20 % |
+| Cobalt | `#4C7DF0` | 15 % |
+| Verdigris | `#6FD6C8` | 15 % |
+
+- Verdigris is paler and bluer than the band of the main car, and large signs in it hang above the ground floor.
+- No purple or magenta. Vermilion stays above the road, so that tail lamps are the only red on it.
+- **Density:** 8 to 14 readable signs in view.
 - Signs light the wall and haze near them: a large blue sign tints its whole front.
 
 ## 8. Traffic
