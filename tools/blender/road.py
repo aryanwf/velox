@@ -180,6 +180,10 @@ def rims(option, end, radius, width, rim, stock="paired"):
         rim_blank(part, rim, width, lip=.008)
         spokes(part, rim, width, 10, h * .46, w0=.030, w1=.020, thick=.026, dish=.4)
         hub(part, h * .46)
+    elif option == "stock" and stock == "star":  # seven blades that fork towards the edge
+        rim_blank(part, rim, width, lip=.007)
+        spokes(part, rim, width, 7, h * .50, twin=.044, w0=.026, w1=.015, thick=.030, dish=.2)
+        hub(part, h * .50, lugs=1)
     elif option == "stock":  # ten thin spokes in five pairs
         rim_blank(part, rim, width)
         spokes(part, rim, width, 5, h * .42, twin=.040, w0=.030, w1=.022)
