@@ -123,6 +123,10 @@ void main() {
 /** Seconds the shutter stays open, at rest and at full speed feel. 1/60 s at 180 degrees would be 0.008. */
 const SHUTTER = [0.003, 0.021] as const;
 
+/** `strength` is the player's setting for motion blur, 0..1. */
+export const shutterAt = ({ sim: { feel } }: FrameInfo, strength: number): number =>
+  strength * (SHUTTER[0] + (SHUTTER[1] - SHUTTER[0]) * feel.speed + 0.004 * feel.boost);
+
 export class MotionBlur {
   private readonly velocity = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType,
@@ -187,10 +191,10 @@ export class MotionBlur {
 
   /** Blurs `color` in place, with `spare` as working memory. */
   apply(scene: WebGLRenderTarget, color: WebGLRenderTarget, spare: WebGLRenderTarget, uvToWorld: Matrix4, frame: FrameInfo): void {
-    const { player, feel } = frame.sim;
+    const { player } = frame.sim;
     const strength = this.ctx.settings.motionBlur;
     if (strength <= 0 || Math.abs(player.speed) < 1) return;
-    const shutter = strength * (SHUTTER[0] + (SHUTTER[1] - SHUTTER[0]) * feel.speed + 0.004 * feel.boost);
+    const shutter = shutterAt(frame, strength);
     const u = this.velocityMaterial.uniforms as Record<string, { value: any }>;
     u['tDepth']!.value = scene.depthTexture;
     (u['uUvToWorld']!.value as Matrix4).copy(uvToWorld);
