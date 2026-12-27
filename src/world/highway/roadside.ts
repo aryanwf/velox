@@ -69,7 +69,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.66, 0.73), smoothstep(0.1,
 `;
 
 /** Floodlights at the foot of the bridge towers. */
-const TOWER_GLOW = 'totalEmissiveRadiance += hwAlbedo * vec3(1.0, 0.78, 0.5) * uHwLamps * 0.55 * exp(-max(vNsrStraight.y, 0.0) / 34.0) * smoothstep(-6.0, 4.0, vNsrStraight.y);';
+const TOWER_GLOW = 'totalEmissiveRadiance += hwAlbedo * vec3(1.0, 0.78, 0.5) * uHwLamps * 1.2 * exp(-max(vNsrStraight.y, 0.0) / 34.0) * smoothstep(-6.0, 4.0, vNsrStraight.y);';
 
 /** Light sources seen from afar: they never get smaller than about a pixel, only dimmer. */
 const glowExtension = (uniforms: HighwayUniforms): SurfaceExtension => ({
@@ -444,7 +444,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     const parapet = sheet(stations.map((s) => ({ s, line: outline.map(([off, y]) => ({ x: at(s, off), y, a: 0 })) })), 0);
     parapet.deleteAttribute('aRoad');
     props('bridge-parapet', VIEW.ahead, paint(parapet, CONCRETE), lining, [{ s: RIVER.from, x: 0 }], LAYER.DETAIL_NO_REFLECT, RIVER.to - RIVER.from);
-    props('valley', VIEW.ahead, valleyGeometry(track, c, side).translate(0, 0, 620), ground.land, [{ s: valleyPlace, x: 0 }], LAYER.GROUND, 700);
+    props('valley', VIEW.ahead, valleyGeometry(track, c, side, groundAt).translate(0, 0, 620), ground.land, [{ s: valleyPlace, x: 0 }], LAYER.GROUND, 700);
   }
 
   // The tunnel: a hill over the road, a concrete face at each end, and two tubes.

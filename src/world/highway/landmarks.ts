@@ -4,6 +4,7 @@ import type { Track } from '../../core/track';
 import { f } from './num';
 import { sheet } from './ramps';
 import type { CrossSection } from './section';
+import { groundHeight, type GroundAt } from './terrain';
 
 /** Both lie on straights of the Varnmoor Ring, within the ten kilometres of the sprint. */
 export const RIVER = { from: 5010, to: 5610, depth: 34, half: 95 } as const;
@@ -169,14 +170,19 @@ export function bridgeTower(track: Track, c: CrossSection): { readonly tower: Bu
 }
 
 /** The valley beyond the ground that follows the road, on one side: ice between two banks, out to a kilometre. */
-export function valleyGeometry(track: Track, c: CrossSection, side: -1 | 1): BufferGeometry {
-  const start = (side > 0 ? track.edge(RIVER_MIDDLE, 1) : -c.farEdge) + 170;
+export function valleyGeometry(track: Track, c: CrossSection, side: -1 | 1, groundAt: GroundAt): BufferGeometry {
+  // It begins under the last strip of the ground beside the road, which ends 200 m from the centre line at most.
+  const start = 176;
+  const edge = side > 0 ? track.edge(RIVER_MIDDLE, 1) : -c.farEdge;
+  const level = track.sample(RIVER_MIDDLE).height;
   const rows = [];
   for (let along = -620; along <= 620; along += 20) {
     const line = [];
     for (let i = 0; i <= 18; i++) {
       const x = side * (start + (i / 18) ** 1.4 * 860);
-      const { y, ice } = valleyAt(RIVER_MIDDLE + along, x);
+      const s = RIVER_MIDDLE + along;
+      const beside = groundHeight(groundAt, s, side, start - edge) + track.sample(s).height - level - 0.9;
+      const { y, ice } = valleyAt(s, x, beside);
       line.push({ x, y, a: 60, b: ice });
     }
     rows.push({ s: RIVER_MIDDLE + along, line: side > 0 ? line : line.reverse() });
@@ -184,15 +190,13 @@ export function valleyGeometry(track: Track, c: CrossSection, side: -1 | 1): Buf
   return sheet(rows, 0);
 }
 
-/** Height above the road in the middle of the bridge. */
-function valleyAt(s: number, x: number): { y: number; ice: number } {
+/** Height above the road in the middle of the bridge. `beside` is that of the ground next to the road, which it continues. */
+function valleyAt(s: number, x: number, beside = 0): { y: number; ice: number } {
   const ice = iceAt(s, x);
   const away = Math.abs(s - RIVER_MIDDLE - 60 * Math.sin(x / 260));
   const rise = smooth(RIVER.half, 420, away);
   const wide = -RIVER.depth + (1 - ice) * 1.5 + rise * (RIVER.depth + 16 + 9 * Math.sin(x * 0.011 + s * 0.006));
-  // Next to the ground that follows the road, the banks are as steep as they are there.
-  const near = -RIVER.depth - 1 + (1 - valley(s)) * (RIVER.depth + 5);
-  return { y: near + (wide - near) * smooth(180, 420, Math.abs(x)), ice };
+  return { y: beside + (wide - beside) * smooth(200, 330, Math.abs(x)), ice };
 }
 
 /** Trees on the far banks, as offsets for the forest. y is above the road at s. */
@@ -202,7 +206,7 @@ export function valleyTrees(track: Track, rng: Rng, count: number): { s: number;
   for (let i = 0; i < count; i++) {
     // Only as far as the road is straight: trees follow its bends, the valley does not.
     const s = RIVER_MIDDLE + rng.range(-300, 300);
-    const x = (rng.chance(0.5) ? 1 : -1) * rng.range(215, 960);
+    const x = (rng.chance(0.5) ? 1 : -1) * rng.range(330, 960);
     const { y, ice } = valleyAt(s, x);
     if (ice === 0) out.push({ s, x, y: y - 0.6 + level - track.sample(s).height });
   }

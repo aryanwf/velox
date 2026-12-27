@@ -52,7 +52,7 @@ export function createWorld(ctx: GameContext): WorldModule {
   // Beside a bridge its embankment and road take the place of the trees.
   const clear = (s: number, _: -1 | 1, off: number) => off > 100 || !roadside.bridges.some((at) => Math.abs(at - s) < 34);
   const trees = plantForest(track, c, list, ctx.rng.fork('highway-forest'), ctx.quality.propDensity, groundAt, clear,
-    valleyTrees(track, ctx.rng.fork('highway-valley'), 900));
+    valleyTrees(track, ctx.rng.fork('highway-valley'), 1600));
   const forest = new Forest(ctx, c.lap, trees, conifers, light.environment.shadows ? { value: light.environment.sun.direction } : null);
   const moveLamps = createLamps(ctx, c, uniforms.uHwLamps.value);
 
