@@ -378,7 +378,7 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
      take their place in the list of things that scroll, which ends above the key hints. */
   .title { bottom: calc(5vh + 32 * var(--u)); padding-bottom: 2vh; }
   .title .chip-line { position: relative; inset: auto; width: auto; margin-bottom: auto; }
-  .title > div { order: 1; }
+  .title > div { order: 1; margin-top: auto; }
   .title .credits-link { position: static; order: 2; align-self: flex-end; margin-top: calc(-1 * var(--s3)); }
   .driving-hint:not([data-text]) { display: grid; grid-template-columns: repeat(3, auto); bottom: 4vh; }
 }
