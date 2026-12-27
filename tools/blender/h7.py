@@ -300,8 +300,8 @@ def build_tail(part):
             box(f"amber{side}{k}", (.018, .022, .010), at(x, .688, -.004), "amber", rot=(0, side * .22, 0), edge=.003, segments=2)
         box(f"white{side}", (.075, .016, .010), at(.590, .688, -.004), "reverse", rot=(0, side * .16, 0), edge=.003, segments=2)
         # One large pipe on each side, in the grille.
-        road.tailpipe(f"pipe{side}", side * .515, .428, tail_z(.515) + .078, .060, part)
-        lathe(f"pipesurround{side}", [(.080, -.06), (.080, -.004), (.073, .004), (.067, -.004), (.067, -.06)], (side * .515, .428, tail_z(.515) + .036), "trim", part, axis="z", segments=40)
+        road.tailpipe(f"pipe{side}", side * .515, .428, tail_z(.515) + .086, .064, part, zone="mirror")
+        lathe(f"pipesurround{side}", [(.086, -.06), (.086, -.004), (.079, .004), (.071, -.004), (.071, -.06)], (side * .515, .428, tail_z(.515) + .036), "steel", part, axis="z", segments=40)
         box(f"reflector{side}", (.110, .014, .008), (side * .64, .285, tail_z(.64) + .046), "tail", part, rot=(0, side * .18, 0), edge=.003)
         # Outlet behind the rear wheel, in the corner of the bumper.
         for k in range(3):
