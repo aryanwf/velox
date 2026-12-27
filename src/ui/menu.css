@@ -25,7 +25,7 @@
 .screen h1 { font-size: var(--t-title); line-height: 0.92; width: min-content; margin-left: -0.05em; }
 .heading { font-size: calc(58 * var(--u)); line-height: 1; }
 
-.tail-light { display: grid; grid-template-columns: auto auto; justify-content: space-between; row-gap: calc(8 * var(--u)); width: calc(2.83 * var(--t-title)); margin-top: var(--s3); color: var(--ember); }
+.tail-light { display: grid; grid-template-columns: auto auto; justify-content: space-between; row-gap: calc(8 * var(--u)); width: calc(2.83 * var(--t-title)); margin-top: var(--s3); color: var(--text); }
 /* As wide as the word above it. The line fills together with the ticks. */
 .tail-light::before { content: ''; grid-column: 1 / 3; height: max(2px, calc(3 * var(--u))); background: linear-gradient(90deg, currentColor calc(100% * var(--share, 1)), rgb(255 255 255 / 0.24) 0); }
 .tail-light .ticks { color: inherit; height: calc(16 * var(--u)); }
@@ -320,12 +320,13 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
 /* The loading screen is the title screen with the lights still off. */
 #boot, .departure { position: fixed; inset: 0; background: var(--ink); color: var(--text); font: 500 var(--t-body) / 1.35 'Space Grotesk', system-ui, sans-serif; transition: opacity 600ms; }
 #boot { --share: 0; }
+#boot .tail-light { color: var(--accent); }
 #boot[data-done] { opacity: 0; }
 #boot [role='status'], .departure p { margin: var(--s3) 0 0; color: var(--text-soft); max-width: 32em; }
 #boot, .departure { justify-content: flex-start; }
 /* Between routes the outline of the next one takes the place of the tail light, and fills from its start line. */
 .journey { display: block; width: min(44vh, 60vw); margin: var(--s4) 0 0 calc(-0.03 * min(44vh, 60vw)); fill: none; stroke: rgb(255 255 255 / 0.24); stroke-width: 2.2; stroke-linejoin: round; }
-.journey path + path { stroke: var(--ember); stroke-dasharray: var(--share, 0) 2; }
+.journey path + path { stroke: var(--accent); stroke-dasharray: var(--share, 0) 2; }
 #boot:not([data-journey]) .journey, #boot[data-journey] .tail-light, #boot[data-failed] .journey { display: none; }
 #boot[data-failed] .tail-light { display: none; }
 
