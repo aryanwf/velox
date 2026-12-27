@@ -4,8 +4,8 @@ import layout from './heroDecals.json';
 
 type Cell = keyof typeof layout.cells;
 
-/** The #07 has the plate of the reel's car; every other number gets one of its own. */
-const plate = (number: string): string => (number === '07' ? 'KV 0719' : `KV ${number.padStart(2, '0')}${10 + ((Number(number) * 37 + 23) % 90)}`);
+/** Every number has a plate of its own. */
+const plate = (number: string): string => `KV ${number.padStart(2, '0')}${10 + ((Number(number) * 37 + 23) % 90)}`;
 
 /**
  * Lettering for one car, `size` pixels square from the origin of the canvas. All names are invented.
