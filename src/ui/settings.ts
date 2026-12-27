@@ -1,3 +1,4 @@
+import { MUSIC_TRACKS } from '../core/music';
 import { CAMERA_VIEWS, KEY_ACTIONS, PAD_ACTIONS, defaultPreferences, VOLUMES, type KeyAction, type PadAction } from '../core/preferences';
 import type { SHIPPED } from '../core/ui';
 import { assistControls } from './assists';
@@ -162,7 +163,11 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
   ));
 
   if (shipped.audio) {
-    tabs.add('Sound', page(...VOLUMES.map((v) => slider(VOLUME_NAMES[v], () => p.volume[v], save((value) => (p.volume[v] = value))))));
+    tabs.add('Sound', page(
+      ...VOLUMES.map((v) => slider(VOLUME_NAMES[v], () => p.volume[v], save((value) => (p.volume[v] = value)))),
+      choice('Music track', [['drive', 'To fit the drive'], ['shuffle', 'Shuffle'], ...MUSIC_TRACKS.map((t) => [t.id, t.name] as const)],
+        () => p.music, save((v) => (p.music = v)), 'To fit the drive changes with the map and in a chase.'),
+    ));
   }
 
   const saves = savePage(host);
