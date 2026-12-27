@@ -36,6 +36,7 @@ import { Particles } from './particles';
 import { Pipeline } from './pipeline';
 import { BASE_SCALE, FULL_PIXELS, QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
+import { updateShownMatrices } from './shownMatrices';
 import { createSky, type CitySky } from './sky';
 import { createSnowfall } from './snowfall';
 import { createSparks } from './sparks';
@@ -383,7 +384,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveSnow(frame, falling?.kind === 'snow' ? falling.amount : 0);
       ctx.camera.updateMatrixWorld();
       shadows?.update();
-      ctx.scene.updateMatrixWorld();
+      // Everything that shows or hides has done so by now: hidden objects get no matrices.
+      updateShownMatrices(ctx.scene);
       // Before the shadows, which are then drawn again without what is hidden. Frozen pictures draw only what they show.
       if (cold && ctx.params.t === null) sendAll();
       shadows?.render();

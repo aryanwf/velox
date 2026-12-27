@@ -171,7 +171,7 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
       centre.value.z = z;
       hero.position.set(ROOM_X, 0.022, z);
       hero.rotation.set(0, 0, 0);
-      hero.updateMatrixWorld();
+      hero.updateWorldMatrix(false, false);
       carInverse.value.copy(hero.matrixWorld).invert();
     },
     aim(camera: PerspectiveCamera) {
