@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Group, Mesh, type Material } from 'thr
 import { CHUNK_LENGTH, ORIGIN_STEP, ROAD } from '../core/config';
 import { LAYER } from '../core/stages';
 import type { GameContext, SurfaceExtension } from '../core/types';
-import { around, bindZones, CITY_NOISE, LAMP_LIGHT } from './glsl';
+import { around, bindZones, CITY_DRY, CITY_NOISE, LAMP_LIGHT } from './glsl';
 import { DASH } from './layout';
 import { roadExtension, type createRaceLine } from './road';
 import type { SurfaceTextures } from './surfaceTextures';
@@ -67,6 +67,9 @@ const pavementExtension = (textures: SurfaceTextures): SurfaceExtension => ({
       diffuseColor.rgb *= 0.55 + 0.75 * cityNoise(vec2(vNsrStraight.x, slab.y) * vec2(0.6, 0.5));
       diffuseColor.rgb *= 0.8 + 0.3 * cityNoise(vec2(vNsrStraight.x, slab.y) * vec2(3.0, 2.0));
       diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(2.9, 3.7, slab.x);
+      // Dry slabs are paler, each in its own shade.
+      vec2 slabOne = floor(vec2(vNsrStraight.x, slab.y) * 2.0);
+      diffuseColor.rgb *= 1.0 + ${CITY_DRY} * (0.3 + 0.24 * (cityHash(slabOne) - 0.5) * (1.0 - smoothstep(0.1, 0.5, fwidth(vNsrStraight.z))));
       `,
     );
     fragment = around(
