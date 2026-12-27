@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Neon Street Racer</title>
     <link rel="icon" href="data:," />
+    <link rel="preload" href="/src/ui/assets/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #05070a; }
       #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
@@ -13,6 +14,16 @@
   <body>
     <canvas id="view"></canvas>
     <div id="ui"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <section id="boot" class="screen" aria-label="Loading">
+      <header>
+        <h1>Neon Street Racer</h1>
+        <div class="tail-light" aria-hidden="true" style="--share: 0">
+          <div class="ticks" style="--n: 14; --lit: 0"></div>
+          <div class="ticks" style="--n: 14; --lit: 0"></div>
+        </div>
+        <p role="status">Loading</p>
+      </header>
+    </section>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>

@@ -110,10 +110,10 @@ vec4 shopFront(int kind, vec2 q, float seed) {
     if (person * step(0.35, guest.y) > 0.0) return vec4(mix(vec3(0.03), vec3(0.12, 0.05, 0.03), guest.z), 1.0);
     if (q.y < 1.06) return vec4(q.y > 0.98 ? vec3(0.55, 0.3, 0.12) : vec3(0.14, 0.05, 0.025) + vec3(0.8, 0.28, 0.06) * smoothstep(0.7, 0.97, q.y), 1.0);
   } else if (kind == 2) {
-    // A hover pod on the bench, more of them stacked at the side, a hanging lamp.
-    vec2 pod = q - vec2(1.5, 1.32);
-    float r = length(pod);
-    if (r < 0.42) return vec4(r < 0.12 ? vec3(0.3) : mix(vec3(0.04), vec3(0.18), step(0.5, fract(atan(pod.y, pod.x) * 2.0))) + vec3(0.1, 0.7, 1.4) * smoothstep(0.04, 0.0, abs(r - 0.36)), 1.0);
+    // A wheel on the balancer, and tyres stacked at the side.
+    vec2 wheel = q - vec2(1.5, 1.32);
+    float r = length(wheel);
+    if (r < 0.42) return vec4(r < 0.12 ? vec3(0.3) : mix(vec3(0.04), vec3(0.18), step(0.5, fract(atan(wheel.y, wheel.x) * 0.8))) + vec3(0.35) * smoothstep(0.03, 0.0, abs(r - 0.3)), 1.0);
     if (q.y < 0.9) return vec4(q.y > 0.82 ? vec3(0.3, 0.22, 0.13) : q.x > 2.6 ? vec3(0.03) + 0.06 * step(0.75, fract(q.y / 0.22)) : vec3(0.05), q.y > 0.82 || q.x > 2.6 ? 1.0 : step(abs(fract(q.x) - 0.5), 0.05));
     if (q.x > 2.7 && q.x < 3.5 && q.y < 1.55) return vec4(vec3(0.03) + 0.07 * step(0.75, fract(q.y / 0.22)), 1.0);
   } else if (kind == 3) {

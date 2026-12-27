@@ -12,6 +12,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import type { MapHaze } from '../core/environment';
 import { layerMask, stageFeatures, type Stage } from '../core/stages';
 import type { FrameInfo, GameContext } from '../core/types';
 import { ANTIALIAS_FRAGMENT } from './antialias';
@@ -38,6 +39,8 @@ const MIRROR_MARGIN = 1.12;
 
 /** Mirror pass, scene, volumetrics, bloom, output. One call draws one stage into one slice of the canvas. */
 export class Pipeline {
+  /** Of the map; null for that of the city. */
+  haze: MapHaze | null = null;
   private readonly size = new Vector2(1, 1);
   private readonly sceneTarget: WebGLRenderTarget;
   private readonly postTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
@@ -134,8 +137,9 @@ export class Pipeline {
     const { renderer, ctx, size } = this;
     const { scene, camera } = ctx;
     const features = stageFeatures(stage);
+    const indoors = ctx.uniforms.uIndoors.value > 0;
 
-    if (features.volumetrics) this.volumetrics.prepare(STAGE_LOOKS[stage]);
+    if (features.volumetrics) this.volumetrics.prepare({ ...STAGE_LOOKS[stage], ...this.haze });
     if (features.reflections) this.renderMirror(stage);
 
     this.sceneTarget.scissorTest = true;
@@ -150,8 +154,10 @@ export class Pipeline {
       const occlusion = this.occlusion.render(this.sceneTarget.depthTexture, this.uvToWorld);
       this.volumetrics.apply(this.sceneTarget, occlusion, this.uvToWorld, this.postTarget);
       lit = this.postTarget;
-      this.motionBlur.apply(this.sceneTarget, this.postTarget, this.blurTarget, this.uvToWorld, frame);
-      this.particles.draw(renderer, camera, this.sceneTarget.depthTexture, this.postTarget);
+      if (!indoors) {
+        this.motionBlur.apply(this.sceneTarget, this.postTarget, this.blurTarget, this.uvToWorld, frame);
+        this.particles.draw(renderer, camera, this.sceneTarget.depthTexture, this.postTarget);
+      }
     }
     const o = this.output.uniforms as Record<string, { value: any }>;
     o['uBloom']!.value = features.bloom ? 1 : 0;
@@ -166,9 +172,9 @@ export class Pipeline {
     o['uExposure']!.value = exposure;
     o['uGrade']!.value = features.grade ? 1 : 0;
     (o['uLift']!.value as Vector3).fromArray(STAGE_LOOKS[stage].lift);
-    o['uBoost']!.value = features.grade ? frame.sim.feel.boost : 0;
+    o['uBoost']!.value = features.grade && !indoors ? frame.sim.feel.boost : 0;
     o['uWipeX']!.value = wipeX;
-    this.lens.update(frame, size.x / size.y, features.grade ? ctx.uniforms.uRain.value : 0);
+    this.lens.update(frame, size.x / size.y, features.grade && !indoors ? ctx.uniforms.uRain.value : 0);
     this.quad.material = this.output;
     renderer.setRenderTarget(this.finalTarget);
     this.quad.render(renderer);

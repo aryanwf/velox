@@ -22,12 +22,12 @@ const SNOW = 0xc3ccd8;
 const DECK = 6.4;
 
 /** Anything solid beside the road, coloured per vertex and lit by the same lamps as the road. */
-const propExtension = (c: CrossSection, uniforms: HighwayUniforms): SurfaceExtension => ({
-  key: 'highway-prop',
+const propExtension = (c: CrossSection, uniforms: HighwayUniforms, surface = ''): SurfaceExtension => ({
+  key: surface ? 'highway-wall' : 'highway-prop',
   patch(shader) {
     bindHighway(shader, uniforms);
     shader.fragmentShader = `${NOISE}\n${lightCode(c)}\n${around(
-      withoutPool(shader.fragmentShader),
+      around(withoutPool(shader.fragmentShader), 'color_fragment', '', surface),
       'emissivemap_fragment',
       // Render multiplies this by the vertex colour, which is the albedo here.
       /* glsl */ `
@@ -38,6 +38,23 @@ const propExtension = (c: CrossSection, uniforms: HighwayUniforms): SurfaceExten
     )}`;
   },
 });
+
+/** Noise wall: concrete posts every 4 m, planks between them, a base course, and snow blown against the foot. */
+const WALL = /* glsl */ `
+float wallS = hwLap(vNsrStraight.z);
+float wallW = max(max(abs(dFdx(vNsrStraight.z)), abs(dFdy(vNsrStraight.z))), 0.004);
+float wallH = max(max(abs(dFdx(vNsrStraight.y)), abs(dFdy(vNsrStraight.y))), 0.004);
+float wallPost = hwStripe(wallS, 4.0, 0.26, wallW);
+float wallBase = 1.0 - smoothstep(0.55 - wallH, 0.55 + wallH, vNsrStraight.y);
+float wallGap = hwStripe(vNsrStraight.y + 0.02, 0.3, 0.035, wallH);
+float wallTone = hwHash(vec2(floor(wallS / 4.0), floor(vNsrStraight.y / 0.3)));
+float wallAge = hwFbm(vec2(wallS * 0.35, vNsrStraight.y * 1.4));
+vec3 wallConcrete = vec3(0.25, 0.245, 0.23) * mix(0.7, 1.15, wallAge);
+diffuseColor.rgb *= mix(0.75, 1.2, wallTone) * mix(0.75, 1.15, wallAge) * (1.0 - 0.7 * wallGap);
+diffuseColor.rgb = mix(diffuseColor.rgb, wallConcrete, max(wallPost, wallBase));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.66, 0.73), smoothstep(0.1, -0.15, vNsrStraight.y - 0.7 * hwNoise(vec2(wallS * 0.21, 4.0)))
+  + smoothstep(3.55, 3.75, vNsrStraight.y) * smoothstep(0.35, 0.6, hwNoise(vec2(wallS * 0.5, 9.0))));
+`;
 
 /** Light sources seen from afar: they never get smaller than about a pixel, only dimmer. */
 const glowExtension = (uniforms: HighwayUniforms): SurfaceExtension => ({
@@ -125,7 +142,17 @@ function overpass(c: CrossSection): BufferGeometry {
     parts.push(box(1.5, 0.9, 11.5, x, DECK - 0.35, 0, CONCRETE));
     for (const z of [-3.8, 0, 3.8]) parts.push(post(0.55, 0.55, DECK + 1.5, x, -1.5, z, CONCRETE, 14));
   }
-  for (const [end, side] of [[right, 1], [left, -1]] as const) parts.push(box(34, DECK + 5, 18, end + side * 13, (DECK + 5) / 2 - 3.8, 0, SNOW));
+  for (const [end, side] of [[right, 1], [left, -1]] as const) {
+    // An embankment: wide at the foot, sloping down towards the motorway.
+    const bank = new BoxGeometry(44, DECK + 5, 12, 6, 3, 1);
+    const at = bank.getAttribute('position');
+    for (let i = 0; i < at.count; i++) {
+      const down = 0.5 - at.getY(i) / (DECK + 5);
+      at.setXYZ(i, end + side * 16 + at.getX(i) - (at.getX(i) * side < -21 ? side * down * 14 : 0), at.getY(i) + (DECK + 5) / 2 - 3.4, at.getZ(i) * (1 + 3.2 * down));
+    }
+    bank.computeVertexNormals();
+    parts.push(paint(bank, SNOW));
+  }
   return merge(parts);
 }
 
@@ -167,6 +194,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   const { surfaces, scene } = ctx;
   const solid = surfaces.standard({ roughness: 0.75, vertexColors: true }, 'none', propExtension(c, uniforms), 'rigid');
   const lining = surfaces.standard({ roughness: 0.6, vertexColors: true, side: DoubleSide }, 'none', propExtension(c, uniforms), 'road');
+  const panels = surfaces.standard({ roughness: 0.8, vertexColors: true, side: DoubleSide }, 'none', propExtension(c, uniforms, WALL), 'road');
   const glow = surfaces.standard(
     { color: 0, emissive: 0xffffff, roughness: 1, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false },
     'none', glowExtension(uniforms), 'rigid',
@@ -229,7 +257,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
         p.x = edge(s) + side * (3.1 + outwards);
         p.y = y - 9 * (1 - noiseWallAt(c.lap, s, side));
       },
-    }, lining, LAYER.DETAIL_NO_REFLECT), side > 0 ? 0x4d5a52 : 0x5c5a55));
+    }, panels, LAYER.DETAIL_NO_REFLECT), side > 0 ? 0x8a8f78 : 0x8f8571));
   }
 
   // Signs: well ahead of each ramp lane and where it opens, and about every 1.4 km in between.
