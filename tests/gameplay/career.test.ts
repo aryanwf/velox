@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { ASSISTS, defaultPreferences, type Assists } from '../../src/core/preferences';
 import { SIM_DT } from '../../src/core/config';
 import { EventBus } from '../../src/core/events';
 import { LAP_CAR, racingLine } from '../../src/core/racingLine';
 import { loadTrack } from '../../src/core/tracks';
-import { H7, HATCH } from '../../src/game/car/cars';
+import { CARS, H7, HATCH } from '../../src/game/car/cars';
 import { bonusOf, lockOf, reward } from '../../src/game/career/career';
 import { createGarage } from '../../src/game/career/garage';
 import { laps, measure } from '../../src/game/career/performance';
@@ -102,7 +102,22 @@ describe('Garage', () => {
 });
 
 describe('Cars', () => {
+  const hatch = CARS.find((c) => c.model === 'hatch')! as { modelled: boolean };
+  const { modelled } = hatch;
+  afterEach(() => void (hatch.modelled = modelled));
+
+  it('does not sell a car that cannot be drawn yet, but keeps it in the save', () => {
+    hatch.modelled = false;
+    const save = parseSave({ credits: 10_000, model: 'hatch', cars: { hatch: { config: { number: '42' } } } });
+    const { view, actions } = createGarage(save, () => {});
+    expect(view.cars.map((c) => c.model)).toEqual(['h7']);
+    expect(actions.buyCar('hatch')).toBe(false);
+    expect(view.config.model).toBe('h7');
+    expect(save.cars.hatch!.config.number).toBe('42');
+  });
+
   it('sells the hatch, and keeps kits and looks apart for each car', () => {
+    hatch.modelled = true;
     const save = parseSave({ credits: 10_000 });
     const garage = createGarage(save, () => {});
     const { actions, view } = garage;

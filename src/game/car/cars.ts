@@ -74,13 +74,15 @@ export interface PlayableCar {
   readonly summary: string;
   /** Credits; 0 for the car everybody starts with. */
   readonly price: number;
+  /** Whether Vehicles can draw it. Until then it is not on sale, and opponents drive the H7 instead. Set it to true in the PR that brings the model. */
+  readonly modelled: boolean;
   readonly spec: CarSpec;
 }
 
 /** Every car that can be driven. A new one needs an entry here, its size in core/vehicleSpecs.ts and a model from Vehicles. */
 export const CARS: readonly PlayableCar[] = [
-  { model: 'h7', name: H7.name, summary: 'Mid-engined, rear-wheel drive, yellow and weathered.', price: 0, spec: H7 },
-  { model: 'hatch', name: HATCH.name, summary: 'Small, four-wheel drive and turbocharged. Left behind on asphalt, at home on snow and ice.', price: 6000, spec: HATCH },
+  { model: 'h7', name: H7.name, summary: 'Mid-engined, rear-wheel drive, yellow and weathered.', price: 0, modelled: true, spec: H7 },
+  { model: 'hatch', name: HATCH.name, summary: 'Small, four-wheel drive and turbocharged. Left behind on asphalt, at home on snow and ice.', price: 6000, modelled: false, spec: HATCH },
 ];
 
-export const carOf = (model: VehicleModelId): PlayableCar => CARS.find((c) => c.model === model) ?? CARS[0]!;
+export const carOf = (model: VehicleModelId): PlayableCar => CARS.find((c) => c.model === model && c.modelled) ?? CARS[0]!;

@@ -1,6 +1,7 @@
 import type { GameContext } from '../core/types';
+import type { Assists } from '../core/preferences';
 import type { EventInfo, Figure, GameUi, MapMarker, RaceSetup, ResultsView, SessionView, UiView } from '../core/ui';
-import { bonusOf, lockOf, reward } from './career/career';
+import { bonusOf, lockOf, mostHelp, reward } from './career/career';
 import { createGarage } from './career/garage';
 import { createDashboard } from './dashboard';
 import { DIFFICULTIES, EVENTS, MODES, TRACK_INFOS } from './events';
@@ -75,6 +76,8 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
   const markers: Mutable<MapMarker>[] = [];
   let run: Run | null = null;
   let last: RaceSetup | null = null;
+  /** The most help of each aid since the start signal: switching aids off before the line pays nothing. */
+  let help: Assists | null = null;
   let topSpeed = 0;
   let bestCombo = 0;
 
@@ -107,6 +110,7 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     run = next;
     next.rules.start(sim, { track, seed: ctx.params.seed, level: next.level });
     sim.mode = 'playing';
+    help = null;
     topSpeed = bestCombo = 0;
     placeMarkers();
     view.session = blank(next.modeId);
@@ -152,7 +156,7 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
       { label: 'Crashes', value: sim.crashes, unit: 'count' },
     ];
     const def = run!.event ? EVENTS.find((e) => e.id === id) : undefined;
-    const paid = def ? reward(save, def, outcome, record, sim.nearMisses, bonusOf(last?.difficultyId ?? null, ctx.preferences.assists)) : [];
+    const paid = def ? reward(save, def, outcome, record, sim.nearMisses, bonusOf(last?.difficultyId ?? null, help ?? ctx.preferences.assists)) : [];
     if (paid.length > 0) {
       storeSave(save);
       // More reputation opens more events.
@@ -183,6 +187,7 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     },
     step(dt) {
       if (sim.mode !== 'playing' || !view.session || !run) return;
+      if (!view.session.grid) help = mostHelp(ctx.preferences.assists, help ?? ctx.preferences.assists);
       topSpeed = Math.max(topSpeed, sim.player.speed);
       bestCombo = Math.max(bestCombo, sim.combo);
       const outcome = run.rules.step(sim, dt);

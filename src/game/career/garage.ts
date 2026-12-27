@@ -105,7 +105,7 @@ export function createGarage(save: Save, changed: (car: Build) => void): Garage 
     PART_SLOTS.flatMap((slot) => PART_CATALOG[slot].map(({ id }, i) => ({ slot, id, price: i === 0 || defaultVehicleConfig(save.model).parts[slot] === id || save.parts.includes(`${slot}:${id}`) ? null : PART_PRICE })));
   let parts = listParts();
 
-  const cars = CARS.map(({ model, name, summary, price }): CarOffer => ({
+  const cars = CARS.filter((c) => c.modelled).map(({ model, name, summary, price }): CarOffer => ({
     model, name, summary,
     get price() {
       return save.cars[model] ? null : price;
@@ -119,7 +119,7 @@ export function createGarage(save: Save, changed: (car: Build) => void): Garage 
   }));
 
   const select = (model: VehicleModelId) => {
-    if (!save.cars[model]) return;
+    if (!save.cars[model] || carOf(model).model !== model) return;
     save.model = model;
     // A part that one car comes with has to be bought for another.
     parts = listParts();
@@ -167,7 +167,7 @@ export function createGarage(save: Save, changed: (car: Build) => void): Garage 
       },
       buyCar(model) {
         const offered = CARS.find((c) => c.model === model);
-        if (!offered) return false;
+        if (!offered?.modelled) return false;
         if (!save.cars[model]) {
           if (!pay(offered.price)) return false;
           save.cars[model] = parseCar(model, {});

@@ -1,4 +1,4 @@
-import type { Assists } from '../../core/preferences';
+import { ASSISTS, type Assist, type Assists } from '../../core/preferences';
 import type { Figure } from '../../core/ui';
 import { DIFFICULTIES, type EventDef } from '../events';
 import type { Outcome } from '../modes/rules';
@@ -7,6 +7,15 @@ import type { Save } from '../save';
 /** Share of the first prize by place. */
 const BY_PLACE = [1, 0.62, 0.42, 0.28, 0.2, 0.15];
 const PER_NEAR_MISS = 15;
+
+/** For each aid the stronger of two settings. ASSISTS lists the most help first. */
+export function mostHelp(a: Assists, b: Assists): Assists {
+  const stronger = (Object.keys(ASSISTS) as Assist[]).map((name) => {
+    const order: readonly string[] = ASSISTS[name];
+    return [name, order.indexOf(a[name]) <= order.indexOf(b[name]) ? a[name] : b[name]];
+  });
+  return Object.fromEntries(stronger) as Assists;
+}
 
 /** Extra pay for driving without a net, as a share of the prize. */
 export function bonusOf(difficultyId: string | null, assists: Assists): number {
