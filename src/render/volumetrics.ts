@@ -267,10 +267,11 @@ export class Volumetrics {
       (u['uSunDirection']!.value as Vector3).copy(map.sun.direction);
       (this.composite.uniforms['uShaftColor']!.value as Color).copy(map.sun.color).multiplyScalar(map.sun.intensity);
     }
-    u['uScatter']!.value = look.scatter;
-    // With a map, its fog is drawn here, where it can take the colour of the sun.
-    u['uHaze']!.value = map ? map.fog.density : look.haze;
-    u['uMist']!.value = map ? map.fog.density : look.mist;
+    // A map without haze of its own gets its fog drawn here, where it can take the colour of the sun.
+    const { haze, mist, scatter } = map ? (map.haze ?? { haze: map.fog.density, mist: map.fog.density, scatter: look.scatter }) : look;
+    u['uScatter']!.value = scatter;
+    u['uHaze']!.value = haze;
+    u['uMist']!.value = mist;
   }
 
   addToMirror(target: WebGLRenderTarget, uvToWorld: Matrix4, camera: Vector3): void {

@@ -35,6 +35,8 @@ vec3 worldAt(vec2 uv) {
 void main() {
   vec3 p = worldAt(vUv);
   float dist = distance(p, uCamera);
+  vec3 facing = cross(dFdx(p), dFdy(p));
+  bool flat_ = abs(facing.y) > 0.6 * length(facing);
   float open_ = 1.0;
   if (dist < 70.0) {
     // Of the two neighbours on each axis, the closer one lies on the same surface.
@@ -70,7 +72,9 @@ void main() {
     float shade = mix(1.0, 0.4, uWetness);
     for (int i = 0; i < ${MAX_VEHICLES}; i++) {
       if (i >= uCount) break;
-      if (abs(p.y - uGroundY[i]) > 0.05) continue;
+      // Snow is not flat: anything below the floor of the car counts as ground.
+      float above = p.y - uGroundY[i];
+      if (above > (flat_ ? 0.35 : 0.04) || above < -0.4) continue;
       vec2 d = p.xz - uPlace[i].xy;
       vec2 local = abs(vec2(d.x * uPlace[i].w - d.y * uPlace[i].z, d.x * uPlace[i].z + d.y * uPlace[i].w));
       vec2 q = local - uBox[i].xz + 0.35;
