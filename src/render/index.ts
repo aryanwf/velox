@@ -233,6 +233,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     if (next.light) ctx!.scene.remove(hemi);
     shadows = new MapShadows(renderer, ctx!, next);
     pipeline!.setShadows(shadows);
+    // Every shader changes with the kind of sun: build them all now rather than one by one while driving.
+    warm = false;
   }
 
   /** Builds the shaders of the look on screen, including those of objects that are still out of sight. */
