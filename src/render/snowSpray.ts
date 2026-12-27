@@ -23,26 +23,28 @@ uniform vec2 uThrown[${MAX_VEHICLES}];
 uniform vec3 uSunDirection;
 uniform vec3 uSunColor;
 uniform samplerCube uStreetB;
-#ifdef HAS_SUN
-${SUNLIT_GLSL}
-#endif
 varying vec2 vCorner;
 varying vec3 vSky;
 varying vec3 vSun;
 varying float vAlpha;
 varying vec4 vLook;
+/** Its place, to look up the shade. */
+varying vec3 vAt;
 
 vec3 turned(vec3 v, vec4 place) {
   return vec3(v.x * place.w + v.z * place.z, v.y, -v.x * place.z + v.z * place.w);
 }
+`;
 
-float sunlit(vec3 p) {
+/** In the fragment shader, like the shafts: read in the vertex shader, the shadow map cost the page its graphics context. */
+const SHADE = /* glsl */ `
+varying vec3 vAt;
 #ifdef HAS_SUN
-  return nsrSunlit(p);
+${SUNLIT_GLSL}
+float sunlit() { return nsrSunlit(vAt); }
 #else
-  return 1.0;
+float sunlit() { return 1.0; }
 #endif
-}
 `;
 
 /**
@@ -95,6 +97,7 @@ export class SnowSpray {
           vCorner = vec2(position.x, position.y * 2.0 - 1.0);
           vSky = vSun = vec3(0.0);
           vAlpha = 0.0;
+          vAt = vec3(0.0);
           vLook = vec4(0.0);
           if (grain.y * 0.98 + 0.01 > strength) return;
           float force = 0.55 + 0.45 * min(strength, 1.3);
@@ -126,12 +129,13 @@ export class SnowSpray {
           gl_Position = projectionMatrix * view;
           vAlpha = min(1.0, size * size / (shown * shown) * 1.6) * smoothstep(0.0, 0.03, t) * smoothstep(life, life * 0.85, t) * smoothstep(0.7, 1.6, -view.z);
           vSky = 0.5 * (textureLod(uStreetB, vec3(0.0, 1.0, -0.2), 6.0).rgb + textureLod(uStreetB, vec3(side, 0.35, 0.2), 6.0).rgb);
-          vSun = uSunColor * sunlit(p);
+          vAt = p;
+          vSun = uSunColor;
           // Tumbling: the outline and the light on it turn together.
           vLook = vec4(seed * 40.0, (seed - 0.5) * 22.0 * t + seed * 6.28, other, 0.0);
         }
       `,
-      fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `${SHADE}
         uniform vec3 uSunDirection;
         varying vec2 vCorner;
         varying vec3 vSky;
@@ -155,7 +159,7 @@ export class SnowSpray {
           // Light comes through the thin rim when the sun stands behind it.
           float through = pow(max(-sun.z, 0.0), 2.0) * smoothstep(0.35, 1.0, r) * 0.9;
           float up = 0.62 + 0.38 * dot(n, mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));
-          vec3 color = 0.9 * (vSky * up + vSun * (lit + through) * 0.318);
+          vec3 color = 0.9 * (vSky * up + vSun * sunlit() * (lit + through) * 0.318);
           gl_FragColor = vec4(color, vAlpha * smoothstep(1.0, 0.85, r) * softness(0.03));
         }
       `,
@@ -180,6 +184,7 @@ export class SnowSpray {
           vCorner = vec2(position.x, position.y * 2.0 - 1.0);
           vSky = vSun = vec3(0.0);
           vAlpha = 0.0;
+          vAt = vec3(0.0);
           vLook = vec4(0.0);
           if (strength < 0.03) return;
           float pace = clamp(speed / 28.0, 0.0, 1.4);
@@ -206,11 +211,12 @@ export class SnowSpray {
           vec3 sight = normalize(p - cameraPosition);
           // Fine snow scatters mostly forwards, so it lights up in front of the sun.
           float forward = pow(max(dot(sight, normalize(uSunDirection)), 0.0), 5.0);
-          vSun = uSunColor * sunlit(p) * (0.16 + 1.1 * forward);
+          vAt = p;
+          vSun = uSunColor * (0.16 + 1.1 * forward);
           vLook = vec4(seed * 7.0, other * 5.0 - age * 0.1, 0.0, 0.0);
         }
       `,
-      fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `${SHADE}
         uniform sampler2D uPuddleMap;
         varying vec2 vCorner;
         varying vec3 vSky;
@@ -222,7 +228,7 @@ export class SnowSpray {
           float wisp = texture2D(uPuddleMap, vCorner * 0.13 + vLook.xy).r * 0.6 + texture2D(uPuddleMap, vCorner * 0.37 - vLook.yx).r * 0.4;
           float shape = rim * rim * smoothstep(0.18, 0.7, wisp + 0.35 * rim);
           // The thin edge of a cloud passes more light than its middle.
-          gl_FragColor = vec4(0.9 * (vSky * 0.9 + vSun * (1.25 - 0.5 * rim)), min(0.75 * shape * vAlpha, 0.8) * softness(0.4));
+          gl_FragColor = vec4(0.9 * (vSky * 0.9 + vSun * sunlit() * (1.25 - 0.5 * rim)), min(0.75 * shape * vAlpha, 0.8) * softness(0.4));
         }
       `,
     });
