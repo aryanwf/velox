@@ -135,20 +135,22 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   const materials: RivalMaterials = createRivalMaterials(ctx, fleet, atlas, [COLUMNS, ROWS]);
 
   const fleetOf = (id: BuiltModel) => {
-    const batches = {} as Record<Level | 'mirror' | 'ghost', Record<string, Batch>>;
+    const batches = {} as Record<Level | 'mirror' | 'ghost' | 'ghostDepth', Record<string, Batch>>;
     for (const [place, level, layer] of [
       ['mid', 'mid', LAYER.DETAIL_NO_REFLECT],
       ['far', 'far', LAYER.DETAIL_NO_REFLECT],
       ['mirror', 'far', LAYER.REFLECTION_ONLY],
+      ['ghostDepth', 'mid', LAYER.DETAIL_NO_REFLECT],
       ['ghost', 'mid', LAYER.DETAIL_NO_REFLECT],
     ] as const) {
       batches[place] = {};
       for (const [key, geometry] of Object.entries(pieces(id, models[id], level))) {
-        if ((place === 'mirror' || place === 'ghost') && (key === 'glass' || key === 'decals')) continue;
-        const material = place === 'ghost' ? materials.ghost : key === 'glass' ? materials.glass : key === 'decals' ? materials.decals : level === 'far' ? materials.light : materials.body;
+        if (place !== 'mid' && place !== 'far' && (key === 'glass' || key === 'decals')) continue;
+        const material = place === 'ghost' || place === 'ghostDepth' ? materials[place] : key === 'glass' ? materials.glass : key === 'decals' ? materials.decals : level === 'far' ? materials.light : materials.body;
         const batch = new Batch(geometry, material, /^(wheel|caliper|flap)/.test(key) ? MAX_RIVALS * 2 : MAX_RIVALS, `rivals-${id}-${place}-${key}`);
         batch.mesh.layers.set(layer);
-        if (key === 'glass') batch.mesh.renderOrder = 2;
+        if (key === 'glass' || place === 'ghostDepth') batch.mesh.renderOrder = 2;
+        else if (place === 'ghost') batch.mesh.renderOrder = 3;
         else if (key === 'decals') batch.mesh.renderOrder = 1;
         ctx.scene.add(batch.mesh);
         batches[place][key] = batch;
@@ -200,7 +202,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     matrix.compose(position.set(x, rival.bob, ctx.space.toZ(s)), rotation.setFromEuler(euler.set(rival.pitch, yaw, -rival.roll, 'YXZ')), one);
     const level: Level = Math.hypot(s - playerS, x - playerX) < NEAR ? 'mid' : 'far';
     let heat = 0;
-    for (const group of rival.kind === 'ghost' ? [batches.ghost] : [batches[level], batches.mirror]) {
+    for (const group of rival.kind === 'ghost' ? [batches.ghostDepth, batches.ghost] : [batches[level], batches.mirror]) {
       group['body']!.add(car, matrix, NO_WHEEL, STILL);
       group['glass']?.add(car, matrix, NO_WHEEL, STILL);
       group['decals']?.add(car, matrix, NO_WHEEL, STILL);
@@ -219,7 +221,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     const lamps = rival.wrecked ? 0 : 1;
     put(car, FLEET.lights, (2.6 + 5 * rival.brake) * lamps, 4 * lamps, 6, 6 * lamps);
     put(car, FLEET.lights + 1, 0.8 * lamps, rival.reversing ? 5 * lamps : 0, rival.config.wear, rival.damage);
-    put(car, FLEET.lights + 2, heat, ctx.track.map === 'snow' ? snowAfter(s - started) : 0, liveryIndex(rival.config), rival.kind === 'ghost' ? 0.4 : 1);
+    put(car, FLEET.lights + 2, heat, ctx.track.map === 'snow' ? snowAfter(s - started) : 0, liveryIndex(rival.config), rival.kind === 'ghost' ? Math.min(1, Math.max(0.12, (Math.abs(s - playerS) - 3) / 9)) : 1);
   }
 
   return ({ sim, alpha, time }) => {

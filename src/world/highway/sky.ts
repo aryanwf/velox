@@ -3,6 +3,9 @@ import { LAYER } from '../../core/stages';
 import type { GameContext } from '../../core/types';
 import { NOISE } from './glsl';
 
+/** The skyline of Varnmoor: direction on the map and half its width, radians. The start straight points a little to its left. */
+const TOWN = { bearing: 0.1, width: 0.17 } as const;
+
 export interface HighwaySky {
   readonly mesh: Mesh;
   readonly top: Color;
@@ -83,6 +86,18 @@ export function createSky(ctx: GameContext): HighwaySky {
         float slope = d.y / max(length(d.xz), 0.001);
         float town = smoothstep(0.55, 0.85, hwNoise(around * 2.3 + 8.0));
         color += vec3(0.17, 0.105, 0.05) * town * exp(-max(slope, 0.0) * 13.0) * (1.0 - uDaylight);
+        float bearing = atan(around.x, -around.y) - ${TOWN.bearing.toFixed(3)};
+        float across = bearing / ${TOWN.width.toFixed(3)};
+        if (abs(across) < 1.0) {
+          float block = floor(bearing * 190.0);
+          float tall = hwHash(vec2(block, 3.0));
+          float roof = 0.018 + (1.0 - across * across) * (0.022 + 0.085 * tall * tall * tall);
+          vec2 pane = vec2(fract(bearing * 190.0) * 5.0, slope * 420.0);
+          float shown = step(slope, roof);
+          float lit = step(0.62, hwHash(floor(pane) + block * 7.0)) * step(0.25, fract(pane.x)) * step(0.35, fract(pane.y)) * step(slope, roof - 0.003);
+          vec3 tone = mix(uHorizon * 0.55, uHorizon * 0.9, uDaylight) + vec3(1.0, 0.72, 0.42) * lit * 0.55 * (1.0 - uDaylight);
+          color = mix(color, tone, shown);
+        }
         for (int i = 0; i < 2; i++) {
           float far = float(1 - i);
           float ridge = mix(0.012, 0.03, far) + mix(0.035, 0.075, far) * hwFbm(around * mix(9.0, 5.0, far) + far * 31.0)

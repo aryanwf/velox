@@ -132,6 +132,7 @@ totalEmissiveRadiance += hwGloss * mix(0.9, 0.12, smoothstep(0.4, 0.85, rough)) 
 export function roadExtension(c: CrossSection, uniforms: HighwayUniforms, textures: RoadTextures): SurfaceExtension {
   return {
     key: 'highway-road',
+    ownLights: true,
     patch(shader) {
       bindHighway(shader, uniforms);
       shader.uniforms['uAsphaltAlbedo'] = { value: textures.asphaltAlbedo };

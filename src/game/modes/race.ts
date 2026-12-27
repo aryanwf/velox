@@ -1,9 +1,12 @@
 import { Rng } from '../../core/rng';
 import type { Track } from '../../core/track';
 import type { Entrant } from '../../core/ui';
-import { defaultVehicleConfig, type HexColor, type VehicleConfig } from '../../core/vehicleConfig';
+import { defaultVehicleConfig, RALLY_RIVALS, type HexColor, type VehicleConfig, type VehicleModelId } from '../../core/vehicleConfig';
+import { carOf } from '../car/cars';
+import { fit, type Fitted } from '../career/upgrades';
 import type { PilotStyle } from '../pilot';
 import type { Simulation } from '../simulation';
+import { LapCounter, TOP_PACE } from './laps';
 import type { Outcome, Rules } from './rules';
 
 const COUNTDOWN = 3;
@@ -16,6 +19,10 @@ export interface RaceFormat {
   readonly metres?: number;
   readonly opponents: number;
   readonly traffic: number;
+  /** What the opponents' cars have fitted. */
+  readonly kit?: Fitted;
+  /** Their cars, from the front of the grid, starting over when there are more drivers. The H7 by default. */
+  readonly cars?: readonly VehicleModelId[];
 }
 
 interface Driver {
@@ -40,15 +47,19 @@ const DRIVERS: readonly Driver[] = [
   { name: 'Noor Haddad', number: '17', color: '#e2731d', glow: '#ffe08a', talent: -0.04, caution: 0.6, slips: 1.6 },
   { name: 'Pike Moreau', number: '52', color: '#5a3b7a', glow: '#c79bff', talent: -0.06, caution: 1, slips: 0.9 },
 ];
-const CAR = 'H7';
 
-function look({ number, color, glow }: Driver): VehicleConfig {
-  const config = defaultVehicleConfig();
+function look({ number, color, glow }: Driver, model: VehicleModelId, place: number): VehicleConfig {
+  const config = defaultVehicleConfig(model);
+  config.number = number;
+  if (model === 'hatch') {
+    // Works cars: the lettering and black parts of the player's hatch, in another colour.
+    config.paint.primary.color = RALLY_RIVALS[place % RALLY_RIVALS.length]!;
+    return config;
+  }
   config.paint.primary = { color, finish: 'gloss' };
   config.paint.secondary = { color, finish: 'gloss' };
   config.livery = 'stripes';
   config.glow = glow;
-  config.number = number;
   config.wear = 0.2;
   return config;
 }
@@ -56,8 +67,10 @@ function look({ number, color, glow }: Driver): VehicleConfig {
 /** Progress of one car, the player being entry 0. */
 interface Entry {
   readonly name: string;
+  readonly car: string;
   readonly player: boolean;
   s: number;
+  readonly counter: LapCounter;
   lapStart: number;
   bestLap: number | null;
   lastLap: number | null;
@@ -77,8 +90,9 @@ export function race(format: RaceFormat): Rules {
   let green = 0;
 
   const circuit = format.laps !== undefined;
+  const models = format.cars ?? ['h7'];
   const order = () => [...entries].sort((a, b) => (a.finished ?? Infinity) - (b.finished ?? Infinity) || b.s - a.s);
-  const table = (): Entrant[] => order().map((e, i) => ({ place: i + 1, name: e.name, car: CAR, rating: null, player: e.player }));
+  const table = (): Entrant[] => order().map((e, i) => ({ place: i + 1, name: e.name, car: e.car, rating: null, player: e.player }));
   const me = () => entries[0]!;
   const placeNow = () => ({ now: order().indexOf(me()) + 1, of: entries.length });
 
@@ -92,12 +106,12 @@ export function race(format: RaceFormat): Rules {
     const limit = (winner.finished ?? time) + TIME_LIMIT;
     const standings = order().map((e, i) => {
       const at = seconds(e);
-      return { place: i + 1, name: e.name, car: CAR, rating: null, player: e.player, seconds: at !== null && at < limit ? at : null, bestLap: circuit ? e.bestLap : null };
+      return { place: i + 1, name: e.name, car: e.car, rating: null, player: e.player, seconds: at !== null && at < limit ? at : null, bestLap: circuit ? e.bestLap : null };
     });
     return {
-      title: !done ? 'Retired' : place.now === 1 ? 'You win' : place.now <= 3 ? 'On the podium' : 'Race finished',
+      title: !done ? 'Retired' : entries.length === 1 ? 'Stage complete' : place.now === 1 ? 'You win' : place.now <= 3 ? 'On the podium' : 'Race finished',
       won: done && place.now === 1,
-      place,
+      place: entries.length > 1 ? place : null,
       headline: done ? { label: 'Race time', value: time, unit: 'seconds' } : { label: 'Distance', value: Math.max(0, sim.player.s), unit: 'metres' },
       counts: done,
       figures: [
@@ -110,20 +124,16 @@ export function race(format: RaceFormat): Rules {
 
   /** Lap and split times of one car after it moved to `s`. */
   const follow = (e: Entry, s: number, now: number) => {
-    const before = e.s;
     e.s = s;
     if (e.finished !== null || s < 0) return;
-    if (e.player && circuit) {
-      const lap = track.lap(s);
-      const marks = track.checkpoints;
-      const passed = marks.findIndex((mark) => before < lap * track.length + mark && s >= lap * track.length + mark);
-      if (passed >= 0 && passed < marks.length - 1) {
-        const seconds = now - e.lapStart;
-        sectors[passed] = seconds;
-        sector = { lap: lap + 1, number: passed + 1, seconds, delta: bestSectors[passed] === undefined ? null : seconds - bestSectors[passed]! };
-      }
+    const passed = circuit ? e.counter.pass(s) : null;
+    if (e.player && passed) {
+      const seconds = now - e.lapStart;
+      const best = bestSectors[passed - 1];
+      sectors[passed - 1] = seconds;
+      sector = { lap: e.counter.laps + 1, number: passed, seconds, delta: best === undefined ? null : seconds - best };
     }
-    if (circuit && before >= 0 && track.lap(s) > track.lap(before)) {
+    if (passed === 0 && e.counter.laps > 0) {
       e.lastLap = now - e.lapStart;
       e.lapStart = now;
       if (e.bestLap === null || e.lastLap < e.bestLap) {
@@ -135,6 +145,7 @@ export function race(format: RaceFormat): Rules {
   };
 
   return {
+    least: (on) => (circuit ? format.laps! * on.length : Math.min(format.metres!, on.length - 150)) / TOP_PACE,
     best: { label: 'Best race time', unit: 'seconds', better: 'lower' },
     get finish() {
       // Circuits have a gantry of their own.
@@ -154,13 +165,15 @@ export function race(format: RaceFormat): Rules {
       const last = track.gridSlot(field.length);
       sim.reset(seed, { ...last, speed: 0, traffic: format.traffic });
       sim.held = true;
-      entries = [{ name: 'You', player: true, s: last.s, lapStart: 0, bestLap: null, lastLap: null, finished: null }];
+      entries = [{ name: 'You', car: sim.dynamics.spec.name, player: true, s: last.s, counter: new LapCounter(track), lapStart: 0, bestLap: null, lastLap: null, finished: null }];
       field.forEach((driver, i) => {
         const slot = track.gridSlot(i);
         const form = rng.range(-0.015, 0.015);
         const style: PilotStyle = { pace: 95, caution: driver.caution, skill: 0.6 + 0.2 * level + driver.talent + form, slips: driver.slips * (1.5 - level), seed: seed * 31 + i };
-        sim.addRival({ name: driver.name, kind: 'racer', style, config: look(driver) }, slot.s, slot.x, 0);
-        entries.push({ name: driver.name, player: false, s: slot.s, lapStart: 0, bestLap: null, lastLap: null, finished: null });
+        const { model, name: car, spec: stock } = carOf(models[i % models.length]!);
+        const { spec } = fit(stock, format.kit ?? {});
+        sim.addRival({ name: driver.name, kind: 'racer', style, spec, config: look(driver, model, i) }, slot.s, slot.x, 0);
+        entries.push({ name: driver.name, car, player: false, s: slot.s, counter: new LapCounter(track), lapStart: 0, bestLap: null, lastLap: null, finished: null });
       });
     },
     entrants: () => (countdown === null ? table() : []),
@@ -185,10 +198,10 @@ export function race(format: RaceFormat): Rules {
       const now = Math.max(0, sim.time - green);
       const running = countdown === 0;
       const { player } = sim;
-      view.place = placeNow();
+      view.place = entries.length > 1 ? placeNow() : null;
       view.startsIn = countdown;
       view.distance = { now: Math.max(0, player.s), of: distance };
-      view.lap = circuit ? { now: Math.min(format.laps!, track.lap(Math.max(0, player.s)) + 1), of: format.laps! } : null;
+      view.lap = circuit ? { now: Math.min(format.laps!, me().counter.laps + 1), of: format.laps! } : null;
       view.clock = { seconds: running ? now : 0, countdown: false };
       view.timing = circuit ? { current: running ? now - me().lapStart : 0, last: me().lastLap, best: me().bestLap, split: sector } : null;
       view.wrongWay = running && Math.abs(player.yaw) > 1.9 && Math.abs(player.speed) > 3;

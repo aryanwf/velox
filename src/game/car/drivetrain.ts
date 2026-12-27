@@ -17,7 +17,7 @@ export class Drivetrain {
   through = 0;
   private wait = 0;
 
-  constructor(private readonly spec: CarSpec) {
+  constructor(public spec: CarSpec) {
     this.reset(0);
   }
 
