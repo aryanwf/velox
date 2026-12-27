@@ -15,7 +15,7 @@ const ACTION_NAMES: Readonly<Record<KeyAction, string>> = {
 };
 const VOLUME_NAMES = { master: 'Everything', engine: 'Engine', effects: 'Tyres and crashes', ambience: 'Rain and city', music: 'Music' } as const;
 
-export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED): Screen {
+export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: string): Screen {
   const p = host.preferences;
   const controls: Control[] = [];
   const page = (...parts: (Control | HTMLElement | false)[]) => {
@@ -40,6 +40,8 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED): Screen 
   const reload = item('Reload with this quality', () => location.reload(), 'A race in progress is lost.');
   const fitReload = () => (reload.hidden = p.quality === loadedQuality);
   tabs.add('Graphics', page(
+    // At the top, where it is seen without scrolling: the player may be asked to read it out.
+    h('p', { class: 'note' }, `Graphics chip: ${chip || 'the browser does not say'}`),
     choice('Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], () => p.quality, save((v) => {
       p.quality = v;
       fitReload();
@@ -52,6 +54,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED): Screen 
     shipped.lensDrops && toggle('Raindrops on the lens', () => p.lensDrops, save((v) => (p.lensDrops = v))),
     shipped.dynamicResolution
       && toggle('Adjust resolution', () => p.dynamicResolution, save((v) => (p.dynamicResolution = v)), 'Lowers it while the game runs slowly, and tries the full picture again later.'),
+    host.has('chip') && item('How to fix slow graphics', () => host.show('chip')),
   ));
   document.addEventListener('fullscreenchange', () => controls.forEach((c) => c.refresh()));
 

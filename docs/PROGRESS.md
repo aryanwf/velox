@@ -10,6 +10,14 @@ Pictures from the game, newest first. Times are Indian time.
 
 Opening the game now downloads all its graphics first, 55 MB, with a bar that counts them. They stay on your device, so later visits download only what has changed. Everything a race needs is also made ready before the start, so nothing is left to prepare while you drive. Whether that feels smoother still has to be tried on a real graphics card. The game itself still needs a connection to open.
 
+## A notice when the wrong graphics chip is used
+
+27 December 2026, 21:16, in review
+
+![Title screen on a wet city street at night, with a box in the top right corner saying that graphics acceleration is off](images/progress/graphics-chip.webp)
+
+If the game is drawn without a graphics card, or by the one built into the processor, the title screen now says so and lists what to change. Settings, Graphics names the chip in use. The picture is from the server, which has no graphics card.
+
 ## Real snow from the wheels
 
 27 December 2026, 19:06

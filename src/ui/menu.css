@@ -69,6 +69,15 @@
 /* The title has one thing to say: drive. */
 .title .item { font-size: calc(36 * var(--u)); padding-block: calc(11 * var(--u)); padding-right: calc(40 * var(--u)); }
 
+/* A word of warning in the free corner of the title screen: the menu itself already reaches the foot of the page. */
+.title .chip-line { position: absolute; top: 9vh; right: var(--edge); width: calc(430 * var(--u)); margin: 0; padding: var(--s3); background: var(--panel); font-size: calc(24 * var(--u)); }
+.chip-line > span::before { content: ''; display: inline-block; width: 0.45em; height: 0.45em; margin-right: 0.45em; border-radius: 50%; background: var(--ember); }
+.item[hidden] { display: none; }
+.chip-text { max-width: calc(760 * var(--u)); color: rgb(255 255 255 / 0.84); }
+.chip-text p { margin: 0 0 var(--s3); }
+.chip-text ol { margin: 0 0 var(--s3); padding-left: 1.3em; }
+.chip-text li { margin-bottom: var(--s1); }
+
 .modes { gap: var(--s1); }
 .modes .item { padding-block: calc(14 * var(--u)); }
 

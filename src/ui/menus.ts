@@ -1,6 +1,7 @@
 import type { FrameInfo, GameContext, VehiclesModule } from '../core/types';
 import type { GameUi, RaceSetup, SHIPPED } from '../core/ui';
 import { savePreferences, type Preferences } from '../core/preferences';
+import { chipLine, chipScreen, type SlowChip } from './chipNotice';
 import { Flag, h } from './dom';
 import { drivingHints, gearHints, keyLabel, padLabel, viewHints } from './labels';
 import { Navigator } from './navigation';
@@ -30,7 +31,7 @@ export interface Menus {
  * The state of the game decides which menu is at the bottom: title, pause or results. Settings and the like
  * are opened on top of it, and Back returns.
  */
-export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HTMLElement, { view, actions }: GameUi, preferences: Preferences, shipped: typeof SHIPPED, calm: () => boolean, changed: () => void): Menus {
+export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HTMLElement, { view, actions }: GameUi, preferences: Preferences, shipped: typeof SHIPPED, calm: () => boolean, changed: () => void, chip: { readonly name: string; readonly slow: SlowChip | null }): Menus {
   const menu = h('div', { class: 'menu', hidden: '' });
   const hints = h('div', { class: 'hints', 'aria-hidden': 'true' });
   const drivingHint = h('div', { class: 'driving-hint', 'data-off': '' });
@@ -141,7 +142,8 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
   screens.set('setup', setupScreen(host, vehicles, plan, shipped, go));
   screens.set('grid', gridScreen(host));
   if (vehicles.garage) screens.set('garage', garageScreen(host, vehicles, ctx.camera, shipped, calm));
-  screens.set('settings', settingsScreen(host, shipped));
+  if (chip.slow) screens.set('chip', chipScreen(host, chip.slow));
+  screens.set('settings', settingsScreen(host, shipped, chip.name));
   screens.set('modes', modesScreen(host));
   if (actions.photo && actions.setPhoto && actions.takePhoto && view.photoCamera) screens.set('photo', photoScreen(host, ctx.settings, calm));
   if (actions.replay && actions.setReplay && actions.nextReplayCamera) screens.set('replay', replayScreen(host));
@@ -150,7 +152,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
   screens.set('title', titleScreen(host, () => firstQuestion(host, plan), () => firstRace(host.view)?.offer.event ?? null, () => {
     Object.assign(plan, firstRace(host.view));
     host.show('setup');
-  }));
+  }, chip.slow && chipLine(host, chip.slow)));
   for (const { el } of screens.values()) {
     el.hidden = true;
     menu.append(el);
@@ -239,7 +241,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
     screen.el.hidden = false;
     writeHints();
     const known = remembered.get(next);
-    if (!deeper && known?.isConnected) known.focus();
+    if (!deeper && known?.isConnected && !known.hidden) known.focus();
     else if (screen.focus) screen.focus();
     else navigator.controls()[0]?.focus();
     if (!calm()) {
