@@ -11,16 +11,16 @@ TAU = math.tau
 class Shell:
     """zs: stations from nose to tail. cols: per column the x and y at each station. bow: how far the ends curve back at x = .9."""
 
-    def __init__(self, zs, cols, bow, edge=4):
-        self.zs, self.cols, self.bow, self.edge = zs, cols, bow, edge
+    def __init__(self, zs, cols, bow, edge=4, power=2):
+        self.zs, self.cols, self.bow, self.edge, self.power = zs, cols, bow, edge, power
 
     def rows(self):
-        return [[(xs[i], ys[i], z + self.bow.get(i, 0) * (xs[i] / .9) ** 2) for xs, ys in self.cols] for i, z in enumerate(self.zs)]
+        return [[(xs[i], ys[i], z + self.bow.get(i, 0) * (xs[i] / .9) ** self.power) for xs, ys in self.cols] for i, z in enumerate(self.zs)]
 
     def end_z(self, end, x):
         """Where the front (-1) or rear (1) edge is at a distance from the centre line."""
         i = 0 if end < 0 else len(self.zs) - 1
-        return self.zs[i] + self.bow.get(i, 0) * (abs(x) / .9) ** 2
+        return self.zs[i] + self.bow.get(i, 0) * (abs(x) / .9) ** self.power
 
     def at(self, table, z):
         zs = self.zs
