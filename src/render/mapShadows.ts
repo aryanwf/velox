@@ -1,4 +1,4 @@
-import { Matrix4, PCFShadowMap, WebGLRenderTarget, type IUniform, type Material, type Mesh, type Texture, type WebGLRenderer } from 'three';
+import { Matrix4, PCFShadowMap, WebGLRenderTarget, type IUniform, type Material, type Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import type { MapEnvironment } from '../core/environment';
 import { LAYER } from '../core/stages';
@@ -56,7 +56,7 @@ export class MapShadows {
     shadow.radius = Math.max(1, (softness * mapSize) / (far * 0.5));
     shadow.bias = -0.0004;
     shadow.normalBias = 0.06;
-    for (const layer of [LAYER.SHARED, LAYER.DETAIL, LAYER.DETAIL_NO_REFLECT, LAYER.FULL, LAYER.GROUND, LAYER.SHADOW_ONLY]) {
+    for (const layer of [LAYER.SHARED, LAYER.DETAIL, LAYER.DETAIL_NO_REFLECT, LAYER.FULL, LAYER.GROUND, LAYER.SHADOW_ONLY, LAYER.REFLECTION_ONLY]) {
       shadow.camera.layers.enable(layer);
     }
     ctx.scene.add(this.sun);
@@ -101,7 +101,20 @@ export class MapShadows {
     const material = mesh.material as Material;
     const placement = material.userData?.['placement'] as Placement | undefined;
     if (!placement || material.transparent) return;
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.receiveShadow = true;
+    if (!this.casts(mesh)) return;
+    mesh.castShadow = true;
     if (placement !== 'fixed') mesh.customDepthMaterial = this.ctx.surfaces.depth(undefined, placement);
+  }
+
+  private casts(mesh: Mesh): boolean {
+    const { mask } = mesh.layers;
+    // Flat ground shades nothing.
+    if (mask === 1 << LAYER.GROUND) return false;
+    // The player's car and opponents have a light copy for the mirror, a tenth of the triangles. In a shadow nobody can tell.
+    const copy = mask === 1 << LAYER.REFLECTION_ONLY;
+    let top: Object3D = mesh;
+    while (top.parent && top.parent !== this.ctx.scene) top = top.parent;
+    return top.name === 'hero' || mesh.name.startsWith('rivals-') ? copy : !copy;
   }
 }
