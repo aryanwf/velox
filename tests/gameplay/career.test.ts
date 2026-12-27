@@ -92,7 +92,7 @@ describe('Balance', () => {
     expect(first(cheapest, career(12, 8))).toBeLessThanOrEqual(4);
   });
 
-  it('opens a race on every map after three events, Whitepine first, and everything after a dozen', () => {
+  it('opens a race on every map after three events, the snow rally first, and everything after a dozen', () => {
     const open = (events: number) => EVENTS.filter((e) => e.reputation <= (events === 0 ? 0 : after[events - 1]!.reputation));
     expect(open(2).some((e) => e.id === 'whitepine-rally')).toBe(true);
     for (const map of ['city', 'snow', 'highway']) expect(open(3).some((e) => e.modeId === 'race' && loadTrack(e.trackId).map === map), map).toBe(true);
@@ -200,10 +200,10 @@ describe('Cars', () => {
     expect(again.current()).toEqual(garage.current());
     actions.selectCar('h7');
     expect(garage.current().spec).toEqual(fit(H7, {}).spec);
-    expect(view.config).toMatchObject({ model: 'h7', number: '07' });
+    expect(view.config).toMatchObject({ model: 'h7', number: '31' });
   });
 
-  it('drops times from before the finish at Whitepine moved, and no others', () => {
+  it('drops times from before the finish of the snow stage moved, and no others', () => {
     const bests = { 'whitepine-stage': 200, 'whitepine-rally': 210, 'lantern-cup': 230 };
     expect(parseSave({ version: 4, bests }).bests).toEqual({ 'lantern-cup': 230 });
     expect(parseSave({ version: 5, bests }).bests).toEqual(bests);

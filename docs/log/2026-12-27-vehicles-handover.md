@@ -1,28 +1,23 @@
-# Vehicles: handover (updated 27 Dec, 10:10)
+# Vehicles: handover (updated 27 Dec, 12:10)
 
 Owner of `src/vehicles/`, `tools/blender/`, `tests/vehicles/`. A second agent, the traffic builder, works on `tools/blender/traffic/`, `traffic*.ts` and `assets/traffic/`.
 
-**On main:** wheeled #07 with cockpit and showroom (#77, #107), traffic on wheels (#89), wheel blur (#112), street reflections (#113), rivals (#114, #124), rally hatch and snow on the cars (#129), rally rivals and the ghost (#140), trimmed traffic (#143), muscle coupe (#144), police car (#145), lorry, coach and pickup (#149), rally saloon (#150).
+**On main:** wheeled first car with cockpit and showroom (#77, #107), traffic on wheels (#89), wheel blur (#112), street reflections (#113), rivals (#114, #124), rally hatch and snow on the cars (#129), rally rivals and the ghost (#140), trimmed traffic (#143), muscle coupe (#144).
 
 **Branches and worktrees** (`C:\Users\xd\dev\neon-street-racer-…`)
 | Worktree | Branch | State |
 |---|---|---|
-| `vehicles` | `feat/gt` | GT; clear lamp covers and new intakes wait for pictures in lane 1, then the PR |
-| `saloon` | `feat/hyper` | hypercar, on top of `feat/gt`; export and pictures wait in lane 1, then the PR |
-| `police` or `lorry` | `feat/patrol-headlights` | traffic builder: police headlights, waits for a picture |
-| – | – | traffic builder: PR #159, headlamps of far traffic; then visible damage (#25), hooks on top of `feat/hyper`, loose parts as a second PR |
-| `rivals`, `muscle`, `traffic` | | merged; free |
+| `vehicles` | `fix/original-look` | PR #182: names, paint and lettering without any export. "Tessark 31" is the first car, id `h7` |
+| `tessark` | `feat/tessark` | redesign of the first car from the roof back (`h7.py`); first pictures wait in lane 1 |
+| `rivals` | `fix/coupe-badge` | muscle coupe without the round badge, exported; new tail lamps to come, then the PR |
+| `police` | `fix/plain-lettering` | traffic builder: plain words and new lamps on the traffic, being exported; first PR after #182 |
+| traffic builder | its hatch branch | redesign of the rally hatch: rear window, wing, number board, lamps, bumper |
+| `muscle` | `feat/cockpits` | live cockpits work in pictures; still to do: lap time, wheel in a bend, eye points for Gameplay, merge |
+| `saloon` | `feat/hyper` | hypercar finished and exported; comes last. Gameplay has settled its physics in #177 |
+| (stickers) | `feat/rally-dress` | plain stickers for hatch and saloon, on top of `feat/hyper`; the hatch takes its part along |
+| `damage` | `feat/visible-damage`, `feat/loose-parts` | traffic builder: done but for the first frame's time; paused until the new shapes are in |
 
-**Next, in order:** GT PR, hypercar PR, then the cockpits (below). Later: the hatch looks slightly flat in the showroom, so more wear and dirt on paint and arches, and decals of invented sponsors; exposed-engine rear, exhaust heat, optional parts beyond rims and tyres.
-
-**Cockpits, all six cars** (the order of the lead; pictures in `nsr-gfx-quality\shots\cock.jpg`, windscreen on `feat/windscreen`)
-1. Centre screen: a dim, useful picture (track map, or gear and lap time) at about a fifth of the brightness, instead of plain cyan (zone `screen`).
-2. Live gauges: needles for revs and speed, warning lamps, gear. The needles are baked into the body mesh in `road.cockpit()`; draw them in the shader or export them apart.
-3. Inside and outside mirrors show the street behind through `nsrStreet()` with `nsrStraighten()` (#151). On the hatch and the coupe the outer mirror is a plain plate too.
-4. #07 at night: a little light from the instruments on the wheel rim and the top of the dashboard.
-5. The steering wheel turns with `steer` in `carModels.ts` (times 7); check it in a bend. Gloves only if quick.
-6. Two sets of wipers: hide the parked ones in the cockpit view while it rains, or move ours and tell Graphics.
-7. Try the eye slightly higher and further back (`cockpit` in `PLAYER_ATTACH`), so that more road shows, and tell Gameplay. Also seen: the bright paddles behind the coupe's wheel, and the hatch's cabin painted in body colour.
+**Next, in order:** traffic lettering, Tessark, rally hatch, lamps of the muscle coupe, cockpits, damage and loose parts, hypercar.
 
 **Building a car:** `blender --background --factory-startup --python tools/blender/h7.py -- [--views chase,front34,side,cockpit] [--export]`, the same with `hatch.py`. Previews go to `%TEMP%\opencode\<car>`, the GLB to `src/vehicles/assets/`. Shared: `carlib.py` (panels, GPU check, masks, lighter copies, export), `road.py` (wheels, arches, brakes, cockpit). A new car needs its script, a decals JSON, an entry in `BUILT_MODELS`, `TYRES` in `rivals.ts`, points in `PLAYER_ATTACH` and an entry in `cars.ts`. `rally.py` with `shell.py` is the best one to copy. Cycles runs on the GPU only (`require_gpu`), by the user's order.
 
@@ -31,6 +26,8 @@ Owner of `src/vehicles/`, `tools/blender/`, `tests/vehicles/`. A second agent, t
 **Queues:** `%TEMP%\opencode\heavy.ps1 '<command>' -WaitSeconds 3400 -KillAfter 280` for frame times, `heavy2.ps1` for builds and pictures. Queue once, in the background. Nothing heavy outside them.
 
 **Shaders:** `heroMaterial.ts` holds the paint. Zones come from the second UV set, wear masks from the third. Rivals use the same code rewritten by `fromFleet()`, with a row per car in a texture. No `discard` in shared paint: it cost 1 ms.
+
+**Original work only:** no mention of other games, outside pictures or real makes, in code, logs, commits or PRs, and no invented company names either: several turned out to exist. Lettering uses plain words. The supplied pictures are not to be opened again; the lead allows one comparison of rear and side views at the very end. Don't call a car an original design before that. Never force-push a branch with an open PR.
 
 **Traps:** look at a picture before describing it. Check that a push arrived; reviewers commit to our branches. After `stepTo`, draw counts include six probe faces. Physics roll, pitch and travel are relative to the road plane (`stance.ts`).
 

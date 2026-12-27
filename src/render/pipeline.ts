@@ -18,7 +18,7 @@ import type { FrameInfo, GameContext } from '../core/types';
 import { ANTIALIAS_FRAGMENT } from './antialias';
 import { Bloom, BLOOM_TIGHT, BLOOM_WIDE } from './bloom';
 import type { RoadUniforms } from './surfaces';
-import { GRADES } from './grades';
+import { GRADES, withLook } from './grades';
 import { STAGE_LOOKS, type StageLook } from './looks';
 import type { MapShadows } from './mapShadows';
 import { LENS_DROPS, LensDrops } from './lensDrops';
@@ -146,6 +146,9 @@ export class Pipeline {
     this.mirrorTarget.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
     this.volumetrics.setSize(width, height, this.mirrorTarget.width, this.mirrorTarget.height);
     this.bloom.setSize(width, height);
+    // three.js leaves the old size in the depth texture. The road reads the mirror's before the mirror is drawn again, which
+    // would allocate it too small or too large for good, and the street would lose its reflections.
+    for (const { depthTexture, width: w, height: h } of [this.sceneTarget, this.mirrorTarget]) Object.assign(depthTexture!.image, { width: w, height: h });
   }
 
   /** Compiles the materials as they are bound now, for the target the scene is drawn into. */
@@ -199,7 +202,7 @@ export class Pipeline {
     o['uExposure']!.value = exposure;
     o['uGrade']!.value = features.grade ? 1 : 0;
     (o['uLift']!.value as Vector3).fromArray(map ? NO_LIFT : this.looks(stage).lift);
-    const grade = GRADES[map?.grade ?? this.looks(stage).grade];
+    const grade = withLook(GRADES[map?.grade ?? this.looks(stage).grade], ctx.settings.look);
     (o['uShadows']!.value as Vector3).fromArray(grade.shadows);
     (o['uHighlights']!.value as Vector3).fromArray(grade.highlights);
     (o['uSplit']!.value as Vector2).fromArray(grade.split);

@@ -49,7 +49,7 @@ def build(spec, lod):
     v.window(s, [back(rounded(symmetric([(0.88, 2.16), (0.83, 2.98)]), 0.12), -4.6)], lit=True)
     co, _ = s.hit('y', 0, 2.98, 1)
     if near:
-        d.text('AIRPORT  EXPRESS', 0.15, (0, co.y + 0.02, 2.98), 'amber', (math.pi / 2 - 0.45, 0, math.pi), 0.02)
+        d.text('AIRPORT', 0.15, (0, co.y + 0.02, 2.98), 'amber', (math.pi / 2 - 0.45, 0, math.pi), 0.02)
 
     # ----- interior: rows of high seats, reading lights -----
     if near:
@@ -92,7 +92,7 @@ def build(spec, lod):
     if near:
         for sign in (1, -1):
             co, _ = s.hit('x', 1.75, 3.27, sign)
-            d.text('AURELIA  TOURS', 0.15, (co.x + sign * 0.022, 1.75, 3.255), 'decal', (math.pi / 2 - 0.42, 0, sign * math.pi / 2))
+            d.text('COACH  TOURS', 0.15, (co.x + sign * 0.022, 1.75, 3.255), 'decal', (math.pi / 2 - 0.42, 0, sign * math.pi / 2))
 
     # ----- tail -----
     for o in both(rounded([(0.86, 0.72), (1.20, 0.72), (1.20, 1.86), (1.02, 1.86), (1.02, 0.98), (0.86, 0.98)], 0.04)):

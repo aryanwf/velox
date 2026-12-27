@@ -48,11 +48,8 @@ def build(spec, lod):
             d.box((0.022, 0.060, 0.10), (HALF + 0.016, y, LOW + 0.16), 'metal', mirror=True)
         for sign in (1, -1):
             turn = (math.pi / 2, 0, sign * math.pi / 2)
-            d.text('NORDHAUL', 1.05, (sign * (HALF + 0.034), -4.6, 2.75), 'decal', turn)
-            d.text('LONG DISTANCE', 0.24, (sign * (HALF + 0.034), -4.6, 2.02), 'decal', turn)
+            d.text('FREIGHT', 1.05, (sign * (HALF + 0.034), -4.6, 2.75), 'decal', turn)
     rear_doors(d, TAIL, LOW, TOP, HALF, near)
-    if near:
-        d.text('NORDHAUL', 0.20, (-0.56, TAIL + 0.018, TOP - 0.48), 'ink')
     # Side markers, amber along the rail.
     for i in range(7):
         d.box((0.014, 0.09, 0.03), (HALF + 0.004, NOSE - 0.9 - i * 1.78, LOW + 0.05), 'amber', mirror=True)

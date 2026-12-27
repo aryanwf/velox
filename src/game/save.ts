@@ -1,9 +1,9 @@
-import { parseVehicleConfig, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
+import { parseVehicleConfig, renewFactoryLook, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
 import { CARS } from './car/cars';
 
 const STORE = 'nsr-save';
-export const SAVE_VERSION = 6;
-/** Since version 5 the finish at Whitepine is 230 m earlier, so older times there cannot be compared. */
+export const SAVE_VERSION = 7;
+/** Since version 5 the finish of the snow stage is 230 m earlier, so older times there cannot be compared. */
 const SHORTENED = ['whitepine-rally', 'whitepine-stage'];
 /** Enough for a first kit or two. */
 const STARTING_CREDITS = 4000;
@@ -70,6 +70,8 @@ export function parseSave(input: unknown): Save {
   const garage = { h7: { ...record(raw['car']), config: raw['config'] }, ...record(raw['cars']) } as Record<string, unknown>;
   const cars: Save['cars'] = {};
   for (const { model, price } of CARS) if (price === 0 || model in garage) cars[model] = parseCar(model, garage[model]);
+  // Version 7 brought new factory looks.
+  if (!(typeof raw['version'] === 'number' && raw['version'] >= 7)) for (const car of Object.values(cars)) car.config = renewFactoryLook(car.config);
   const model = CARS.find((c) => c.model === raw['model'] && c.modelled && cars[c.model])?.model ?? CARS[0]!.model;
   return {
     version: SAVE_VERSION, model, level: typeof raw['level'] === 'string' ? raw['level'] : null, bests, older, ghosts: { ...record(raw['ghosts']) },
