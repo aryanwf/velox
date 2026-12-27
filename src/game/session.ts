@@ -54,6 +54,7 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
   const trackInfo = TRACK_INFOS.find((t) => t.id === track.id) ?? null;
   const markers: Mutable<MapMarker>[] = [];
   let run: Run | null = null;
+  let last: RaceSetup | null = null;
   let topSpeed = 0;
   let bestCombo = 0;
 
@@ -95,19 +96,12 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     begin({ id: mode.id, modeId: mode.id, event: null, level: 0.5, rules: mode.rules() });
   };
 
-  const enter = ({ eventId, difficultyId }: RaceSetup) => {
-    const event = events.find((e) => e.id === eventId);
-    if (!event) return;
-    if (event.trackId !== track.id) {
-      // Each map is loaded with the page, so another track means another page.
-      const search = new URLSearchParams(location.search);
-      search.set('track', event.trackId);
-      search.set('event', event.id);
-      if (difficultyId) search.set('difficulty', difficultyId);
-      search.delete('start');
-      location.search = search.toString();
-      return;
-    }
+  /** UI has loaded the route already. */
+  const enter = (setup: RaceSetup) => {
+    const { eventId, difficultyId } = setup;
+    const event = events.find((e) => e.id === eventId && e.trackId === track.id);
+    if (!event) return start(setup.modeId);
+    last = setup;
     const level = (DIFFICULTIES.find((d) => d.id === difficultyId) ?? DIFFICULTIES.find((d) => d.id === STANDARD)!).level;
     begin({ id: event.id, modeId: event.modeId, event, level, rules: EVENTS.find((e) => e.id === eventId)!.rules() });
   };
@@ -172,10 +166,8 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
       },
       restart() {
         if (!run) return start(FREE_RUN);
-        const { event, modeId } = run;
-        if (!event) return start(modeId);
-        const difficultyId = DIFFICULTIES.find((d) => d.level === run!.level)?.id ?? null;
-        enter({ eventId: event.id, difficultyId });
+        if (!run.event || !last) return start(run.modeId);
+        enter(last);
         // Trying again needs no second look at the grid.
         session.actions.launch!();
       },
@@ -202,9 +194,5 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     },
   };
 
-  // Arriving from another track: straight to the grid.
-  const query = new URLSearchParams(location.search);
-  const eventId = query.get('event');
-  if (eventId && events.some((e) => e.id === eventId && e.trackId === track.id)) enter({ eventId, difficultyId: query.get('difficulty') });
   return session;
 }

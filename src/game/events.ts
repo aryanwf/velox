@@ -75,6 +75,10 @@ export const TRACK_INFOS: readonly TrackInfo[] = Object.values(TRACKS)
       id: def.id,
       name: def.name,
       summary: SUMMARIES[def.id] ?? '',
+      map: def.map,
+      get corners() {
+        return get().corners.length;
+      },
       get metres() {
         return get().length;
       },

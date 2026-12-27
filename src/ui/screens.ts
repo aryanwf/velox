@@ -1,7 +1,7 @@
 import type { Preferences } from '../core/preferences';
 import type { ModeInfo, ResultsView, UiActions, UiView } from '../core/ui';
 import { h, Ticks } from './dom';
-import { figure, ordinal } from './format';
+import { delta, figure, lapTime, ordinal } from './format';
 
 /** One full-screen menu. */
 export interface Screen {
@@ -13,16 +13,29 @@ export interface Screen {
   /** What to highlight when the screen appears, if not its first control. */
   focus?(): void;
   tab?(step: -1 | 1): void;
+  /** Every frame while it is open. `stick` is the right stick, -1..1. */
+  update?(now: number, seconds: number, stick: { readonly x: number; readonly y: number }): void;
 }
+
+/** A key or gamepad button, as handed to a screen that waits for one. */
+export type Press = { readonly key: string } | { readonly button: number };
 
 export interface MenuHost {
   readonly view: UiView;
   readonly actions: UiActions;
   readonly preferences: Preferences;
+  /** What selects: Enter, or the button of the gamepad in use. */
+  readonly selectKey: string;
+  /** After what Enter does has changed. `data-enter` on a control names it; empty means nothing. */
+  refreshHints(): void;
   /** Whether that screen exists. */
   has(name: string): boolean;
   show(name: string): void;
   back(): void;
+  /** Saves the preferences and lets everything that shows them follow. */
+  changed(): void;
+  /** Sends every key and button to `take` until it is called with null. */
+  capture(take: ((press: Press) => void) | null): void;
 }
 
 /** A line in a menu list. While focused it is a yellow stripe that enters from the edge of the screen. */
@@ -33,7 +46,7 @@ export function item(label: string, run: () => void, note = ''): HTMLButtonEleme
   return el;
 }
 
-const heading = (text: string) => h('h2', { class: 'heading' }, text);
+export const heading = (text: string) => h('h2', { class: 'heading' }, text);
 
 /** The tail light of the car: a thin bar over two banks of ticks. */
 export function tailLight(): HTMLElement {
@@ -42,12 +55,15 @@ export function tailLight(): HTMLElement {
   return h('div', { class: 'tail-light', 'aria-hidden': 'true' }, ...banks.map((bank) => bank.el));
 }
 
-export function titleScreen(host: MenuHost): Screen {
+/** `ask` names the first screen of a race, or null when there is no map or route to choose. */
+export function titleScreen(host: MenuHost, ask: () => string | null): Screen {
   const best = h('p', { class: 'note' });
   const drive = item('Drive', () => {
     const { modes } = host.view;
+    const question = ask();
     // With one mode there is nothing to choose.
-    if (modes.length === 1) host.actions.start(modes[0]!.id);
+    if (question) host.show(question);
+    else if (modes.length === 1) host.actions.start(modes[0]!.id);
     else host.show('modes');
   });
   const list = h('nav', { class: 'list' }, drive);
@@ -91,14 +107,35 @@ export function resultsScreen(host: MenuHost): Screen {
   const { actions } = host;
   const summary = h('div', { class: 'results' });
   const list = h('nav', { class: 'list' }, item('Drive again', () => actions.restart()), item('Title screen', () => actions.quit()));
+  /** The winner's time, then the distance behind the winner. */
+  const order = (r: ResultsView) => {
+    const cars = r.standings ?? [];
+    if (cars.length === 0) return [];
+    const first = cars[0]!.seconds;
+    const cell = (text: string) => h('td', {}, text);
+    const rows = cars.map((c) =>
+      h('tr', c.player ? { class: 'you' } : {},
+        cell(String(c.place)), cell(c.name), cell(c.car),
+        cell(c.seconds === null ? 'Out' : c.place === 1 || first === null ? lapTime(c.seconds) : delta(c.seconds - first)),
+        cell(c.bestLap === null ? '' : lapTime(c.bestLap)),
+      ));
+    const head = h('tr', {}, ...['', 'Driver', 'Car', 'Time', 'Best lap'].map((t) => h('th', { scope: 'col' }, t)));
+    return [h('table', { class: 'standings' }, h('thead', {}, head), h('tbody', {}, ...rows))];
+  };
   const fill = (r: ResultsView) => {
     const { units } = host.preferences;
     const rows = [...r.figures, ...r.rewards].map((f) => h('div', {}, h('dt', {}, f.label), h('dd', {}, figure(f, units))));
+    if (r.rewards.length > 1) {
+      const value = r.rewards.reduce((sum, f) => sum + f.value, 0);
+      rows.push(h('div', { class: 'total' }, h('dt', {}, 'Total'), h('dd', {}, figure({ label: '', value, unit: 'credits' }, units))));
+    }
     summary.replaceChildren(
       heading(r.place ? `${ordinal(r.place.now)} of ${r.place.of}` : r.title),
-      h('p', { class: 'headline' }, h('small', {}, r.headline.label), h('span', {}, figure(r.headline, units)), ...(r.headline.record ? [h('b', {}, 'New best')] : [])),
+      h('p', { class: 'headline' }, h('small', {}, r.headline.label), h('span', {}, r.headline.unit === 'seconds' ? lapTime(r.headline.value) : figure(r.headline, units)), ...(r.headline.record ? [h('b', {}, 'New best')] : [])),
+      ...order(r),
       h('dl', {}, ...rows),
     );
+    summary.toggleAttribute('data-race', (r.standings?.length ?? 0) > 0);
   };
   return {
     el: h('section', { class: 'screen', 'aria-label': 'Results' }, summary, list),
