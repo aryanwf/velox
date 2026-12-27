@@ -95,7 +95,7 @@ const ALL: readonly EventDef[] = [
   {
     id: 'whitepine-rally', name: 'Whitepine rally', summary: 'Four cars, one narrow road of packed snow and ice. Start last, finish first.',
     modeId: 'race', trackId: 'whitepine', laps: null, opponents: 3, reward: 4500, reputation: 200, limit: LIMIT_CLUB,
-    rules: () => race({ metres: Infinity, opponents: 3, traffic: 0, kit: CLUB, cars: ['hatch', 'h7', 'hatch'] }),
+    rules: () => race({ metres: Infinity, opponents: 3, traffic: 0, kit: CLUB, cars: ['hatch'] }),
   },
   {
     id: 'whitepine-stage', name: 'Whitepine stage', summary: 'The whole road alone, against the clock.',

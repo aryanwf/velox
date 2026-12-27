@@ -2,7 +2,7 @@ import { Group, Mesh, type Material, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LAYER } from '../core/stages';
-import type { PlayerState, VehicleSpec } from '../core/types';
+import type { AttachPoint, PlayerState, Vec3, VehicleSpec } from '../core/types';
 import type { PartSlot, VehicleConfig, VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
 import h7Url from './assets/h7.glb?url';
@@ -11,6 +11,21 @@ import hatchUrl from './assets/hatch.glb?url';
 /** Cars that have a model so far. The others are drawn as the H7. */
 export type BuiltModel = 'h7' | 'hatch';
 export const builtModel = (id: VehicleModelId): BuiltModel => (id === 'hatch' ? 'hatch' : 'h7');
+
+/** Metres on snow until a clean car is about two thirds caked. */
+const SNOW_BUILDS = 1400;
+/** Snow on a car after so many metres of snow road, 0..1. */
+export const snowAfter = (metres: number): number => 0.9 * (1 - Math.exp(-Math.max(0, metres) / SNOW_BUILDS));
+
+/** For uTail in heroMaterial.ts: half width, height and place of the light bar. */
+export const tailOf = ({ tail_R: [x, y, z] }: Readonly<Record<AttachPoint, Vec3>>): [number, number, number] => [x + 0.09, y + 0.03, z + 0.03];
+
+/** Mud flaps hang behind the wheel. The wind pushes them back and shakes them; radians. */
+export const flapPlace = ([x, y, z]: Vec3, radius: number): [number, number, number] => [x, y + 0.08, z + radius + 0.055];
+export function flapSwing(speed: number, time: number, seed: number): number {
+  const wind = Math.min(1, Math.abs(speed) / 45);
+  return -(0.55 * wind + 0.09 * wind * Math.sin(time * 31 + seed * 1.9) + 0.05 * wind * Math.sin(time * 47 + seed));
+}
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const load = async (url: string): Promise<Object3D> => (await loader.loadAsync(url)).scene;
@@ -67,7 +82,7 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
     let flap: Group | null = null;
     if (hasFlaps) {
       flap = new Group();
-      flap.position.set(x, radius + 0.08, z + radius + 0.055);
+      flap.position.set(...flapPlace([x, y, z], radius));
       group.add(flap);
     }
     return { hub, spinner, flap };
@@ -141,9 +156,7 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
         // Turns about the axle of the hub, which points right on both sides, so the sign is the same.
         spinner.rotation.set(-(spin % (2 * Math.PI)), side < 0 ? Math.PI : 0, 0, 'XYZ');
         heat = Math.max(heat, wheel?.brakeHeat ?? 0);
-        // The wind pushes the flaps back and shakes them.
-        const wind = Math.min(1, Math.abs(player.speed) / 45);
-        if (flap) flap.rotation.x = -(0.55 * wind + 0.09 * wind * Math.sin(time * 31 + i * 1.9) + 0.05 * wind * Math.sin(time * 47 + i));
+        if (flap) flap.rotation.x = flapSwing(player.speed, time, i);
       });
       column.rotation.z = -(player.wheels?.[0]?.steer ?? player.podSteer) * 7;
       return heat;
