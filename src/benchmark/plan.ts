@@ -82,13 +82,15 @@ export interface Carry {
   readonly machine: Machine | null;
   /** The next scene is being driven again. */
   readonly restarted: boolean;
+  /** The run began again from the first scene, because what had been carried was too old. */
+  readonly startedOver: boolean;
 }
 
-export const fresh = (): Carry => ({ results: [], machine: null, restarted: false });
+export const fresh = (): Carry => ({ results: [], machine: null, restarted: false, startedOver: false });
 
 const STORE = 'nsr-benchmark';
 /** Milliseconds. A page that the benchmark itself asked for arrives much sooner. */
-const STALE = 5 * 60_000;
+const STALE = 30 * 60_000;
 
 /** Written just before the page is left. False when it cannot be kept, and the run cannot go on. */
 export function keepCarry(storage: () => Storage, carry: Carry, options: Options, version: string, now: number): boolean {
@@ -111,11 +113,12 @@ export function takeCarry(storage: () => Storage, options: Options, version: str
     storage().removeItem(STORE);
     const kept = JSON.parse(raw ?? 'null') as (Partial<Carry> & { version?: unknown; options?: unknown; at?: unknown }) | null;
     if (!kept || kept.version !== version || kept.options !== optionsQuery(options)) return fresh();
-    if (typeof kept.at !== 'number' || !(now - kept.at >= 0 && now - kept.at < STALE)) return fresh();
+    if (typeof kept.at !== 'number') return fresh();
+    if (!(now - kept.at >= 0 && now - kept.at < STALE)) return { ...fresh(), startedOver: true };
     const { results, machine } = kept;
     if (!Array.isArray(results) || results.length >= SCENES.length || !results.every((r, i) => r?.id === SCENES[i]!.id)) return fresh();
     if (results.length > 0 && typeof machine?.chip !== 'string') return fresh();
-    return { results, machine: machine ?? null, restarted: kept.restarted === true };
+    return { results, machine: machine ?? null, restarted: kept.restarted === true, startedOver: kept.startedOver === true };
   } catch {
     return fresh();
   }

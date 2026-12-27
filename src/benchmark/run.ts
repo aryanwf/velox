@@ -71,7 +71,8 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
   };
   const box = runningBox(stop);
   const title = `${scene.name}, scene ${index + 1} of ${SCENES.length}`;
-  box.show(`${title}: getting ready${carry.restarted ? ' again, the tab was hidden' : ''}`, 0);
+  const why = carry.restarted ? ' again, the tab was hidden' : carry.startedOver ? ', started over: the earlier results were too old' : '';
+  box.show(`${title}: getting ready${why}`, 0);
 
   const presses = padPresses();
   // A hidden tab is drawn rarely or not at all, which spoils the numbers.
@@ -127,7 +128,7 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
     if (!problem && covered < options.seconds - EXACT) problem = `cut short after ${covered.toFixed(1)} of ${options.seconds} s`;
     const result: SceneResult = { id: scene.id, problem, restarted: carry.restarted, measured: found };
     timer?.dispose();
-    const next: Carry = { results: [...carry.results, result], machine: machine(), restarted: false };
+    const next: Carry = { results: [...carry.results, result], machine: machine(), restarted: false, startedOver: carry.startedOver };
     let failed = '';
     if (next.results.length < SCENES.length) {
       if (keepCarry(() => sessionStorage, next, options, VERSION, Date.now())) {
@@ -142,7 +143,7 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
     host.drawFrame();
     box.remove();
     document.removeEventListener('visibilitychange', onVisibility);
-    resultScreen(next.machine!, options, next.results, failed, {
+    resultScreen(next.machine!, options, next, failed, {
       again: () => location.replace(startAddress(location.pathname, options)),
       back: leave,
     });

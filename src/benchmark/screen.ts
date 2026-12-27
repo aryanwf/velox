@@ -1,8 +1,8 @@
 /** What the benchmark shows: a small box while it drives, and the result. */
 import { h } from '../ui/dom';
 import { gamepads, hearKeys } from './input';
-import { SCENES, type Options } from './plan';
-import { biggest, cardText, remarks, reportText, triangleText, type Machine, type SceneResult } from './report';
+import { SCENES, type Carry, type Options } from './plan';
+import { biggest, cardText, remarks, reportText, triangleText, type Machine } from './report';
 import './benchmark.css';
 
 const button = (label: string, run: () => void) => {
@@ -48,8 +48,8 @@ export interface ResultActions {
   back(): void;
 }
 
-export function resultScreen(machine: Machine, options: Options, results: readonly SceneResult[], problem: string, actions: ResultActions): void {
-  const report = reportText(machine, options, results);
+export function resultScreen(machine: Machine, options: Options, { results, startedOver }: Carry, problem: string, actions: ResultActions): void {
+  const report = reportText(machine, options, results, startedOver);
   const text = h('textarea', { readonly: '', rows: String(report.split('\n').length + 1), 'aria-label': 'Result as text', spellcheck: 'false' });
   text.value = report;
   const status = h('p', { class: 'copied', role: 'status' });
