@@ -59,7 +59,7 @@ export function savePicture(canvas: HTMLCanvasElement): void {
       if (!blob) return;
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      link.download = `neon-street-racer-${new Date().toISOString().slice(0, 19).replace(/\D/g, '-')}.png`;
+      link.download = `velox-${new Date().toISOString().slice(0, 19).replace(/\D/g, '-')}.png`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
     }, 'image/png'),

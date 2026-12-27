@@ -43,3 +43,5 @@ Progress is kept in the browser, on this computer only. The finished game and `n
 ## If it runs slowly
 
 Settings, Graphics shows the chip the browser draws with. When that is no chip at all, or the one built into the processor, the title screen says so and lists the steps. On Windows with a separate graphics card: Settings > System > Display > Graphics, choose the browser and set it to High performance (on some versions under Options), then close the browser completely and open it again.
+
+To measure how fast the game is on your computer, choose Settings, Graphics, Run benchmark, or add `?benchmark` to the address. The computer drives three fixed scenes for about two minutes, at 1920x1080 and quality high (`?benchmark&quality=low` for another one). Press Copy result at the end and paste the text where it is asked for. Keep the window in front; Esc stops. Your saved game and settings are not touched.

@@ -6,6 +6,21 @@ const WINDOW_MS = 10_000;
 /** Room for the whole window at 600 pictures a second. */
 const CAPACITY = 6000;
 
+/** Pictures per second when `pictures` took `ms` milliseconds together. */
+export const perSecond = (pictures: number, ms: number): number => (ms > 0 ? (pictures * 1000) / ms : 0);
+
+/**
+ * The 1 % low of the first `count` of the frame intervals in `sorted`, shortest first: the pictures per second of the
+ * average of the slowest max(1, floor(count / 100)) of them.
+ */
+export function lowOf(sorted: Float64Array, count = sorted.length): number {
+  if (count === 0) return 0;
+  const worst = Math.max(1, Math.floor(count / 100));
+  let sum = 0;
+  for (let i = count - worst; i < count; i++) sum += sorted[i]!;
+  return perSecond(worst, sum);
+}
+
 export interface FrameRate {
   /** Pictures per second over about the last half second. */
   fps: number;
@@ -50,7 +65,7 @@ export class FrameMeter {
     this.pictures++;
     this.time += interval;
     if (this.time < PUBLISH_MS) return null;
-    this.values.fps = (this.pictures * 1000) / this.time;
+    this.values.fps = perSecond(this.pictures, this.time);
     this.values.ms = this.time / this.pictures;
     this.values.low = this.low();
     this.pictures = this.time = 0;
@@ -67,9 +82,6 @@ export class FrameMeter {
     const { count, sorted } = this;
     for (let i = 0; i < count; i++) sorted[i] = this.ring[(this.oldest + i) % CAPACITY]!;
     sorted.subarray(0, count).sort();
-    const worst = Math.max(1, Math.floor(count / 100));
-    let sum = 0;
-    for (let i = count - worst; i < count; i++) sum += sorted[i]!;
-    return (worst * 1000) / sum;
+    return lowOf(sorted, count);
   }
 }

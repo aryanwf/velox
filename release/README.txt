@@ -1,4 +1,4 @@
-NEON STREET RACER
+VELOX
 
 START
   Double-click "Start game.cmd". A small window opens, and the game appears in your browser.

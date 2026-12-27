@@ -38,7 +38,7 @@ const room = await mkdtemp(join(tmpdir(), 'nsr-release-'));
 // Names that trip careless scripts.
 const first = join(room, 'My games & more [1] é');
 const second = join(room, 'update');
-await cp(join('dist-release', 'Neon Street Racer'), first, { recursive: true });
+await cp(join('dist-release', 'Velox'), first, { recursive: true });
 await cp(first, second, { recursive: true });
 await writeFile(join(second, 'server', 'version.txt'), 'next-version\n');
 

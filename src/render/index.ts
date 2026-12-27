@@ -33,6 +33,7 @@ import { selectFaded, type PooledLight } from './lightPool';
 import { STAGE_LOOKS } from './looks';
 import { MapShadows } from './mapShadows';
 import { Particles } from './particles';
+import { timed } from './passTimes';
 import { Pipeline } from './pipeline';
 import { BASE_SCALE, FULL_PIXELS, QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
@@ -181,6 +182,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     }
     // Frozen pictures always have full resolution.
     if (frame.dt <= 0 || ctx!.params.t !== null || !ctx!.settings.dynamicResolution || Number.isNaN(ms)) return;
+    // A pause or a hidden tab says nothing about how fast the game runs.
+    if (frame.sim.mode === 'paused' || document.hidden) return governor.interrupt();
     if (governor.frame(ms)) sizeTargets();
   }
   let environment: MapEnvironment | null = null;
@@ -345,9 +348,17 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       boxes.playerModel = pipeline!.windscreen.playerModel = model;
     },
 
-    resize(width, height) {
+    timePasses(timer) {
+      pipeline!.timePasses(timer);
+      if (shadows) timed(shadows, 'render', timer, 'shadows');
+      timed(probe!, 'update', timer, 'street cube');
+      timed(tracks!, 'update', timer, 'tyre tracks');
+      timed(snowSpray!, 'update', timer, 'snow spray');
+    },
+
+    resize(width, height, pixelRatio) {
       const enough = Math.max(1, Math.sqrt(FULL_PIXELS[quality.name] / (width * height)));
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, enough));
+      renderer.setPixelRatio(pixelRatio ?? Math.min(window.devicePixelRatio, enough));
       renderer.setSize(width, height, false);
       sizeTargets();
       if (ctx) {

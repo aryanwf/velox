@@ -26,7 +26,7 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/ui/` | UI | `createUi(ctx, root, game.ui, vehicles, preferences): UiModule`: HUD, menus, garage, settings |
 | `src/net/` | Multiplayer | protocol, `Session`: the browser's side of a race room; imports `src/core/` only |
 | `server/` | Multiplayer | `Room`: the race room itself; imports `src/core/` and `src/net/` |
-| `src/core/`, `src/main.ts`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
+| `src/core/`, `src/main.ts`, `src/benchmark/`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
 
 - Teams import from `src/core/` and their own folder only, never from each other. `main.ts` connects the modules.
 - A change to `src/core/` goes in its own small PR, so that other teams see it. Adding is fine; renaming or changing meaning needs agreement from the teams that use it.
@@ -355,6 +355,7 @@ URL parameters:
 | `track=proving&start=240` | a track from `src/core/tracks.ts`, and the metres along it at which to start |
 | `speed=150` | holds this speed in km/h, to compare stills |
 | `tune=1` | sliders for the driving and camera values |
+| `benchmark` | three fixed drives, measured (`src/benchmark/`), on a store of its own in place of `localStorage`; also works on the built game. `size=320x180`, `seconds=` and `warmup=` shorten it for testing, and the result says so |
 | `hud=1`, `speed` or `0` | everything, km/h only, nothing |
 | `quality=low`, `medium`, `high` or `ultra` | preset |
 | `stage=0..6`, `wipe=0.5&wipeFrom=0` | development looks of the city, and a line between two of them; development builds only |

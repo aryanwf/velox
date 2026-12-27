@@ -137,7 +137,7 @@ try {
   exit 1
 }
 
-Write-Host "Neon Street Racer $version"
+Write-Host "Velox $version"
 Write-Host ''
 Write-Host "Playing at $address"
 Write-Host 'Keep this window open while you play. Close it to stop the game.'
