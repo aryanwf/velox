@@ -228,7 +228,7 @@ export class SnowSpray {
           float wisp = texture2D(uPuddleMap, vCorner * 0.13 + vLook.xy).r * 0.6 + texture2D(uPuddleMap, vCorner * 0.37 - vLook.yx).r * 0.4;
           float shape = rim * rim * smoothstep(0.18, 0.7, wisp + 0.35 * rim);
           // The thin edge of a cloud passes more light than its middle.
-          gl_FragColor = vec4(0.9 * (vSky * 0.9 + vSun * sunlit() * (1.25 - 0.5 * rim)), min(0.8 * shape * vAlpha, 0.7) * softness(0.4));
+          gl_FragColor = vec4(0.9 * (vSky * 1.1 + vSun * sunlit() * (1.25 - 0.5 * rim)), min(1.05 * shape * vAlpha, 0.7) * softness(0.4));
         }
       `,
     });
@@ -267,7 +267,7 @@ export class SnowSpray {
             load = Math.min(1, Math.max(front.load, rear.load));
           }
         }
-        const amount = loose * load * (0.75 * Math.min(1, Math.abs(state.speed) / 24) + 0.85 * slip);
+        const amount = loose * load * (0.95 * Math.min(1, Math.abs(state.speed) / 24) + 0.85 * slip);
         if (side < 0) at.x = amount;
         else at.y = amount;
         any ||= amount > 0.02;
