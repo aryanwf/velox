@@ -438,6 +438,12 @@ export interface GameModule {
   reset(seed: number): void;
 }
 
+/** Told when a pass of render begins and ends. Passes can be nested. */
+export interface PassTimer {
+  push(name: string): void;
+  pop(): void;
+}
+
 /** GRAPHICS team: src/render/index.ts exports createRender(). */
 export interface RenderModule {
   readonly surfaces: SurfaceFactory;
@@ -453,8 +459,11 @@ export interface RenderModule {
   setParked(vehicles: readonly ParkedVehicle[]): void;
   /** Asked every frame for the model that the player drives, which sets the size of shade, spray and tracks. Call once. */
   setPlayerModel(model: () => VehicleModelId): void;
-  resize(width: number, height: number): void;
+  /** `pixelRatio` sets the drawing resolution outright, whatever the screen's scaling. */
+  resize(width: number, height: number, pixelRatio?: number): void;
   render(frame: FrameInfo): void;
+  /** For the benchmark alone: tells `timer` about every pass from now on. Call after the first frame. */
+  timePasses(timer: PassTimer): void;
   readonly stats: { drawCalls: number; triangles: number; textures: number; programs: number };
 }
 
