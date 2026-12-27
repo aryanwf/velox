@@ -28,6 +28,7 @@ export function createGame(ctx: GameContext): GameModule {
   if (held > 0) sim.heldSpeed = held / 3.6;
   const scripted = params.autodrive || params.t !== null;
   if (scripted) sim.mode = 'playing';
+  else sim.opponentsLine(ctx.track);
   const weather = { rain: 0, puddle: 0 };
   const updateAudio = createAudio(ctx, () => ctx.preferences.volume, () => {
     weather.rain = ctx.uniforms.uRain.value;
@@ -98,9 +99,9 @@ export function createGame(ctx: GameContext): GameModule {
       const watched = replay && replay.camera !== 'roadside' ? (replay.camera as CameraView) : 'chase';
       const view = playing || sim.mode === 'paused' ? ctx.preferences.cameraView : watched;
       if (photo.active) {
-        photo.place(ctx, frame, looking.yaw, looking.lift);
+        photo.place(ctx, frame, looking.yaw, looking.lift, sim.dynamics, sim.obstacles);
         if (session.shot()) savePicture(canvas);
-      } else if (replay?.camera === 'roadside') placeRoadside(ctx, frame);
+      } else if (replay?.camera === 'roadside') placeRoadside(ctx, frame, session.passes);
       else {
         const { dynamics } = sim;
         // The camera sits just in front of the nose, and would end up inside the car that is being pushed.
