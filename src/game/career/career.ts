@@ -34,7 +34,8 @@ export const lockOf = ({ reputation }: EventDef, save: Save): string | null =>
 function success(event: EventDef, { headline, won }: Outcome): number {
   if (event.par === undefined) return won ? 1 : 0.25;
   const ratio = event.parLower ? event.par / Math.max(1e-6, headline.value) : headline.value / event.par;
-  return Math.min(1.5, Math.max(0, (ratio - 0.6) / 0.4));
+  // An arrest after a long chase still leaves a large bounty.
+  return Math.min(won ? 1.5 : 0.25, Math.max(0, (ratio - 0.6) / 0.4));
 }
 
 /** Pays for a finished event: adds credits and reputation to the save and lists what for. */

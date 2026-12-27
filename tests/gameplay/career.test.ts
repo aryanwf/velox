@@ -43,6 +43,11 @@ describe('Career', () => {
     expect(bonusOf('works', assists)).toBeGreaterThan(bonusOf('relaxed', assists));
   });
 
+  it('pays little for an arrest, however long the chase', () => {
+    const prize = (won: boolean) => reward(parseSave({}), event('boulevard-pursuit'), { title: '', won, place: null, headline: { label: 'Bounty', value: 20_000, unit: 'points' }, counts: true, figures: [] }, false, 0, 0)[0]!.value;
+    expect(prize(false)).toBeLessThan(prize(true) / 4);
+  });
+
   it('opens events with reputation, and starts with some open on every kind of road', () => {
     const save = parseSave({});
     expect(lockOf(event('lantern-cup'), save)).toBeNull();
