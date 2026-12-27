@@ -40,10 +40,15 @@ await withGame({ width, height }, async (context, base) => {
   let stuck = 0;
   for (let t = 1; t <= Number(opt.limit) && errors.length === 0; t++) {
     const state = await page.evaluate((to) => {
-      const { position, speedKmh, crashes, errors } = window.__game.stepTo(to);
-      return { ...position, v: speedKmh, crashes, errors };
+      const { position, speedKmh, crashes, errors, traffic } = window.__game.stepTo(to);
+      const near = traffic.map((c) => ({ ds: c.s - position.s, dx: c.x - position.x })).sort((a, b) => Math.hypot(a.ds, a.dx) - Math.hypot(b.ds, b.dx))[0];
+      return { ...position, v: speedKmh, crashes, errors, near };
     }, t);
     errors.push(...state.errors);
+    if (state.crashes > (last.crashes ?? 0)) {
+      const { ds, dx } = state.near ?? { ds: NaN, dx: NaN };
+      console.log(`crash before ${t} s: s=${state.s.toFixed(0)} x=${state.x.toFixed(1)} ${state.v.toFixed(0)} km/h; nearest car ${ds.toFixed(0)} m ahead, ${dx.toFixed(1)} m to the side`);
+    }
     if (t % 5 === 0) console.log(`${t} s: s=${state.s.toFixed(0)} x=${state.x.toFixed(1)} ${state.v.toFixed(0)} km/h, ${state.crashes} crashes`);
     if (shots.length > 0 && state.s >= shots[0]) await page.screenshot({ path: `shots/${opt.name}-${shots.shift()}.png` });
     stuck = state.s - last.s < 0.5 ? stuck + 1 : 0;
