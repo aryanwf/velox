@@ -46,17 +46,17 @@ interface Driver {
  * Share of the grip that opponents use at a level from 0 to 1, before talent and form. An average player uses about 0.63:
  * that is among the first three on the easiest level and mid-field on the standard one. Only the top level is near the limit.
  */
-const paceOf = (level: number) => 0.471 - 0.013 * level + 0.262 * level * level;
+const paceOf = (level: number) => 0.513 - 0.139 * level + 0.346 * level * level;
 /** Fastest they go on a straight, m/s: on wide open roads the bends alone would make no difference between the levels. */
-const boldnessOf = (level: number, traffic: boolean) => (traffic ? 46.6 - 34.9 * level + 71.3 * level * level : 55.2 - 16.7 * level + 56.5 * level * level);
+const boldnessOf = (level: number, traffic: boolean) => (traffic ? 46.6 - 34.9 * level + 71.3 * level * level : 66.9 - 52 * level + 80 * level * level);
 /** Room wanted in traffic: on the lower levels they overtake with care, or everybody would be held up alike. */
 const careOf = (level: number) => 1.7 - 0.7 * level;
 /** Where the player starts, 0 in front: at the back, and third on the two upper levels, where nobody could win from there. */
 const startOf = (level: number, opponents: number) => (level < 0.7 ? opponents : Math.min(2, opponents));
 /** How much of a driver's talent shows. More, and the best one drives away while the player is still among the last. */
 const TALENT = 0.6;
-/** How much more often they lose their attention on the lower levels. */
-const slipsOf = (level: number) => 2.2 - 1.7 * level;
+/** How much more often they lose their attention on the lower levels. Not more than this, because in a long race it adds up to a kilometre. */
+const slipsOf = (level: number) => Math.min(1.35, 2.2 - 1.7 * level);
 
 /** Everyone has a character. Nobody is adjusted to the player: a good start or a crash stays worth what it is. */
 const DRIVERS: readonly Driver[] = [
