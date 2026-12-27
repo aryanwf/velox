@@ -49,7 +49,7 @@ COLS = [
     ([.845, .935, .975, .982, .962, .94, .935, .945, .968, .982, .99, .978, .95, .922],
      [.33, .33, .34, .36, .33, .285, .28, .3, .345, .39, .43, .49, .545, .56]),
     ([.8, .89, .935, .945, .935, .92, .915, .922, .942, .952, .957, .948, .926, .905],
-     [.19, .165, .158, .155, .15, .145, .145, .148, .155, .17, .22, .33, .43, .45]),
+     [.19, .165, .158, .155, .15, .145, .145, .148, .155, .17, .22, .29, .355, .37]),
 ]
 
 
@@ -185,8 +185,6 @@ def build_cabin():
     for side in (-1, 1):
         # Seal along the side glass, and a thin bright line at its foot.
         strip(f"seal{side}", [(side * (x + .006), y + .004, z) for x, y, z in ((.598, .808, -.62), (.594, .808, -.25), (.597, .818, .10), (.603, .846, .38))], (0, 1, 0), .010, "trim", depth=.007, depth_dir=(side, 0, 0))
-    # Low camera fin at the back edge of the roof.
-    box("fin", (.026, .026, .100), (0, roof_y(.44) + .010, .44), "trim", rot=(.10, 0, 0), edge=.005, segments=3, taper=(.3, .5))
     # Behind the glass: a shelf, and the engine's plenum under it.
     box("shelf", (1.02, .02, .60), (0, .800, 1.02), "interior", edge=.004)
     for side in (-1, 1):
@@ -238,7 +236,7 @@ def tail_y(x, y):
 def tail_reach(y):
     if y > .60:
         return .926
-    return SHELL.side_x(y, 2.20) - .001 if y > .455 else .904 - (.455 - y) * .75
+    return SHELL.side_x(y, 2.20) - .001 if y > .375 else .904 - (.375 - y) * .85
 
 
 def build_tail(part):
@@ -254,23 +252,29 @@ def build_tail(part):
 
     def ids(i, j):
         if i == 2 and j in (2, 3):
-            return None  # upper arm of the lamp
+            return "lens"  # upper arm of the lamp
         if i in (3, 4) and j == 3:
-            return None  # the arm that turns down
+            return "lens"  # the arm that turns down
         if i == 6 and j <= 3:
             return None  # open grille
         if i >= 8:
             return "lower"
         return "lid" if i <= 1 else "shell"
     panels, _ = cage(grid, ids, crease_rows={1: .5, 2: .85, 3: .85, 5: .6, 6: .85, 7: .85, 8: .8}, crease_cols={2: lambda i: .8 if i < 4 else .3, 3: lambda i: .85 if i < 6 else .3, 4: .85}, level=2)
+    # A clear cover over both arms, flush with the metal around it.
+    lens = panels["lens"]
+    c.flip_to(lens, (0, 0, 1))
+    bmesh.ops.inset_region(lens, faces=lens.faces[:], thickness=.0015, use_boundary=True)
+    c.new_object("taillens", lens, "mirror", part="glass")
     for key, zone, where in (("lid", "primary", "body"), ("shell", "primary", part), ("lower", "trim", part)):
         c.flip_to(panels[key], (0, 0, 1))
         panel("tail" + key, panels[key], zone, where, gap=.0010, thick=.045, edge=.003)
 
-    wide = [k * .72 / 12 for k in range(-12, 13)]
-    strip("grillebed", [(x, .428, tail_z(x) - .045) for x in wide], (0, 1, 0), .21, "rubber", part, depth=.010, depth_dir=(0, 0, 1))
+    wide = [k * .84 / 14 for k in range(-14, 15)]
+    strip("grillebed", [(x, .428, tail_z(x) - .045) for x in wide], (0, 1, 0), .22, "rubber", part, depth=.010, depth_dir=(0, 0, 1))
     for k in range(5):
-        strip(f"grillebar{k}", [(x, .365 + k * .032, tail_z(x) + .010) for x in wide], (0, 1, 0), .008, "trim", part, depth=.022, depth_dir=(0, 0, 1))
+        reach = .945 * tail_reach(.365 + k * .032) + .012
+        strip(f"grillebar{k}", [(x * reach / .84, .365 + k * .032, tail_z(x * reach / .84) + .010) for x in wide], (0, 1, 0), .008, "trim", part, depth=.022, depth_dir=(0, 0, 1))
     for side in (-1, 1):
         def at(x, y, dz=0.0):
             return (side * x, tail_y(x, y), tail_z(x) + dz)
@@ -308,12 +312,12 @@ def build_tail(part):
     box("plateframe", (.36, .115, .012), (0, .428, tail_z(0) + .046), "metal", part, edge=.004)
     box("plate", (.335, .092, .006), (0, .428, tail_z(0) + .054), "plate", part, edge=.002)
     # Diffuser: a floor that rises between five blades.
-    rows_ = [[(x, y, z) for x in (0, .25, .48, .66)] for y, z in ((.120, 1.62), (.130, 1.84), (.172, 2.06), (.228, 2.215))]
+    rows_ = [[(x, y, z) for x in (0, .22, .43, .60)] for y, z in ((.120, 1.62), (.130, 1.84), (.172, 2.06), (.228, 2.215))]
     panels, _ = cage(rows_, lambda i, j: "ramp", level=2)
     c.flip_to(panels["ramp"], (0, -1, 0))
     panel("ramp", panels["ramp"], "trim", part, gap=0, thick=.012, edge=.004)
     for x in (-.50, -.25, 0, .25, .50):
-        prism(f"strake{x}", [(-.004, 0), (.004, 0), (.003, .115), (-.003, .115)], .50 - .16 * abs(x), (x, .108, 1.76 + .10 * abs(x)), "trim", part, edge=.002)
+        prism(f"strake{x}", [(-.004, 0), (.004, 0), (.003, .085), (-.003, .085)], .40 - .10 * abs(x), (x, .140, 1.80 + .08 * abs(x)), "trim", part, edge=.002)
 
 
 HELD_CORNER = {}
@@ -328,7 +332,7 @@ def build_wing(part):
     panels, _ = cage(rows, lambda i, j: "lip", crease_cols={3: .85, 4: .8, 0: 1, 5: 1}, level=2)
     c.flip_to(panels["lip"], (0, 1, 0))
     panel("decklip", panels["lip"], "primary", part, gap=0, thick=.010, edge=.002)
-    strip("blade", [(x, SHELL.end_height(1, x) - .003 + h, tail_z(x) + .010) for x, h in ((-.70, .043), (-.52, .059), (-.28, .063), (0, .063), (.28, .063), (.52, .059), (.70, .043))], (0, .25, 1), .042, "trim", part, depth=.007, depth_dir=(0, 1, 0))
+    strip("blade", [(x, SHELL.end_height(1, x) - .003 + h, tail_z(x) + .010) for x, h in ((-.60, .052), (-.44, .060), (-.22, .063), (0, .063), (.22, .063), (.44, .060), (.60, .052))], (0, .25, 1), .042, "trim", part, depth=.007, depth_dir=(0, 1, 0))
 
 
 # ---------- front ----------
@@ -439,7 +443,9 @@ def build_details(solid):
         panels, _ = cage(rows, lambda i, j: "sill", crease_cols={1: .7, 2: .85, 3: .85}, level=2, mirror=False)
         c.flip_to(panels["sill"], (side, .3, 0))
         panel(f"sill{side}", panels["sill"], "trim", "sideSkirts_stock", gap=0, thick=.01)
-        box(f"sidemark{side}", (.010, .014, .10), (side * .978, .600, -1.90), "amber", rot=(0, side * .10, 0), edge=.003)
+        hit = c.surface_hit(solid["fender_" + tag], 0, -1.84, down=(-side, 0, 0), start=(side * 1.4, .600, 0))
+        if hit:
+            box(f"sidemark{side}", (.008, .014, .090), (side * (abs(hit[0].x) + .001), .600, -1.84), "amber", rot=(0, side * -.20, 0), edge=.003)
 
     hood = solid["hood"]
     for side in (-1, 1):
