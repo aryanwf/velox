@@ -4,6 +4,7 @@ import { usePreferences } from '../core/settings';
 import { SHIPPED, type GameUi } from '../core/ui';
 import { chipName } from './chipKind';
 import { slowChip } from './chipNotice';
+import { createFrameRate } from './frameRate';
 import { createHud } from './hud';
 import { createMenus } from './menus';
 import { offerEveryMap } from './routes';
@@ -12,6 +13,8 @@ import './ui.css';
 export interface UiModule {
   /** Once per rendered frame, after the game. */
   update(frame: FrameInfo): void;
+  /** After each picture of the running game, not of a frozen one. */
+  drawn(now: number): void;
 }
 
 // The condition is false at build time in production, so the file with the invented values is left out altogether.
@@ -21,7 +24,7 @@ const prefersCalm = matchMedia('(prefers-reduced-motion: reduce)');
 
 export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, vehicles: VehiclesModule, preferences: Preferences, gpu: string): UiModule {
   const { params } = ctx;
-  if (params.hud === 'off') return { update() {} };
+  if (params.hud === 'off') return { update() {}, drawn() {} };
   if (mock) offerEveryMap();
   const view = mock ? mock.mockView(game.view) : game.view;
 
@@ -46,6 +49,9 @@ export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, vehi
   const chip = { name: chipName(gpu), slow: navigator.webdriver ? null : slowChip(gpu) };
   const menus = scripted ? null : createMenus(ctx, vehicles, root, { view, actions: mock ? mock.mockActions(game.actions) : game.actions }, preferences, shipped, calm, changed, chip);
 
+  const frameRate = scripted ? null : createFrameRate(root, preferences, ctx.uniforms.uResolution.value,
+    document.querySelector<HTMLCanvasElement>('#view')!, chip.name, () => Boolean(view.photo || view.replay));
+
   // Screenshots keep the standard car.
   if (!scripted) vehicles.applyConfig(game.view.garage.config);
 
@@ -56,5 +62,6 @@ export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, vehi
       menus?.update(frame);
       hud.update(sim, view.session, !menus?.open, menus?.onPad ?? false);
     },
+    drawn: (now) => frameRate?.drawn(now),
   };
 }
