@@ -15,5 +15,7 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "server", "tests", "vite.config.ts"]
+  "include": ["src", "server", "tests", "vite.config.ts"],
+  // Runs on Cloudflare and has its types: server/tsconfig.json.
+  "exclude": ["server/node_modules", "server/worker", "server/live/entry.ts"]
 }
