@@ -19,6 +19,7 @@ uniform float uShutter;
 uniform vec2 uSize;
 uniform float uBend;
 uniform float uBendZ;
+uniform float uWetness;
 uniform int uCount;
 uniform vec4 uPlace[${MAX_VEHICLES}];
 uniform vec4 uBox[${MAX_VEHICLES}];
@@ -43,13 +44,14 @@ void main() {
       vec2 local = vec2(d.x * uPlace[i].w - d.y * uPlace[i].z, d.x * uPlace[i].z + d.y * uPlace[i].w);
       if (abs(local.x) < uBox[i].x + 0.25 && abs(local.y) < uBox[i].z + 0.25 && p.y < uBox[i].y + 0.35) {
         before = p + uTravel + vec3(0.0, 0.0, uBox[i].w * uShutter);
-        if (i == 0) amount = 0.0;
+        // The eye follows cars that move along; only what the player really passes streaks.
+        amount = i == 0 ? 0.0 : 0.3;
         break;
       }
     }
   } else {
-    // Wet road mostly shows reflections, which move far less than the asphalt under them.
-    amount = 0.28;
+    // A wet road mostly shows reflections. Their glints sit still on the screen while the asphalt rushes past under them.
+    amount = mix(0.8, 0.07, uWetness);
   }
   vec4 then = uWorldToUv * vec4(before, 1.0);
   vec2 pixels = (vUv - then.xy / then.w) * uSize * amount;
@@ -98,7 +100,7 @@ void main() {
     float w = clamp(reach * 0.5 + 1.0, 0.0, 1.0);
     // Holding back single hot pixels avoids dotted trails.
     vec3 c = texture2D(tColor, uv).rgb;
-    w /= 1.0 + 0.12 * max(c.r, max(c.g, c.b));
+    w /= 1.0 + 0.04 * max(c.r, max(c.g, c.b));
     sum += c * w;
     total += w;
   }
@@ -128,7 +130,7 @@ export class MotionBlur {
     boxes: VehicleBoxes,
   ) {
     const taps = { low: 7, medium: 9, high: 13, ultra: 21 }[ctx.quality.name];
-    const { uBend, uBendZ, uTime } = ctx.uniforms;
+    const { uBend, uBendZ, uTime, uWetness } = ctx.uniforms;
     this.velocityMaterial = new ShaderMaterial({
       vertexShader: FULLSCREEN_VERTEX,
       fragmentShader: VELOCITY_FRAGMENT,
@@ -143,6 +145,7 @@ export class MotionBlur {
         uSize: { value: this.size },
         uBend,
         uBendZ,
+        uWetness,
         uCount: { value: 0 },
         uPlace: { value: boxes.place },
         uBox: { value: boxes.size },
