@@ -28,7 +28,7 @@ export const ROADSIDE = {
   marker_post: { height: 1.85, radius: 0.18, size: [0.28, 2.35, 0.16], lods: [{ node: 'marker_post', triangles: 209 }] },
   lodge: { height: 4.49, radius: 3.20, size: [4.24, 4.59, 5.12], lods: [{ node: 'lodge', triangles: 540 }] },
   log_stack: { height: 1.75, radius: 2.38, size: [4.22, 2.05, 2.95], lods: [{ node: 'log_stack', triangles: 576 }] },
-  lighthouse: { height: 25.00, radius: 12.61, size: [23.88, 25.40, 17.86], lods: [{ node: 'lighthouse', triangles: 1518 }] },
+  lighthouse: { height: 25.00, radius: 12.61, size: [23.88, 25.40, 17.86], lods: [{ node: 'lighthouse', triangles: 2212 }] },
   jetty: { height: 1.75, radius: 7.28, size: [2.29, 2.05, 14.30], lods: [{ node: 'jetty', triangles: 752 }] },
   boat_a: { height: 5.61, radius: 4.11, size: [2.84, 6.06, 7.85], lods: [{ node: 'boat_a', triangles: 224 }] },
   boat_b: { height: 5.59, radius: 4.11, size: [2.84, 6.06, 7.85], lods: [{ node: 'boat_b', triangles: 224 }] },

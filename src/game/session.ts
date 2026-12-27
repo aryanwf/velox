@@ -31,6 +31,8 @@ export interface Session extends GameUi {
   rewinding(wanted: boolean): boolean;
   /** Distance of the finish line of the running mode. */
   readonly finish: number | null;
+  /** For the cameras of the replay: whether anybody drives through a place in it. */
+  passes(s: number, x: number, room: number): boolean;
   /** Call before each simulation step. True while the last run is shown again instead. */
   replaying(dt: number): boolean;
   /** The camera of photo mode, as the interface has set it. */
@@ -136,6 +138,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     if (!replay.active && view.session && !view.session.grid) recording.touch(hit);
   });
   let replayCamera = 0;
+  const passed = new Map<number, boolean>();
   /** When the player last crashed or spun, in simulation time. */
   let troubled = -Infinity;
   /** Rewinds used in this run, and how many are allowed; null is as many as wanted. */
@@ -278,6 +281,13 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
 
   const session: Session = {
     view,
+    passes(s, x, room) {
+      // Asked in every frame, and the answer never changes within a recording.
+      const key = Math.round(s);
+      let answer = passed.get(key);
+      if (answer === undefined) passed.set(key, (answer = recording.passes(s, x, room, (a, b) => (track.closed ? a - b - Math.round((a - b) / track.length) * track.length : a - b))));
+      return answer;
+    },
     replaying(dt) {
       if (!replay.active) return false;
       replay.step(dt);
@@ -335,6 +345,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       replay(on) {
         if (!on || !view.results) return replay.stop();
         replayCamera = 0;
+        passed.clear();
         replay.start();
       },
       setReplay({ paused = replay.paused, speed = replay.speed }) {

@@ -236,8 +236,32 @@ def birch(seed, height, level):
     return s
 
 
+# Zones of the landmark, told to its shader in the first mask channel: painted wall, boarded wall, lit window.
+WALL, SIDING, PANE = 1.0, 0.75, 0.5
+
+
+def window(s, at, size, out, frame=CREAM, cross=True):
+    """A lit pane in a frame with a sill. `out` is the direction it looks, in degrees from -Y, clockwise from above."""
+    turn = rot(z=out)
+    place = lambda x, y, z: np.asarray(at) + turn @ np.array([x, y, z])
+    w, h = size
+    s.box(place(0, 0, 0), (w, 0.10, h), GLOW, turn=turn, skip='zZY', rough=0.15, recolour=PANE)
+    b = 0.11
+    for x in (-(w + b) / 2, (w + b) / 2):
+        s.box(place(x, -0.05, 0), (b, 0.16, h + 2 * b), frame, turn=turn, skip='Y', rough=0.7)
+    for z in (-(h + b) / 2, (h + b) / 2):
+        s.box(place(0, -0.05, z), (w + 2 * b, 0.16 if z > 0 else 0.26, b), frame, turn=turn, skip='Y', rough=0.7)
+    s.box(place(0, -0.10, -(h / 2 + b) + b + 0.03), (w + 0.15, 0.2, 0.07), SNOW, turn=turn, skip='zY', taper=0.8, rough=0.6, snow=1)
+    if cross:
+        s.box(place(0, -0.065, 0), (0.05, 0.04, h), frame, turn=turn, skip='zZY', rough=0.7)
+        s.box(place(0, -0.065, h * 0.08), (w, 0.04, 0.05), frame, turn=turn, skip='xXY', rough=0.7)
+
+
 def lighthouse():
-    """The landmark: a dark teal tower with a cream spiral on a skerry, and the keeper's house. 25 m to the top."""
+    """The landmark: a tower with a painted spiral on a skerry, and the keeper's house. 25 m to the top.
+
+    The spiral, the weather on the paint, the boards of the house and the light in the windows come from the shader
+    in src/world/snow/landmark.ts, so they are sharp at every distance."""
     s, rng = Shape(), np.random.default_rng(90)
     # Skerry: a low, broken ring of rock under snow.
     n = 14
@@ -250,22 +274,23 @@ def lighthouse():
     s.add(np.concatenate([outer, mid]), ring, STONE * 0.8, rough=0.95)
     s.add(np.concatenate([mid, top]), ring, SNOW, rough=0.6, snow=1)
     s.add(top, [(0, i, i + 1) for i in range(1, n - 1)], SNOW, rough=0.6, snow=1)
-    # Tower.
-    sides, rows = 16, 15
-    z = np.linspace(1.8, 18.6, rows)
-    r = np.interp(z, [1.8, 4, 18.6], [2.5, 2.15, 1.45])
-    b = np.arange(sides) / sides * 2 * np.pi
-    # The rings turn as they rise, so the spiral follows the edges of the faces.
-    turn = 0.45 * np.arange(rows)
-    at = lambda row, k: (r[row] * np.cos(b[k % sides] + turn[row]), r[row] * np.sin(b[k % sides] + turn[row]), z[row])
-    for i in range(rows - 1):
-        for j in range(sides):
-            colour = STONE if i == 0 else (CREAM if j < 4 else TEAL * 0.62)
-            s.quad([at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)], colour, rough=0.8)
-    for z0, zz, r0 in ((5.2, 0, 2.1), (10.0, 0.9, 1.86), (14.6, -0.7, 1.65)):  # windows, turned around the tower
-        c, d = np.sin(zz), -np.cos(zz)
-        s.box((c * (r0 - 0.02), d * (r0 - 0.02), z0), (0.5, 0.2, 0.95), GLOW * 0.7, turn=rot(z=np.degrees(zz)), rough=0.2)
-    s.tube([(0, 0, 18.5), (0, 0, 18.85)], np.array([1.75, 2.25]), IRON, 16, rough=0.6)
+    # Tower: round, with few rings, because its sides are straight.
+    s.tube([(0, 0, 1.6), (0, 0, 2.9), (0, 0, 3.15)], np.array([2.72, 2.6, 2.34]), STONE, 24, (False, True), rough=0.95)
+    s.tube([(0, 0, 3.0), (0, 0, 8.2), (0, 0, 13.4), (0, 0, 18.0)], np.array([2.28, 1.99, 1.72, 1.48]), CREAM, 24, (False, False), rough=0.75, recolour=WALL)
+    s.tube([(0, 0, 17.9), (0, 0, 18.15), (0, 0, 18.5)], np.array([1.5, 1.66, 1.8]), CREAM, 24, (False, False), rough=0.75)
+    radius = lambda z: np.interp(z, [3.0, 8.2, 13.4, 18.0], [2.28, 1.99, 1.72, 1.48])
+    for z, turn in ((6.6, -20), (10.4, 38), (14.2, -28), (8.6, 150), (12.6, 205)):
+        d = rot(z=turn) @ np.array([0, -1.0, 0])
+        window(s, (d[0] * (radius(z) - 0.02), d[1] * (radius(z) - 0.02), z), (0.5, 0.95), turn, cross=False)
+    # Door of the tower, with a step and a small roof.
+    s.box((0, -2.38, 3.75), (0.95, 0.24, 1.9), MUSTARD * 0.8, skip='Y', rough=0.6)
+    for x in (-0.56, 0.56):
+        s.box((x, -2.42, 3.8), (0.14, 0.3, 2.1), CREAM, skip='Y', rough=0.7)
+    s.box((0, -2.6, 4.9), (1.6, 0.75, 0.12), LOG_DARK, skip='Y', rough=0.9)
+    s.cap((0, -2.62, 4.96), (1.55, 0.7, 0.14), seed=88, nx=3)
+    s.box((0, -2.95, 2.6), (1.5, 1.0, 0.5), STONE, skip='zY', rough=0.95)
+    # Gallery and lantern.
+    s.tube([(0, 0, 18.5), (0, 0, 18.85)], np.array([1.8, 2.25]), IRON, 20, rough=0.6)
     s.cap((0, 0, 18.86), (3.6, 3.6, 0.1), seed=91, nx=4, ny=4)
     for j in range(12):
         c, d = np.cos(j / 12 * 6.283) * 2.15, np.sin(j / 12 * 6.283) * 2.15
@@ -273,25 +298,45 @@ def lighthouse():
     w = np.linspace(0, 2 * np.pi, 17)
     for zz in (19.35, 19.85):
         s.tube(np.stack([2.15 * np.cos(w), 2.15 * np.sin(w), np.full(17, zz)], 1), 0.03, IRON, 3, (False, False), rough=0.5)
-    s.tube([(0, 0, 18.8), (0, 0, 21.4)], 1.15, GLASS, 10, rough=0.08)
-    s.tube([(0, 0, 19.3), (0, 0, 20.9)], 1.17, GLOW, 10, (False, False), rough=0.2)
-    for j in range(10):
-        c, d = np.cos((j + 0.5) / 10 * 6.283) * 1.17, np.sin((j + 0.5) / 10 * 6.283) * 1.17
-        s.tube([(c, d, 18.8), (c, d, 21.4)], 0.05, IRON, 3, rough=0.5)
+    s.tube([(0, 0, 18.8), (0, 0, 19.3)], 1.17, CREAM, 12, (False, False), rough=0.6)
+    s.tube([(0, 0, 19.3), (0, 0, 21.4)], 1.13, GLOW, 12, (False, False), rough=0.12, recolour=PANE)
+    for j in range(12):
+        c, d = np.cos((j + 0.5) / 12 * 6.283) * 1.15, np.sin((j + 0.5) / 12 * 6.283) * 1.15
+        s.tube([(c, d, 19.2), (c, d, 21.4)], 0.045, IRON, 3, (False, False), rough=0.5)
     s.tube([(0, 0, 21.4), (0, 0, 21.9), (0, 0, 22.7), (0, 0, 23.1)], np.array([1.5, 1.25, 0.6, 0.12]), TEAL * 0.8, 12, rough=0.5)
     s.ball((0.1, 0.1, 22.35), (1.0, 1.0, 0.45), SNOW, 1, rough=0.6, snow=1)
     s.tube([(0, 0, 23), (0, 0, 25)], 0.03, IRON, 4, rough=0.4)
-    # The keeper's house, low and long.
+    # The keeper's house: boarded, on a stone footing, with a porch towards the ice.
     h = Shape()
-    h.box((0, 0, 1.3), (3.6, 6.0, 2.6), CREAM * 0.92, skip='zZ', rough=0.85)
-    roof(h, 2.2, 2.45, 4.1, 6.5, seed=95)
+    h.box((0, 0, 0.0), (3.75, 6.15, 0.7), STONE * 0.9, skip='zZ', rough=0.95)
+    h.box((0, 0, 1.5), (3.6, 6.0, 2.4), CREAM, skip='zZ', rough=0.85, recolour=SIDING)
     for y, d in ((-3.0, 1), (3.0, -1)):
-        h.add([(-1.8, y, 2.6), (1.8, y, 2.6), (0, y, 4.0)], [(0, 1, 2) if d > 0 else (2, 1, 0)], CREAM * 0.92, rough=0.85)
-    for y in (-1.8, 0.2, 1.9):
-        for x in (-1.82, 1.82):
-            h.box((x, y, 1.6), (0.06, 0.8, 0.9), GLOW * 0.7, rough=0.2)
-    h.box((0, -3.02, 1.15), (0.95, 0.08, 2.0), TEAL, rough=0.6)
-    h.tube([(0.6, 1.5, 3.4), (0.6, 1.5, 4.9)], 0.28, STONE, 6, rough=0.9)
+        h.add([(-1.8, y, 2.6), (1.8, y, 2.6), (0, y, 4.0)], [(0, 1, 2) if d > 0 else (2, 1, 0)], CREAM, rough=0.85, recolour=SIDING)
+    for x in (-1.8, 1.8):
+        for y in (-3.0, 3.0):
+            h.box((x, y, 1.45), (0.2, 0.2, 2.5), TEAL * 0.8, skip='zZ', rough=0.7)
+    roof(h, 2.25, 2.4, 4.12, 6.7, seed=95)
+    for y in (-3.33, 3.33):  # barge boards along the gables
+        for side in (-1, 1):
+            h.tube([(side * 2.22, y, 2.42), (0, y, 4.14)], np.array([[0.05, 0.13]] * 2), TEAL * 0.8, 4, rough=0.7, across=(0, 1, 0))
+    for y in (-1.7, 1.7):
+        window(h, (1.8, y, 1.65), (0.8, 0.95), 90, TEAL * 0.8)
+        window(h, (-1.8, y, 1.65), (0.8, 0.95), -90, TEAL * 0.8)
+    window(h, (-0.95, -3.0, 1.6), (0.7, 0.95), 0, TEAL * 0.8)
+    window(h, (0, -3.0, 3.1), (0.5, 0.5), 0, TEAL * 0.8, cross=False)
+    # Door with a frame, a pane, a handle, a step and a porch roof.
+    h.box((0.72, -3.02, 1.3), (0.9, 0.1, 1.95), MUSTARD * 0.8, skip='Y', rough=0.6)
+    for x in (0.72 - 0.52, 0.72 + 0.52):
+        h.box((x, -3.05, 1.33), (0.13, 0.18, 2.12), TEAL * 0.8, skip='Y', rough=0.7)
+    h.box((0.72, -3.08, 1.85), (0.5, 0.03, 0.45), GLOW, skip='Y', rough=0.15, recolour=PANE)
+    h.box((1.05, -3.12, 1.25), (0.05, 0.07, 0.16), IRON, rough=0.3)
+    h.box((0.72, -3.55, 2.55), (1.5, 1.15, 0.08), LOG_DARK, turn=rot(x=9), rough=0.9)
+    h.cap((0.72, -3.55, 2.62), (1.45, 1.05, 0.13), seed=97, nx=3, ny=2)
+    for x in (0.08, 1.36):
+        h.tube([(x, -4.02, 0.2), (x, -4.02, 2.5)], 0.055, LOG, 5, (False, False), rough=0.9)
+    h.box((0.72, -3.5, 0.12), (1.5, 1.1, 0.24), STONE, skip='zY', rough=0.95)
+    h.box((0.6, 1.5, 4.0), (0.62, 0.62, 1.5), STONE, skip='z', rough=0.95)
+    h.cap((0.6, 1.5, 4.75), (0.6, 0.6, 0.14), seed=98, nx=2)
     join(s, h, (6.0, 0.5, 1.8))
     return s
 
