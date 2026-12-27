@@ -20,6 +20,13 @@ const BESIDE = 2.9;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** After the start the field is packed: for so many seconds, and as many more fading, everybody leaves more room. */
+const PACKED = 12;
+const PACKED_ROOM = 0.5;
+/** Metres kept to the car in front then, and the braking that is planned for it, m/s². */
+const PACKED_GAP = 3;
+const PACKED_BRAKES = 3.5;
+
 export interface PilotStyle {
   /** Speed to hold on a free road, m/s. */
   pace: number;
@@ -76,6 +83,11 @@ export class Pilot {
   grip = 11.5;
   /** The car to chase: it closes up, nudges it and gets in its way. */
   quarry: Body | null = null;
+  /** Seconds at the wheel, and until it reacts to the start signal. */
+  private driven = 0;
+  reaction = 0;
+  /** The race is over for this driver at `line`; it then stops at `stop`, both in metres along the track. */
+  finish: { readonly line: number; readonly stop: number } | null = null;
   private speed = 0;
   private wait = 0;
   private rng = new Rng(1);
@@ -90,13 +102,28 @@ export class Pilot {
     private readonly route: Route,
   ) {}
 
+  /** Past the finish: standing still is no reason to start again. */
+  finished(self: Body): boolean {
+    return this.finish !== null && self.s > this.finish.line;
+  }
+
+  /** Where it wants to stand after the finish. */
+  parked(self: Body): boolean {
+    return this.finished(self) && self.s > this.finish!.stop - 2;
+  }
+
+  /** 1 at the start of a race .. 0 when the field has spread out. */
+  private get crowd(): number {
+    return this.route.closed ? clamp(2 - this.driven / PACKED, 0, 1) : 0;
+  }
+
   private lanesAt(s: number): readonly number[] {
     return this.route.lanes(s);
   }
 
   reset(s: number, x: number): void {
     this.goal = nearestLane(this.lanesAt(s), x);
-    this.wait = this.dreaming = 0;
+    this.wait = this.dreaming = this.driven = 0;
     this.rng = new Rng(this.style.seed ?? 1).fork('pilot');
     this.speed = this.style.pace;
     Object.assign(this.controls, neutral());
@@ -104,6 +131,7 @@ export class Pilot {
 
   drive(self: Body, all: readonly Obstacle[]): Controls {
     const { quarry } = this;
+    this.driven += SIM_DT;
     const others = quarry ? all.filter((o) => o !== quarry) : all;
     const { style, route } = this;
     const lanes = this.lanesAt(self.s);
@@ -125,6 +153,8 @@ export class Pilot {
     }
 
     let wanted = Math.min(this.speed, pace);
+    const { finish } = this;
+    if (finish && this.finished(self)) wanted = Math.min(wanted, Math.sqrt(this.grip * Math.max(0, finish.stop - self.s)));
     // Running wide in or after a bend: wait with the throttle until the car is back on its line.
     if (route.closed && Math.abs(line!.curvature(self.s - 8)) > 0.004) {
       const wide = (this.goalAt(self.s) - self.x) * Math.sign(line!.curvature(self.s - 8));
@@ -151,6 +181,16 @@ export class Pilot {
       wanted = Math.max(0, Math.min(chase, Math.max(wanted, Math.min(chase, pace))));
     }
 
+    // The field is still packed: brake earlier for the car in front, and leave a gap.
+    const { crowd } = this;
+    if (crowd > 0) {
+      for (const o of others) {
+        const gap = o.s - self.s - o.halfLength - self.halfLength;
+        if (o === self || o.s < self.s || gap > 40 || Math.abs(o.x - self.x) > o.halfWidth + self.halfWidth + PACKED_ROOM * crowd) continue;
+        wanted = Math.min(wanted, Math.sqrt(Math.max(0, o.speed) ** 2 + 2 * PACKED_BRAKES * Math.max(0, gap - PACKED_GAP * crowd)));
+      }
+    }
+
     const c = this.controls;
     const ahead = self.s + self.speed * (route.closed ? 0.2 : 0.12);
     const off = (contact && Math.abs(lead) < 28 && lead !== 0 ? quarry.x : alone ? line!.offset(ahead) : this.goalAt(ahead)) - self.x;
@@ -166,6 +206,12 @@ export class Pilot {
     }
     c.throttle = clamp((wanted - self.speed) * 0.4 + 0.5, 0, 1);
     c.brake = clamp((self.speed - wanted - 1) * 0.3, 0, 1);
+    c.handbrake = this.driven < this.reaction || this.parked(self);
+    if (c.handbrake) {
+      c.throttle = 0;
+      // At a standstill the brake pedal would mean reverse.
+      c.brake = self.speed > 2 ? 1 : 0;
+    }
     return c;
   }
 
@@ -252,7 +298,7 @@ export class Pilot {
 
   private predict(self: Body, others: readonly Obstacle[], speed: number): void {
     const { taken } = this;
-    const { caution } = this.style;
+    const caution = this.style.caution * (1 + PACKED_ROOM * this.crowd);
     const lanes = this.lanesAt(self.s + 20);
     taken.fill(0);
     let s = self.s;
