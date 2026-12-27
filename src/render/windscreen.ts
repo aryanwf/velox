@@ -18,7 +18,7 @@ const GLASS: Partial<Record<VehicleModelId, Glass>> = {
 };
 
 /** Seconds from one start of the wipers to the next, by amount of rain, and seconds that one sweep there and back takes. */
-const pauseFor = (rain: number) => (rain < 0.7 ? 3.6 : rain < 1.3 ? 1.5 : 1.05);
+const pauseFor = (rain: number) => (rain < 0.7 ? 3.6 : rain < 1.3 ? 1.35 : 1.05);
 const SWEEP = 1.05;
 
 const FRAGMENT = /* glsl */ `
@@ -62,7 +62,7 @@ vec3 resting(vec2 p, float cell, float wait) {
   float b = hash(id + 7.7);
   float size = 0.5 * cell * (0.25 + 0.65 * b * b);
   vec2 at = (id + 0.5 + (vec2(hash(id + 3.1), hash(id + 5.3)) - 0.5) * 0.55) * cell;
-  float born = a * 5.0 / max(uRain, 0.2);
+  float born = a * 7.5 / max(uRain, 0.2);
   float grown = smoothstep(born, born + 0.12, wait);
   if (grown <= 0.0) return vec3(0.0);
   vec2 q = (p - at) / (size * grown);
@@ -130,10 +130,10 @@ void main() {
   vec3 hit = uEye + dir * reach;
   vec2 p = vec2(hit.x, dot(hit.yz - foot, rise));
   float half_ = mix(uHalf.x, uHalf.y, p.y / height);
-  if (p.y < 0.0 || p.y > height || abs(p.x) > half_) return;
-  // The dashboard, the pillars and the wheel are nearer than the glass.
+  if (p.y < 0.0 || p.y > height * 0.97 || abs(p.x) > half_) return;
+  // The dashboard, the pillars and the wheel are nearer than the glass, and the roof lining lies against it.
   vec4 seen = uUvToWorld * vec4(vUv, texture2D(tDepth, vUv).r, 1.0);
-  if (distance(seen.xyz / seen.w, uCamera) < reach - 0.03) return;
+  if (distance(seen.xyz / seen.w, uCamera) < reach + 0.05) return;
 
   // Two wipers side by side, sweeping the same way.
   float wait = 8.0;
