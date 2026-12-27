@@ -1,17 +1,19 @@
 import type { EventBus } from '../core/events';
+import { LAP_CAR, RacingLine } from '../core/racingLine';
 import { Rng } from '../core/rng';
 import type { Track } from '../core/track';
-import type { GameMode, PlayerState, SimState, SpeedFeel, VehicleState } from '../core/types';
-import { HERO_SPEC } from '../core/vehicleSpecs';
-import { neutral, type Controls } from './controls';
-import { hitBarriers, type Contact } from './contact';
+import type { GameMode, PlayerState, RivalState, SimState, SpeedFeel } from '../core/types';
 import { DEFAULT_ASSISTS, type AssistLevels } from './car/aids';
-import { Car, type Surface } from './car/car';
+import { FEWER_SUBSTEPS, type Car, type Surface } from './car/car';
 import { mixGround, type Patch } from './car/ground';
-import { FLAT } from './surface';
+import { enginePower, H7 } from './car/spec';
+import type { Body, Contact } from './contact';
+import type { Controls } from './controls';
 import { cornerSpeeds } from './cornerSpeeds';
-import { lanesOf, nearestLane, type Lanes } from './lanes';
-import { Pilot } from './pilot';
+import { lanesOf, type Lanes } from './lanes';
+import { linesBeside, Pilot, type Route } from './pilot';
+import { createPlayerState, createRivalState, Racer, type RivalOptions } from './racer';
+import { FLAT } from './surface';
 import { Traffic } from './traffic';
 import type { TrafficCar } from './trafficCar';
 import { TUNING } from './tuning';
@@ -21,17 +23,12 @@ const CRUISE = 56;
 const HERE = [0] as const;
 const ICE_AHEAD = [0, 12, 25, 40] as const;
 const NEAR_MISS_GAP = 1.1;
+/** Metres between the edge of the road and the middle of an opponent's car on its line. */
+const RACE_CLEARANCE = 2.2;
 /** Time to extend a combo. */
 export const COMBO_SECONDS = 4;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
-const vehicle = (): VehicleState => ({
-  s: 0, x: 0, yaw: 0, prevS: 0, prevX: 0, prevYaw: 0, speed: 0, steer: 0, throttle: 0, brake: 0,
-  roll: 0, pitch: 0, bob: 0,
-});
-
-const playerRest = () => ({ ...vehicle(), boost: 0, boostCharge: 0, rpm: 0, redline: 1, gear: 1, thrust: 0, slip: 0, podSteer: 0, handbrake: false, damageFlash: 0, damage: 0 });
 
 /** Chase camera motion. In the simulation, so that a stepped frame matches a live one. */
 export interface CameraMotion {
@@ -47,47 +44,57 @@ export interface CameraMotion {
   prevShake: number;
 }
 
-const DAZED = neutral();
-/** Nobody at the wheel. */
-const UNAIDED: AssistLevels = { ...DEFAULT_ASSISTS, stability: false, steering: 'simulation' };
-
 const stillCamera = (): CameraMotion => ({ x: 0, yaw: 0, pull: 0, shake: 0, prevX: 0, prevYaw: 0, prevPull: 0, prevShake: 0 });
+
+export interface Rival {
+  readonly racer: Racer;
+  readonly state: RivalState;
+}
+
+export interface RunOptions {
+  /** Metres along the track, and across it; by default the start of the free drive. */
+  s?: number;
+  x?: number;
+  /** Speed at the start, m/s. */
+  speed?: number;
+  /** Traffic cars; by default what the map has. */
+  traffic?: number;
+}
 
 /** The whole game state, with no DOM or three.js, so it runs in tests and steps deterministically. */
 export class Simulation implements SimState {
   time = 0;
   mode: GameMode = 'menu';
-  readonly player: PlayerState = {
-    ...playerRest(),
-    pods: HERO_SPEC.pods.map(() => ({ compression: 0, load: 1 })),
-    wheels: [0, 1, 2, 3].map(() => ({ steer: 0, spin: 0, travel: 0, camber: 0, slip: 0, load: 1, brakeHeat: 0 })),
-  };
+  readonly player: PlayerState = createPlayerState();
   score = 0;
   combo = 0;
   nearMisses = 0;
   crashes = 0;
+  comboTimer = 0;
+  /** While true, everybody waits for the start signal and traffic stands still. */
+  held = false;
   readonly feel: SpeedFeel = { speed: 0, boost: 0, accel: 0 };
-  readonly dynamics = new Car(this.player);
   readonly camera = stillCamera();
+  readonly me: Racer;
+  readonly street: Traffic;
+  /** The drivers behind `rivals`, in the same order. */
+  readonly field: Rival[] = [];
+  readonly rivals: RivalState[] = [];
   /** The player's driving aids. May change while driving. */
   assists: AssistLevels = DEFAULT_ASSISTS;
-
   /** Fixes the speed along the road in m/s and passes through traffic, for comparing stills. */
   heldSpeed: number | null = null;
 
+  private readonly lanes: Lanes;
+  private readonly corners: (s: number, grip: number) => number;
   private readonly patch: Patch = { kind: 'asphalt', other: 'asphalt', share: 0 };
   private readonly ground = { friction: 1, peak: 1, shape: 1.42, drag: 0 };
-  private ticks = 0;
   private roadGrip = 11.5;
-  private readonly corners: (s: number, grip: number) => number;
+  private ticks = 0;
   private jolt = 0;
-  private recoverTimer = 0;
-  /** Seconds until the driver can act again after a hard hit. */
-  private stunned = 0;
-  comboTimer = 0;
-  private readonly pilot: Pilot;
-  private readonly lanes: Lanes;
-  readonly street: Traffic;
+  private raceLine: RacingLine | null = null;
+  private bodies: Body[] = [];
+  private racers: Racer[] = [];
 
   constructor(
     seed: number,
@@ -98,8 +105,9 @@ export class Simulation implements SimState {
   ) {
     this.lanes = lanesOf(road.track);
     this.corners = cornerSpeeds(road.track);
-    this.pilot = new Pilot({ pace: CRUISE, caution: 0.65 }, this.lanes);
-    this.street = new Traffic(bus, road.track, (s) => this.cornerSpeed(s, 0.45));
+    const route: Route = { lanes: this.lanes, speed: this.corners };
+    this.me = new Racer(this.player, new Pilot({ pace: CRUISE, caution: 0.65, skill: road.track?.map === 'snow' ? 0.38 : 0.62 }, route), this.lanes);
+    this.street = new Traffic(bus, road.track, (s) => this.corners(s, this.roadGrip * 0.45));
     this.reset(seed);
   }
 
@@ -107,73 +115,113 @@ export class Simulation implements SimState {
     return this.street.cars;
   }
 
-  reset(seed: number): void {
+  get dynamics(): Car {
+    return this.me.car;
+  }
+
+  reset(seed: number, options: RunOptions = {}): void {
+    const s = options.s ?? this.start;
+    const lanes = this.lanes(s);
     this.ticks = 0;
     this.time = this.score = this.combo = this.nearMisses = this.crashes = this.comboTimer = 0;
-    const lanes = this.lanes(this.start);
-    this.dynamics.compound = this.road.track?.map === 'snow' ? 'studded' : 'street';
-    this.player.s = this.start;
+    this.held = false;
+    this.field.length = this.rivals.length = 0;
+    this.racers = [this.me];
+    this.dynamics.compound = this.compound;
+    this.player.s = s;
     this.measureGrip();
-    Object.assign(this.player, playerRest(), { speed: Math.min(CRUISE, this.cornerSpeed(this.start, 0.6)), x: lanes[Math.floor((lanes.length - 1) / 2)]!, s: this.start, prevS: this.start });
-    this.player.prevX = this.player.x;
-    this.dynamics.reset();
-    this.dynamics.renewTyres();
+    this.me.place(s, options.x ?? lanes[Math.floor((lanes.length - 1) / 2)]!, options.speed ?? Math.min(CRUISE, this.corners(s, this.roadGrip * 0.6)));
     this.feel.accel = 0;
     this.updateFeel(0);
-    this.jolt = this.recoverTimer = this.stunned = 0;
-    Object.assign(this.camera, stillCamera());
-    this.pilot.reset(this.player.s, this.player.x);
-    this.street.reset(new Rng(seed).fork('traffic'), this.street.flow.cars, this.player.s);
+    this.jolt = 0;
+    Object.assign(this.camera, stillCamera(), { x: this.player.x, prevX: this.player.x });
+    this.street.reset(new Rng(seed).fork('traffic'), options.traffic ?? this.street.flow.cars, s);
+  }
+
+  /** Puts another driver on the road. */
+  addRival(options: RivalOptions, s: number, x: number, speed: number): Rival {
+    const state = createRivalState(this.field.length, options);
+    const route = this.routeFor(options);
+    const racer = new Racer(state, new Pilot(options.style, route), this.lanes, options.spec);
+    racer.car.compound = this.compound;
+    racer.car.substeps = FEWER_SUBSTEPS;
+    racer.pilot.grip = this.roadGrip;
+    racer.place(s, x, speed);
+    const rival = { racer, state };
+    this.field.push(rival);
+    this.rivals.push(state);
+    if (options.kind !== 'ghost') this.racers.push(racer);
+    return rival;
   }
 
   step(dt: number, input: Controls, autodrive: boolean, still = false): void {
     if (still || this.mode === 'paused') {
-      this.remember(this.player);
+      for (const { racer } of this.field) racer.remember();
+      this.me.remember();
       this.street.remember();
       this.rememberCamera();
       return;
     }
     this.time += dt;
     if (this.ticks++ % 24 === 0) this.measureGrip();
-    const auto = autodrive || this.mode === 'menu';
-    if (auto) this.pilot.style.pace = Math.min(CRUISE, this.cornerSpeed(this.player.s, this.road.track?.map === 'snow' ? 0.38 : 0.62));
-    this.movePlayer(dt, auto ? this.pilot.drive(this.dynamics, this.traffic) : input, auto ? DEFAULT_ASSISTS : this.assists);
-    this.street.step(dt, [this.dynamics]);
+    const { racers } = this;
+    const cars = racers.map((r) => r.car);
+    this.bodies = [...cars, ...this.traffic];
+    this.movePlayer(dt, input, autodrive || this.mode === 'menu');
+    for (const racer of racers) if (racer !== this.me) this.moveRival(dt, racer);
+    if (this.held) this.street.remember();
+    else this.street.step(dt, cars);
     this.interact(dt);
+    this.rubbing();
     this.street.contacts();
     this.updateFeel(dt);
     this.moveCamera(dt);
   }
 
-  /**
-   * Fastest speed from which a driver can still brake for every bend ahead, m/s. `skill` is the share of the
-   * tyres' grip on this road that the driver dares to use.
-   */
-  private cornerSpeed(s: number, skill: number): number {
-    return this.corners(s, this.roadGrip * skill);
+  /** What a racer knows about the road: the shared racing line, driven with this car, these tyres and this courage. */
+  private routeFor({ style, spec = H7 }: RivalOptions): Route {
+    const { track } = this.road;
+    if (!track) return { lanes: this.lanes, speed: this.corners };
+    const lift = spec.aero.frontLift + spec.aero.rearLift;
+    // Opponents keep further from the walls than the line drawn for the player, because nobody follows it exactly.
+    this.raceLine ??= new RacingLine(track, { ...LAP_CAR, clearance: RACE_CLEARANCE });
+    const line = this.raceLine.for({
+      grip: (this.roadGrip / 9.81) * style.skill,
+      power: (enginePower(spec) * 0.85) / spec.mass,
+      brakes: this.roadGrip * style.skill * 0.85,
+      drag: spec.aero.drag / spec.mass,
+      downforce: lift / (spec.mass * 9.81),
+      clearance: RACE_CLEARANCE,
+    });
+    const closed = this.traffic.length === 0;
+    return { lanes: closed ? linesBeside(line, 1.6) : this.lanes, speed: this.corners, line, closed };
+  }
+
+  private get compound(): 'studded' | 'street' {
+    return this.road.track?.map === 'snow' ? 'studded' : 'street';
   }
 
   /** Sideways acceleration that the tyres can hold on this road, m/s². */
   private measureGrip(): void {
     // On snow the worst of what comes next counts, because ice is seen before it is reached.
-    let friction = Infinity;
-    for (const ahead of this.road.track?.map === 'snow' ? ICE_AHEAD : HERE) {
-      this.road.under(ahead === 0 ? 0 : this.player.x, this.player.s + ahead, 30, this.patch);
-      mixGround(this.patch, this.dynamics.compound, this.ground);
-      friction = Math.min(friction, this.ground.friction);
-    }
-    this.roadGrip = this.pilot.grip = friction * 11.5;
-  }
-
-  private remember(v: VehicleState): void {
-    v.prevS = v.s;
-    v.prevX = v.x;
-    v.prevYaw = v.yaw;
+    const read = (x: number, s: number) => {
+      let friction = Infinity;
+      for (const ahead of this.road.track?.map === 'snow' ? ICE_AHEAD : HERE) {
+        this.road.under(ahead === 0 ? 0 : x, s + ahead, 30, this.patch);
+        mixGround(this.patch, this.dynamics.compound, this.ground);
+        friction = Math.min(friction, this.ground.friction);
+      }
+      return friction * 11.5;
+    };
+    this.roadGrip = read(this.player.x, this.player.s);
+    // Everywhere else the road is the same for all.
+    for (const { pilot, car } of this.racers) pilot.grip = this.road.track?.map === 'snow' ? read(car.x, car.s) : this.roadGrip;
   }
 
   private updateFeel(dt: number): void {
     const { feel, player } = this;
-    const t = clamp((Math.abs(player.speed) * 3.6 - TUNING.feelFrom) / ((this.road.track?.map === 'highway' ? TUNING.feelToFast : TUNING.feelTo) - TUNING.feelFrom), 0, 1);
+    const top = this.road.track?.map === 'highway' ? TUNING.feelToFast : TUNING.feelTo;
+    const t = clamp((Math.abs(player.speed) * 3.6 - TUNING.feelFrom) / (top - TUNING.feelFrom), 0, 1);
     // Steps stay clear up to the end of the range.
     feel.speed = t ** 1.3;
     feel.boost = player.boost;
@@ -206,47 +254,48 @@ export class Simulation implements SimState {
     c.shake = TUNING.cameraShake * (buzz + knock);
   }
 
-  private movePlayer(dt: number, c: Controls, assists: AssistLevels): void {
-    const p = this.player;
-    this.remember(p);
-    p.damageFlash = Math.max(0, p.damageFlash - dt * 1.5);
-    this.recoverTimer = Math.max(0, this.recoverTimer - dt);
-    // Facing back down a one-way street there is nothing to do but start again.
-    const lost = Math.abs(p.yaw) > 2 && Math.abs(this.dynamics.yawRate) < 0.6 && Math.abs(p.speed) < 6;
-    if ((c.recover || lost) && this.recoverTimer === 0) this.recover();
-
-    if (this.heldSpeed !== null) c.brake = 0;
-    this.stunned = Math.max(0, this.stunned - dt);
-    if (this.stunned > 0) this.dynamics.step(dt, DAZED, UNAIDED, this.road);
-    else this.dynamics.step(dt, c, assists, this.road);
-    if (this.heldSpeed !== null) p.speed = this.heldSpeed;
-    const before = p.speed;
-    const beforeX = this.dynamics.vx;
-    this.felt(hitBarriers(this.dynamics, this.road.barrier ? (s, side) => this.road.barrier!(s, side) : undefined), Math.hypot(p.speed - before, this.dynamics.vx - beforeX));
+  private movePlayer(dt: number, input: Controls, auto: boolean): void {
+    const { me } = this;
+    me.remember();
+    if (this.held) return this.wait(me, input);
+    let controls = input;
+    if (auto) controls = me.pilot.drive(me.car, this.bodies);
+    if (this.heldSpeed !== null) controls.brake = 0;
+    me.draft(this.bodies, dt);
+    const [hit, shock] = me.step(dt, controls, auto ? DEFAULT_ASSISTS : this.assists, this.road);
+    if (this.heldSpeed !== null) this.player.speed = this.heldSpeed;
+    this.felt(hit, shock);
   }
 
-  /** Straightens the car in the nearest lane, moving slowly. */
-  private recover(): void {
-    const p = this.player;
-    this.recoverTimer = 1.5;
-    const lanes = this.lanes(p.s);
-    const lane = lanes[nearestLane(lanes, p.x)]!;
-    Object.assign(p, playerRest(), { s: p.s, x: lane, speed: 8, damage: p.damage });
-    this.dynamics.reset();
-    this.remember(p);
+  /** On the grid the car stands on its brakes; the engine may be revved. */
+  private wait({ state, car }: Racer, input: Controls): void {
+    state.throttle += (input.throttle - state.throttle) * 0.08;
+    state.rpm += ((0.13 + 0.75 * state.throttle) * state.redline - state.rpm) * 0.05;
+    car.drivetrain.engine = (state.rpm * 2 * Math.PI) / 60;
+    state.brake = 1;
+  }
+
+  private moveRival(dt: number, racer: Racer): void {
+    racer.remember();
+    if (this.held) return;
+    const controls = racer.pilot.drive(racer.car, this.bodies);
+    racer.draft(this.bodies, dt);
+    const [hit, shock] = racer.step(dt, controls, DEFAULT_ASSISTS, this.road);
+    if (hit) this.shook(racer, hit, shock);
+  }
+
+  /** A contact of somebody other than the player. */
+  private shook(racer: Racer, hit: Contact, shock: number): void {
+    racer.feel(hit, shock);
+    this.bus.emit('game:contact', { ...hit, player: false });
   }
 
   /** What a contact does to the player and the camera. `shock` is the player's change in velocity, m/s. */
   private felt(hit: Contact | null, shock: number): void {
     if (!hit) return;
-    const p = this.player;
     this.bus.emit('game:contact', { ...hit, player: true });
     this.jolt = Math.max(this.jolt, clamp(shock / 10, 0, 1), hit.slide > 5 ? 0.06 : 0);
-    if (hit.impact < 3.5) return;
-    p.damage = Math.min(1, p.damage + (shock / 34) ** 1.5);
-    if (shock > 8) this.stunned = Math.max(this.stunned, clamp(shock * 0.05, 0, 1.4));
-    if (p.damageFlash >= 0.4) return;
-    p.damageFlash = clamp(0.4 + shock / 14, 0, 1);
+    if (!this.me.feel(hit, shock)) return;
     this.crashes++;
     this.combo = 0;
     this.bus.emit('game:crash', { impact: hit.impact, x: hit.x, s: hit.s });
@@ -256,12 +305,11 @@ export class Simulation implements SimState {
     const p = this.player;
     this.comboTimer -= dt;
     if (this.comboTimer <= 0) this.combo = 0;
-    if (this.mode === 'playing') this.score += p.speed * dt * (1 + this.combo * 0.25);
+    if (this.mode === 'playing' && !this.held) this.score += Math.max(0, p.speed) * dt * (1 + this.combo * 0.25);
     for (const car of this.traffic) {
+      if (this.heldSpeed === null) for (const racer of this.racers) this.touch(racer, car);
       const gap = Math.abs(car.x - p.x) - car.halfWidth - this.dynamics.halfWidth;
-      const ds = car.s - p.s;
-      if (this.heldSpeed === null && this.touch(car)) continue;
-      if (gap >= 0 && gap < NEAR_MISS_GAP && car.prevS >= p.prevS && ds < 0) {
+      if (gap >= 0 && gap < NEAR_MISS_GAP && car.prevS >= p.prevS && car.s < p.s && !car.wrecked) {
         this.combo++;
         this.comboTimer = COMBO_SECONDS;
         this.nearMisses++;
@@ -272,13 +320,35 @@ export class Simulation implements SimState {
     }
   }
 
-  /** The player against one car. */
-  private touch(car: TrafficCar): boolean {
-    const body = this.dynamics;
-    const { speed, vx } = body;
-    const hit = this.street.shocked(car, null, () => this.street.touch(body, car));
-    if (!hit) return false;
-    this.felt(hit, Math.hypot(body.speed - speed, body.vx - vx));
-    return true;
+  /** A racer against one traffic car. */
+  private touch(racer: Racer, traffic: TrafficCar): void {
+    const { car } = racer;
+    if (Math.abs(car.s - traffic.s) > 24) return;
+    const { speed, vx } = car;
+    const hit = this.street.shocked(traffic, null, () => this.street.touch(car, traffic));
+    if (!hit) return;
+    const shock = Math.hypot(car.speed - speed, car.vx - vx);
+    if (racer === this.me) this.felt(hit, shock);
+    else this.shook(racer, hit, shock);
+  }
+
+  /** Racers against each other. */
+  private rubbing(): void {
+    const { racers } = this;
+    if (this.heldSpeed !== null) return;
+    for (let i = 0; i < racers.length; i++) {
+      for (let j = i + 1; j < racers.length; j++) {
+        const pair = [racers[i]!, racers[j]!] as const;
+        if (Math.abs(pair[0].car.s - pair[1].car.s) > 24) continue;
+        const before = pair.map(({ car }) => [car.speed, car.vx] as const);
+        const hit = this.street.touch(pair[0].car, pair[1].car);
+        if (!hit) continue;
+        pair.forEach((racer, k) => {
+          const shock = Math.hypot(racer.car.speed - before[k]![0], racer.car.vx - before[k]![1]);
+          if (racer === this.me) this.felt(hit, shock);
+          else this.shook(racer, hit, shock);
+        });
+      }
+    }
   }
 }

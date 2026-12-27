@@ -4,6 +4,9 @@ import type { Relative, Track } from '../core/track';
 /** Bollards and lamp posts stand just behind the kerb, where a track does not say otherwise. */
 export const BARRIER = ROAD.halfWidth + 0.45;
 
+/** Friction of a barrier. High, because posts and rails catch the bodywork: leaning on a wall must never be a way round a bend. */
+const BARRIER_GRIP = 1.3;
+
 /** A box moving in the plane. + yaw and + yawRate turn the nose left; speed is along the road, vx to the right. */
 export interface Body {
   s: number;
@@ -73,7 +76,7 @@ export function hitBarriers(b: Body, barrier?: (s: number, side: -1 | 1) => numb
       if (closing <= 0) continue;
       hit.impact = Math.max(hit.impact, closing);
       const normal = ((1 + bounce(closing)) * closing) / inverseMass(b, 0, side, atS, atX);
-      const rub = Math.min(0.28 * normal, Math.abs(sliding) / inverseMass(b, 1, 0, atS, atX));
+      const rub = Math.min(BARRIER_GRIP * normal, Math.abs(sliding) / inverseMass(b, 1, 0, atS, atX));
       push(b, -Math.sign(sliding) * rub, -side * normal, atS, atX);
     }
   }
@@ -214,3 +217,4 @@ export function collide(a: Body, b: Body): Contact | null {
   b.x -= nX * apart * (1 - share);
   return { s, x, impact: Math.max(0, closing), slide: Math.abs(sliding) };
 }
+

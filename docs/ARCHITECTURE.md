@@ -234,7 +234,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 **Everything drives on wheels.** `VehicleSpec` in `src/core/vehicleSpecs.ts` gives length, width, height, ground clearance, wheels, wheelbase, track, mass and centre of gravity. Gameplay uses it for physics and hit boxes, and Vehicles builds models that fit. `PLAYER_SPECS` has one entry per playable car; `HERO_SPEC` is the #07. `pods`, `thrusters` and `hoverHeight` are left from the hovercars and go once nobody reads them.
 
 - Gameplay publishes one `WheelState` per wheel on `PlayerState.wheels`: steer, spin, travel, camber, slip, load and brake heat. It also sets `reversing` and `exhaustFlame`.
-- `PlayerState` also carries `steer`, `throttle`, `brake`, `slip`, `handbrake` and `damageFlash` for animation. `pods`, `podSteer`, `podTilt`, `thrust` and `boost` are left from the hovercars: do not build on them.
+- `PlayerState` also carries `steer`, `throttle`, `brake`, `slip`, `handbrake` and `damageFlash` for animation. `pods`, `podSteer`, `thrust` and `boost` are left from the hovercars: do not build on them.
 - Every vehicle, traffic included, carries `roll`, `pitch` and `bob`. Apply them as `rotation.set(pitch, yaw, -roll, 'YXZ')`.
 - `TrafficCarState.type` indexes `TRAFFIC_SPECS`. `type` and `variant` change when a car is recycled, so read them every frame.
 - Traffic is instanced per type: draw calls must not grow with the number of cars.
