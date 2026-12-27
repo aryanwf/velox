@@ -255,12 +255,13 @@ def lighthouse():
     z = np.linspace(1.8, 18.6, rows)
     r = np.interp(z, [1.8, 4, 18.6], [2.5, 2.15, 1.45])
     b = np.arange(sides) / sides * 2 * np.pi
+    # The rings turn as they rise, so the spiral follows the edges of the faces.
+    turn = 0.45 * np.arange(rows)
+    at = lambda row, k: (r[row] * np.cos(b[k % sides] + turn[row]), r[row] * np.sin(b[k % sides] + turn[row]), z[row])
     for i in range(rows - 1):
         for j in range(sides):
-            c = (j - i * 1.15) % sides
-            colour = STONE if i == 0 else (CREAM if c < 4.2 else TEAL * 0.62)
-            q = [(r[i + u] * np.cos(b[(j + v) % sides]), r[i + u] * np.sin(b[(j + v) % sides]), z[i + u]) for u, v in ((0, 0), (0, 1), (1, 1), (1, 0))]
-            s.quad(q, colour, rough=0.8)
+            colour = STONE if i == 0 else (CREAM if j < 4 else TEAL * 0.62)
+            s.quad([at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)], colour, rough=0.8)
     for z0, zz, r0 in ((5.2, 0, 2.1), (10.0, 0.9, 1.86), (14.6, -0.7, 1.65)):  # windows, turned around the tower
         c, d = np.sin(zz), -np.cos(zz)
         s.box((c * (r0 - 0.02), d * (r0 - 0.02), z0), (0.5, 0.2, 0.95), GLOW * 0.7, turn=rot(z=np.degrees(zz)), rough=0.2)
