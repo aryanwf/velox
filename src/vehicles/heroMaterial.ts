@@ -294,7 +294,10 @@ if (painted) {
   float facing = clamp(dot(normalize(vStreetNormal), toEye), 0.0, 1.0);
   carBase = mix(carBase, carBase.brg * 0.8 + carBase * 0.4, carSurface.w * 0.45 * pow(1.0 - facing, 1.5));
   float flake = nsrHash(floor(vCar.xz * 700.0) + floor(vCar.y * 700.0) + 900.0);
-  carBase *= 1.0 + carSurface.w * (flake - 0.5) * 0.5;
+  // They are 1.4 mm wide. From further away a pixel holds many of them, which looks even and not like sand.
+  vec3 flakeStep = fwidth(vCar);
+  float glint = 1.0 - smoothstep(0.0006, 0.0024, max(flakeStep.x, max(flakeStep.y, flakeStep.z)));
+  carBase *= 1.0 + carSurface.w * (flake - 0.5) * 0.4 * glint;
   // Sun-bleached and stained in broad patches.
   carBase *= mix(1.0, 0.74 + 0.42 * big, carWear);
   // Edges chip first: undercoat, then metal.
