@@ -21,6 +21,3 @@ Closes #
 <!-- Which screenshots you compared with which art bible items, and what differs. Only pictures of our own game. -->
 
 ## Known problems
-
-## Log entry
-<!-- docs/log/... -->
