@@ -54,7 +54,7 @@
   :root {
     --u: max(0.85px, min(100vw / 760, 100vh / 1350));
     --t-title: calc(104 * var(--u));
-    /* The reel's margin. */
+    /* A narrow picture needs the wider margin. */
     --edge: 9vw;
   }
 }

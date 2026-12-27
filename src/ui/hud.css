@@ -3,7 +3,7 @@
 .hud[data-away] { opacity: 0; }
 .hud > * { position: absolute; text-shadow: 0 calc(1 * var(--u)) calc(3 * var(--u)) rgb(0 0 0 / 0.7); }
 
-/* The reel darkens the top of the picture behind its captions. So do we, because the brightest signs are up there. */
+/* The top of the picture is darkened, because the brightest signs are up there. */
 .hud::before {
   content: '';
   position: absolute;
@@ -128,7 +128,7 @@
 .hud-bust { left: 50%; top: 21vh; translate: -50% 0; display: grid; gap: 0.5em; justify-items: center; padding: 0.55em 0.8em; background: var(--panel); font-size: calc(24 * var(--u)); font-weight: 600; white-space: nowrap; }
 .hud-bust .ticks { color: var(--ember); }
 
-/* hud=speed is the reel: 9 % from the side, digits 3.1 % of the height, and nothing else. */
+/* hud=speed: 9 % from the side, digits 3.1 % of the height, and nothing else. */
 .hud[data-only-speed] .hud-speed { left: 9vw; bottom: 15%; }
 .hud[data-only-speed]::before { display: none; }
 .hud[data-only-speed] > :not(.hud-speed), .hud[data-only-speed] .hud-speed > :not(.row), .hud[data-only-speed] .gear { display: none; }

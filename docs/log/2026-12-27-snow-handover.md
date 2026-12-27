@@ -13,10 +13,9 @@
 - `node scripts/snow/look.mjs --at 40,1500 --query "weather=night"`; `drive.mjs` drives the whole stage; `rally.mjs` goes through the menus into the race.
 - Browser and full test runs only through `heavy2.ps1`; `git stash` is shared by all worktrees, so use commits.
 - Run the typecheck after every merge, before pushing. Two merges with the same fix can both be kept.
-- The reel lies in `%TEMP%\opencode\reel2`. Never commit it.
 
 ## Open
-- Against the reel: its car is caked in snow from the start and throws lumps from every wheel (Vehicles, Graphics); the HUD darkens the sky at the top in portrait (UI).
+- Wanted: a car that is caked in snow from the start and throws lumps from every wheel (Vehicles, Graphics); the HUD darkens the sky at the top in portrait (UI).
 - Triangles: 1.36 to 1.55 M in motion before #100; a still frame counts about 3 M. Not measured since.
 - Frame time at night and in snowfall not measured.
 - The simplest tree model has a branch picture cut off at the top and bottom (`tier_a`).
