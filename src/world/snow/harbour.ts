@@ -5,7 +5,8 @@ import type { GameContext } from '../../core/types';
 import type { Prop } from './roadside';
 
 /** Height of the lamp above the ice. */
-const LAMP = 20.1;
+const SCALE = 1.45;
+const LAMP = 20.1 * SCALE;
 const PLAIN = new Color(1, 1, 1);
 
 /** The landmark of the stage stands on a skerry in the lake, left of the driven line. Null on a route without a lake. */
@@ -17,7 +18,7 @@ export function lighthouseAt({ track }: Pick<GameContext, 'track'>): { readonly 
     if (from < 0) from = s;
     to = s;
   }
-  return from < 0 ? null : { s: from + (to - from) * 0.58, x: -(track.halfWidth((from + to) / 2) + 45) };
+  return from < 0 ? null : { s: from + (to - from) * 0.5, x: -(track.halfWidth((from + to) / 2) + 37) };
 }
 
 /** The lighthouse, and a jetty with two boats that the ice has caught. */
@@ -25,12 +26,12 @@ export function planHarbour(ctx: GameContext): Prop[] {
   const at = lighthouseAt(ctx);
   if (!at) return [];
   const { s, x } = at;
-  const put = (node: string, ds: number, dx: number, yaw: number, y = 0): Prop => ({ node, s: s + ds, x: x + dx, y, yaw, scale: 1, tint: PLAIN });
+  const put = (node: string, ds: number, dx: number, yaw: number, y = 0, scale = 1): Prop => ({ node, s: s + ds, x: x + dx, y, yaw, scale, tint: PLAIN });
   return [
-    put('lighthouse', 0, 0, 0.5),
-    put('jetty', -4, 18.5, Math.PI / 2),
-    put('boat_a', -9.5, 20, 1.25, 0.05),
-    put('boat_b', 2.2, 23.5, 1.85, 0.05),
+    put('lighthouse', 0, 0, 0.5, 0, SCALE),
+    put('jetty', -17, 10, 1.1),
+    put('boat_a', -24, 12, 0.7, 0.05),
+    put('boat_b', -15.5, 17.5, 2.5, 0.05),
   ].sort((a, b) => a.s - b.s);
 }
 

@@ -88,8 +88,12 @@ def arrow(severity, left):
     width = 0.55 + 0.5 * severity
     height = 0.75
     z = 1.15
-    back = (MUSTARD, TEAL, TEAL)[severity - 1]
-    front = INK if severity < 3 else CREAM
+    # The same bright board for all, because it has to be read in the shade as well; the frame tells how sharp.
+    back, front = MUSTARD, INK
+    if severity > 1:
+        s.box((0, 0.025, z), (width + 0.2, 0.025, height + 0.2), TEAL if severity == 2 else CREAM, rough=0.5)
+        if severity == 3:
+            s.box((0, 0.04, z), (width + 0.34, 0.02, height + 0.34), INK, rough=0.5)
     for x in (-width * 0.36, width * 0.36):
         s.box((x, 0.045, z / 2 - 0.15), (0.06, 0.05, z + 0.55), TIMBER_DARK, skip='z', rough=0.85)
     s.box((0, 0, z), (width, 0.03, height), back, rough=0.5)

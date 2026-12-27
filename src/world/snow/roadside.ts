@@ -117,9 +117,9 @@ function planProps(ctx: GameContext, field: SnowField): Prop[] {
 
   // Groves of bare birches, where the spruces leave room, and timber waiting to be fetched.
   const groves = ctx.rng.fork('groves');
-  for (let s = -60; s < end + 380; s += groves.range(16, 40)) {
+  for (let s = -60; s < end + 380; s += groves.range(9, 24)) {
     const side = groves.chance(0.5) ? 1 : -1;
-    const count = 3 + groves.int(7);
+    const count = 4 + groves.int(8);
     const middle = groves.range(2, 15);
     for (let i = 0; i < count; i++) {
       const at = s + groves.range(-9, 9);
@@ -194,7 +194,7 @@ export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUnifo
       continue;
     }
     const coarse = nodes.get(`${node}_1`);
-    const room = Math.min(count, 220);
+    const room = Math.min(count, 260);
     batches.set(node, {
       near: new Batch(ctx, fine, material, room, LAYER.DETAIL),
       far: coarse ? new Batch(ctx, coarse, material, room, LAYER.DETAIL) : null,

@@ -195,7 +195,7 @@ export class SnowField {
   forest(s: number, x: number): number {
     const wide = this.noiseAt(s / 520, x > 0 ? 0.2 : 0.7, 2);
     const local = this.noiseAt(x / 60, s / 60, 3);
-    return clamp(smooth(0.3, 0.52, wide * 0.72 + local * 0.42));
+    return clamp(smooth(0.38, 0.58, wide * 0.74 + local * 0.4));
   }
 
   /** 0..1, how icy the packed road is: what shines is slippery. The shader of the ground repeats this. */

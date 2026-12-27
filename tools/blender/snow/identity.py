@@ -217,27 +217,27 @@ def birch(seed, height, level):
     bow = rng.uniform(-0.3, 0.3, 2)
     trunk = np.stack([lean[0] * t + bow[0] * np.sin(t * 3.1), lean[1] * t + bow[1] * np.sin(t * 3.1), t * (height + 0.5) - 0.5], 1)
     rgb = np.array([FLECK if (k % 3 == 1 and level == 0) else BARK for k in range(n)])
-    s.tube(trunk, 0.13 * (1 - t) ** 0.8 + 0.015, rgb, 6 if level == 0 else 4, (False, False), rough=0.85)
-    for k in range(13):
-        f = 0.28 + 0.68 * (k + rng.uniform(0, 0.8)) / 13
+    s.tube(trunk, 0.17 * (1 - t) ** 0.8 + 0.02, rgb, 6 if level == 0 else 4, (False, False), rough=0.85)
+    for k in range(16):
+        f = 0.28 + 0.68 * (k + rng.uniform(0, 0.8)) / 16
         base = np.array([np.interp(f, t, trunk[:, c]) for c in range(3)])
         a = k * 2.4 + rng.uniform(-0.4, 0.4)
         reach = height * 0.24 * (1.25 - f) * rng.uniform(0.8, 1.2)
         d = np.array([np.cos(a), np.sin(a), 0])
         # Up first, then the ends hang a little.
         p = np.stack([base, base + d * reach * 0.45 + [0, 0, reach * 0.62], base + d * reach + [0, 0, reach * 0.72]])
-        s.tube(p, np.array([0.032, 0.02, 0.009]) * (1 if level == 0 else 1.6), np.array([BARK * 0.7, BARK * 0.8, FROST]), 3, (False, False), rough=0.9, wind=0.15)
+        s.tube(p, np.array([0.042, 0.028, 0.013]) * (1 if level == 0 else 1.8), np.array([BARK * 0.6, BARK * 0.7, FROST]), 3, (False, False), rough=0.9, wind=0.15)
         if level:
             continue
         for j in range(4):
             q = p[1] + (p[2] - p[1]) * rng.uniform(0, 1)
             e = d * rng.uniform(0.2, 0.5) + rng.uniform(-0.45, 0.45, 3) * [1, 1, 0.3] + [0, 0, -0.25]
-            s.tube([q, q + e * reach * 0.62], np.array([0.011, 0.005]), FROST, 3, (False, False), rough=0.9, wind=0.4)
+            s.tube([q, q + e * reach * 0.62], np.array([0.016, 0.008]), FROST, 3, (False, False), rough=0.9, wind=0.4)
     return s
 
 
 def lighthouse():
-    """The landmark: a cream tower with a teal spiral on a skerry, and the keeper's house. 25 m to the top."""
+    """The landmark: a dark teal tower with a cream spiral on a skerry, and the keeper's house. 25 m to the top."""
     s, rng = Shape(), np.random.default_rng(90)
     # Skerry: a low, broken ring of rock under snow.
     n = 14
@@ -258,7 +258,7 @@ def lighthouse():
     for i in range(rows - 1):
         for j in range(sides):
             c = (j - i * 1.15) % sides
-            colour = STONE if i == 0 else (TEAL if c < 3.4 else CREAM)
+            colour = STONE if i == 0 else (CREAM if c < 4.2 else TEAL * 0.62)
             q = [(r[i + u] * np.cos(b[(j + v) % sides]), r[i + u] * np.sin(b[(j + v) % sides]), z[i + u]) for u, v in ((0, 0), (0, 1), (1, 1), (1, 0))]
             s.quad(q, colour, rough=0.8)
     for z0, zz, r0 in ((5.2, 0, 2.1), (10.0, 0.9, 1.86), (14.6, -0.7, 1.65)):  # windows, turned around the tower
