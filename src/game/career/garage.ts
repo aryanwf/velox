@@ -31,7 +31,7 @@ export interface Garage {
 }
 
 /** Credits, kits, settings and body parts of the player's car. `changed` is told whenever the car drives differently. */
-export function createGarage(save: Save, changed: (car: Build) => void): Garage {
+export function createGarage(save: Save, changed: (car: Build) => void, driving: () => boolean = () => false): Garage {
   const car = () => save.cars[save.model]!;
   const base = () => carOf(save.model).spec;
   const buildOf = (model: VehicleModelId): Build => {
@@ -65,7 +65,7 @@ export function createGarage(save: Save, changed: (car: Build) => void): Garage 
     for (const { model } of CARS) yield buildOf(model);
     for (const { id, kits } of UPGRADES) for (const kit of kits) yield build(base(), { ...car().fitted, [id]: kit.id }, car().tuning);
   }
-  const prepare = () => measureAhead(soon(), STOCK);
+  const prepare = () => measureAhead(soon(), STOCK, driving);
 
   const listUpgrades = (): UpgradeTrack[] =>
     UPGRADES.map(({ id, label, summary, kits }) => ({
