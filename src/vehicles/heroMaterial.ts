@@ -273,7 +273,11 @@ diffuseColor.a = ink.a * (1.0 - smoothstep(0.66, 0.76, fine + 0.06 * big + (carW
 painted = true;` : /* glsl */ `
 if (zone < 2) {
   float deck = abs(vCar.x);
-  if (uLivery == ${LIVERIES.indexOf('stripes')}.0) {
+  if (uLivery == ${LIVERIES.indexOf('band')}.0) {
+    // One band beside the middle, from the nose over the roof to the tail.
+    float over = max(step(0.35, vCarNormal.y), step(uTail.z - 0.12, vCar.z)) * step(0.5, vCar.y);
+    carBase = mix(carBase, uZoneColor[2], smoothstep(0.004, 0.0, abs(vCar.x - 0.32) - 0.105) * over);
+  } else if (uLivery == ${LIVERIES.indexOf('stripes')}.0) {
     // Over hood, roof and deck, and down over the edge above the tail lamps.
     float over = max(step(0.35, vCarNormal.y) * step(0.5, vCar.y), step(uTail.z - 0.12, vCar.z) * step(uTail.y, vCar.y));
     float s = smoothstep(0.004, 0.0, abs(deck - 0.17) - 0.08) * over;

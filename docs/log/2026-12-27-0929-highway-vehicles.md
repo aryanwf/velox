@@ -1,6 +1,6 @@
 # Lorry, coach and pickup
 
-**What.** Three new vehicles, mainly for the highway: an articulated lorry whose trailer turns at the kingpin, a touring coach, and a crew-cab pickup. All are our own designs with invented names.
+**What.** Three new vehicles, mainly for the highway: an articulated lorry whose trailer turns at the kingpin, a touring coach, and a crew-cab pickup. All are our own designs. Their first lettering has been replaced since.
 
 | Triangles with wheels and glass | Near | Middle | Far |
 |---|---|---|---|
@@ -18,7 +18,7 @@
 
 **Seen.** One look by day on the motorway: each vehicle from behind the player and from the rear, lorry and coach also from the front. They stand on their wheels, and the trailer sits on the tractor while changing lanes.
 
-![Lorry, coach and pickup](images/2026-12-27-highway-vehicles.webp)
+The picture was removed: it showed lettering that has been replaced since.
 
 **Open.**
 - The lorry's hit box is one straight 16 m block that does not bend with the trailer.

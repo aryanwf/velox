@@ -9,7 +9,7 @@ const DASH_PITCH = 18;
 /** Heads of the street lamps: twin arms on the median, single arms on the verge, staggered. */
 export const LAMP = { height: 12, medianArm: 2.9, vergePole: 2.4, vergeArm: 3.6 } as const;
 
-/** White lines, metres, after the German motorway standard. */
+/** White lines, metres. */
 export const LINE = { dash: 6, lane: 0.15, edge: 0.3 } as const;
 
 export const BARRIER = { width: 0.62, height: 0.95 } as const;
