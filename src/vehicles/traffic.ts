@@ -10,6 +10,8 @@ import { createTrafficMaterials, Fleet, SIREN_STEADY, WheelFleet, withBlurRing, 
 const NEAR = 20;
 /** Parked ones stand off to the side, and there are many of them. */
 const NEAR_PARKED = 11;
+/** Sideways distance from which a parked one counts as further away. */
+const BESIDE = 20;
 const MID = 65;
 /** The most parked vehicles drawn at once. */
 export const MAX_PARKED = 72;
@@ -196,7 +198,8 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       if (++standing > MAX_PARKED) break;
       dress(type, variant, 0);
       look.brake = look.signal = look.lights = look.siren = 0;
-      const distance = distanceFrom(player, s);
+      // Those on a car park are far off to the side when the player passes them; at the kerb that makes no difference.
+      const distance = Math.hypot(distanceFrom(player, s), Math.max(0, Math.abs(x - frame.sim.player.x) - BESIDE));
       showStraight(type, x, y + PARKED_SAG * type.spec.hoverHeight, space.toZ(s), yaw, distance, NEAR_PARKED);
       // Left as they were parked: each wheel at some angle, some with the steering turned.
       if (distance < NEAR_PARKED + BLEND) wheels.add(type.spec, position, yaw, variant * 9, 0, (fraction(variant * 7.7) - 0.5) * 0.5, look, inside(distance, NEAR_PARKED));
