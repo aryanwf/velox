@@ -55,8 +55,8 @@ const careOf = (level: number) => 1.7 - 0.7 * level;
 const startOf = (level: number, opponents: number) => (level < 0.7 ? opponents : Math.min(2, opponents));
 /** How much of a driver's talent shows. More, and the best one drives away while the player is still among the last. */
 const TALENT = 0.6;
-/** How much more often they lose their attention on the lower levels. */
-const slipsOf = (level: number) => 2.2 - 1.7 * level;
+/** How much more often they lose their attention on the lower levels. Not more than this, because in a long race it adds up to a kilometre. */
+const slipsOf = (level: number) => Math.min(1.35, 2.2 - 1.7 * level);
 
 /** Everyone has a character. Nobody is adjusted to the player: a good start or a crash stays worth what it is. */
 const DRIVERS: readonly Driver[] = [
