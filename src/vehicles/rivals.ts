@@ -140,7 +140,7 @@ export function createRivals(ctx: GameContext, model: Object3D): (frame: FrameIn
     batches[place] = {};
     for (const [key, geometry] of Object.entries(pieces(model, level))) {
       if (place === 'mirror' && key === 'glass') continue;
-      const material = key === 'glass' ? materials.glass : key === 'decals' ? materials.decals : materials.body;
+      const material = key === 'glass' ? materials.glass : key === 'decals' ? materials.decals : level === 'far' ? materials.light : materials.body;
       const batch = new Batch(geometry, material, key.startsWith('wheel') || key.startsWith('caliper') ? MAX_RIVALS * 2 : MAX_RIVALS, `rivals-${place}-${key}`);
       batch.mesh.layers.set(layer);
       if (key === 'glass') batch.mesh.renderOrder = 2;
