@@ -1,4 +1,4 @@
-import { Color, InstancedBufferAttribute, Vector2, Vector3, type IUniform, type ShaderMaterial } from 'three';
+import { Color, DataTexture, DataUtils, HalfFloatType, InstancedBufferAttribute, Vector2, Vector3, type IUniform, type ShaderMaterial, type Texture } from 'three';
 import type { MapEnvironment } from '../core/environment';
 import type { GameContext, VehicleState, WheelState } from '../core/types';
 import type { Ground, GroundSampler } from './ground';
@@ -27,8 +27,12 @@ uniform vec3 uSunDirection;
 uniform vec3 uSunColor;
 /** Light from the sky and from the snow all around. */
 uniform vec3 uAir;
+/** Light that snow on the ground throws back in the shade. */
+uniform vec3 uShade;
 /** Seconds for which the shutter stays open, as in the motion blur. */
 uniform float uShutter;
+/** 0 day .. 1 night. */
+uniform float uNight;
 uniform samplerCube uStreetB;
 varying vec2 vCorner;
 varying vec3 vSky;
@@ -59,9 +63,9 @@ float powderAt(vec2 p) {
   return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 float powder(vec2 p) {
-  // Bent by itself, which curls it.
-  p += 0.9 * powderAt(p * 0.7 + 5.2);
-  return powderAt(p) * 0.5 + powderAt(p * 2.3 + 1.7) * 0.31 + powderAt(p * 5.3 + 9.1) * 0.19;
+  // Bent by itself, which curls it. Every layer is turned, or their square cells add up to a block with straight sides.
+  p += 1.1 * vec2(powderAt(p * 0.9 + 5.2), powderAt(p.yx * 0.9 + 17.4)) - 0.55;
+  return powderAt(mat2(0.80, 0.60, -0.60, 0.80) * p) * 0.42 + powderAt(mat2(0.92, -2.11, 2.11, 0.92) * p + 1.7) * 0.35 + powderAt(mat2(5.12, 1.37, -1.37, 5.12) * p + 9.1) * 0.23;
 }
 `;
 
@@ -76,6 +80,23 @@ float sunlit() { return 1.0; }
 #endif
 `;
 
+/** What level ground receives from a picture of the sky, or false if the picture cannot be read. */
+function lightFromAbove(sky: Texture | null, out: Color): boolean {
+  if (!(sky instanceof DataTexture) || sky.type !== HalfFloatType) return false;
+  const { data, width, height } = sky.image as { data: Uint16Array; width: number; height: number };
+  const sum = [0, 0, 0];
+  let total = 0;
+  for (let y = height >> 1; y < height; y += 2) {
+    const weight = Math.sin(((2 * y + 1) / height - 1) * Math.PI);
+    for (let x = 0; x < width; x += 4) {
+      total += weight;
+      for (let c = 0; c < 3; c++) sum[c]! += weight * DataUtils.fromHalfFloat(data[(y * width + x) * 4 + c]!);
+    }
+  }
+  out.setRGB(sum[0]! / total, sum[1]! / total, sum[2]! / total);
+  return true;
+}
+
 /**
  * Snow off the wheels: handfuls of small crumbs that spread, fall back and bounce once, and a plume that glows against a low sun. As with
  * the spray, every piece is a function of time and the vehicle's place, so nothing is stored and a still is complete.
@@ -88,7 +109,11 @@ export class SnowSpray {
   private readonly sunDirection: IUniform<Vector3> = { value: new Vector3(0, 1, 0) };
   private readonly sunColor: IUniform<Color> = { value: new Color(0) };
   private readonly air: IUniform<Color> = { value: new Color(0) };
+  private readonly shade: IUniform<Color> = { value: new Color(0) };
+  private readonly fromSky = new Color();
+  private sky: Texture | null = null;
   private readonly shutter: IUniform<number> = { value: 0 };
+  private readonly night: IUniform<number> = { value: 0 };
   private readonly ground: Ground = { snow: 0, water: 0, rubber: 0 };
 
   constructor(ctx: GameContext, particles: Particles, private readonly boxes: VehicleBoxes, street: StreetUniforms, private readonly sample: GroundSampler) {
@@ -106,7 +131,7 @@ export class SnowSpray {
     const { uTime } = ctx.uniforms;
     const uniforms = {
       uTime, uStreetB: street.uStreetB, uPlace: { value: boxes.place }, uBox: { value: boxes.size }, uWheels: { value: boxes.wheels },
-      uGroundY: { value: boxes.groundY }, uThrown: { value: this.thrown }, uSunDirection: this.sunDirection, uSunColor: this.sunColor, uAir: this.air, uShutter: this.shutter,
+      uGroundY: { value: boxes.groundY }, uThrown: { value: this.thrown }, uSunDirection: this.sunDirection, uSunColor: this.sunColor, uAir: this.air, uShade: this.shade, uShutter: this.shutter, uNight: this.night,
     };
     const clumps = particles.add('snow-clumps', 1, this.geometries[0]!, {
       uniforms,
@@ -167,7 +192,9 @@ export class SnowSpray {
           view.xy += along * at.x + vec2(-along.y, along.x) * at.y;
           gl_Position = projectionMatrix * view;
           vAlpha = smoothstep(0.0, 0.03, t) * smoothstep(life, life * 0.7, t) * smoothstep(1.4, 3.0, far) * smoothstep(70.0, 40.0, far);
-          vSky = shadeOf(0.5 * (textureLod(uStreetB, vec3(0.0, 1.0, -0.2), 6.0).rgb + textureLod(uStreetB, vec3(side, 0.35, 0.2), 6.0).rgb));
+          // By night the ones that fly high pass in front of the car and show as dark specks on its paint: only the low ones stay.
+          vAlpha *= 1.0 - uNight * smoothstep(0.15, 0.45, way.y);
+          vSky = uShade;
           vAt = p;
           vSun = uSunColor;
           vCorner = at;
@@ -177,6 +204,8 @@ export class SnowSpray {
       `,
       fragmentShader: /* glsl */ `${SHADE}${POWDER}
         uniform vec3 uSunDirection;
+        /** 0 day .. 1 night. */
+        uniform float uNight;
         /** Metres from the middle of the handful: along its flight, and across. */
         varying vec2 vCorner;
         varying vec3 vSky;
@@ -205,19 +234,25 @@ export class SnowSpray {
             if (i == 0 && roll(n + 4.1) > 0.9) size = 0.022;
             float seen = max(size, 0.75 * vLook.w);
             vec2 d = vCorner - centre;
-            d.x = sign(d.x) * max(abs(d.x) - vLook.z, 0.0);
+            // Each flies a little its own way and at its own pace, or their streaks would lie side by side like combed hair.
+            float smear = vLook.z * (0.25 + 0.75 * roll(n + 6.1));
+            float bend = 0.9 * (roll(n + 7.7) - 0.5);
+            d = vec2(d.x + d.y * bend, d.y - d.x * bend);
+            // It comes and goes while the shutter is open, so a streak has no hard ends.
+            float ends = max(1.0 - abs(d.x) / (smear + 1.6 * seen), 0.0);
+            d.x = sign(d.x) * max(abs(d.x) - smear, 0.0);
             d /= seen;
             if (dot(d, d) > 2.6) continue;
             // Broken, not round: two slow waves push the outline in and out, differently for every crumb.
             float shape = length(d * vec2(1.0, 1.0 + 0.5 * roll(n + 5.3))) + 0.3 * sin(d.x * 1.9 + n) * sin(d.y * 2.3 + n * 1.7);
             float solid = smoothstep(1.1, 0.35, shape) * min(1.0, (size * size) / (seen * seen));
             // Smeared over a longer way it covers each point for a shorter time.
-            solid *= min(1.0, 3.6 * seen / (seen + vLook.z));
+            solid *= min(1.0, 1.8 * seen / (seen + smear)) * mix(1.0, smoothstep(0.0, 0.8, ends), smear / (smear + seen));
             vec2 q = clamp(d, -1.0, 1.0) * 0.8;
             vec3 normal = normalize(vec3(vAlong * q.x + across * q.y, sqrt(max(1.0 - dot(q, q), 0.05))));
             float lit = max(0.25 + 0.75 * dot(normal, sun), 0.0) + 0.3 * pow(max(-sun.z, 0.0), 2.0);
             float now = 1.0 - (1.0 - cover) * (1.0 - solid);
-            tone = mix(tone, vec2(1.12 + 0.4 * dot(normal, above), 1.15 * lit), solid / max(now, 0.001));
+            tone = mix(tone, vec2(1.15 + 0.15 * dot(normal, above), 1.15 * lit + 0.45 * uNight), solid / max(now, 0.001));
             cover = now;
           }
           if (cover < 0.01) discard;
@@ -284,7 +319,9 @@ export class SnowSpray {
         varying vec4 vLook;
         void main() {
           float rim = max(1.0 - dot(vCorner, vCorner), 0.0);
-          float wisp = powder(vCorner * 2.6 + vLook.xy * 9.0);
+          // Every puff has its own turn, so that the noise shows no common direction.
+          float turn = vLook.x * 5.0;
+          float wisp = powder(mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * vCorner * 2.6 + vLook.xy * 9.0);
           // Torn from the rim inwards, so that no two puffs have the same outline.
           float shape = smoothstep(0.0, 1.0, rim) * smoothstep(0.45, 1.1, wisp + 0.5 * rim);
           // Billows are bright on the side of the sun and dim behind.
@@ -343,6 +380,13 @@ export class SnowSpray {
       this.sunDirection.value.copy(environment.sun.direction);
       this.sunColor.value.copy(environment.sun.color).multiplyScalar(environment.sun.intensity);
       this.air.value.copy(environment.fog.color);
+      // By night the moon is most of the light on snow, and a crumb turned away from it showed as a black speck.
+      this.night.value = environment.night;
+      if (environment.light !== this.sky) {
+        this.sky = environment.light;
+        if (!lightFromAbove(this.sky, this.fromSky)) this.fromSky.copy(environment.fog.color);
+      }
+      this.shade.value.copy(this.fromSky).multiplyScalar(environment.lightIntensity);
     } else this.sunColor.value.setRGB(0, 0, 0);
   }
 }

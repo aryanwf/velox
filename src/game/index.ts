@@ -27,6 +27,7 @@ export function createGame(ctx: GameContext): GameModule {
   if (held > 0) sim.heldSpeed = held / 3.6;
   const scripted = params.autodrive || params.t !== null;
   if (scripted) sim.mode = 'playing';
+  else sim.opponentsLine(ctx.track);
   const weather = { rain: 0, puddle: 0 };
   const updateAudio = createAudio(ctx, () => ctx.preferences.volume, () => {
     weather.rain = ctx.uniforms.uRain.value;

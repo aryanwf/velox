@@ -72,9 +72,14 @@ function pieces(id: BuiltModel, model: Object3D, level: Level) {
   return Object.fromEntries(Object.entries(sorted).map(([key, list]) => [key, mergeGeometries(list) as BufferGeometry]));
 }
 
+const NOWHERE = new Matrix4().makeScale(0, 0, 0);
+const STILL = [0, 0, 0] as const;
+const NO_WHEEL = [0, 0, 0, 0] as const;
+
 /** An instanced mesh plus what each instance tells the shader: which car it is, and where its wheel is. */
 class Batch {
   readonly mesh: InstancedMesh;
+  private layers = 0;
   private readonly car: InstancedBufferAttribute;
   private readonly hub: InstancedBufferAttribute;
   private readonly turn: InstancedBufferAttribute;
@@ -107,15 +112,27 @@ class Batch {
     this.turn.set(turn, i * 3);
   }
 
+  /**
+   * Sends the mesh to the graphics card by drawing it once, shrunk to nothing. `off` ends that. What only the mirror sees
+   * has to be drawn in the open for it, because menus have no mirror.
+   */
+  warm(on: boolean): void {
+    if (on) {
+      this.layers = this.mesh.layers.mask;
+      this.mesh.layers.set(LAYER.DETAIL_NO_REFLECT);
+      this.add(0, NOWHERE, NO_WHEEL, STILL);
+    } else {
+      this.mesh.count = 0;
+      this.mesh.layers.mask = this.layers;
+    }
+  }
+
   finish(): void {
     this.mesh.visible = this.mesh.count > 0;
     if (this.mesh.count === 0) return;
     for (const attribute of [this.mesh.instanceMatrix, this.car, this.hub, this.turn]) attribute.needsUpdate = true;
   }
 }
-
-const STILL = [0, 0, 0] as const;
-const NO_WHEEL = [0, 0, 0, 0] as const;
 
 /**
  * Up to MAX_RIVALS cars like the player's, each with its own paint, wear, number and moving wheels, in a few draw calls.
@@ -224,11 +241,19 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     put(car, FLEET.lights + 2, heat, ctx.track.map === 'snow' ? snowAfter(s - started) : 0, liveryIndex(rival.config), rival.kind === 'ghost' ? Math.min(1, Math.max(0.12, (Math.abs(s - playerS) - 3) / 9)) : 1);
   }
 
+  let warmed = 0;
+  let warming: Batch | null = null;
+  atlas.needsUpdate = true;
+
   return ({ sim, alpha, time }) => {
     for (const batch of all) batch.mesh.count = 0;
     const player = lerpState(sim.player, alpha);
     const count = Math.min(MAX_RIVALS, sim.rivals.length);
     if (!(sim.player.s >= started)) started = sim.player.s;
+    // One mesh per picture while there is nobody to race: all together they made the first start stand still.
+    warming?.warm(false);
+    warming = count === 0 ? (all[warmed++] ?? null) : null;
+    warming?.warm(true);
     for (let i = 0; i < count; i++) add(sim.rivals[i]!, i, alpha, player.s, player.x, time);
     for (const batch of all) batch.finish();
     if (count > 0) fleet.needsUpdate = true;
