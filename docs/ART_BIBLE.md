@@ -115,11 +115,11 @@ The numbers are in `src/render/grades.ts`, the light and the air in `looks.ts` a
 
 **Targets for rain at night**, measured on a screenshot without the HUD:
 
-- Mean brightness 45 to 70 of 255.
-- A fifth to two fifths of the picture darker than 21 of 255.
+- Mean brightness 45 to 80 of 255.
+- An eighth to two fifths of the picture darker than 21 of 255.
 - The off-white car is the brightest large shape in the lower half. Its green band can be told from its black parts.
 
-Clear nights use `clearNight`, which is a little cooler. Dawn, day and dusk have grades of their own and should look like the same city at another hour.
+Clear nights use `clearNight`, which is a little cooler. Dawn, day and dusk have grades of their own and should look like the same city at another hour. By day the road in the sun is a mid grey, darker than the off-white car.
 
 ## 11. HUD
 
