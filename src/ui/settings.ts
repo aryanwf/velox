@@ -12,7 +12,7 @@ import { FRAME_RATE_CHANGED } from './frameRate';
 const ACTION_NAMES: Readonly<Record<KeyAction, string>> = {
   throttle: 'Accelerate', brake: 'Brake and reverse', left: 'Steer left', right: 'Steer right', handbrake: 'Handbrake',
   shiftUp: 'Shift up', shiftDown: 'Shift down', clutch: 'Clutch', camera: 'Change camera', lookBack: 'Look back', rewind: 'Rewind',
-  recover: 'Reset the car', pause: 'Pause', boost: 'Boost', frameRate: 'Show frame rate',
+  recover: 'Reset the car', pause: 'Pause', boost: 'Boost', frameRate: 'Show frame rate', nextTrack: 'Next music track',
 };
 const VOLUME_NAMES = { master: 'Everything', engine: 'Engine', effects: 'Tyres and crashes', ambience: 'Rain and city', music: 'Music' } as const;
 
