@@ -120,19 +120,19 @@ export const GT: CarSpec = {
   aero: { drag: 0.36, frontLift: 0.2, rearLift: 0.32 },
 };
 
-/** Mid-engined with an electric front axle, about 740 kW and a lot of downforce: ahead of everything on asphalt, and at a price. */
+/** Not settled yet: opponents who drive it hard on Copperyard still spin. Mid-engined with an electric front axle, about 740 kW and a lot of downforce: ahead of everything on asphalt, and at a price. */
 export const HYPER: CarSpec = {
   ...H7,
   ...measures('Hypercar', PLAYER_SPECS.hyper),
   yawInertia: 2050,
   rollInertia: 500,
   pitchInertia: 1950,
-  tyres: { ...H7.tyres, front: 1.36, rear: 1.56, snow: 'street' },
+  tyres: { ...H7.tyres, front: 1.4, rear: 1.52, snow: 'street' },
   engine: { ...H7.engine, torque: [[600, 420], [1500, 640], [2800, 840], [4200, 930], [5800, 950], [7000, 930], [8000, 850], [8600, 600]], redline: 8300, inertia: 0.15, clutch: 1600 },
   gears: { ratios: [3.1, 2.25, 1.72, 1.36, 1.1, 0.9, 0.74], reverse: 3.1, final: 3.6, shift: 0.06 },
   drive: { front: 0.35, lock: 0.4, coastLock: 0.45, preload: 90 },
   brakes: { torque: 10500, bias: 0.58, handbrake: 2700, fade: 0.12 },
-  suspension: { frontHz: 2.3, rearHz: 2.45, damping: 0.6, frontBar: 32000, rearBar: 14000, travel: 0.07 },
+  suspension: { frontHz: 2, rearHz: 2.1, damping: 0.55, frontBar: 24000, rearBar: 15000, travel: 0.09 },
   aero: { drag: 0.44, frontLift: 0.75, rearLift: 1.1 },
 };
 
@@ -184,7 +184,7 @@ export const CARS: readonly PlayableCar[] = [
 /** What each car is for, in two or three words for the list in the garage. */
 export const STRENGTHS: Readonly<Partial<Record<VehicleModelId, string>>> = {
   h7: 'Fast bends',
-  hatch: 'Best on snow',
+  hatch: 'Snow and ice',
   muscle: 'Straight lines',
   rally: 'Every kind of road',
   gt: 'Long roads',
