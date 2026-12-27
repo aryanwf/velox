@@ -99,7 +99,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
   const rotation = new Quaternion();
   const euler = new Euler();
   const position = new Vector3();
-  const look: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1, siren: 0 };
+  const look: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1, head: 0, siren: 0 };
 
   /** Paint, dirt and plate, which a vehicle keeps for life. */
   function dress(type: Type, variant: number, damage: number): void {
@@ -107,6 +107,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
     look.wear = Math.min(1, 0.35 + 0.65 * fraction(variant * 17.3) + 0.5 * damage);
     look.damage = damage;
     look.seed = fraction(variant * 61.7);
+    look.head = 0;
   }
 
   /** The body at `matrix`, in the level of detail for its distance, or in two of them while they fade. */
@@ -211,7 +212,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       if (!type) continue;
       dress(type, variant, 0);
       look.brake = look.signal = look.siren = 0;
-      look.lights = 1;
+      look.lights = look.head = 1;
       showStraight(type, x, 0, space.toZ(s), yaw, Math.abs(s - player), -BLEND);
     }
     for (const type of drawn) for (const fleet of type.all) fleet.end();
@@ -300,7 +301,7 @@ function createWheels({ scene }: GameContext, material: Material, max: number) {
     }),
   );
   const car = new Matrix4();
-  const wheelLook: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1, siren: 0 };
+  const wheelLook: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1, head: 0, siren: 0 };
   const hub: [number, number, number] = [0, 0, 0];
 
   /** `angle` is how far the wheel has rolled forward; `steer` turns it to the left. */
