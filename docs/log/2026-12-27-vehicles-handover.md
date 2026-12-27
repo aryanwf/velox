@@ -27,7 +27,7 @@ Owner of `src/vehicles/`, `tools/blender/`, `tests/vehicles/`. A second agent, t
 **Open faults**
 - A wreck has never been seen on screen. The ghost is faint on bright snow.
 - The accent colour also paints splitter and diffuser of the H7: use zone `trim` there at the next export.
-- Rivals always have stock parts and are always H7s. Physics per model comes with #121.
+- Rivals always have stock parts.
 - Trailer tail may float or sink by about 15 cm where the slope changes quickly.
 - `tests/gameplay/race.test.ts` can pass its 30 s limit when the laptop is busy; rerun it alone. If it happens regularly, ask Gameplay to shorten the race in the test.
 - The patrol car's headlights light nothing, and it is 5.1 m long on the physics of a 4.6 m car (#145).
