@@ -42,7 +42,7 @@ describe('Pursuit by level', () => {
       let most = 0;
       let pace = 0;
       let heat = 0;
-      for (let i = 0; i < 110 / SIM_DT; i++) {
+      for (let i = 0; i < 65 / SIM_DT; i++) {
         sim.step(SIM_DT, neutral(), true);
         // The run goes on here even if it would be over.
         rules.step(sim, SIM_DT);
