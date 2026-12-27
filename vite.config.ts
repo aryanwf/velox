@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -54,8 +55,19 @@ function licences(): Plugin {
   };
 }
 
+/** The git commit of the source, so that a benchmark result says which game it measured. */
+function commit(): string {
+  try {
+    const cwd = fileURLToPath(new URL('.', import.meta.url));
+    return execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
 export default defineConfig({
   base: './',
+  define: { __VELOX_COMMIT__: JSON.stringify(commit()) },
   plugins: [gameFiles(), licences()],
   server: { host: '127.0.0.1', port: 5173 },
   build: { target: 'es2023', chunkSizeWarningLimit: 1500 },

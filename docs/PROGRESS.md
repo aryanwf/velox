@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## A one-click speed test
+
+27 December 2026, 23:50
+
+![Result screen of the Velox benchmark: a table with frames per second and times for City, Snow and Motorway, and the same as text to copy](images/progress/benchmark.webp)
+
+Settings, Graphics, Run benchmark, or `?benchmark` at the end of the address: the computer drives the same three scenes for about two minutes, then shows how fast they were drawn. Press Copy result and paste it anywhere. Nothing is sent, and your saved game and settings are not touched. The numbers in the picture mean nothing: it was taken on the server, which has no graphics card, with a tiny picture to save time.
+
 ## Slow graphics cards get a smaller picture until it helps
 
 27 December 2026, 23:35
