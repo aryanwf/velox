@@ -1,6 +1,6 @@
 import { DataTexture, LinearFilter, RepeatWrapping, RGBAFormat } from 'three';
-import { lerpState, type FrameInfo, type GameContext, type VehicleSpec, type VehicleState } from '../core/types';
-import { HERO_SPEC, TRAFFIC_SPECS } from '../core/vehicleSpecs';
+import { lerpState, type FrameInfo, type GameContext, type VehicleSpec, type VehicleState, type WheelState } from '../core/types';
+import { HERO_SPEC, PLAYER_SPECS, TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import type { Ground, GroundSampler } from './ground';
 
 /** Pixels across the road and along it, and the metres they cover. Along the road the picture repeats. */
@@ -20,6 +20,13 @@ const LAID = 30;
 const CLOSES = 9;
 /** Rows are dried in this many turns, one per frame. */
 const TURNS = 16;
+
+/** 0 for a rolling wheel, up to 1 for a sliding one, and less than 0 for one in the air. */
+function slipOf(wheel: WheelState | undefined): number {
+  if (!wheel) return 0;
+  const load = Math.min(1, wheel.load);
+  return load > 0.02 ? wheel.slip * load : -1;
+}
 
 /**
  * Where every car's tyres went, in road coordinates. Red is the depth pressed into snow, green the place across the
@@ -47,17 +54,17 @@ export class TyreTracks {
   update({ sim, alpha, dt }: FrameInfo): void {
     this.wipe(Math.floor((sim.player.s + AHEAD) / ROW));
     this.dry(Math.min(dt, 0.1));
-    this.drive(-1, sim.player, HERO_SPEC, alpha, (i) => {
-      const wheel = sim.player.wheels?.[i];
-      if (!wheel) return 0;
-      const load = 'load' in wheel ? Math.min(1, Number(wheel.load)) : 1;
-      return load > 0.02 ? wheel.slip * load : -1;
-    });
+    this.drive(-1, sim.player, HERO_SPEC, alpha, (i) => slipOf(sim.player.wheels[i]));
     for (const car of sim.traffic) {
       const away = car.s - sim.player.s;
       // Traffic has no wheels of its own yet: only a full stop locks them.
       if (away > -24 && away < AHEAD - 6) this.drive(car.id, car, TRAFFIC_SPECS[car.type]!, alpha, () => (car.brake > 0.9 ? 0.7 : 0));
       else this.last.delete(car.id);
+    }
+    for (const car of sim.rivals) {
+      const away = car.s - sim.player.s;
+      if (car.kind !== 'ghost' && away > -24 && away < AHEAD - 6) this.drive(-2 - car.id, car, PLAYER_SPECS[car.config.model], alpha, (i) => slipOf(car.wheels[i]));
+      else this.last.delete(-2 - car.id);
     }
     this.texture.needsUpdate = true;
   }

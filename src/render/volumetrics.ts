@@ -139,6 +139,7 @@ void main() {
   float here = metres(vUv);
   vec4 sum = vec4(0.0);
   float open_ = 0.0;
+  float under = 0.0;
   float shaft = 0.0;
   float total = 0.0;
   for (int i = 0; i < 4; i++) {
@@ -147,8 +148,9 @@ void main() {
     vec2 side = mix(1.0 - f, f, o);
     float w = (side.x * side.y + 0.001) / (0.02 + abs(metres(uv) - here) / here);
     sum += texture2D(tScatter, uv) * w;
-    vec3 air = texture2D(tOcclusion, uv).rgb;
+    vec4 air = texture2D(tOcclusion, uv);
     open_ += air.r * w;
+    under += air.a * w;
     shaft += air.b * w;
     total += w;
   }
@@ -157,7 +159,8 @@ void main() {
   vec3 scene = clamp(texture2D(tScene, vUv).rgb, 0.0, 200.0);
   // Things that shine by themselves are not shaded.
   float shine = smoothstep(0.5, 1.5, max(scene.r, max(scene.g, scene.b)));
-  scene *= mix(open_ / total, 1.0, shine);
+  // Under a car it is dark, however brightly the road around it is lit.
+  scene *= mix(open_ / total, 1.0, shine) * under / total;
   gl_FragColor = vec4(scene * sum.a + sum.rgb + uShaftColor * shaft / total, 1.0);
 }
 `;
