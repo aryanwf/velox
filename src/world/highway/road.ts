@@ -1,7 +1,7 @@
 import type { Texture } from 'three';
 import type { SurfaceExtension } from '../../core/types';
 import { around, bindHighway, f, lightCode, NOISE, withoutPool, type HighwayUniforms } from './glsl';
-import { LINE, type CrossSection } from './section';
+import { ASPHALT_MEAN, LINE, REFLECTANCE, type CrossSection } from './section';
 
 export interface RoadTextures {
   readonly asphaltAlbedo: Texture;
@@ -43,7 +43,7 @@ vec4 detail = texture2D(uAsphaltDetail, grainUv);
 float broad = dot(texture2D(uAsphaltAlbedo, vec2(lx, hwP.z).yx / 16.0).rgb, vec3(0.3333));
 float cloud = hwFbm(vec2(lx * 0.22, s * 0.021) + side);
 float fine = dot(grain, vec3(0.3333));
-vec3 color = mix(vec3(fine), grain, 0.5) * mix(3.3, 5.2, age.x) * mix(0.88, 1.12, cloud) * (0.95 + 1.1 * broad);
+vec3 color = mix(vec3(fine), grain, 0.5) * mix(${f(REFLECTANCE.newest / ASPHALT_MEAN)}, ${f(REFLECTANCE.oldest / ASPHALT_MEAN)}, age.x) * mix(0.88, 1.12, cloud) * (0.8 + ${f(0.2 / ASPHALT_MEAN)} * broad);
 color *= mix(vec3(1.04, 1.0, 0.94), vec3(0.95, 1.0, 1.07), age.y);
 float rough = mix(0.62, 0.86, detail.b);
 float bump = 1.0 - 0.5 * age.z;
@@ -104,7 +104,7 @@ paint *= mix(1.0, smoothstep(0.24, 0.5, wear), 0.75) * (1.0 - 0.5 * tar);
 float rumble = hwBand(lx - paved - 0.55, 0.17, across) + hwBand(lx + 0.5, 0.12, across);
 rumble *= hwStripe(s, 0.6, 0.3, along);
 color *= 1.0 - 0.3 * rumble;
-color = mix(color, vec3(0.55, 0.56, 0.55) * (0.7 + 0.9 * fine * 6.0), paint);
+color = mix(color, vec3(${f(REFLECTANCE.paint)}) * (0.75 + ${f(0.25 / ASPHALT_MEAN)} * fine), paint);
 rough = mix(rough, 0.62, paint);
 
 // Snow blown over the asphalt: it stays on the shoulders and between the wheels, in tongues that lean with the wind.

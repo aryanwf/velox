@@ -9,6 +9,25 @@ const DASH_PITCH = 18;
 /** Heads of the street lamps: twin arms on the median, single arms on the verge, staggered. */
 export const LAMP = { height: 12, medianArm: 2.9, vergePole: 2.4, vergeArm: 3.6 } as const;
 
+/**
+ * Light of the lamps. The strength is worked out for the darkest spot of any lane, halfway between two posts next to the
+ * median: asphalt there stays clearly lighter than black, while snow under a post does not burn out.
+ */
+export const LAMPLIGHT = {
+  strength: 340,
+  /** Ivory over the median, lilac white along the verge. */
+  median: [1, 0.86, 0.7],
+  verge: [0.86, 0.88, 1],
+} as const;
+
+/**
+ * Share of the light that the road throws back. Tarmac bleached by salt and frost is pale; new paint is at least four
+ * times as bright, so that the lines can be read far ahead at speed.
+ */
+export const REFLECTANCE = { newest: 0.1, oldest: 0.16, paint: 0.58 } as const;
+/** Mean of asphalt_albedo.webp, linear. */
+export const ASPHALT_MEAN = 0.0276;
+
 /** White lines, metres. */
 export const LINE = { dash: 6, lane: 0.15, edge: 0.3 } as const;
 

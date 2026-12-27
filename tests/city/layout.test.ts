@@ -3,6 +3,7 @@ import { CHUNK_LENGTH, ROAD } from '../../src/core/config';
 import { Rng } from '../../src/core/rng';
 import { loadTrack } from '../../src/core/tracks';
 import { CYCLE_CHUNKS, districtAt, findStretch } from '../../src/world/districts';
+import { GLOBES, globeData, ORRERY, orreryGeometry } from '../../src/world/orrery';
 import { straightWall, wallFitter } from '../../src/world/wall';
 import { ChunkPlan, planChunk, planSteps } from '../../src/world/layout';
 
@@ -123,6 +124,23 @@ describe('planChunk', () => {
     }
     expect(far.at(0)).toBeCloseTo(z - 6, 5);
     expect(far.at(far.real)).toBeCloseTo(z + 6, 5);
+  });
+
+  it('keeps the Orrery clear of the road and the camera, and the view of it open', () => {
+    const track = loadTrack('boulevard');
+    const at = (i: number) => planChunk(new ChunkPlan(), i, new Rng(1).fork('chunk', i), 1, track);
+    for (const fine of [true, false]) {
+      const p = orreryGeometry(fine).getAttribute('position');
+      for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < ROAD.buildingLine) expect(p.getY(i)).toBeGreaterThan(9);
+    }
+    const square = at(ORRERY.chunk);
+    expect(square.parts.get('orrery')?.count).toBe(1);
+    expect(square.globes.count).toBe(GLOBES.length);
+    for (const g of GLOBES) expect(ORRERY.centre - (globeData(g)[0]! + g.size)).toBeGreaterThan(9);
+    // Its feet stand in the square, in front of the buildings.
+    for (const r of rows(square.facades)) expect(Math.abs(r[12]!) - r[0]! / 2).toBeGreaterThan(24);
+    for (let i = 0; i <= ORRERY.chunk + 1; i++) for (const name of ['footbridge', 'pipeBridge', 'cables'] as const) expect(at(i).parts.get(name)?.count ?? 0, `${name} ${i}`).toBe(0);
+    for (const i of [0, 3, 5, 76]) expect(at(i).globes.count).toBe(0);
   });
 
   it('is fast enough to run while driving', () => {

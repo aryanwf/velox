@@ -69,9 +69,9 @@ function wasMuted(): boolean {
 /**
  * All sound of the game. M mutes it, also for the next visit. Browsers allow audio only after a key press or click, so it starts with the first one.
  * It is built while the game loads, silent until then: opening the sound device takes some 150 ms, which would be a jolt in a race.
- * `volumes` and `weather` are read every frame.
+ * `volumes` and `weather` are read every frame, and `watching` says whether a replay is running.
  */
-export function createAudio(ctx: GameContext, volumes: () => Volumes, weather: () => Weather): (frame: FrameInfo) => void {
+export function createAudio(ctx: GameContext, volumes: () => Volumes, weather: () => Weather, watching: () => boolean): (frame: FrameInfo) => void {
   let running: Running | null = null;
   let last = performance.now();
   // A frozen frame has no sound.
@@ -128,7 +128,7 @@ export function createAudio(ctx: GameContext, volumes: () => Volumes, weather: (
       // Squared, because loudness is not linear: half way on the slider should sound like half.
       buses[name].gain.setTargetAtTime(name === 'master' && muted ? 0 : level[name] ** 2, context.currentTime, 0.05);
     }
-    const live = sim.mode === 'playing' || sim.mode === 'crashed';
+    const live = sim.mode === 'playing' || sim.mode === 'crashed' || watching();
     scene.update(sim, live, weather(), dt);
     music.update(live ? 0.3 + 0.7 * sim.feel.speed : 0);
   };
