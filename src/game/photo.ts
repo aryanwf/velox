@@ -1,6 +1,8 @@
 import { lerpState, type FrameInfo, type GameContext } from '../core/types';
 import { PHOTO_RANGE, type PhotoSettings } from '../core/ui';
+import { armRoom, type Obstacle } from './armRoom';
 import { sideRoom } from './chaseCamera';
+import type { Body } from './contact';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -23,7 +25,7 @@ export class PhotoCamera {
   }
 
   /** `yaw` is the turn around the car, 0 from behind; `lift` -1 at the road .. 1 from above. */
-  place(ctx: GameContext, frame: FrameInfo, yaw: number, lift: number): void {
+  place(ctx: GameContext, frame: FrameInfo, yaw: number, lift: number, me: Body | null = null, others: readonly Obstacle[] = []): void {
     const { distance, lens, tilt } = this.settings;
     const { camera, space, track } = ctx;
     const { player } = frame.sim;
@@ -34,10 +36,14 @@ export class PhotoCamera {
     const across = Math.abs(Math.sin(turn)) * arm;
     const room = sideRoom(track, x, s - Math.cos(turn) * arm, Math.sin(turn) < 0 ? -1 : 1);
     if (across > room) arm = Math.max(Math.min(PHOTO_RANGE.distance[0], arm), (arm * room) / across);
+    // In traffic it stops in front of the other cars.
+    const free = me ? armRoom(track, me, others, turn, Math.tan(above), AIM, arm) : { arm, rise: 0 };
+    const share = free.arm / arm;
+    arm = free.arm;
     const ground = { x: 0, y: 0, z: space.toZ(s - Math.cos(turn) * arm) };
     space.place(ground);
     const aim = AIM + player.bob;
-    const height = Math.max(ground.y + LOWEST, aim + distance * Math.sin(above));
+    const height = Math.max(ground.y + LOWEST, aim + distance * Math.sin(above) * Math.min(1, share) + free.rise);
     camera.near = 0.1;
     camera.fov = lens;
     camera.position.set(x + Math.sin(turn) * arm, height, space.toZ(s) + Math.cos(turn) * arm);
