@@ -35,8 +35,8 @@ interface Daylight {
 
 const DAYLIGHT: Readonly<Record<Exclude<TimeOfDay, 'night'>, Daylight>> = {
   dawn: {
-    at: [4, 12], sun: [1, 0.7, 0.46], power: 7, ambient: 2.6, fog: [0.42, 0.4, 0.45], density: 0.0032,
-    top: 0x3d5878, horizon: 0xc9a994, exposure: 0.75, night: 0.35, grade: 'goldenHour',
+    at: [4, 12], sun: [1, 0.7, 0.46], power: 8, ambient: 4, fog: [0.42, 0.4, 0.45], density: 0.0032,
+    top: 0x3d5878, horizon: 0xc9a994, exposure: 0.95, night: 0.2, grade: 'goldenHour',
   },
   day: {
     at: [12, 48], sun: [1, 0.95, 0.86], power: 9, ambient: 6, fog: [0.5, 0.6, 0.72], density: 0.0016,
@@ -55,6 +55,13 @@ const WEATHERS: Readonly<Record<Weather, readonly [sun: number, cover: number, w
   rain: [0.07, 1, 1, 1],
   storm: [0.02, 1, 1, 1.6],
 };
+
+/** A clear sky's colour under this much cloud: as bright, but without its blue or red. */
+function overcast(colour: number, grey: number): number {
+  const c = new Color(colour);
+  const light = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  return c.lerp(new Color(0.94, 1, 1.05).multiplyScalar(light), 0.85 * grey).getHex();
+}
 
 /** Weather and time of day in the city, from the player's settings. The other maps bring their own. */
 export class CityConditions {
@@ -96,13 +103,13 @@ export class CityConditions {
     const grey = 1 - sun;
     const night = Math.min(1, d.night + grey * 0.3);
     this.night = {
-      ...NIGHTS[weather], skyTop: d.top, skyHorizon: d.horizon, cover, stars: 0, lift: [0, 0, 0],
+      ...NIGHTS[weather], skyTop: overcast(d.top, grey), skyHorizon: overcast(d.horizon, grey), cover, stars: 0, lift: [0, 0, 0],
       // The lamps are dimmed by the environment below.
       lamps: 1,
     };
     const colour = (rgb: Rgb, by: number) => new Color(...rgb).lerp(new Color(0.5, 0.52, 0.54).multiplyScalar(rgb[1] * 1.6), grey * 0.6).multiplyScalar(by);
     const environment = createEnvironment({
-      lightIntensity: d.ambient * (1 - 0.35 * grey),
+      lightIntensity: d.ambient * (1 - 0.1 * grey),
       exposure: d.exposure,
       grade: rain >= 1 ? 'dusk' : d.grade,
       night,
