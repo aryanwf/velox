@@ -56,7 +56,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
     shipped.dynamicResolution
       && toggle('Adjust resolution', () => p.dynamicResolution, save((v) => (p.dynamicResolution = v)), 'Lowers it while the game runs slowly, and tries the full picture again later.'),
     choice('Frame rate', [['off', 'Off'], ['short', 'Short'], ['long', 'Long']], () => p.frameRate, save((v) => (p.frameRate = v)), 'Long adds the resolution and the graphics chip.', undefined,
-      () => (p.keys.frameRate[0] ? `${keyLabel(p.keys.frameRate[0])} changes it in menus and races` : 'Has no key yet: choose one under Controls')),
+      () => (p.keys.frameRate[0] ? `${keyLabel(p.keys.frameRate[0])} changes it while playing` : 'Has no key yet: choose one under Controls')),
     host.has('chip') && item('How to fix slow graphics', () => host.show('chip')),
   ));
   // Both can change while this screen is open.
