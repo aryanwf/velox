@@ -12,7 +12,7 @@ export class Particles {
   constructor(private readonly uResolution: IUniform<Vector2>) {}
 
   /** The fragment shader may call softness(metres): 0 behind the scene, 1 once that far in front of it. */
-  add(name: string, order: number, geometry: InstancedBufferGeometry, options: ShaderMaterialParameters): void {
+  add(name: string, order: number, geometry: InstancedBufferGeometry, options: ShaderMaterialParameters): ShaderMaterial {
     const { tSceneDepth, uNearFar, uResolution } = this;
     const material = new ShaderMaterial({
       transparent: true,
@@ -28,6 +28,7 @@ export class Particles {
     mesh.frustumCulled = false;
     mesh.renderOrder = order;
     this.scene.add(mesh);
+    return material;
   }
 
   draw(renderer: WebGLRenderer, camera: PerspectiveCamera, depth: Texture | null, target: WebGLRenderTarget): void {

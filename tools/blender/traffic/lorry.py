@@ -66,7 +66,7 @@ def build(spec, lod):
     s.carve([nose(rounded(symmetric([(0.58, 0.46), (0.62, 0.70)]), 0.03), 7.0)], 0.05, 'gap', 'plastic')
     if near:
         co, _ = s.hit('y', 0, 1.68, 1)
-        d.text('ORRIN', 0.13, (0, co.y + 0.012, 1.665), 'chrome', (math.pi / 2, 0, math.pi))
+        d.text('HAULAGE', 0.11, (0, co.y + 0.012, 1.665), 'chrome', (math.pi / 2, 0, math.pi))
         v.wiper(s, (-0.80, 1.78), (-0.02, 1.86), 'y')
         v.wiper(s, (0.10, 1.78), (0.86, 1.86), 'y')
         v.seat(0.55, 6.32, 1.42, mirror=True)

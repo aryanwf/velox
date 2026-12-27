@@ -22,7 +22,7 @@ function measures(name: string, v: VehicleSpec) {
 
 /** Mid-engined, rear-wheel drive, about 335 kW. A little understeer until the throttle opens. */
 export const H7: CarSpec = {
-  ...measures('H7', PLAYER_SPECS.h7),
+  ...measures('Tessark 31', PLAYER_SPECS.h7),
   yawInertia: 2150,
   rollInertia: 520,
   pitchInertia: 2000,
@@ -120,14 +120,14 @@ export const GT: CarSpec = {
   aero: { drag: 0.36, frontLift: 0.2, rearLift: 0.32 },
 };
 
-/** Not settled yet: opponents who drive it hard on Copperyard still spin. Mid-engined with an electric front axle, about 740 kW and a lot of downforce: ahead of everything on asphalt, and at a price. */
+/** Mid-engined with an electric front axle, about 740 kW and a lot of downforce: ahead of everything on asphalt, and at a price. */
 export const HYPER: CarSpec = {
   ...H7,
   ...measures('Hypercar', PLAYER_SPECS.hyper),
   yawInertia: 2050,
   rollInertia: 500,
   pitchInertia: 1950,
-  tyres: { ...H7.tyres, front: 1.4, rear: 1.52, snow: 'street' },
+  tyres: { ...H7.tyres, front: 1.46, rear: 1.54, snow: 'street' },
   engine: { ...H7.engine, torque: [[600, 420], [1500, 640], [2800, 840], [4200, 930], [5800, 950], [7000, 930], [8000, 850], [8600, 600]], redline: 8300, inertia: 0.15, clutch: 1600 },
   gears: { ratios: [3.1, 2.25, 1.72, 1.36, 1.1, 0.9, 0.74], reverse: 3.1, final: 3.6, shift: 0.06 },
   drive: { front: 0.35, lock: 0.4, coastLock: 0.45, preload: 90 },
@@ -173,7 +173,7 @@ export interface PlayableCar {
 
 /** Every car that can be driven. A new one needs an entry here, its size in core/vehicleSpecs.ts and a model from Vehicles. */
 export const CARS: readonly PlayableCar[] = [
-  { model: 'h7', name: H7.name, summary: 'Mid-engined, rear-wheel drive, yellow and weathered.', price: 0, modelled: true, spec: H7 },
+  { model: 'h7', name: H7.name, summary: 'Mid-engined, rear-wheel drive, off-white with a green band.', price: 0, modelled: true, spec: H7 },
   { model: 'hatch', name: HATCH.name, summary: 'Small, four-wheel drive and turbocharged. Left behind on asphalt, at home on snow and ice.', price: 8000, modelled: true, spec: HATCH },
   { model: 'muscle', name: MUSCLE.name, summary: 'A big V8 and rear-wheel drive. Leaves hard, slides early and needs room to stop.', price: 9000, modelled: true, spec: MUSCLE },
   { model: 'rally', name: RALLY.name, summary: 'Four doors, four driven wheels and a big turbo. Quick on every road, quickest on a loose one.', price: 14000, modelled: true, spec: RALLY },
@@ -188,6 +188,7 @@ export const STRENGTHS: Readonly<Partial<Record<VehicleModelId, string>>> = {
   muscle: 'Straight lines',
   rally: 'Every kind of road',
   gt: 'Long roads',
+  hyper: 'Highest top speed',
 };
 
 export const carOf = (model: VehicleModelId): PlayableCar => CARS.find((c) => c.model === model && c.modelled) ?? CARS[0]!;
