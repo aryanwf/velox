@@ -211,6 +211,8 @@ export interface CarStat {
   readonly label: string;
   readonly value: number;
   readonly text: string;
+  /** For a speed, m/s: UI then writes it in the player's units instead of `text`. */
+  readonly speed?: number;
 }
 
 export interface CarOffer {
@@ -372,7 +374,7 @@ export const SHIPPED = {
   clutch: false,
   cameraViews: true,
   lookBack: true,
-  rewind: false,
+  rewind: true,
   steeringResponse: true,
   pedalDeadzones: true,
   vibration: true,

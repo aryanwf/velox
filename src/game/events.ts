@@ -128,11 +128,11 @@ const ALL: readonly EventDef[] = [
 /** Events on the tracks that exist. */
 export const EVENTS = ALL.filter((e) => TRACKS[e.trackId]);
 
-export const DIFFICULTIES: readonly (Difficulty & { readonly level: number })[] = [
-  { id: 'relaxed', name: 'Relaxed', summary: 'Opponents brake early and make mistakes.', level: 0.15 },
-  { id: 'steady', name: 'Steady', summary: 'A fair fight for a clean lap.', level: 0.5 },
-  { id: 'sharp', name: 'Sharp', summary: 'They use most of the grip and leave little room.', level: 0.8 },
-  { id: 'works', name: 'Works drivers', summary: 'Close to the limit, lap after lap.', level: 1 },
+export const DIFFICULTIES: readonly (Difficulty & { readonly level: number; /** Per event; null is as many as wanted. */ readonly rewinds: number | null })[] = [
+  { id: 'relaxed', name: 'Relaxed', summary: 'Opponents brake early and make mistakes.', level: 0.15, rewinds: null },
+  { id: 'steady', name: 'Steady', summary: 'A fair fight for a clean lap.', level: 0.5, rewinds: 3 },
+  { id: 'sharp', name: 'Sharp', summary: 'They use most of the grip and leave little room.', level: 0.8, rewinds: 1 },
+  { id: 'works', name: 'Works drivers', summary: 'Close to the limit, lap after lap.', level: 1, rewinds: 0 },
 ];
 
 const SUMMARIES: Readonly<Record<string, string>> = {

@@ -1,5 +1,6 @@
 import { Rng } from '../../core/rng';
 import { defaultVehicleConfig } from '../../core/vehicleConfig';
+import { PATROL_CAR } from '../car/cars';
 import type { Rival, Simulation } from '../simulation';
 import type { Outcome, Rules } from './rules';
 
@@ -60,7 +61,7 @@ export function pursuit(): Rules {
     const at = ahead ? s + 330 : s - 150;
     const speed = ahead ? 18 : Math.max(30, sim.player.speed + 6);
     const side = rng.chance(0.5) ? -2 : 2;
-    const rival = sim.addRival({ name: `Unit ${patrol.length + 1}`, kind: 'police', style: { pace: 56 + heat * 5, caution: 1.5 - heat * 0.2, skill: PATROL[heat]!.skill, slips: 0.5, seed: patrol.length + 7 }, config: patrolCar() }, at, side, speed);
+    const rival = sim.addRival({ name: `Unit ${patrol.length + 1}`, kind: 'police', style: { pace: 56 + heat * 5, caution: 1.5 - heat * 0.2, skill: PATROL[heat]!.skill, slips: 0.5, seed: patrol.length + 7 }, spec: PATROL_CAR, config: patrolCar() }, at, side, speed);
     // They keep on the player's bumper instead of racing past.
     rival.racer.pilot.quarry = sim.dynamics;
     patrol.push(rival);

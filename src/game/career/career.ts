@@ -29,7 +29,7 @@ export function bonusOf(difficultyId: string | null, assists: Assists): number {
   const level = DIFFICULTIES.find((d) => d.id === difficultyId)?.level ?? 0.5;
   const help =
     (assists.abs === 'off' ? 0.05 : 0) + (assists.traction === 'off' ? 0.05 : 0) + (assists.stability === 'off' ? 0.05 : 0) +
-    (assists.steering === 'simulation' ? 0.15 : assists.steering === 'normal' ? 0.05 : 0) + (assists.gearbox === 'automatic' ? 0 : 0.05);
+    (assists.steering === 'simulation' ? 0.15 : assists.steering === 'normal' ? 0.05 : 0) + (assists.gearbox === 'automatic' ? 0 : 0.05) + (assists.rewind === 'off' ? 0.05 : 0);
   return Math.round((0.5 * level + help) * 100) / 100;
 }
 
@@ -45,8 +45,11 @@ function success(event: EventDef, { headline, won }: Outcome, wet: boolean): num
   return Math.min(1.25, Math.max(AT_LEAST, (ratio - 0.6) / 0.4));
 }
 
-/** Pays for a finished event: adds credits and reputation to the save and lists what for. */
-export function reward(save: Save, event: EventDef, outcome: Outcome, record: boolean, nearMisses: number, bonus: number, wet = false): Figure[] {
+/** How much of the pay for a new best is due, 0..1: all of it for a first result or one that is a tenth better, less for less. */
+export const gainOf = (value: number, old: number | undefined): number => (old === undefined ? 1 : Math.min(1, Math.abs(value - old) / Math.max(1e-6, Math.abs(old)) / 0.1));
+
+/** Pays for a finished event, with `gain` from gainOf: adds credits and reputation to the save and lists what for. */
+export function reward(save: Save, event: EventDef, outcome: Outcome, gain: number, nearMisses: number, bonus: number, wet = false): Figure[] {
   if (!outcome.counts) return [];
   const { place } = outcome;
   const share = place ? (BY_PLACE[place.now - 1] ?? BY_PLACE.at(-1)!) : success(event, outcome, wet);
@@ -56,7 +59,7 @@ export function reward(save: Save, event: EventDef, outcome: Outcome, record: bo
     { label: place ? `Place ${place.now}` : 'Prize', value: prize },
     { label: 'Difficulty and assists', value: Math.round(prize * bonus) },
     { label: 'Near misses', value: Math.min(PAID_NEAR_MISSES, nearMisses) * PER_NEAR_MISS },
-    { label: 'New best', value: record ? Math.round(event.reward * 0.1) : 0 },
+    { label: 'New best', value: Math.round(event.reward * 0.1 * gain) },
   ].filter((r) => r.value > 0);
   const credits = list.reduce((sum, r) => sum + r.value, 0);
   const reputation = Math.round(REPUTATION * Math.min(1, event.minutes / 3) * share * (1 + bonus));

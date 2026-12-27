@@ -279,10 +279,13 @@ if (zone < 2) {
     float s = smoothstep(0.004, 0.0, abs(deck - 0.17) - 0.08) * over;
     carBase = mix(carBase, uZoneColor[2], s);
   } else if (uLivery == ${LIVERIES.indexOf('splinter')}.0) {
-    vec2 p = vec2(vCar.z + vCar.y * 0.6, vCar.x * 0.8 + vCar.y);
-    float a = step(0.5, fract(p.x * 0.9 + p.y * 0.6)) + step(0.55, fract(p.x * 0.55 - p.y * 1.3 + 0.3));
-    carBase = mix(carBase, uZoneColor[2], a > 1.5 ? 1.0 : 0.0);
-    carBase = mix(carBase, uZoneColor[1], a == 1.0 && fract(p.x * 1.7 + p.y) > 0.62 ? 1.0 : 0.0);
+    // Bands swept back from the middle: wide over the haunches, narrow across the nose.
+    float p = vCar.z + 0.6 * vCar.y + 0.45 * deck;
+    float soft = 0.003;
+    vec2 light = smoothstep(vec2(1.46, -1.02) - soft, vec2(1.46, -1.02) + soft, vec2(p)) * (1.0 - smoothstep(vec2(1.95, -0.86) - soft, vec2(1.95, -0.86) + soft, vec2(p)));
+    vec3 bright = smoothstep(vec3(1.30, 1.99, -0.82) - soft, vec3(1.30, 1.99, -0.82) + soft, vec3(p)) * (1.0 - smoothstep(vec3(1.42, 2.05, -0.76) - soft, vec3(1.42, 2.05, -0.76) + soft, vec3(p)));
+    carBase = mix(carBase, uZoneColor[1], light.x + light.y);
+    carBase = mix(carBase, uZoneColor[2], bright.x + bright.y + bright.z);
   }
 }`}
 vec3 toEye = normalize(cameraPosition - vNsrWorld);

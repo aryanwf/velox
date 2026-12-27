@@ -5,7 +5,7 @@ import { EventBus } from '../../src/core/events';
 import { LAP_CAR, racingLine } from '../../src/core/racingLine';
 import { loadTrack } from '../../src/core/tracks';
 import { CARS, H7, HATCH } from '../../src/game/car/cars';
-import { bonusOf, lockOf, reward } from '../../src/game/career/career';
+import { bonusOf, gainOf, lockOf, reward } from '../../src/game/career/career';
 import { createGarage, statsOf } from '../../src/game/career/garage';
 import { laps, measure } from '../../src/game/career/performance';
 import { REFERENCE_LAPS } from '../../src/game/career/referenceLaps';
@@ -26,15 +26,15 @@ describe('Career', () => {
   it('pays by place, more for difficulty, and nothing for giving up', () => {
     const save = parseSave({});
     const { credits } = save;
-    reward(save, event('lantern-cup'), finished(1), false, 0, 0);
+    reward(save, event('lantern-cup'), finished(1), 0, 0, 0);
     expect(save.credits - credits).toBe(event('lantern-cup').reward);
     const first = save.reputation;
     expect(first).toBeGreaterThan(0);
     const before = save.credits;
-    reward(save, event('lantern-cup'), finished(3), false, 0, 0);
+    reward(save, event('lantern-cup'), finished(3), 0, 0, 0);
     expect(save.credits - before).toBeLessThan(event('lantern-cup').reward * 0.7);
     const now = save.credits;
-    expect(reward(save, event('lantern-cup'), { ...finished(1), counts: false }, false, 5, 1)).toEqual([]);
+    expect(reward(save, event('lantern-cup'), { ...finished(1), counts: false }, 0, 5, 1)).toEqual([]);
     expect(save.credits).toBe(now);
 
     const { assists } = defaultPreferences();
@@ -64,7 +64,7 @@ describe('Balance', () => {
     const { assists } = defaultPreferences();
     const value = e.parLower ? e.par! / 0.84 : (e.par ?? 1) * 0.84;
     const outcome: Outcome = e.opponents > 0 ? finished(Math.min(place, e.opponents + 1)) : { ...finished(1), place: null, headline: { label: '', value, unit: 'points' } };
-    reward(save, e, outcome, false, 0, bonusOf(e.opponents > 0 ? 'steady' : null, assists));
+    reward(save, e, outcome, 0, 0, bonusOf(e.opponents > 0 ? 'steady' : null, assists));
   };
   /** Credits and reputation after each event, always the next open one that has been driven least. */
   const career = (events: number, place?: number) => {
@@ -106,10 +106,17 @@ describe('Balance', () => {
     expect(Math.max(...rates) / Math.min(...rates)).toBeLessThan(1.6);
   });
 
+  it('pays a new best by how much better it is', () => {
+    const best = (gain: number) => reward(parseSave({}), event('lantern-cup'), finished(1), gain, 0, 0).find((r) => r.label === 'New best')?.value ?? 0;
+    expect(best(gainOf(230, undefined))).toBe(Math.round(event('lantern-cup').reward * 0.1));
+    expect(best(gainOf(228, 230))).toBeLessThan(best(1) / 5);
+    expect(best(0)).toBe(0);
+  });
+
   it('pays nothing for an arrest, and never keeps it as a result', () => {
     const save = parseSave({});
     const busted: Outcome = { ...finished(1), won: false, place: null, headline: { label: 'Bounty', value: 0, unit: 'points' }, counts: false };
-    expect(reward(save, event('boulevard-pursuit'), busted, false, 30, 1)).toEqual([]);
+    expect(reward(save, event('boulevard-pursuit'), busted, 0, 30, 1)).toEqual([]);
     expect(save.credits).toBe(parseSave({}).credits);
   });
 });

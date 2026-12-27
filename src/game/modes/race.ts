@@ -196,6 +196,16 @@ export function race(format: RaceFormat): Rules {
         entries.push({ name: driver.name, car, player: false, s: slot.s, counter: new LapCounter(track), lapStart: 0, bestLap: null, lastLap: null, finished: null });
       });
     },
+    memory: {
+      save: () => structuredClone({ entries: entries.map(({ counter, ...e }) => ({ ...e, passed: counter.passed })), sector, bestSectors, sectors, countdown, green }),
+      load(memory) {
+        let cars: (Omit<Entry, 'counter'> & { passed: number })[];
+        ({ entries: cars, sector, bestSectors, sectors, countdown, green } = structuredClone(memory) as {
+          entries: typeof cars; sector: typeof sector; bestSectors: number[]; sectors: number[]; countdown: number | null; green: number;
+        });
+        entries = cars.map(({ passed, ...e }) => ({ ...e, counter: new LapCounter(track, passed) }));
+      },
+    },
     entrants: () => (countdown === null ? table() : []),
     launch() {
       countdown = COUNTDOWN;
