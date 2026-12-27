@@ -36,7 +36,7 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
       uStreetB: street.uStreetB,
       uPlace: { value: boxes.place },
       uBox: { value: boxes.size },
-        uGroundY: { value: boxes.groundY },
+      uGroundY: { value: boxes.groundY },
       uWheels: { value: boxes.wheels },
       uWet: { value: wet },
       uSnow: { value: snow },
@@ -49,7 +49,7 @@ export function createSpray(ctx: GameContext, particles: Particles, boxes: Vehic
       uniform samplerCube uStreetB;
       uniform vec4 uPlace[${MAX_VEHICLES}];
       uniform vec4 uBox[${MAX_VEHICLES}];
-uniform float uGroundY[${MAX_VEHICLES}];
+      uniform float uGroundY[${MAX_VEHICLES}];
       uniform vec4 uWheels[${MAX_VEHICLES}];
       uniform float uWet[${MAX_VEHICLES}];
       uniform float uSnow[${MAX_VEHICLES}];
@@ -162,7 +162,7 @@ uniform float uGroundY[${MAX_VEHICLES}];
 
   const ground: Ground = { snow: 0, water: 0, rubber: 0 };
   return (frame) => {
-    const { player, traffic, feel } = frame.sim;
+    const { feel } = frame.sim;
     geometry.instanceCount = boxes.count * perVehicle;
     uFeel.value = feel.speed;
     const under = (i: number, x: number, s: number) => {
@@ -176,9 +176,6 @@ uniform float uGroundY[${MAX_VEHICLES}];
       snow[i] = loose;
       wet[i] = Math.max(water, loose);
     };
-    under(0, player.x, player.s);
-    traffic.forEach((car, i) => {
-      if (i + 1 < MAX_VEHICLES) under(i + 1, car.x, car.s);
-    });
+    boxes.states.forEach((car, i) => car && under(i, car.x, car.s));
   };
 }
