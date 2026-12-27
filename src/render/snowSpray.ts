@@ -7,8 +7,11 @@ import { quadGeometry, type Particles } from './particles';
 import type { StreetUniforms } from './surfaces';
 import { MAX_VEHICLES, type VehicleBoxes } from './vehicleBoxes';
 
-/** Per vehicle: clumps, then puffs of the plume. */
-const COUNTS = { low: [26, 24], medium: [64, 50], high: [130, 96], ultra: [200, 140] } as const;
+/** Per vehicle: handfuls of crumbs, then puffs of the plume. */
+const COUNTS = { low: [24, 24], medium: [60, 50], high: [120, 96], ultra: [190, 140] } as const;
+
+/** Crumbs in a handful. */
+const CRUMBS = 6;
 
 const HEAD = /* glsl */ `
 attribute vec4 grain;
@@ -24,12 +27,15 @@ uniform vec3 uSunDirection;
 uniform vec3 uSunColor;
 /** Light from the sky and from the snow all around. */
 uniform vec3 uAir;
+/** Seconds for which the shutter stays open, as in the motion blur. */
+uniform float uShutter;
 uniform samplerCube uStreetB;
 varying vec2 vCorner;
 varying vec3 vSky;
 varying vec3 vSun;
 varying float vAlpha;
 varying vec4 vLook;
+varying vec2 vAlong;
 /** Its place, to look up the shade. */
 varying vec3 vAt;
 
@@ -50,7 +56,7 @@ float sunlit() { return 1.0; }
 `;
 
 /**
- * Snow off the wheels: clumps that tumble, fall back and bounce once, and a plume that glows against a low sun. As with
+ * Snow off the wheels: handfuls of small crumbs that spread, fall back and bounce once, and a plume that glows against a low sun. As with
  * the spray, every piece is a function of time and the vehicle's place, so nothing is stored and a still is complete.
  */
 export class SnowSpray {
@@ -61,6 +67,7 @@ export class SnowSpray {
   private readonly sunDirection: IUniform<Vector3> = { value: new Vector3(0, 1, 0) };
   private readonly sunColor: IUniform<Color> = { value: new Color(0) };
   private readonly air: IUniform<Color> = { value: new Color(0) };
+  private readonly shutter: IUniform<number> = { value: 0 };
   private readonly ground: Ground = { snow: 0, water: 0, rubber: 0 };
 
   constructor(ctx: GameContext, particles: Particles, private readonly boxes: VehicleBoxes, street: StreetUniforms, private readonly sample: GroundSampler) {
@@ -78,7 +85,7 @@ export class SnowSpray {
     const { uTime, uPuddleMap } = ctx.uniforms;
     const uniforms = {
       uTime, uPuddleMap, uStreetB: street.uStreetB, uPlace: { value: boxes.place }, uBox: { value: boxes.size }, uWheels: { value: boxes.wheels },
-      uGroundY: { value: boxes.groundY }, uThrown: { value: this.thrown }, uSunDirection: this.sunDirection, uSunColor: this.sunColor, uAir: this.air,
+      uGroundY: { value: boxes.groundY }, uThrown: { value: this.thrown }, uSunDirection: this.sunDirection, uSunColor: this.sunColor, uAir: this.air, uShutter: this.shutter,
     };
     const clumps = particles.add('snow-clumps', 1, this.geometries[0]!, {
       uniforms,
@@ -94,7 +101,6 @@ export class SnowSpray {
           float clock = uTime / life + grain.y;
           float t = fract(clock) * life;
           float seed = fract(grain.w * 7.0 + floor(clock) * 0.618);
-          float other = fract(seed * 17.31);
           float third = fract(seed * 43.77);
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
           vCorner = vec2(position.x, position.y * 2.0 - 1.0);
@@ -102,69 +108,98 @@ export class SnowSpray {
           vAlpha = 0.0;
           vAt = vec3(0.0);
           vLook = vec4(0.0);
+          vAlong = vec2(1.0, 0.0);
           if (fract(grain.w * 57.0) * 0.98 + 0.01 > strength) return;
           float force = 0.55 + 0.45 * min(strength, 1.3);
           float pace = 0.35 + 0.65 * clamp(speed / 30.0, 0.0, 1.3);
-          // Few are big. The big ones fly lower.
-          float size = 0.018 + 0.1 * pow(other, 2.6);
-          float up = (1.0 + 3.0 * seed) * pace * force * (1.0 - 3.5 * size);
+          float up = (1.0 + 3.0 * seed) * pace * force;
           float from = 0.08 + 0.22 * third;
           float lands = (up + sqrt(up * up + 19.62 * from)) / 9.81;
-          float y = from + up * t - 4.905 * t * t;
           // The tyre throws it forwards as well, so in the air it stays near the car; on the ground it falls behind.
-          float back = (1.5 + speed * (0.05 + 0.13 * third)) * min(t, lands);
-          float across = side * (0.15 + 1.9 * fract(seed * 9.7) * fract(seed * 9.7)) * pace * force * min(t, lands + 0.1);
+          vec3 flight = vec3(
+            side * (0.15 + 1.9 * fract(seed * 9.7) * fract(seed * 9.7)) * pace * force,
+            up - 9.81 * t,
+            1.5 + speed * (0.05 + 0.13 * third)
+          );
+          vec3 way = vec3(flight.x * min(t, lands + 0.1), from + up * t - 4.905 * t * t, flight.z * min(t, lands));
           if (t > lands) {
             float after = t - lands;
-            float hop = 0.32 * (up - 9.81 * lands) * -1.0;
-            y = max(hop * after - 4.905 * after * after, 0.0) + size * 0.5;
-            back += speed * 0.8 * after;
+            float hop = 0.3 * (9.81 * lands - up);
+            way.y = max(hop * after - 4.905 * after * after, 0.0) + 0.01;
+            way.z += speed * 0.8 * after;
+            flight = vec3(0.0, way.y > 0.011 ? hop - 9.81 * after : 0.0, speed * 0.8);
           }
           float axle = grain.z < 0.7 ? wheels.z + 0.3 : wheels.y + 0.3;
-          vec3 local = vec3(side * wheels.x + (third - 0.5) * 0.28 + across, y, axle + back);
+          vec3 local = vec3(side * wheels.x + (third - 0.5) * 0.28 + way.x, way.y, axle + way.z);
           vec3 p = vec3(place.x, uGroundY[id], place.y) + turned(local, place);
           vec4 view = viewMatrix * vec4(p, 1.0);
-          if (-view.z < 0.7 || -view.z > 90.0) return;
-          // At least a pixel, and fainter instead of smaller.
-          float pixel = -view.z / (projectionMatrix[1][1] * uResolution.y * 0.5);
-          float shown = max(size, 0.8 * pixel);
-          view.xy += vCorner * shown;
+          float far = -view.z;
+          if (far < 1.2 || far > 70.0) return;
+          // The way it covers on the picture while the shutter is open, in metres at its distance.
+          vec4 next = viewMatrix * vec4(p + turned(flight, place) * uShutter, 1.0);
+          vec2 streak = next.xy * (far / max(-next.z, 0.3)) - view.xy;
+          float smear = min(length(streak), 0.6);
+          vec2 along = smear > 0.0005 ? normalize(streak) : vec2(1.0, 0.0);
+          float spread = 0.03 + (0.07 + 0.16 * seed) * sqrt(t);
+          vec2 half_ = vec2(spread + 0.5 * smear, spread) * 1.12;
+          vec2 at = vCorner * half_;
+          view.xy += along * at.x + vec2(-along.y, along.x) * at.y;
           gl_Position = projectionMatrix * view;
-          vAlpha = min(1.0, size * size / (shown * shown) * 1.6) * smoothstep(0.0, 0.03, t) * smoothstep(life, life * 0.85, t) * smoothstep(0.7, 1.6, -view.z);
+          vAlpha = smoothstep(0.0, 0.03, t) * smoothstep(life, life * 0.7, t) * smoothstep(1.4, 3.0, far) * smoothstep(70.0, 40.0, far);
           vSky = max(uAir, 0.5 * (textureLod(uStreetB, vec3(0.0, 1.0, -0.2), 6.0).rgb + textureLod(uStreetB, vec3(side, 0.35, 0.2), 6.0).rgb));
           vAt = p;
           vSun = uSunColor;
-          // Tumbling: the outline and the light on it turn together.
-          vLook = vec4(seed * 40.0, (seed - 0.5) * 22.0 * t + seed * 6.28, other, 0.0);
+          vCorner = at;
+          vLook = vec4(seed * 91.0 + 3.0, spread, 0.5 * smear, far / (projectionMatrix[1][1] * uResolution.y * 0.5));
+          vAlong = along;
         }
       `,
       fragmentShader: /* glsl */ `${SHADE}
         uniform vec3 uSunDirection;
+        /** Metres from the middle of the handful: along its flight, and across. */
         varying vec2 vCorner;
         varying vec3 vSky;
         varying vec3 vSun;
         varying float vAlpha;
+        /** Seed, reach of the handful, half the smear, size of a pixel. */
         varying vec4 vLook;
+        varying vec2 vAlong;
+        float roll(float n) { return fract(sin(n) * 43758.5453); }
         void main() {
-          float c = cos(vLook.y), s = sin(vLook.y);
-          vec2 q = mat2(c, -s, s, c) * vCorner;
-          float a = atan(q.y, q.x);
-          float edge = 0.78 + 0.13 * sin(a * 3.0 + vLook.x) + 0.08 * sin(a * 5.0 - vLook.x * 1.7) + 0.05 * sin(a * 11.0 + vLook.x);
-          float r = length(vCorner) / edge;
-          if (r > 1.0) discard;
-          // A lumpy ball: facets from two waves over its surface.
-          vec3 n = vec3(vCorner / edge, sqrt(max(1.0 - r * r, 0.0)));
-          vec2 lump = vec2(sin(q.x * 7.0 + vLook.x), cos(q.y * 6.0 - vLook.x)) * 0.35;
-          lump = mat2(c, s, -s, c) * lump;
-          n = normalize(n + vec3(lump, 0.0));
+          vec2 across = vec2(-vAlong.y, vAlong.x);
           vec3 sun = normalize(mat3(viewMatrix) * uSunDirection);
-          float lit = max(dot(n, sun) * 0.75 + 0.25, 0.0);
-          // Light comes through the thin rim when the sun stands behind it.
-          float through = pow(max(-sun.z, 0.0), 2.0) * smoothstep(0.35, 1.0, r) * 0.9;
-          // Brighter than the road, which is pressed and dirty, and dark below, so that it reads as a lump.
-          float up = 0.98 + 0.42 * dot(n, mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));
-          vec3 color = 0.9 * (vSky * up + vSun * sunlit() * (lit * 0.318 + through * 0.12 + 0.08));
-          gl_FragColor = vec4(color, vAlpha * smoothstep(1.0, 0.85, r) * softness(0.03));
+          vec3 above = mat3(viewMatrix) * vec3(0.0, 1.0, 0.0);
+          // A breath of powder holds the crumbs together.
+          vec2 reach = vCorner / vec2(vLook.y + vLook.z, vLook.y);
+          float rim = max(1.0 - dot(reach, reach), 0.0);
+          float cover = 0.13 * rim * rim;
+          vec2 tone = vec2(0.8, 0.5) * cover;
+          for (int i = 0; i < ${CRUMBS}; i++) {
+            float n = vLook.x + float(i) * 7.31;
+            float a = roll(n) * 6.28318;
+            vec2 centre = vec2(cos(a), sin(a)) * sqrt(roll(n + 1.7)) * vLook.y * 0.9;
+            // Most are 1 to 3 cm across. One in ten handfuls has a bigger one.
+            float size = 0.004 + 0.011 * roll(n + 2.9);
+            if (i == 0 && roll(n + 4.1) > 0.9) size = 0.022;
+            float seen = max(size, 0.75 * vLook.w);
+            vec2 d = vCorner - centre;
+            d.x = sign(d.x) * max(abs(d.x) - vLook.z, 0.0);
+            d /= seen;
+            if (dot(d, d) > 2.6) continue;
+            // Broken, not round: two slow waves push the outline in and out, differently for every crumb.
+            float shape = length(d * vec2(1.0, 1.0 + 0.5 * roll(n + 5.3))) + 0.3 * sin(d.x * 1.9 + n) * sin(d.y * 2.3 + n * 1.7);
+            float solid = smoothstep(1.1, 0.35, shape) * min(1.0, (size * size) / (seen * seen));
+            // Smeared over a longer way it covers each point for a shorter time.
+            solid *= min(1.0, 2.4 * seen / (seen + vLook.z));
+            vec2 q = clamp(d, -1.0, 1.0) * 0.8;
+            vec3 normal = normalize(vec3(vAlong * q.x + across * q.y, sqrt(max(1.0 - dot(q, q), 0.05))));
+            float lit = max(0.25 + 0.75 * dot(normal, sun), 0.0) + 0.3 * pow(max(-sun.z, 0.0), 2.0);
+            tone = mix(tone, vec2(0.86 + 0.3 * dot(normal, above), lit), solid);
+            cover = 1.0 - (1.0 - cover) * (1.0 - solid);
+          }
+          if (cover < 0.01) discard;
+          vec3 color = 0.9 * (vSky * tone.x + vSun * sunlit() * tone.y * 0.32);
+          gl_FragColor = vec4(color, cover * vAlpha * softness(0.04));
         }
       `,
     });
@@ -190,6 +225,7 @@ export class SnowSpray {
           vAlpha = 0.0;
           vAt = vec3(0.0);
           vLook = vec4(0.0);
+          vAlong = vec2(1.0, 0.0);
           if (strength < 0.03) return;
           float pace = clamp(speed / 28.0, 0.0, 1.4);
           // Air stops powder at once: it hangs where it was thrown and the car leaves it behind.
@@ -200,7 +236,7 @@ export class SnowSpray {
             (other < 0.8 ? wheels.z : wheels.y) + 0.3 + speed * (0.1 * t + 0.4 * t * t)
           );
           vec3 p = vec3(place.x, uGroundY[id], place.y) + turned(local, place);
-          float radius = (0.12 + (0.3 + 0.5 * seed) * sqrt(age)) * (0.7 + 0.4 * strength);
+          float radius = (0.1 + (0.26 + 0.42 * seed) * sqrt(age)) * (0.7 + 0.4 * strength);
           vec4 view = viewMatrix * vec4(p, 1.0);
           float far = -view.z;
           if (far < 0.8 || far > 130.0) return;
@@ -218,6 +254,7 @@ export class SnowSpray {
       `,
       fragmentShader: /* glsl */ `${SHADE}
         uniform sampler2D uPuddleMap;
+        uniform vec3 uSunDirection;
         varying vec2 vCorner;
         varying vec3 vSky;
         varying vec3 vSun;
@@ -225,10 +262,15 @@ export class SnowSpray {
         varying vec4 vLook;
         void main() {
           float rim = max(1.0 - dot(vCorner, vCorner), 0.0);
-          float wisp = texture2D(uPuddleMap, vCorner * 0.13 + vLook.xy).r * 0.6 + texture2D(uPuddleMap, vCorner * 0.37 - vLook.yx).r * 0.4;
-          float shape = rim * rim * smoothstep(0.18, 0.7, wisp + 0.35 * rim);
+          // Three scales of the same noise: billows, curls, and the grain of the powder.
+          float wisp = texture2D(uPuddleMap, vCorner * 0.13 + vLook.xy).r * 0.45 + texture2D(uPuddleMap, vCorner * 0.41 - vLook.yx).r * 0.33
+            + texture2D(uPuddleMap, vCorner * 1.1 + vLook.yx * 1.9).r * 0.22;
+          float shape = rim * smoothstep(0.34, 0.74, wisp + 0.3 * rim);
+          // Billows are bright on the side of the sun and dim behind.
+          vec2 toSun = (mat3(viewMatrix) * uSunDirection).xy;
+          float side = clamp(0.75 + 0.45 * dot(vCorner, toSun) + 0.7 * (wisp - 0.5), 0.3, 1.4);
           // The thin edge of a cloud passes more light than its middle.
-          gl_FragColor = vec4(0.9 * (vSky * 1.1 + vSun * sunlit() * (1.25 - 0.5 * rim)), min(1.05 * shape * vAlpha, 0.7) * softness(0.4));
+          gl_FragColor = vec4(0.9 * (vSky * 1.1 + vSun * sunlit() * side * (1.25 - 0.5 * rim)), min(1.15 * shape * vAlpha, 0.7) * softness(0.4));
         }
       `,
     });
@@ -244,7 +286,8 @@ export class SnowSpray {
     }
   }
 
-  update(environment: MapEnvironment | null): void {
+  update(environment: MapEnvironment | null, shutter: number): void {
+    this.shutter.value = shutter;
     const { boxes, thrown } = this;
     let any = false;
     boxes.states.forEach((state, i) => {

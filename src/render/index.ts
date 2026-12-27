@@ -37,6 +37,7 @@ import { createRain } from './rain';
 import { createSky, type CitySky } from './sky';
 import { createSnowfall } from './snowfall';
 import { SnowSpray } from './snowSpray';
+import { shutterAt } from './motionBlur';
 import { StreetProbe } from './streetProbe';
 import { StageManager } from './stageManager';
 import { ResolutionGovernor } from './resolution';
@@ -353,7 +354,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveRain(frame);
       moveSplashes(frame);
       moveSpray(frame);
-      snowSpray?.update(environment);
+      snowSpray?.update(environment, shutterAt(frame, ctx.settings.motionBlur));
       moveSmoke(frame);
       const falling = environment?.precipitation;
       moveSnow(frame, falling?.kind === 'snow' ? falling.amount : 0);
