@@ -184,7 +184,13 @@ def build_cabin():
         strip(f"gutter{side}", [(side * (x2[i] + .004), ROOF[i][1] - drop[i] + .002, ROOF[i][0] + (.13 if i < 4 else .04 if i == 4 else 0)) for i in (2, 3, 4, 5, 6)], (0, 1, 0), .008, "trim", depth=.006, depth_dir=(side, 0, 0))
     pts = [(x, roof_y(-.80) + .012 - .030 * abs(x), -.80 + .24 * (x / .60) ** 2) for x in (-.40, -.2, 0, .2, .34)]
     tube("wiper", pts, .005, "rubber", sides=6)
-    strip("scuttle", [(x, .756 - .030 * (x / .6) ** 2, -.905 + .24 * (x / .62) ** 2) for x in (-.58, -.40, -.2, 0, .2, .40, .58)], (0, .2, 1), .045, "rubber", depth=.004, depth_dir=(0, 1, 0))
+    # Not rubber: rain folds rubber at the foot of the windscreen away with the parked wiper, and half a strip turns into slivers.
+    strip("scuttle", [(x, .756 - .030 * (x / .6) ** 2, -.905 + .24 * (x / .62) ** 2) for x in (-.58, -.40, -.2, 0, .2, .40, .58)], (0, .2, 1), .045, "interior", depth=.004, depth_dir=(0, 1, 0))
+    # Closes the gap between the hood and the firewall, which the driver looks into over the dash.
+    rows = [[(x, .742 - .026 * (x / .66) ** 2, -.872), (x, .64, -.925), (x, .49, -1.005)] for x in (-.75, -.66, -.44, -.22, 0, .22, .44, .66, .75)]
+    panels, _ = cage(rows, lambda i, j: "cowl", level=1, mirror=False)
+    c.flip_to(panels["cowl"], (0, .5, 1))
+    panel("cowl", panels["cowl"], "interior", gap=0, thick=.004)
     # The engine under the cover: plenum, runners, two red cam covers.
     box("bay", (.96, .02, 1.10), (0, .60, 1.50), "rubber", edge=0)
     box("block", (.40, .14, .62), (0, .68, 1.32), "metal", edge=.02)
