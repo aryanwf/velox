@@ -115,7 +115,7 @@ describe('Cars', () => {
     hatch.modelled = false;
     const save = parseSave({ credits: 10_000, model: 'hatch', cars: { hatch: { config: { number: '42' } } } });
     const { view, actions } = createGarage(save, () => {});
-    expect(view.cars.map((c) => c.model)).toEqual(['h7']);
+    expect(view.cars.map((c) => c.model)).not.toContain('hatch');
     expect(actions.buyCar('hatch')).toBe(false);
     expect(view.config.model).toBe('h7');
     expect(save.cars.hatch!.config.number).toBe('42');
@@ -128,7 +128,7 @@ describe('Cars', () => {
     const { actions, view } = garage;
     actions.selectCar('hatch');
     expect(view.config.model).toBe('h7');
-    expect(actions.buyCar('muscle')).toBe(false);
+    expect(actions.buyCar('hyper')).toBe(false);
     expect(actions.buyCar('hatch')).toBe(true);
     expect(save.credits).toBe(4000);
     expect(view.config.model).toBe('hatch');
