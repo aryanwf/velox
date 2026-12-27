@@ -23,6 +23,7 @@ import { Rng } from '../core/rng';
 import { PATH_SAMPLES } from '../core/space';
 import type { Stage } from '../core/stages';
 import type { SurfaceKind, SurfaceSample } from '../core/track';
+import type { Trials } from '../core/trials';
 import type { FrameInfo, GameContext, RenderModule, SharedUniforms } from '../core/types';
 import type { WetnessField } from '../core/wetness';
 import { withAllShown } from './allShown';
@@ -158,6 +159,9 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   let warm = false;
   /** Something may be needed that is not on the graphics card yet. */
   let cold = true;
+  let trials: Trials = new Set();
+
+  function useTrials(): void {}
 
   /** Sizes everything but the canvas. */
   function sizeTargets(): void {
@@ -312,6 +316,13 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       tracks = new TyreTracks(ctx, ground);
       moveSnow = createSnowfall(ctx, particles, road);
       sky = createSky(ctx);
+      useTrials();
+    },
+
+    setTrials(next) {
+      trials = next;
+      useTrials();
+      if (pipeline) sizeTargets();
     },
 
     prepareShaders() {

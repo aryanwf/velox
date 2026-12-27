@@ -15,6 +15,7 @@ import { RoadSpace } from './core/space';
 import { StageMaterials, toStage } from './core/stages';
 import { loadTrack } from './core/tracks';
 import type { MapId } from './core/track';
+import { parseTrials } from './core/trials';
 import { lerpState, type FrameInfo, type GameContext, type WorldModule } from './core/types';
 import { WetnessField } from './core/wetness';
 import { createGame } from './game';
@@ -36,6 +37,7 @@ const params = benchmark ? { ...chosen, autodrive: true } : chosen;
 const rng = new Rng(params.seed);
 const wetness = new WetnessField(rng.fork('wetness'));
 const render = createRender(canvas, params, wetness);
+render.setTrials(parseTrials(location.search));
 const quality = QUALITY_PRESETS[params.quality];
 
 const track = loadTrack(params.track);
