@@ -48,6 +48,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
     h('p', { class: 'note' }, `Graphics chip: ${chip || 'the browser does not say'}`),
     choice('Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], () => p.quality, save((v) => {
       p.quality = v;
+      p.qualityChosen = true;
       fitReload();
     }), 'Resolution, reflections and shadows. Changes when the game reloads.'),
     reload,
