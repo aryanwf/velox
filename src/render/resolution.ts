@@ -28,7 +28,7 @@ const REGRET = 4;
 const PROVEN = 30;
 /** Seconds before lowering is tried again where it did not reach 60 fps, four times as long after each attempt. */
 const WAIT = 60;
-const MAX_WAIT = 960;
+const MAX_WAIT = 480;
 /** Unless frames have since become this much slower. */
 const WORSE = 1.25;
 /** Lower steps have to save this share of the frame time, or the card is not what takes the time. */
@@ -112,7 +112,11 @@ export class ResolutionGovernor {
     if (this.back >= 0) {
       const back = this.back;
       this.back = -1;
-      if (typical <= this.limit) return;
+      if (typical <= this.limit) {
+        // Sharper for nothing: on to the next step, as long as that holds.
+        if (this.limit !== TOO_SLOW && this.index > 0) this.try(this.index - 1, this.limit);
+        return;
+      }
       if (this.limit === TOO_SLOW) {
         this.patience = Math.min(MAX_PATIENCE, this.patience * 4);
         this.sinceRaise = Number.POSITIVE_INFINITY;
@@ -126,7 +130,6 @@ export class ResolutionGovernor {
       if (typical <= TOO_SLOW) {
         this.from = -1;
         this.wait = this.accepted = 0;
-        this.nextWait = WAIT;
       } else if (this.index < LOWEST) this.index++;
       else this.conclude();
       return;
@@ -143,9 +146,9 @@ export class ResolutionGovernor {
         this.cost[this.index] = typical;
         this.index++;
       } else {
-        // Nothing lower to try. The full picture may cost nothing by now.
+        // Nothing lower to try. A sharper picture may cost nothing by now.
         this.delay();
-        this.try(0, typical * SAME);
+        this.try(this.index - 1, typical * SAME);
       }
       return;
     }
@@ -167,9 +170,9 @@ export class ResolutionGovernor {
     for (let i = from + 1; i <= LOWEST; i++) best = Math.min(best, this.cost[i]!);
     const start = this.cost[from]!;
     if (best > start * HELPS) {
-      // The processor is the limit: a blurry picture would gain nothing. Full size, unless that is slower than the start.
+      // The processor is the limit: a blurry picture would gain nothing. Back to the start, and sharper still if it is free.
       this.index = from;
-      if (from > 0) this.try(0, start * SAME);
+      if (from > 0) this.try(from - 1, start * SAME);
       return;
     }
     let keep = from;
