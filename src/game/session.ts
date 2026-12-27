@@ -193,7 +193,9 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     const event = events.find((e) => e.id === eventId && e.trackId === track.id);
     if (!event || event.locked !== null) return start(setup.modeId);
     last = setup;
-    const level = (DIFFICULTIES.find((d) => d.id === difficultyId) ?? DIFFICULTIES.find((d) => d.id === STANDARD)!).level;
+    // The menu asks for a level only where there are opponents. The police take the one the player has reached.
+    const wanted = event.opponents > 0 ? difficultyId : save.level;
+    const level = (DIFFICULTIES.find((d) => d.id === wanted) ?? DIFFICULTIES.find((d) => d.id === STANDARD)!).level;
     begin({ id: event.id, modeId: event.modeId, event, level, rules: EVENTS.find((e) => e.id === eventId)!.rules(ghosts) });
   };
 
