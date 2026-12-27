@@ -29,7 +29,7 @@ PALETTE = {
     'paint2': (0xFFFFFF, 0.55, 0.36, 0.0, NONE),
     # Fixed livery of the police car; the smoothness of `paint` marks it as lacquer.
     'police_white': (0xD8DAD6, 0.0, 0.30, 0.0, NONE),
-    'police_blue': (0x1B3F7A, 0.0, 0.30, 0.0, NONE),
+    'police_stripe': (0xB5652A, 0.0, 0.30, 0.0, NONE),
     'siren_red': (0x8C0F0A, 0.0, 0.15, 0.0, SIREN_RED),
     'siren_blue': (0x0F2A8C, 0.0, 0.15, 0.0, SIREN_BLUE),
     'curtain': (0xFFFFFF, 0.48, 0.62, 0.0, NONE),
