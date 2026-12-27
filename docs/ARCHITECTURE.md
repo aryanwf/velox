@@ -47,15 +47,27 @@ The origin moves forward in steps of `ORIGIN_STEP` (1024 m), so render positions
 
 ### Curves
 
-The street is **simulated and built straight**. Shaders then bend it sideways ahead of the player: `x += bend * (z - pivotZ)²`. Height is untouched, so the planar mirror stays exact.
+Content is **built on a straight street**: `x` across, `y` up, `z = ctx.space.toZ(s)`. The shared vertex shader lays it along the track, corners, slopes and banking included. `RoadSpace` writes the curve from 192 m behind the player to 2.3 km ahead into a small texture each frame, and `space.place(point)` does the same on the CPU.
 
-- Every material placed along the street must come from `ctx.surfaces` (`standard`, `flat`) or go through `ctx.surfaces.bend(material)`. Anything else drifts off the road in a curve.
-- A custom `ShaderMaterial` has to apply the bend itself, using `uBend` and `uBendZ`.
-- Positions used on the CPU (a label, a particle) add `ctx.space.bendX(z)`. Registered lights are bent for you.
-- Bounding spheres do not know about the bend. If something disappears at the edge of the screen, enlarge its sphere.
-- `material.clone()` drops the bend and the wetness, because three.js does not copy shader hooks. Ask `ctx.surfaces` for a second material instead.
-- Shadow maps do not follow the bend. There are none now; Graphics would have to add the bend to the depth material first.
-- The bend is visual only: there is no sideways force in the physics.
+What is drawn is measured **in the player's own frame**: at the player, forward is -Z and nothing is moved. The hero and anything within a few metres of it can ignore the curve.
+
+Pick a placement when you create a material, as the last argument of `standard`, `flat` and `bend`:
+
+| `Placement` | For |
+|---|---|
+| `road` (default) | what joins up along the road: ground, walls, rails. Needs a vertex every 2 to 4 m along the road, or it cuts the corner. |
+| `rigid` | props, trees, signs: turned as a whole about the origin of the instance, and kept upright |
+| `vehicle` | traffic: like `rigid`, and tilted with slope and banking |
+| `fixed` | the player's car, and scenes away from the road such as the garage |
+
+- Any other material, such as a `ShaderMaterial`, gets CPU positions from `space.place()`. It returns the direction of the road there; turn an object with `rotation.y -= direction`. Registered lights are placed for you.
+- In a `SurfaceExtension`, `vNsrStraight` is on the straight street and `vNsrWorld` is as drawn. Turn a direction with `nsrAlongRoad(v)` before you use it as a normal, and turn the direction to the camera back with `nsrStraighten(v)` before you use it on the straight street.
+- **Deep inside a tight bend, content is squeezed**, so that it never passes through the centre of the bend. Buildings there come out narrower. Use `track.room(s, side)` to keep large things out.
+- Bounding spheres do not know about the curve. Turn off `frustumCulled` on anything placed along the road.
+- `material.clone()` drops the placement and the wetness, because three.js does not copy shader hooks. Ask `ctx.surfaces` for a second material instead.
+- For shadows, give the mesh `customDepthMaterial = ctx.surfaces.bend(new MeshDepthMaterial({ depthPacking: RGBADepthPacking }), placement)`. It uses the same code, so shadow and object agree.
+- **Sky, sun and far hills:** `space.heading` and `space.height` are the direction and height of the road at the player on the map. When drawn, height 0 is the centre line at the player, so a lake at height `h` lies at `h - space.height`.
+- The frame turns with the player. Anything that compares two moments (motion blur, temporal smoothing) must turn by `space.curvature` times the distance driven.
 
 ## Road
 
@@ -84,6 +96,7 @@ The road surface is at y = 0 and must stay flat: it is the mirror plane.
 - **Lanes.** `track.lanes(s)` gives the open ones, `track.edge(s, side)` the edges of the road, `track.oncomingLanes()` the other carriageway. Do not read `ROAD.lanes` outside City. Ramps are scenery: a route does not branch.
 - **Beside the road.** `track.runoff` is how far a car can leave the road before it meets something solid.
 - `track.corners`, `track.checkpoints` and `track.gridSlot(n)` serve race logic, markers and AI.
+- **There is one racing line**, `racingLine(track)` in `src/core/racingLine.ts`, for AI racers, the braking assist and the rubber on the road: `offset(s)`, `curvature(s)`, `speed(s)` and `braking(s, speed)`. `line.for(car)` gives the speeds of another car.
 - `track.room(s, side)` is how far from the centre line content may reach before it meets the centre of a bend or another part of the route. Keep buildings within it.
 
 Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb needs a radius of more than 13 m. Parts of a route need at least 24 m between centre lines. Both are checked in `tests/track.test.ts` for every listed track.
@@ -96,7 +109,7 @@ Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb 
 
 ## Maps
 
-A track names its map: `city`, `snow` or `highway`. Each map is a folder with its own world, loaded only when needed:
+A track names its map: `city`, `snow` or `highway` (`MapId` in `src/core/track.ts`). Each map is a folder with its own world, loaded only when needed:
 
 | Map | Folder | Entry |
 |---|---|---|
@@ -105,9 +118,9 @@ A track names its map: `city`, `snow` or `highway`. Each map is a folder with it
 | `highway` | `src/world/highway/` | the same |
 
 - A map folder must not import from another one. Shared helpers move to `src/world/shared/`.
-- `ctx.track.map` decides the sky, light, weather and ground. Graphics keeps a set of looks per map in `src/render/looks.ts`; the map's team proposes the values.
+- `track.map` decides the sky, light, weather and ground. The city's look is in `src/render/looks.ts`; any other map describes its own in a `MapEnvironment`.
 - Changing to a track on another map reloads the page for now. `WorldModule.dispose` is there for unloading without that: it must free every geometry, texture and material it made, and remove its lights.
-- The mirror is a horizontal plane at the height of the centre line, so it suits the city and a frozen lake, not a road with gradients.
+- Render height 0 is the height of the centre line at the player, so the world sinks as the car climbs. The mirror is a horizontal plane, so it suits the city and a frozen lake, not a road with gradients.
 
 ## Frame order
 
@@ -174,6 +187,14 @@ Players only ever see stage 6. The others are for development (`npm run dev`, `n
 
 Traffic is drawn at stage 0 even though the reel shows none, because the player can hit it.
 
+## Light and air per map
+
+The city's look lives in `src/render/looks.ts`. Any other map describes its own in a `MapEnvironment` (`src/core/environment.ts`): sun, sky light, fog, exposure, grade, shadows, rain or snow, wetness, night and mirror height. `createEnvironment({...})` fills in a clear day.
+
+- `render.setEnvironment(env)` once, before the first frame. After that the map changes the object in place in `update()`.
+- `shadows` is read once, at the first frame. The rest may change every frame.
+- Render works today with: sun, sky light, fog, exposure, night, wetness and rain. Shadows, grades, shafts, snowfall and `mirrorY` other than 0 are accepted and follow in later PRs.
+
 ## Materials
 
 ```ts
@@ -184,7 +205,7 @@ ctx.surfaces.bend(material)          // any other built-in material
 
 - `'road'` gets puddles and the planar reflection. Use it only for flat surfaces at y ≈ 0 on `LAYER.GROUND`.
 - `'surface'` gets darker and glossier in the wet. `'none'` ignores wetness.
-- Do not set `onBeforeCompile` on these materials: it would replace ours. Pass a `SurfaceExtension` (`src/core/types.ts`) to add your own shader code, for example an atlas lookup per instance. `uTime`, `uWetness`, `uRipple`, `uRoadRoughness`, `uEmissiveScale`, `vNsrStraight` and `vNsrWorld` are already declared in the fragment shader, and `uBend` and `uBendZ` in the vertex shader; do not declare them again.
+- Do not set `onBeforeCompile` on these materials: it would replace ours. Pass a `SurfaceExtension` (`src/core/types.ts`) to add your own shader code, for example an atlas lookup per instance. `uTime`, `uWetness`, `uRipple`, `uRoadRoughness`, `uEmissiveScale`, `vNsrStraight`, `vNsrWorld` and `vNsrTurn` are already declared in the fragment shader, and `uPath` and `uPathZ` in the vertex shader; do not declare them again.
 - Give an instanced mesh its `instanceColor` before the first frame. One that appears later recompiles the material.
 - Vertex and instance colours also tint `emissive`, so one instanced mesh can hold signs of many colours.
 
@@ -228,7 +249,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - Traffic is instanced per type: draw calls must not grow with the number of cars.
 - The hero has three models: simple (`FLAT`), in between (`STAGE1`) and final (`FULL`).
 - `VehicleConfig` (`src/core/vehicleConfig.ts`) is how a car looks: paint, lights, wear, livery, number and parts. It is plain JSON. Save it as is, load it through `parseVehicleConfig`, show it with `vehicles.applyConfig(config)`. `PART_CATALOG` lists the options with labels for the garage UI.
-- `vehicles.attachPoint(name, out)` gives exhausts, wheels, lamps, spark points and the driver's eyes (`cockpit`) on the moving body. Add `ctx.space.bendX(z)` for effects that do not bend themselves.
+- `vehicles.attachPoint(name, out)` gives exhausts, wheels, lamps, spark points and the driver's eyes (`cockpit`) on the moving body. The curve does not move anything this close to the player.
 - Gameplay sets `damage` on every vehicle, and `indicator` and `wrecked` on traffic; it may set `podTilt` on `PlayerState`. Heave is `bob`. While `podTilt` is missing, Vehicles derives it.
 - `vehicles.garage` is the showroom: `enter()`, `exit()` and `orbit(yaw, pitch, distance)`. It is a room 400 m beside the street, drawn by the normal pipeline. `main.ts` calls `aim(camera)` after the game has placed the camera. `?garage=yaw,pitch,distance` opens it for screenshots, as in `node tools/showroom.mjs name "2.5,0.2,6.2"`.
 - Flyers are scenery owned by Vehicles. The simulation does not know about them.
@@ -298,6 +319,7 @@ URL parameters:
 | `t=12` | step to this second and freeze |
 | `autodrive=1` | the game drives |
 | `mock=1` | invented values in every display; development builds only |
+| `track=proving&start=240` | a track from `src/core/tracks.ts`, and the metres along it at which to start |
 | `speed=150` | holds this speed in km/h, to compare stills |
 | `tune=1` | sliders for the driving and camera values |
 | `hud=1`, `speed` or `0` | everything, km/h only (as in the reel), nothing |

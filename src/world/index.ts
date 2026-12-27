@@ -2,16 +2,17 @@ import { BoxGeometry, Color, Vector3 } from 'three';
 import { CHUNK_LENGTH } from '../core/config';
 import type { LightEmitter } from '../core/lights';
 import { LAYER } from '../core/stages';
-import type { GameContext, ParkedVehicle, WorldModule } from '../core/types';
+import type { GameContext, ParkedVehicle, Placement, WorldModule } from '../core/types';
 import { FACADE_ATTRIBUTES, facadeExtension } from './facade';
 import { createGround } from './ground';
 import { findStretch } from './districts';
 import { ZONES } from './glsl';
-import { createKit, type KitName } from './kit';
+import { createKit, SLICES, type KitName } from './kit';
 import { AIR_ATTRIBUTES, airExtension, airGeometry, PEOPLE_ATTRIBUTES, peopleExtension, personGeometry } from './life';
 import { ChunkPlan, LAMP, LAMPS_PER_CHUNK, MAX_SIGN_LIGHTS, planChunk, SIGN_COLORS } from './layout';
 import { PART_ATTRIBUTES, partExtension } from './parts';
 import { Pool } from './pools';
+import { createRaceLine } from './road';
 import { glyphAtlas, SIGN_ATTRIBUTES, signExtension } from './signs';
 import { loadSurfaceTextures } from './surfaceTextures';
 
@@ -31,7 +32,8 @@ interface PartSetup {
 
 /** Small parts end where haze and distance hide them. Tall and lit ones go all the way. */
 const PARTS: Readonly<Record<KitName, PartSetup>> = {
-  box: { max: 420, reach: 1000, reflect: true },
+  box: { max: 300, reach: 1000, reflect: true },
+  strip: { max: 190, reach: 1000, reflect: true },
   pipe: { max: 40, reach: 400, reflect: true },
   pipeBracket: { max: 4, reach: 64 },
   acUnit: { max: 90, reach: 256 },
@@ -79,11 +81,26 @@ const PARTS: Readonly<Record<KitName, PartSetup>> = {
   tank: { max: 5, reach: 512, reflect: true },
   chimney: { max: 2, reach: 1000 },
   crane: { max: 2, reach: 1000 },
+  rumble: { max: 20, reach: 320 },
+  tyreWall: { max: 14, reach: 256 },
+  catchFence: { max: 18, reach: 256 },
+  chevronL: { max: 5, reach: 384, reflect: true },
+  chevronR: { max: 5, reach: 384, reflect: true },
+  brake1: { max: 2, reach: 320, reflect: true },
+  brake2: { max: 2, reach: 320, reflect: true },
+  brake3: { max: 2, reach: 320, reflect: true },
+  startGantry: { max: 1, reach: 1000, reflect: true },
+  startLine: { max: 1, reach: 320 },
+  gridBox: { max: 6, reach: 192 },
+  grandstand: { max: 8, reach: 384, reflect: true },
+  crowd: { max: 8, reach: 256 },
 };
 
 /** Metres ahead at which parked vehicles are still drawn. */
 const PARKED_REACH = 256;
 const PEOPLE_REACH = 160;
+/** Parts that join up along the road, so they have to bend with it. */
+const ALONG: ReadonlySet<KitName> = new Set<KitName>(['box', 'strip', 'guardRail', 'jersey', 'hoarding', 'tunnelSection', 'parapet', 'noiseWall', 'fence', 'scaffold', 'rumble', 'tyreWall', 'catchFence']);
 
 interface Slot {
   readonly plan: ChunkPlan;
@@ -95,7 +112,8 @@ export function createWorld(ctx: GameContext): WorldModule {
   const { surfaces, scene, quality } = ctx;
   const count = Math.ceil((quality.drawDistance + BEHIND) / CHUNK_LENGTH) + 1;
   const reach = (metres: number) => Math.min(count, Math.ceil((metres + BEHIND) / CHUNK_LENGTH) + 1);
-  const box = () => new BoxGeometry(1, 1, 1);
+  // Cut along the road, so that long pieces follow a bend.
+  const box = () => new BoxGeometry(1, 1, 1, 1, 1, SLICES);
 
   const facadeMaterials = {
     flat: surfaces.standard({ roughness: 1 }, 'none', facadeExtension('flat', textures)),
@@ -107,31 +125,34 @@ export function createWorld(ctx: GameContext): WorldModule {
 
   const glyphs = glyphAtlas(ctx.rng.fork('glyphs'));
   const signMaterials = {
-    clay: surfaces.standard({ roughness: 1 }, 'none', signExtension(glyphs, 'clay')),
-    pbr: surfaces.standard({ roughness: 0.45 }, 'none', signExtension(glyphs, 'pbr')),
+    clay: surfaces.standard({ roughness: 1 }, 'none', signExtension(glyphs, 'clay'), 'rigid'),
+    pbr: surfaces.standard({ roughness: 0.45 }, 'none', signExtension(glyphs, 'pbr'), 'rigid'),
   };
   const signs = new Pool(scene, box(), signMaterials.pbr, LAYER.DETAIL, 48, count, SIGN_ATTRIBUTES);
   ctx.stageMaterials.bind(signs.mesh, signMaterials);
 
-  const partMaterials = {
-    clay: surfaces.standard({ roughness: 1, vertexColors: true }, 'none', partExtension('clay', textures)),
-    pbr: surfaces.standard({ roughness: 0.95, vertexColors: true }, 'surface', partExtension('pbr', textures)),
-  };
+  const partMaterials = (placement: Placement) => ({
+    clay: surfaces.standard({ roughness: 1, vertexColors: true }, 'none', partExtension('clay', textures), placement),
+    pbr: surfaces.standard({ roughness: 0.95, vertexColors: true }, 'surface', partExtension('pbr', textures), placement),
+  });
+  const upright = partMaterials('rigid');
+  const along = partMaterials('road');
   const kit = createKit();
   const parts = new Map<KitName, Pool>();
   for (const [name, setup] of Object.entries(PARTS) as [KitName, PartSetup][]) {
     const layer = setup.reflect ? LAYER.DETAIL : LAYER.DETAIL_NO_REFLECT;
-    const pool = new Pool(scene, kit[name], partMaterials.pbr, layer, setup.max, reach(setup.reach), PART_ATTRIBUTES);
+    const set = ALONG.has(name) ? along : upright;
+    const pool = new Pool(scene, kit[name], set.pbr, layer, setup.max, reach(setup.reach), PART_ATTRIBUTES);
     pool.mesh.name = name;
-    ctx.stageMaterials.bind(pool.mesh, partMaterials);
+    ctx.stageMaterials.bind(pool.mesh, set);
     parts.set(name, pool);
   }
 
-  const personMaterial = surfaces.standard({ roughness: 0.75 }, 'surface', peopleExtension);
+  const personMaterial = surfaces.standard({ roughness: 0.75 }, 'surface', peopleExtension, 'road');
   const people = [false, true].map(
     (umbrella) => new Pool(scene, personGeometry(umbrella), personMaterial, LAYER.DETAIL_NO_REFLECT, 26, reach(PEOPLE_REACH), PEOPLE_ATTRIBUTES),
   );
-  const airMaterial = surfaces.standard({ transparent: true, depthWrite: false, roughness: 1 }, 'none', airExtension);
+  const airMaterial = surfaces.standard({ transparent: true, depthWrite: false, roughness: 1 }, 'none', airExtension, 'rigid');
   const air = new Pool(scene, airGeometry(), airMaterial, LAYER.FX, 30, reach(PEOPLE_REACH), AIR_ATTRIBUTES);
   air.mesh.renderOrder = 5;
 
@@ -142,7 +163,8 @@ export function createWorld(ctx: GameContext): WorldModule {
     lamps: Array.from({ length: LAMPS_PER_CHUNK }, () => emitter('lamp', new Color(1, 0.74, 0.44), LAMP.intensity, 40, 1)),
     signs: Array.from({ length: MAX_SIGN_LIGHTS }, () => emitter('sign', new Color(), 0, 24, 0.5)),
   }));
-  const placeGround = createGround(ctx, count, textures);
+  const raceLine = createRaceLine(ctx.track);
+  const placeGround = createGround(ctx, count, textures, raceLine);
 
   let drawnFirst = Number.NaN;
   let drawnOrigin = Number.NaN;
@@ -190,7 +212,7 @@ export function createWorld(ctx: GameContext): WorldModule {
   /** Tells the shaders where the tunnel and the elevated road are. */
   function placeZones(first: number): void {
     for (const [kind, zone] of [['tunnel', ZONES.uTunnel], ['elevated', ZONES.uDeck]] as const) {
-      const stretch = findStretch(kind, first, first + count - 1);
+      const stretch = findStretch(kind, first, first + count - 1, ctx.track);
       if (stretch) zone.value.set(ctx.space.toZ((stretch[1] + 1) * CHUNK_LENGTH), ctx.space.toZ(stretch[0] * CHUNK_LENGTH));
       else zone.value.set(1, 0);
     }
@@ -206,10 +228,16 @@ export function createWorld(ctx: GameContext): WorldModule {
       // Driving makes at most one chunk stale per frame. A restart or stepTo makes many, and they must all be there at once.
       for (let index = first; index < first + count; index++) {
         const slot = slots[((index % count) + count) % count] as Slot;
-        if (slot.plan.index !== index) planChunk(slot.plan, index, ctx.rng.fork('chunk', index), quality.propDensity);
+        if (slot.plan.index !== index) {
+          // The same street on every lap.
+          const place = ctx.track.chunk(index);
+          planChunk(slot.plan, place, ctx.rng.fork('chunk', place), quality.propDensity, ctx.track);
+          slot.plan.index = index;
+        }
         placeLights(slot);
       }
       pack(first);
+      raceLine.update(ctx.space.originS);
       placeZones(first);
       placeGround(ctx.space.toZ(first * CHUNK_LENGTH));
       drawnFirst = first;

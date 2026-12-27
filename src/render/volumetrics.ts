@@ -161,6 +161,8 @@ export interface Haze {
   readonly scatter: number;
 }
 
+const LAMP_AT = new Vector3();
+
 export class Volumetrics {
   private readonly main = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
   private readonly mirror = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
@@ -240,8 +242,9 @@ export class Volumetrics {
     selectFaded(lights, camera.position, Math.min(MAX_LIGHTS, quality.maxVolumetricLights), this.candidates, this.selected, true);
     u['uCount']!.value = this.selected.length;
     this.selected.forEach(({ emitter: e, weight }, i) => {
-      const { x, y, z } = e.position;
-      (u['uLight']!.value[i] as Vector4).set(x + space.bendX(z), y, z, e.kind === 'lamp' ? 1 : 0);
+      LAMP_AT.copy(e.position);
+      space.place(LAMP_AT);
+      (u['uLight']!.value[i] as Vector4).set(LAMP_AT.x, LAMP_AT.y, LAMP_AT.z, e.kind === 'lamp' ? 1 : 0);
       (u['uLightColor']!.value[i] as Color).copy(e.color).lerp(WHITE, 0.35).multiplyScalar(e.intensity * e.volumetric * weight);
     });
     u['uScatter']!.value = look.scatter;

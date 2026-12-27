@@ -6,13 +6,13 @@ import { Input } from './controls';
 import { createSession } from './session';
 import { Simulation } from './simulation';
 import { createSparks } from './sparks';
-import { straightStreet, TrackSurface } from './surface';
+import { TrackSurface } from './surface';
 import { createTunePanel } from './tunePanel';
 
 export function createGame(ctx: GameContext): GameModule {
   const { params, bus, stage } = ctx;
-  const road = new TrackSurface(straightStreet(), (x, s) => ctx.wetness.puddleAt(x, s));
-  const sim = new Simulation(params.seed, bus, road);
+  const road = new TrackSurface(ctx.track, (x, s) => ctx.wetness.puddleAt(x, s));
+  const sim = new Simulation(params.seed, bus, road, params.start);
   const query = new URLSearchParams(location.search);
   const held = Number(query.get('speed'));
   if (held > 0) sim.heldSpeed = held / 3.6;
@@ -55,11 +55,11 @@ export function createGame(ctx: GameContext): GameModule {
   return {
     sim,
     ui: session,
-    step(dt) {
+    step(dt, still) {
       // The road is wet from stage 3 on, and grips accordingly.
       road.wet = stage.current >= 3 ? 1 : 0;
       sim.assists = assistLevels(ctx.preferences.assists);
-      sim.step(dt, input.controls, params.autodrive);
+      sim.step(dt, input.controls, params.autodrive, still);
       session.step();
     },
     update(frame) {
