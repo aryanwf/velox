@@ -83,8 +83,6 @@ def build_body():
     if inside_out:
         bmesh.ops.reverse_faces(whole, faces=whole.faces)
     bmesh.ops.delete(whole, geom=[f for f in whole.faces if abs(f.calc_center_median().x) < .69 and -.70 < -f.calc_center_median().y < 1.82], context="FACES")
-    # Thinned out, the inner skin would show beside the hood in the tight curve of the front corners.
-    bmesh.ops.delete(whole, geom=[f for f in whole.faces if -f.calc_center_median().y < -1.60 and f.calc_center_median().z > .66], context="FACES")
     road.cut_arches(whole, ARCHES, flare=.034)
     whole.normal_update()
     for v in whole.verts:
@@ -207,7 +205,8 @@ def capsule(name, w, h, depth, at, zone, part="body", rot=(0, 0, 0), radius=None
             p = (cx + r * math.cos(a), cy + r * math.sin(a))
             if not outline or math.dist(p, outline[-1]) > 1e-4:
                 outline.append(p)
-    return prism(name, outline, depth, at, zone, part, rot=rot, edge=edge)
+    # prism() starts at the point and goes back; this is centred on it, like box().
+    return prism(name, outline, depth, (at[0], at[1], at[2] - depth / 2), zone, part, rot=rot, edge=edge)
 
 
 # ---------- ends: one bowed face each, with openings for lamps and air ----------
@@ -259,7 +258,7 @@ def build_front(part):
     for side in (-1, 1):
         turn = side * -.22
         # A round projector and a square running light side by side, behind the opening.
-        box(f"lampbed{side}", (.34, .175, .02), (side * .548, .682, nose(.548) + .050), "rubber", rot=(0, turn, 0), edge=0)
+        box(f"lampbed{side}", (.300, .135, .02), (side * .546, .668, nose(.546) + .050), "rubber", rot=(0, turn, 0), edge=0)
         at = (side * .478, .682, nose(.478) + .010)
         lathe(f"bowl{side}", [(.062, .040), (.061, -.002), (.055, -.008), (.050, .002), (.050, .012)], at, CHROME, axis="z", segments=40)
         lathe(f"lens{side}", [(.051, .004), (.043, -.008), (.023, -.015), (0, -.017)], at, "head", axis="z", segments=36)
@@ -275,8 +274,8 @@ def build_front(part):
     c.flip_to(panels["skid"], (0, -1, 0))
     panel("skid", panels["skid"], "steel", part, gap=0, thick=.010)
     # Four lamps in one rounded housing on the edge of the hood.
-    capsule("podshell", 1.000, .170, .055, (0, .862, -1.945), "trim", part, edge=.010)
-    capsule("podback", .960, .120, .050, (0, .858, -1.900), "trim", part, edge=.020)
+    capsule("podshell", 1.000, .170, .055, (0, .862, -1.9175), "trim", part, edge=.010)
+    capsule("podback", .960, .120, .050, (0, .858, -1.875), "trim", part, edge=.020)
     box("podfoot", (.52, .05, .07), (0, .795, -1.900), "trim", part, edge=.010)
     for k, x in enumerate((-.372, -.124, .124, .372)):
         at = (x, .862, -1.976)
