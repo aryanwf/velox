@@ -20,6 +20,8 @@ FRONT = dict(z=-1.45, x=.81, r=.345, w=.255)
 REAR = dict(z=1.35, x=.81, r=.355, w=.305)
 ARCHES = ((.355, FRONT["z"], .388), (.365, REAR["z"], .398))
 FLOOR_Y = .21
+# The brightest metal there is: the same zone as the glass of the mirrors.
+CHROME = "mirror"
 
 
 # ---------- body: one skin with a kick over the rear wheels ----------
@@ -143,7 +145,7 @@ def build_body():
                     bm.faces.new((p[m], p[m + 1], q[m + 1], q[m]))
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
             c.flip_to(bm, (side, 0, 0))
-            c.new_object(f"archlip{side}{z}", bm, "steel")
+            c.new_object(f"archlip{side}{z}", bm, CHROME)
     return solid
 
 
@@ -206,11 +208,11 @@ def build_cabin():
 
     # Bright trim: drip rail over the side glass and a line along its foot.
     for side in (-1, 1):
-        strip(f"drip{side}", [(side * (x2[i] + .004), ROOF[i][1] - drop[i] + .001, ROOF[i][0] + (.05 if i < 4 else 0)) for i in (2, 3, 4, 5, 6)], (0, 1, 0), .010, "steel", depth=.008, depth_dir=(side, 0, 0))
-        strip(f"belt{side}", [(side * (x + .008), y + .004, z) for x, y, z in ((.756, .918, -.52), (.750, .914, -.10), (.750, .920, .30), (.752, .936, .70))], (0, 1, 0), .012, "steel", depth=.008, depth_dir=(side, 0, 0))
+        strip(f"drip{side}", [(side * (x2[i] + .004), ROOF[i][1] - drop[i] + .001, ROOF[i][0] + (.05 if i < 4 else 0)) for i in (2, 3, 4, 5, 6)], (0, 1, 0), .010, CHROME, depth=.008, depth_dir=(side, 0, 0))
+        strip(f"belt{side}", [(side * (x + .008), y + .004, z) for x, y, z in ((.756, .918, -.52), (.750, .914, -.10), (.750, .920, .30), (.752, .936, .70))], (0, 1, 0), .012, CHROME, depth=.008, depth_dir=(side, 0, 0))
     for x0, x1 in ((-.52, -.02), (.04, .54)):
         pts = [(x0 + (x1 - x0) * t, roof_y(-.585 + .11 * t) + .010 - .012 * abs(x0 + (x1 - x0) * t), -.585 + .11 * t + .08 * ((x0 + (x1 - x0) * t) / .63) ** 2) for t in (0, .33, .66, 1)]
-        tube(f"wiper{x0}", pts, .0045, "steel", sides=6)
+        tube(f"wiper{x0}", pts, .0045, CHROME, sides=6)
     # Cowl grille in front of the glass.
     for k in range(26):
         x = -.50 + k * .04
@@ -266,19 +268,19 @@ def build_front(part):
     # Fine horizontal bars, a heavier one in the middle, lamps at both ends of the same opening.
     for k in range(9):
         heavy = k == 4
-        strip(f"grille{k}", [(x, .600 + k * .0225, nose_z(x) + (.036 if heavy else .058)) for x in (-.545, -.27, 0, .27, .545)], (0, 1, 0), .012 if heavy else .005, "steel" if heavy else "metal", depth=.024, depth_dir=(0, 0, 1))
+        strip(f"grille{k}", [(x, .600 + k * .0225, nose_z(x) + (.036 if heavy else .058)) for x in (-.545, -.27, 0, .27, .545)], (0, 1, 0), .012 if heavy else .005, CHROME if heavy else "metal", depth=.024, depth_dir=(0, 0, 1))
     for x in (-.36, -.18, 0, .18, .36):
         box(f"grillepost{x}", (.005, .205, .012), (x, .690, nose_z(x) + .082), "metal", edge=0)
     for y in (.5775, .8015):
-        strip(f"grilleframe{y}", [(x, y if y < .7 else y - .010 * (abs(x) / .78) ** 4, nose_z(x) - .001) for x in (-.775, -.5, -.25, 0, .25, .5, .775)], (0, 1, 0), .007, "steel", depth=.010, depth_dir=(0, 0, 1))
+        strip(f"grilleframe{y}", [(x, y if y < .7 else y - .010 * (abs(x) / .78) ** 4, nose_z(x) - .001) for x in (-.775, -.5, -.25, 0, .25, .5, .775)], (0, 1, 0), .007, CHROME, depth=.010, depth_dir=(0, 0, 1))
     for side in (-1, 1):
         at = (side * .672, .690, nose_z(.672) + .030)
-        lathe(f"lampbowl{side}", [(.103, .055), (.104, -.004), (.099, -.012), (.090, -.008), (.087, .004), (.087, .020)], at, "steel", axis="z", segments=48)
+        lathe(f"lampbowl{side}", [(.103, .055), (.104, -.004), (.099, -.012), (.090, -.008), (.087, .004), (.087, .020)], at, CHROME, axis="z", segments=48)
         lathe(f"lamplens{side}", [(.088, .008), (.082, -.004), (.060, -.014), (.030, -.019), (0, -.020)], at, "head", axis="z", segments=40)
         for k in range(5):
             x = (k - 2) * .032
-            box(f"lampline{side}{k}", (.0025, 2 * math.sqrt(.080 ** 2 - x * x), .003), (at[0] + x, at[1], at[2] - .019 + 2.2 * x * x), "steel", edge=0)
-    wrapped_bar("bumper", ((0, -2.420), (.35, -2.416), (.62, -2.400), (.80, -2.366), (.885, -2.305), (.922, -2.205), (.938, -2.06)), .490, BUMPER, "steel", part)
+            box(f"lampline{side}{k}", (.0025, 2 * math.sqrt(.080 ** 2 - x * x), .003), (at[0] + x, at[1], at[2] - .019 + 2.2 * x * x), CHROME, edge=0)
+    wrapped_bar("bumper", ((0, -2.420), (.35, -2.416), (.62, -2.400), (.80, -2.366), (.885, -2.305), (.922, -2.205), (.938, -2.06)), .490, BUMPER, CHROME, part)
     for side in (-1, 1):
         box(f"guard{side}", (.050, .150, .050), (side * .36, .490, -2.412), "rubber", part, edge=.016, segments=3)
     # Painted valance with a slot, indicators in it, and a black chin.
@@ -306,16 +308,16 @@ def build_tail(part):
             box(f"lens{side}{row}", (.530, .062, .024), (x, y, z - .004), "tail", rot=(0, turn, 0), edge=.010, segments=3)
             for k in (-1, 0, 1):
                 box(f"rib{side}{row}{k}", (.530, .0028, .005), (x, y + k * .015, z + .0085), "rubber", rot=(0, turn, 0), edge=0)
-        box(f"lampbar{side}", (.548, .007, .020), (x, .782, z), "steel", rot=(0, turn, 0), edge=.002, segments=1)
+        box(f"lampbar{side}", (.548, .007, .020), (x, .782, z), CHROME, rot=(0, turn, 0), edge=.002, segments=1)
         for y in (.858, .706):
-            box(f"frame{side}{y}", (.560, .006, .026), (x, y, z), "steel", rot=(0, turn, 0), edge=.002, segments=1)
+            box(f"frame{side}{y}", (.560, .006, .026), (x, y, z), CHROME, rot=(0, turn, 0), edge=.002, segments=1)
         for dx in (-.278, .278):
-            box(f"frameend{side}{dx}", (.006, .158, .026), (x + dx * math.cos(turn), .782, z - dx * math.sin(turn)), "steel", rot=(0, turn, 0), edge=.002, segments=1)
+            box(f"frameend{side}{dx}", (.006, .158, .026), (x + dx * math.cos(turn), .782, z - dx * math.sin(turn)), CHROME, rot=(0, turn, 0), edge=.002, segments=1)
         box(f"reverse{side}", (.110, .040, .014), (side * .66, .500, tail_z(.66) + .012), "reverse", part, rot=(0, side * .10, 0), edge=.008)
     # Filler cap between the lamps.
-    lathe("cap", [(.078, -.03), (.078, .010), (.070, .018), (.058, .018), (.054, .012), (.030, .013), (.026, .020), (0, .022)], (0, .782, tail_z(0) - .024), "steel", axis="z", segments=48)
+    lathe("cap", [(.078, -.03), (.078, .010), (.070, .018), (.058, .018), (.054, .012), (.030, .013), (.026, .020), (0, .022)], (0, .782, tail_z(0) - .024), CHROME, axis="z", segments=48)
     lathe("capinlay", [(.054, .0125), (.030, .0135)], (0, .782, tail_z(0) - .024), "accent", axis="z", segments=48)
-    wrapped_bar("rearbumper", ((0, 2.420), (.40, 2.416), (.68, 2.396), (.84, 2.360), (.918, 2.295), (.950, 2.18), (.960, 2.00)), .590, BUMPER, "steel", part)
+    wrapped_bar("rearbumper", ((0, 2.420), (.40, 2.416), (.68, 2.396), (.84, 2.360), (.918, 2.295), (.950, 2.18), (.960, 2.00)), .590, BUMPER, CHROME, part)
     for side in (-1, 1):
         box(f"rearguard{side}", (.050, .150, .050), (side * .40, .590, 2.410), "rubber", part, edge=.016, segments=3)
     grid = [[(x, y, tail_z(x) + dz) for x in (0, .25, .50, *(q * (body_x(y, 2.34) - .004) for q in (.80, .94, 1)))] for y, dz in ((.560, -.03), (.540, .002), (.470, .008), (.400, -.006), (.375, -.03), (.365, -.08))]
@@ -324,7 +326,7 @@ def build_tail(part):
     panel("rearvalance", panels["valance"], "primary", part, gap=0, thick=.03)
     box("numberboard", (.320, .160, .006), (0, .455, tail_z(0) + .016), "plate", part, edge=.002)
     for side in (-1, 1):
-        road.tailpipe(f"pipe{side}", side * .50, .318, 2.395, .038, part)
+        road.tailpipe(f"pipe{side}", side * .50, .318, 2.395, .038, part, zone=CHROME)
         tube(f"pipein{side}", [(side * .50, .318, 2.20), (side * .50, .30, 1.90), (side * .56, .27, 1.75)], .030, "rust", part, sides=10)
     box("tank", (.78, .16, .52), (0, .36, 1.98), "metal", edge=.03)
 
@@ -360,26 +362,31 @@ def build_details(solid):
     c.flip_to(panels["scoop"], (0, 1, 0))
     panel("scoop", panels["scoop"], "primary", "hood_stock", gap=0, thick=.012)
     box("scoopmouth", (.42, .050, .006), (0, on_hood(0, -1.47) + .024, -1.470), "rubber", "hood_stock", edge=0)
-    box("scoopbar", (.43, .005, .012), (0, on_hood(0, -1.49) + .028, -1.490), "steel", "hood_stock", edge=0)
+    box("scoopbar", (.43, .005, .012), (0, on_hood(0, -1.49) + .028, -1.490), CHROME, "hood_stock", edge=0)
     for side in (-1, 1):
         for z in (-2.16,):
             y = on_hood(side * .44, z)
-            lathe(f"pin{side}", [(.020, -.004), (.020, .003), (.009, .005), (.006, .016), (0, .017)], (side * .44, y, z), "steel", "hood_stock", segments=18)
+            lathe(f"pin{side}", [(.020, -.004), (.020, .003), (.009, .005), (.006, .016), (0, .017)], (side * .44, y, z), CHROME, "hood_stock", segments=18)
         # Mirror: a round chrome shell on a short foot.
         at = (side * .930, 1.000, -.420)
-        lathe(f"mirror{side}", [(0, -.075), (.030, -.068), (.050, -.040), (.060, -.004), (.060, .012), (.055, .014), (.053, .008)], at, "steel", axis="z", segments=32)
+        lathe(f"mirror{side}", [(0, -.075), (.030, -.068), (.050, -.040), (.060, -.004), (.060, .012), (.055, .014), (.053, .008)], at, CHROME, axis="z", segments=32)
         lathe(f"mirrorface{side}", [(.054, .009), (0, .010)], at, "mirror", axis="z", segments=28)
-        tube(f"mirrorfoot{side}", [(side * .820, .905, -.400), (side * .850, .940, -.405), (side * .895, .972, -.425)], .013, "steel", sides=10)
+        tube(f"mirrorfoot{side}", [(side * .820, .905, -.400), (side * .850, .940, -.405), (side * .895, .972, -.425)], .013, CHROME, sides=10)
         # Handle: a bright bar over a shallow dish.
         box(f"handledish{side}", (.004, .030, .150), (side * .923, .812, .30), "rubber", rot=(0, 0, side * .25), edge=.001, segments=1)
-        box(f"handle{side}", (.018, .014, .160), (side * .935, .816, .30), "steel", edge=.006, segments=3)
+        box(f"handle{side}", (.018, .014, .160), (side * .935, .816, .30), CHROME, edge=.006, segments=3)
+        # Shoulder line from the front wing to the tail lamp: a pressed ridge with a fine stripe under it, cut at the door.
+        for n, (z0, z1) in enumerate(((-2.18, -.703), (-.697, .457), (.463, 2.20))):
+            line = [z0 + (z1 - z0) * k / 14 for k in range(15)]
+            for dy, wide, deep, zone in ((.004, .013, .0065, "primary"), (-.012, .006, .0035, "accent")):
+                strip(f"shoulder{side}{n}{zone}", [(side * (body_x(at_z(COLS[5][1], z) + dy, z) - .002), at_z(COLS[5][1], z) + dy, z) for z in line], (0, 1, 0), wide, zone, depth=deep, depth_dir=(side, 0, 0))
         # Three slots behind the front wheel.
         for k in range(3):
             box(f"slot{side}{k}", (.012, .080, .016), (side * .9395, .640, -.940 + k * .040), "rubber", rot=(.35, 0, 0), edge=.004)
-            box(f"slotedge{side}{k}", (.014, .082, .004), (side * .9405, .640, -.929 + k * .040), "steel", rot=(.35, 0, 0), edge=0)
+            box(f"slotedge{side}{k}", (.014, .082, .004), (side * .9405, .640, -.929 + k * .040), CHROME, rot=(.35, 0, 0), edge=0)
         box(f"markF{side}", (.010, .034, .100), (side * .921, .655, -2.10), "amber", rot=(0, side * -.16, 0), edge=.004)
         box(f"markR{side}", (.010, .034, .100), (side * .947, .715, 2.05), "tail", rot=(0, side * .16, 0), edge=.004)
-        strip(f"rocker{side}", [(side * x, y, z) for x, y, z in ((.902, .200, -1.04), (.891, .194, -.6), (.887, .193, 0), (.891, .195, .5), (.901, .207, .93))], (0, 1, 0), .030, "steel", part="sideSkirts_stock", depth=.010, depth_dir=(side, 0, 0))
+        strip(f"rocker{side}", [(side * x, y, z) for x, y, z in ((.902, .200, -1.04), (.891, .194, -.6), (.887, .193, 0), (.891, .195, .5), (.901, .207, .93))], (0, 1, 0), .030, CHROME, part="sideSkirts_stock", depth=.010, depth_dir=(side, 0, 0))
         rows = [[(side * x, y, z) for x, y in ((.885, .190), (.880, .160), (.840, .140), (.60, .140))] for z in (-1.04, -.4, .3, .94)]
         panels, _ = cage(rows, lambda i, j: "sill", crease_cols={1: .6, 2: .6}, level=1, mirror=False)
         c.flip_to(panels["sill"], (side, -.6, 0))
@@ -398,8 +405,8 @@ def build_details(solid):
     tube("propshaft", [(0, .205, -.8), (0, .24, 1.25)], .038, "metal", sides=12, smooth_curve=False)
     lathe("rearaxle", [(0, -.12), (.085, -.11), (.125, -.01), (.110, .07), (.050, .13), (0, .135)], (0, .335, 1.35), "metal", axis="z", segments=24)
     tube("axletube", [(-.66, .355, 1.35), (.66, .355, 1.35)], .038, "metal", sides=12, smooth_curve=False)
-    tube("aerial", [(.700, .905, -1.02), (.702, 1.25, -.97), (.705, 1.62, -.89)], .0022, "steel", sides=6)
-    lathe("aerialfoot", [(.014, -.01), (.013, .006), (.006, .018), (0, .02)], (.700, .912, -1.02), "steel", segments=14)
+    tube("aerial", [(.700, .905, -1.02), (.702, 1.25, -.97), (.705, 1.62, -.89)], .0022, CHROME, sides=6)
+    lathe("aerialfoot", [(.014, -.01), (.013, .006), (.006, .018), (0, .02)], (.700, .912, -1.02), CHROME, segments=14)
 
 
 def build():

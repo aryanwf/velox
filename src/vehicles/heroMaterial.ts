@@ -37,7 +37,7 @@ const FIXED: Partial<Record<Zone, [color: number, ...surface: [number, number, n
   rim: [0x74787d, 0.34, 0.75, 0.6, 0],
   leather: [0x17161a, 0.62, 0, 0, 0],
   belt: [0xa01414, 0.75, 0, 0, 0],
-  mirror: [0xc4ccd4, 0.04, 1, 0, 0],
+  mirror: [0xd2d8dc, 0.07, 1, 0, 0],
 };
 
 type Surface = [roughness: number, metalness: number, clearcoat: number, flake: number];
@@ -272,7 +272,9 @@ painted = true;` : /* glsl */ `
 if (zone < 2) {
   float deck = abs(vCar.x);
   if (uLivery == ${LIVERIES.indexOf('stripes')}.0) {
-    float s = smoothstep(0.004, 0.0, abs(deck - 0.14) - 0.055) * step(0.35, vCarNormal.y);
+    // Over hood, roof and deck, and down over the edge above the tail lamps.
+    float over = max(step(0.35, vCarNormal.y) * step(0.5, vCar.y), step(uTail.z - 0.12, vCar.z) * step(uTail.y, vCar.y));
+    float s = smoothstep(0.004, 0.0, abs(deck - 0.17) - 0.08) * over;
     carBase = mix(carBase, uZoneColor[2], s);
   } else if (uLivery == ${LIVERIES.indexOf('splinter')}.0) {
     vec2 p = vec2(vCar.z + vCar.y * 0.6, vCar.x * 0.8 + vCar.y);
