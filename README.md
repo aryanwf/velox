@@ -2,7 +2,16 @@
 
 A racing game for the browser: city streets at night, a winter motorway and a snow stage, with races, time trials, police pursuits and a career.
 
-<!-- Four pictures of the game go here, two by two. -->
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/boulevard.webp" alt="White sports car on a wet city street at night, with glowing rings hanging over the road"><br>The Boulevard in the rain</td>
+    <td width="50%"><img src="docs/images/snow.webp" alt="Blue rally car sliding across a frozen lake in evening light, with a lighthouse on the shore"><br>Frozen Lake Stage in the evening</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/motorway.webp" alt="Green sports car in motorway traffic at night, under a sign to the city centre and a low moon"><br>Moorland Motorway on a clear night</td>
+    <td width="50%"><img src="docs/images/cockpit.webp" alt="View over the steering wheel through a wet windscreen onto a city street at night"><br>From the driver's seat, in a storm</td>
+  </tr>
+</table>
 
 ## Play
 
