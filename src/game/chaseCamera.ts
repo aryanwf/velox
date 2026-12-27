@@ -150,7 +150,8 @@ function chase(ctx: GameContext, frame: FrameInfo, motion: CameraMotion, comfort
   const across = Math.abs(Math.sin(yaw)) * arm;
   if (across > room) arm = Math.max(Math.min(CLOSEST, arm), (arm * room) / across);
   // A lorry right behind: closer, a little higher, and looking down, so that the own car stays in the picture.
-  const cut = looking.room?.(yaw, arm, height) ?? 0;
+  // It lags behind, and the arm may have become shorter since, as beside a wall.
+  const cut = Math.min(looking.room?.(yaw, arm, height) ?? 0, Math.max(0, arm - SHORTEST));
   const short = cut > 0 ? Math.min(1, cut / Math.max(0.1, arm - SHORTEST)) : 0;
   arm -= cut;
   height += LOOKING_DOWN * smooth(short);

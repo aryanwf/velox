@@ -44,6 +44,8 @@ export function createGame(ctx: GameContext): GameModule {
   const input = new Input(window, ctx.preferences);
   const looking = new LookAround(window);
   const following = new FollowingRoom();
+  /** Where the car was in the last frame. */
+  let followed = 0;
   const photo = new PhotoCamera(window, session.photoCamera);
   const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 
@@ -108,6 +110,9 @@ export function createGame(ctx: GameContext): GameModule {
         const { dynamics } = sim;
         // The camera sits just in front of the nose, and would end up inside the car that is being pushed.
         const retreat = view === 'bumper' ? roomAtNose(ctx.track, dynamics, sim.everybody, dynamics.halfLength + NOSE) : 0;
+        // Put somewhere else, as by a restart: nothing to come back from calmly.
+        if (Math.abs(dynamics.s - followed) > 30) following.reset();
+        followed = dynamics.s;
         const room = (turn: number, arm: number, height: number) => following.update(frame.dt, tooLong(ctx.track, dynamics, sim.obstacles, turn, arm, height));
         updateCamera(ctx, frame, sim.camera, comfort(), { view, retreat, room, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
       }
