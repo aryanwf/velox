@@ -1,6 +1,6 @@
 # Lorry, coach and pickup
 
-**What.** Three new vehicles, mainly for the highway: an articulated lorry whose trailer turns at the kingpin, a touring coach, and a crew-cab pickup. All are our own designs with invented names.
+**What.** Three new vehicles, mainly for the highway: an articulated lorry whose trailer turns at the kingpin, a touring coach, and a crew-cab pickup. All are our own designs. Their first lettering has been replaced since.
 
 | Triangles with wheels and glass | Near | Middle | Far |
 |---|---|---|---|
