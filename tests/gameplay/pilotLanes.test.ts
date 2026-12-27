@@ -7,7 +7,7 @@ const FIVE = [...FOUR, 7.2];
 
 /** Drives past s = 0 at a steady speed, following the pilot sideways without any inertia. */
 function drivePast(lanesAt: (s: number) => readonly number[], x: number): number[] {
-  const pilot = new Pilot({ pace: 80, caution: 0.65 }, lanesAt);
+  const pilot = new Pilot({ pace: 80, caution: 0.65, skill: 0.6 }, { lanes: lanesAt, speed: () => 80 });
   const self = { s: -120, x, yaw: 0, speed: 80, vx: 0, halfLength: 2.3, halfWidth: 1 } as Body;
   pilot.reset(self.s, self.x);
   const seen: number[] = [];
