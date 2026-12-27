@@ -537,10 +537,14 @@ function fromFleet(code: string): string {
     .replace(/normalize\(vStreetNormal\)/g, 'normalize(inverseTransformDirection(vNormal, viewMatrix))');
 }
 
-/** Leaves out pixels. Only for ghosts: a shader with `discard` makes the GPU shade hidden surfaces too, on every car that uses it. */
-const SEE_THROUGH = `#include <color_fragment>
-if (nsrHash(gl_FragCoord.xy) > fleetAt(${FLEET.lights + 2}).w) discard;`;
-
+/** A pale shell, brightest where the surface turns away. The last fleet value fades it out next to the player. */
+const GHOST = `#include <emissivemap_fragment>
+{
+  float rim = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+  float shell = 0.10 + 0.90 * rim * rim;
+  diffuseColor = vec4(vec3(0.0), clamp(0.12 + 0.75 * shell, 0.0, 1.0) * fleetAt(${FLEET.lights + 2}).w);
+  totalEmissiveRadiance = vec3(0.30, 0.72, 1.0) * (0.25 + 1.5 * shell) + carGlow * 0.35;
+}`;
 /** aHub: centre of the wheel in the car, and its side: 1 right, -1 left, doubled for calipers, 0 for the body, 3 for a mud flap. aTurn: steer, camber, spin; for a flap its swing comes last. */
 const RIVAL_VERTEX = /* glsl */ `
 attribute float aCar;
@@ -604,6 +608,8 @@ export interface RivalMaterials {
   /** For cars further away and for the mirror. */
   readonly light: MeshStandardMaterial;
   readonly ghost: MeshStandardMaterial;
+  /** Drawn before the ghost, into the depth buffer only, so that its inside does not show through. */
+  readonly ghostDepth: MeshStandardMaterial;
   readonly decals: MeshStandardMaterial;
   readonly glass: MeshStandardMaterial;
 }
@@ -621,7 +627,7 @@ export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Te
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = rivalVertex(shader.vertexShader, decal ? tiles : null);
       const code = fromFleet(own.fragmentShader);
-      shader.fragmentShader = FLEET_READ + (ghost ? code.replace('#include <color_fragment>', SEE_THROUGH) : code);
+      shader.fragmentShader = FLEET_READ + (ghost ? code.replace('#include <emissivemap_fragment>', GHOST) : code);
     },
   });
   const pane: SurfaceExtension = {
@@ -638,7 +644,8 @@ export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Te
   return {
     body: ctx.surfaces.standard({ roughness: 1, metalness: 0, side: DoubleSide }, 'surface', paint(false), 'vehicle'),
     light: ctx.surfaces.standard({ roughness: 1, metalness: 0, side: DoubleSide }, 'surface', paint(false, true), 'vehicle'),
-    ghost: ctx.surfaces.standard({ roughness: 1, metalness: 0, side: DoubleSide }, 'surface', paint(false, true, true), 'vehicle'),
+    ghost: ctx.surfaces.standard({ roughness: 1, metalness: 0, side: DoubleSide, transparent: true, depthWrite: false }, 'none', paint(false, true, true), 'vehicle'),
+    ghostDepth: ctx.surfaces.standard({ side: DoubleSide, transparent: true, colorWrite: false }, 'none', paint(false, true, true), 'vehicle'),
     decals: ctx.surfaces.standard(
       { roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 },
       'surface', paint(true), 'vehicle',
