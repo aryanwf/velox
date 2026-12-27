@@ -66,7 +66,7 @@ The game can now be played at https://veloxrace.pages.dev on a computer, with no
 
 ## Many more credits
 
-27 December 2026, 21:45
+27 December 2026, 21:49
 
 ![Garage with a white sports car, a list of cars with their prices and 50,000 cr in the top corner](images/progress/generous-credits.webp)
 
@@ -74,7 +74,7 @@ A new player now starts with 50,000 credits instead of 4,000, and every prize is
 
 ## All graphics download first, with a bar
 
-27 December 2026, 21:30
+27 December 2026, 21:47
 
 ![Loading screen: the name Velox, a part-filled bar and the line Downloading graphics 39 of 55 MB](images/progress/loading-bar.webp)
 
@@ -82,7 +82,7 @@ Opening the game now downloads all its graphics first, 55 MB, with a bar that co
 
 ## A notice when the wrong graphics chip is used
 
-27 December 2026, 21:16
+27 December 2026, 21:28
 
 ![Title screen on a wet city street at night, with a box in the top right corner saying that graphics acceleration is off](images/progress/graphics-chip.webp)
 
@@ -207,6 +207,12 @@ The rally saloon now carries plain-word stickers, like the rally hatch.
 ![Green sports car crossing a lit bridge at night](images/progress/motorway-bridge.webp)
 
 Moorland Motorway has new lamps, a clearer road and a town on the horizon.
+
+## The frozen lake gets a face of its own
+
+27 December 2026, 16:02
+
+The Frozen Lake Stage now has a lighthouse whose beam sweeps the ice at night, a timber start gate, stands, lodges and bare birches, and its own evening light. Bend boards and markers now reflect your headlights.
 
 ## A hint when you are stuck
 
