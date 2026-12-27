@@ -427,6 +427,25 @@ describe('Race in the room', () => {
     expect(host.relayed('b2').map((bytes) => bytes.at(-1))).toEqual([0]);
   });
 
+  it('still knows where the lost were after sleeping', () => {
+    const host = started('c', 'd');
+    host.wait(ROOM.countdown);
+    host.now += 1000;
+    for (const [id, metres] of [['b', 4], ['c', 30], ['d', 24]] as const) host.state(id, { s: track.gridSlot(host.gridOf(id)).s + metres + 30, speed: 30 });
+    const where = track.gridSlot(host.gridOf('b')).s + 34;
+    host.send('d', { t: 'leave' });
+    host.drop('c');
+    host.drop('b');
+    host.room = new Room({ random: random(2), record: JSON.parse(JSON.stringify(host.room.save())), attached: [['a', host.room.attachment('a')!]] });
+    host.connect('b2');
+    host.send('b2', { t: 'resume', v: PROTOCOL_VERSION, token: host.token('b') });
+    expect(host.last('b2', 'welcome')!.you!.s).toBeCloseTo(where, 2);
+    host.wait(ROOM.shortest + ROOM.countdown);
+    // Nobody finished: the one who came furthest is first.
+    const slots = host.view().results!.map((r) => r.name);
+    expect(slots).toEqual(['c', 'd', 'b', 'a']);
+  });
+
   it('gives up on a connection that does not come back', () => {
     const host = started();
     host.wait(ROOM.countdown);

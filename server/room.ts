@@ -57,6 +57,8 @@ interface Seat {
   grid: number;
   finish: number | null;
   out: PlayerView['out'];
+  /** Where the car was when its player was lost, for coming back and for the ranking. */
+  last: Pick<Check, 'time' | 's' | 'x'> | null;
 }
 
 export interface Usage {
@@ -320,8 +322,22 @@ export class Room {
     }
   }
 
+  /** Writes a car's last position into its seat; during a race only, and with a change that is stored anyway. */
+  private keep(seat: Seat): void {
+    const check = this.checks.get(seat.slot);
+    if (this.record!.phase === 'race' && check && check.time >= 0) seat.last = { time: check.time, s: check.s, x: check.x };
+  }
+
+  /** What is remembered of a car, from its seat if the room has slept. */
+  private checkOf(seat: Seat): Check | undefined {
+    let check = this.checks.get(seat.slot);
+    if (!check && seat.last) this.checks.set(seat.slot, (check = { ...newCheck(), ...seat.last }));
+    return check;
+  }
+
   private gone(seat: Seat, t: number): void {
     const room = this.record!;
+    this.keep(seat);
     seat.online = false;
     seat.away = t;
     if (room.phase === 'lobby') seat.ready = false;
@@ -430,7 +446,7 @@ export class Room {
     let slot = 0;
     while (room.seats.some((s) => s.slot === slot)) slot++;
     const token = Array.from({ length: 4 }, () => (this.random() >>> 0).toString(16).padStart(8, '0')).join('');
-    const seat: Seat = { slot, order: room.joins++, token, name, car, ready: false, online: true, away: null, grid: room.seats.length, finish: null, out: null };
+    const seat: Seat = { slot, order: room.joins++, token, name, car, ready: false, online: true, away: null, grid: room.seats.length, finish: null, out: null, last: null };
     room.seats.push(seat);
     room.activity = t;
     this.checks.delete(slot);
@@ -455,7 +471,7 @@ export class Room {
   private welcome(id: string, peer: Attachment, seat: Seat, t: number): void {
     peer.slot = seat.slot;
     this.record!.emptySince = null;
-    const check = this.checks.get(seat.slot);
+    const check = this.checkOf(seat);
     const you = check && check.time >= 0 ? { s: check.s, x: check.x, time: check.time } : null;
     this.say(id, { t: 'welcome', v: PROTOCOL_VERSION, slot: seat.slot, token: seat.token, now: t, stateRate: this.stateRate, you });
     this.tell();
@@ -467,6 +483,7 @@ export class Room {
     seat.online = false;
     seat.away = null;
     this.out.changed = true;
+    this.keep(seat);
     if (room.phase === 'race') {
       seat.token = '';
       seat.ready = false;
@@ -489,7 +506,7 @@ export class Room {
     room.seats = room.seats.filter((s) => s.token);
     for (const seat of room.seats) {
       seat.ready = false;
-      seat.finish = seat.out = null;
+      seat.finish = seat.out = seat.last = null;
     }
     room.phase = 'lobby';
     room.results = null;
@@ -508,6 +525,7 @@ export class Room {
     // Join order first; then the last race turned round, with newcomers behind.
     const behind = (seat: Seat) => (room.last.includes(seat.order) ? room.last.length - 1 - room.last.indexOf(seat.order) : room.last.length + seat.order);
     [...room.seats].sort((a, b) => behind(a) - behind(b)).forEach((seat, i) => (seat.grid = i));
+    for (const seat of room.seats) seat.last = null;
     this.checks.clear();
     this.latest.clear();
   }
@@ -518,7 +536,7 @@ export class Room {
     if (data.length !== STATE_BYTES || !decodeState(data, this.state) || !room || !seat) return this.refuse(id, 'bad-message');
     if (room.phase !== 'race') return;
     const track = loadTrack(room.settings.track);
-    let check = this.checks.get(seat.slot);
+    let check = this.checkOf(seat);
     if (!check) this.checks.set(seat.slot, (check = newCheck()));
     const { s: fromS, time: fromTime } = check;
     const verdict = checkState(track, this.state, check, { start: room.start, now: t, grid: track.gridSlot(seat.grid) });
@@ -547,7 +565,7 @@ export class Room {
   private finishRace(t: number): void {
     const room = this.record!;
     const rank = (seat: Seat) => (seat.out === 'unclassified' ? 2 : seat.finish === null ? 1 : 0);
-    const driven = (seat: Seat) => this.checks.get(seat.slot)?.s ?? -Infinity;
+    const driven = (seat: Seat) => this.checkOf(seat)?.s ?? -Infinity;
     const order = [...room.seats].sort((a, b) => rank(a) - rank(b) || (a.finish ?? 0) - (b.finish ?? 0) || driven(b) - driven(a) || a.order - b.order);
     room.results = order.map((seat, i): Result => {
       const status = rank(seat) === 0 ? 'finished' : rank(seat) === 1 ? 'dnf' : 'unclassified';
