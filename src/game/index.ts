@@ -1,17 +1,18 @@
 import type { GameContext, GameModule } from '../core/types';
 import { createAudio } from './audio';
+import { assistLevels } from './car/aids';
 import { updateChaseCamera } from './chaseCamera';
 import { Input } from './controls';
 import { createSession } from './session';
 import { Simulation } from './simulation';
 import { createSparks } from './sparks';
+import { TrackSurface } from './surface';
 import { createTunePanel } from './tunePanel';
 
 export function createGame(ctx: GameContext): GameModule {
   const { params, bus, stage } = ctx;
-  // The road is wet from stage 3 on, and grips accordingly.
-  const road = { wet: 0, puddleAt: (x: number, s: number) => ctx.wetness.puddleAt(x, s) };
-  const sim = new Simulation(params.seed, bus, road);
+  const road = new TrackSurface(ctx.track, (x, s) => ctx.wetness.puddleAt(x, s));
+  const sim = new Simulation(params.seed, bus, road, params.start);
   const query = new URLSearchParams(location.search);
   const held = Number(query.get('speed'));
   if (held > 0) sim.heldSpeed = held / 3.6;
@@ -33,11 +34,13 @@ export function createGame(ctx: GameContext): GameModule {
   const updatePanel = query.get('tune') === '1'
     ? createTunePanel(() => {
         const p = sim.player;
+        const wheels = p.wheels.map((w) => `${w.load.toFixed(2)}${w.slip > 0.3 ? '*' : ' '}`);
+        const { aids } = sim.dynamics;
         return [
-          `slip ${degrees(p.slip)}  heading ${degrees(-p.yaw)}  pods ${degrees(p.podSteer)}`,
-          `roll ${degrees(p.roll)}  pitch ${degrees(p.pitch)}  heave ${(p.bob * 100).toFixed(1)} cm`,
-          `accel ${(sim.dynamics.accel / 9.81).toFixed(2)} g  sideways ${sim.dynamics.vx.toFixed(1)} m/s`,
-          `boost ${Math.round(p.boostCharge * 100)} %`,
+          `gear ${p.gear}  ${Math.round(p.rpm)} rpm  ${aids.absActive ? 'ABS' : ''}${aids.tractionActive ? ' TC' : ''}`,
+          `${(sim.dynamics.accel / 9.81).toFixed(2)} g along  ${(sim.dynamics.lateral / 9.81).toFixed(2)} g across`,
+          `slip ${degrees(p.slip)}  wheels ${degrees(p.podSteer)}  roll ${degrees(p.roll)}  pitch ${degrees(p.pitch)}`,
+          `load  front ${wheels[0]} ${wheels[1]}  rear ${wheels[2]} ${wheels[3]}  * slides`,
         ].join('\n');
       })
     : () => {};
@@ -53,7 +56,9 @@ export function createGame(ctx: GameContext): GameModule {
     sim,
     ui: session,
     step(dt) {
+      // The road is wet from stage 3 on, and grips accordingly.
       road.wet = stage.current >= 3 ? 1 : 0;
+      sim.assists = assistLevels(ctx.preferences.assists);
       sim.step(dt, input.controls, params.autodrive);
       session.step();
     },
@@ -62,6 +67,12 @@ export function createGame(ctx: GameContext): GameModule {
       updateChaseCamera(ctx, frame, sim.camera, comfort());
       updateSparks(frame);
       updateAudio(frame);
+      if (sim.mode === 'playing') {
+        const { wheels, damageFlash, brake, throttle } = sim.player;
+        const slide = (a: number, b: number) => Math.max(wheels[a]!.slip, wheels[b]!.slip);
+        // The triggers tremble when the brakes or the driven wheels are at their limit.
+        input.rumble(damageFlash ** 2, 0.35 * slide(0, 2), sim.dynamics.aids.absActive ? 0.5 * brake : 0, 0.45 * throttle * slide(2, 3));
+      }
       updatePanel();
     },
     reset(seed) {

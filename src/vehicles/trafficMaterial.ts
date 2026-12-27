@@ -1,5 +1,5 @@
 import { BufferGeometry, CanvasTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type Color, type Material, type Matrix4, type Texture } from 'three';
-import type { GameContext, SurfaceExtension } from '../core/types';
+import type { GameContext, SurfaceExtension, Vec3 } from '../core/types';
 
 /*
  * One material for every part of every vehicle, so a type costs one draw call per level of detail.
@@ -47,6 +47,18 @@ attribute float _extra;
 attribute vec4 iPaint;
 attribute vec4 iState;
 attribute vec4 iMore;
+#ifdef CAR_WHEEL
+// The instance is the car, not the wheel: slope and banking tilt every instance about its own origin,
+// and only the car's origin keeps the wheels on the body.
+attribute vec4 iHub; // middle of the wheel on the car, stretch along the axle
+attribute vec3 iTurn; // angle about the vertical, spin about the axle, stretch of the radius
+vec3 carRolled(vec3 v) {
+  vec2 roll = vec2(sin(iTurn.y), cos(iTurn.y));
+  v.yz = vec2(v.y * roll.y - v.z * roll.x, v.y * roll.x + v.z * roll.y);
+  vec2 aim = vec2(sin(iTurn.x), cos(iTurn.x));
+  return vec3(v.x * aim.y + v.z * aim.x, v.y, v.z * aim.y - v.x * aim.x);
+}
+#endif
 varying vec4 vCarCol;
 varying vec4 vCarMat;
 varying vec4 vCarPaint;
@@ -71,6 +83,9 @@ if (iMore.x > 0.0) {
   vec3 inward = -normalize(vec3(vCarPos.x, vCarPos.y - 0.9, vCarPos.z * 0.35) + 1e-3);
   transformed += inward * carDent(vCarPos, iMore.x, iState.y) / iState.w;
 }
+#ifdef CAR_WHEEL
+  transformed = iHub.xyz + carRolled(transformed * vec3(iHub.w, iTurn.z, iTurn.z));
+#endif
 `;
 
 const FRAGMENT_HEAD = /* glsl */ `
@@ -259,8 +274,9 @@ totalEmissiveRadiance = carGlow;
 
 const REFLECTION = /* glsl */ `
 {
-  vec3 n = inverseTransformDirection(normal, viewMatrix);
-  vec3 toEye = normalize(cameraPosition - vNsrWorld);
+  // The street that the paint mirrors is described along the road.
+  vec3 n = nsrStraighten(inverseTransformDirection(normal, viewMatrix));
+  vec3 toEye = nsrStraighten(normalize(cameraPosition - vNsrWorld));
   float facing = clamp(dot(n, toEye), 0.0, 1.0);
   // Rain drops standing on the skin: small round lenses, more of them where the rain lands. Gone once smaller than a pixel.
   vec2 dropAt = carUv * 42.0;
@@ -312,7 +328,8 @@ function patch(defines: string, glyphs: Texture): SurfaceExtension['patch'] {
   return (shader) => {
     shader.uniforms['uCarGlyphs'] = { value: glyphs };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
+      .replace('#include <common>', `#include <common>\n${defines}\n${VERTEX_HEAD}`)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n#ifdef CAR_WHEEL\nobjectNormal = carRolled(objectNormal);\n#endif')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_BODY}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${defines}\n${FRAGMENT_HEAD}`)
@@ -329,6 +346,8 @@ function patch(defines: string, glyphs: Texture): SurfaceExtension['patch'] {
 export interface TrafficMaterials {
   readonly body: Material;
   readonly glass: Material;
+  /** For WheelFleet. */
+  readonly wheel: Material;
 }
 
 export function createTrafficMaterials({ surfaces }: GameContext): TrafficMaterials {
@@ -337,9 +356,10 @@ export function createTrafficMaterials({ surfaces }: GameContext): TrafficMateri
   const glass = surfaces.standard({ ...params, transparent: true, depthWrite: false }, 'surface', {
     key: 'traffic-glass',
     patch: patch('#define CAR_GLASS', glyphs),
-  });
+  }, 'vehicle');
   return {
-    body: surfaces.standard(params, 'surface', { key: 'traffic', patch: patch('', glyphs) }),
+    body: surfaces.standard(params, 'surface', { key: 'traffic', patch: patch('', glyphs) }, 'vehicle'),
+    wheel: surfaces.standard(params, 'surface', { key: 'traffic-wheel', patch: patch('#define CAR_WHEEL', glyphs) }, 'vehicle'),
     glass,
   };
 }
@@ -387,23 +407,24 @@ export class Fleet {
   private readonly state: InstancedBufferAttribute;
   private readonly more: InstancedBufferAttribute;
 
-  constructor(source: BufferGeometry, material: Material, max: number, private readonly scale: number, private readonly wheelRadius = 0) {
+  constructor(source: BufferGeometry, material: Material, private readonly max: number, protected readonly scale: number, private readonly wheelRadius = 0) {
     // Its own geometry object, because the instanced attributes differ; the vertex data stays shared.
     const geometry = new BufferGeometry();
     geometry.setIndex(source.index);
     for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
-    const instanced = (name: string) => {
-      const attribute = new InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(DynamicDrawUsage);
-      geometry.setAttribute(name, attribute);
-      return attribute;
-    };
-    this.paint = instanced('iPaint');
-    this.state = instanced('iState');
-    this.more = instanced('iMore');
     this.mesh = new InstancedMesh(geometry, material, max);
+    this.paint = this.instanced('iPaint', 4);
+    this.state = this.instanced('iState', 4);
+    this.more = this.instanced('iMore', 4);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
+  }
+
+  protected instanced(name: string, size: number): InstancedBufferAttribute {
+    const attribute = new InstancedBufferAttribute(new Float32Array(this.max * size), size).setUsage(DynamicDrawUsage);
+    this.mesh.geometry.setAttribute(name, attribute);
+    return attribute;
   }
 
   /** `fade` 0..1 shows that share of the pixels; -fade shows exactly the others. */
@@ -423,5 +444,30 @@ export class Fleet {
   end(): void {
     if (this.mesh.count === 0) return;
     this.mesh.instanceMatrix.needsUpdate = this.paint.needsUpdate = this.state.needsUpdate = this.more.needsUpdate = true;
+  }
+}
+
+/** Turning wheels of one design. Each instance stands at the origin of its car; see CAR_WHEEL. */
+export class WheelFleet extends Fleet {
+  private readonly hub: InstancedBufferAttribute;
+  private readonly turn: InstancedBufferAttribute;
+
+  constructor(source: BufferGeometry, material: Material, max: number, scale: number, radius: number) {
+    super(source, material, max, scale, radius);
+    this.hub = this.instanced('iHub', 4);
+    this.turn = this.instanced('iTurn', 3);
+  }
+
+  /** `car` has no scale. `aim` is about the vertical, `spin` about the axle; `wide` and `tall` stretch the design. */
+  addWheel(car: Matrix4, look: Look, fade: number, at: Vec3, aim: number, spin: number, wide: number, tall: number): void {
+    const i = this.mesh.count;
+    this.add(car, look, fade);
+    this.hub.setXYZW(i, at[0], at[1], at[2], this.scale * wide);
+    this.turn.setXYZ(i, aim, spin, this.scale * tall);
+  }
+
+  override end(): void {
+    super.end();
+    if (this.mesh.count > 0) this.hub.needsUpdate = this.turn.needsUpdate = true;
   }
 }

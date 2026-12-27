@@ -1,7 +1,11 @@
+import { ClampToEdgeWrapping, DataTexture, LinearFilter, RepeatWrapping, Vector2 } from 'three';
 import { ROAD } from '../core/config';
+import { LINE_STEP } from '../core/racingLine';
+import type { Track } from '../core/track';
 import type { SurfaceExtension } from '../core/types';
 import { around, bindZones, CITY_NOISE, LAMP_LIGHT } from './glsl';
 import { DASH } from './layout';
+import { layRubber } from './rubber';
 import { ASPHALT_TILE_METRES, ROAD_MASK_TILE_METRES, type SurfaceTextures } from './surfaceTextures';
 
 const f = (n: number) => n.toFixed(4);
@@ -42,6 +46,31 @@ float roadGrain = 1.0 - smoothstep(0.004, 0.03, roadPixel);
 vec2 roadSlope = (roadDetail.rg * 2.0 - 1.0) * (1.0 - 0.6 * roadPatch) * mix(0.15, 0.55, roadGrain);
 roadRough = max(roadRough, 0.45);
 
+// The racing line: two darker, smoother bands of rubber, and skid marks where cars brake.
+vec3 raceLine = texture2D(uRaceLine, vec2((uRaceAt.x - roadAt.y) * uRaceAt.y, 0.5)).rgb;
+float raceX = roadAt.x - (raceLine.r * 2.0 - 1.0) * ${f(ROAD.halfWidth)};
+float raceWander = (cityNoise(vec2(roadAt.y * 0.0625, 9.0)) - 0.5) * 0.7;
+float raceTread = abs(abs(raceX + raceWander) - 0.82);
+float raceBand = exp(-raceTread * raceTread * 14.0) * 0.75 + exp(-raceX * raceX * 0.35) * 0.45;
+raceBand *= raceLine.g * (0.75 + 0.5 * cityNoise(vec2(roadAt.x * 7.0, roadAt.y * 0.125)));
+// Each pair of marks has its own place, start and end within 32 m.
+float skidRow = floor(roadAt.y / 32.0);
+float skidMarks = 0.0;
+for (int i = 0; i < 3; i++) {
+  vec4 k = cityHash4(vec2(mod(skidRow, 32.0) + float(i) * 37.0, 5.0));
+  float along = fract(roadAt.y / 32.0);
+  float x = raceX + (k.x - 0.5) * 3.4 + (k.y - 0.5) * 2.2 * along;
+  float tyre = abs(abs(x) - 0.8);
+  float length_ = 0.3 + 0.6 * k.z;
+  float from = k.w * (1.0 - length_);
+  skidMarks = max(skidMarks, smoothstep(0.13, 0.09, tyre) * smoothstep(from, from + 0.12, along) * smoothstep(from + length_, from + length_ - 0.03, along));
+}
+skidMarks *= raceLine.b * (0.55 + 0.45 * cityNoise(vec2(roadAt.x * 30.0, roadAt.y * 0.5)));
+float raceRubber = clamp(max(raceBand * 0.75, skidMarks * 0.85), 0.0, 0.9);
+roadColor = mix(roadColor, vec3(0.007, 0.007, 0.008), raceRubber);
+roadRough = mix(roadRough, 0.42, raceRubber * 0.7);
+roadSlope *= 1.0 - 0.5 * raceRubber;
+
 // Worn paint: white dashes, a white edge line and a thin yellow one outside it.
 float lineX = abs(roadAt.x);
 float dashPhase = mod(-roadAt.y - ${f(DASH.start)}, ${f(DASH.pitch)});
@@ -60,6 +89,7 @@ float arrowAt = mod(-roadAt.y - 44.0, 128.0);
 float arrowX = abs(roadAt.x - clamp(floor(roadAt.x / ${f(ROAD.laneWidth)} + 0.5), -1.0, 1.0) * ${f(ROAD.laneWidth)});
 float arrowHalf = arrowAt < 3.4 ? 0.09 : 0.42 * (5.4 - arrowAt) / 2.0;
 float arrow = step(0.0, arrowAt) * step(arrowAt, 5.4) * smoothstep(arrowHalf + acrossSoft, arrowHalf - acrossSoft, arrowX);
+paintLeft *= 1.0 - 0.6 * raceRubber;
 float whitePaint = max(max(dash, edgeLine) * paintLeft, arrow * paintLeft * 0.7);
 float yellowPaint = yellowLine * paintLeft;
 float paintDirt = 0.65 + 6.0 * dot(roadFine, vec3(0.333));
@@ -101,12 +131,33 @@ roadSlope *= 1.0 - 0.85 * roadWater;
 diffuseColor.rgb = roadColor;
 `;
 
-export function roadExtension(textures: SurfaceTextures): SurfaceExtension {
+/** The racing line for the shader: offset, rubber and skids along one lap. */
+export function createRaceLine(track: Track) {
+  const { offset, rubber, skids } = layRubber(track);
+  const data = new Uint8Array(offset.length * 4);
+  const byte = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v)));
+  offset.forEach((x, i) => data.set([byte(x / ROAD.halfWidth / 2 + 0.5), byte(rubber[i]!), byte(skids[i]!), 255], i * 4));
+  const texture = new DataTexture(data, offset.length, 1);
+  texture.wrapS = track.closed ? RepeatWrapping : ClampToEdgeWrapping;
+  texture.magFilter = texture.minFilter = LinearFilter;
+  texture.needsUpdate = true;
+  const at = new Vector2(0, 1 / track.length);
+  return {
+    uniforms: { uRaceLine: { value: texture }, uRaceAt: { value: at } },
+    /** Call when the origin moves: keeps the numbers small on long drives. */
+    update(originS: number): void {
+      // Half a step more, because a texel is centred on its value.
+      at.x = track.wrap(originS) + LINE_STEP / 2;
+    },
+  };
+}
+
+export function roadExtension(textures: SurfaceTextures, line: ReturnType<typeof createRaceLine>): SurfaceExtension {
   return {
     key: 'city-road',
     patch(shader) {
       bindZones(shader);
-      Object.assign(shader.uniforms, {
+      Object.assign(shader.uniforms, line.uniforms, {
         uAsphaltAlbedo: { value: textures.asphaltAlbedo },
         uAsphaltDetail: { value: textures.asphaltDetail },
         uRoadMask: { value: textures.roadMask },
@@ -120,7 +171,7 @@ export function roadExtension(textures: SurfaceTextures): SurfaceExtension {
         fragment,
         'normal_fragment_maps',
         '',
-        'normal = normalize((viewMatrix * vec4(roadSlope.x, 1.0, roadSlope.y, 0.0)).xyz);',
+        'normal = normalize((viewMatrix * vec4(nsrAlongRoad(vec3(roadSlope.x, 1.0, roadSlope.y)), 0.0)).xyz);',
       );
       fragment = around(
         fragment,
@@ -133,6 +184,8 @@ export function roadExtension(textures: SurfaceTextures): SurfaceExtension {
         uniform sampler2D uAsphaltAlbedo;
         uniform sampler2D uAsphaltDetail;
         uniform sampler2D uRoadMask;
+        uniform sampler2D uRaceLine;
+        uniform vec2 uRaceAt;
         uniform sampler2D uManholeAlbedo;
         uniform sampler2D uManholeDetail;
         ${CITY_NOISE}
