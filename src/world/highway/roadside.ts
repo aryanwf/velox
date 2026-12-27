@@ -301,7 +301,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
         p.x = edge(s) + side * (0.6 - inwards);
         p.y = side > 0 && railOpen(list, track, s) ? y - 2 : y;
       },
-    }, lining, LAYER.DETAIL_NO_REFLECT), 0x7d858a));
+    }, lining, LAYER.DETAIL_NO_REFLECT, false), 0x7d858a));
     // Where there is no wall it runs below the ground.
     out.push(fill(new LapStrip(scene, c.lap, VIEW, {
       step: 8,
