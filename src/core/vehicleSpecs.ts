@@ -103,19 +103,11 @@ export const PLAYER_ATTACH: Readonly<Record<'h7' | 'hatch' | 'muscle' | 'rally' 
     exhaust_R: [0.36, 0.335, 2.05],
     thruster_L: [0.36, 0.335, 2.05],
     thruster_R: [0.36, 0.335, 2.05],
-<<<<<<< HEAD
-    cockpit: [-0.33, 1.13, 0.3],
+    cockpit: [-0.33, 1.165, 0.36],
     head_L: [-0.4, 0.87, -1.99],
     head_R: [0.4, 0.87, -1.99],
     tail_L: [-0.6, 0.8, 1.93],
     tail_R: [0.6, 0.8, 1.93],
-=======
-    cockpit: [-0.33, 1.165, 0.36],
-    head_L: [-0.42, 0.86, -2.07],
-    head_R: [0.42, 0.86, -2.07],
-    tail_L: [-0.62, 0.74, 1.97],
-    tail_R: [0.62, 0.74, 1.97],
->>>>>>> origin/main
     spark_FL: [-0.72, 0.35, -2.05],
     spark_FR: [0.72, 0.35, -2.05],
     spark_RL: [-0.74, 0.45, 2],
