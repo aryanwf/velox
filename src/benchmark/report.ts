@@ -92,6 +92,7 @@ export function reportText(machine: Machine, options: Options, results: readonly
   if (!isStandard(options)) {
     lines.push(`NOT A STANDARD RUN (${options.width}x${options.height}, ${options.seconds} s measured after ${options.warmup} s): do not compare`);
   }
+  if (options.trials.length > 0) lines.push(`Options on trial were on, from the address: ${options.trials.join(', ')}. This is not the game as it is.`);
   if (startedOver) lines.push('The run was started over: what an earlier page of it had left was too old.');
   for (const result of results) {
     const scene = SCENES.find((s) => s.id === result.id);

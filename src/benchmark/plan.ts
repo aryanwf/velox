@@ -1,5 +1,6 @@
 /** What the benchmark drives, what its address may say, and what it carries over the reload between two maps. */
 import type { QualityName } from '../core/config';
+import { parseTrials, type TrialName } from '../core/trials';
 import type { SceneResult, Machine } from './report';
 
 export interface Scene {
@@ -29,9 +30,11 @@ export interface Options {
   /** Simulated seconds that are driven before measuring, and that are measured. */
   readonly warmup: number;
   readonly seconds: number;
+  /** Options on trial that the address has on. */
+  readonly trials: readonly TrialName[];
 }
 
-const STANDARD: Options = { quality: 'high', width: 1920, height: 1080, warmup: 6, seconds: 20 };
+const STANDARD: Options = { quality: 'high', width: 1920, height: 1080, warmup: 6, seconds: 20, trials: [] };
 
 /** Whether results can be compared with those of other runs. The quality may differ: it is part of every result. */
 export const isStandard = ({ width, height, warmup, seconds }: Options): boolean =>
@@ -53,6 +56,7 @@ export function readOptions(search: string): Options {
     height: size ? within(size[2]!, 36, 2160) : STANDARD.height,
     warmup: number('warmup', 0, 60, STANDARD.warmup),
     seconds: number('seconds', 0.1, 600, STANDARD.seconds),
+    trials: [...parseTrials(search)],
   };
 }
 
@@ -63,6 +67,7 @@ function optionsQuery(options: Options): string {
   if (options.width !== STANDARD.width || options.height !== STANDARD.height) parts.push(`size=${options.width}x${options.height}`);
   if (options.seconds !== STANDARD.seconds) parts.push(`seconds=${options.seconds}`);
   if (options.warmup !== STANDARD.warmup) parts.push(`warmup=${options.warmup}`);
+  if (options.trials.length > 0) parts.push(`trial=${options.trials.join(',')}`);
   return parts.join('&');
 }
 

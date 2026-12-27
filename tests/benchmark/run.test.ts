@@ -11,7 +11,7 @@ vi.mock('../../src/benchmark/screen', () => ({
 vi.mock('../../src/benchmark/setup', () => ({
   VERSION: 'abc',
   leave: vi.fn(),
-  page: { options: { quality: 'high', width: 1920, height: 1080, warmup: 0.2, seconds: 0.5 }, carry: { results: [], machine: null, restarted: false } },
+  page: { options: { quality: 'high', width: 1920, height: 1080, warmup: 0.2, seconds: 0.5, trials: [] }, carry: { results: [], machine: null, restarted: false } },
 }));
 
 afterEach(() => vi.unstubAllGlobals());

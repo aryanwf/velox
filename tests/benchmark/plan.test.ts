@@ -22,7 +22,7 @@ describe('the route of the benchmark', () => {
   });
 
   it('is 1920x1080 at high quality whatever else the address says', () => {
-    expect(options).toEqual({ quality: 'high', width: 1920, height: 1080, warmup: 6, seconds: 20 });
+    expect(options).toEqual({ quality: 'high', width: 1920, height: 1080, warmup: 6, seconds: 20, trials: [] });
     expect(readOptions('?benchmark&size=huge&seconds=x&warmup=&quality=best')).toEqual(options);
     expect(isStandard(readOptions('?benchmark&quality=low'))).toBe(true);
     expect(isStandard(readOptions('?benchmark&size=320x180'))).toBe(false);
@@ -34,6 +34,13 @@ describe('the route of the benchmark', () => {
     expect(readOptions('?benchmark&size=1x1')).toMatchObject({ width: 64, height: 36 });
     expect(readOptions('?benchmark&size=99999x99999')).toMatchObject({ width: 3840, height: 2160 });
     expect(readOptions('?benchmark&size=320x180')).toMatchObject({ width: 320, height: 180 });
+  });
+
+  it('keeps the options on trial of a normal run from scene to scene', () => {
+    const trial = readOptions('?benchmark&trial=probe2,scale75,x');
+    expect(trial.trials).toEqual(['scale75', 'probe2']);
+    expect(sceneAddress('/', trial, SCENES[0]!)).toContain('&trial=scale75,probe2&track=boulevard');
+    expect(readOptions(sceneAddress('/', trial, SCENES[0]!).slice(1))).toEqual(trial);
   });
 
   it('writes addresses that read back the same', () => {
