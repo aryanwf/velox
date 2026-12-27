@@ -1,5 +1,7 @@
 import { CanvasTexture, SRGBColorSpace, type BufferGeometry, type Color } from 'three';
 import type { Rng } from '../../core/rng';
+import type { ParkedVehicle } from '../../core/types';
+import { TRAFFIC_SPECS, TRAFFIC_WEIGHTS } from '../../core/vehicleSpecs';
 import { f } from './glsl';
 import type { Prop } from './lapProps';
 import { sheet, SERVICE_EDGE, SERVICE_HALF, type Junction } from './ramps';
@@ -61,7 +63,7 @@ lotLight += vec3(1.0, 0.82, 0.55) * 1.3 * exp(-dot(lotShop, lotShop) / 26.0);
 export const FORECOURT_GLOW = 'totalEmissiveRadiance += diffuseColor.rgb * lotLight * uHwLamps * 0.3183;';
 
 /** Where the solid things stand, as offsets from the middle of the forecourt. */
-export function placeServices(at: Services, rng: Rng, lamp: Color): Record<'canopy' | 'shop' | 'pylon' | 'lampPosts' | 'cars' | 'trucks' | 'lights', Prop[]> {
+export function placeServices(at: Services, lamp: Color): Record<'canopy' | 'shop' | 'pylon' | 'lampPosts' | 'lights', Prop[]> {
   const place = (x: number, along: number, more: Partial<Prop> = {}): Prop => ({ s: at.s + along, x: at.x + x, ...more });
   const lampPosts: Prop[] = [];
   const lights: Prop[] = [];
@@ -71,16 +73,38 @@ export function placeServices(at: Services, rng: Rng, lamp: Color): Record<'cano
       lights.push(place(row, along + 0.4, { y: LAMPS.height, color: lamp, scale: 0.9 }));
     }
   }
-  const cars: Prop[] = [];
+  return { canopy: [place(22, -78)], shop: [place(41, -45)], pylon: [place(3.5, -128)], lampPosts, lights };
+}
+
+const HEAVY = 5000;
+/** Vehicles are lowered by this share of their clearance here, and lifted by as much where they are drawn. */
+const SAG = 0.7;
+
+/** Who has stopped at the services: cars in the bays and at the pumps, lorries at the back, and a patrol car with a view of the road. */
+export function parkAtServices(at: Services, rng: Rng): ParkedVehicle[] {
+  const all = TRAFFIC_SPECS.map((spec, type) => ({ spec, type, weight: TRAFFIC_WEIGHTS[type] ?? 0 }));
+  const cars = all.filter(({ spec, weight }) => spec.mass <= HEAVY && weight > 0);
+  // City buses have no business here.
+  const heavy = all.filter(({ spec }) => spec.mass > HEAVY && spec.name !== 'bus').map((v) => ({ ...v, weight: v.spec.name === 'coach' ? 0.6 : 2 }));
+  const parked: ParkedVehicle[] = [];
+  const park = (type: number, x: number, along: number, yaw: number) =>
+    parked.push({ s: at.s + along, x: at.x + x, y: -SAG * TRAFFIC_SPECS[type]!.hoverHeight, yaw, type, variant: rng.next() });
+  const pick = (from: typeof all) => {
+    let left = rng.next() * from.reduce((sum, v) => sum + v.weight, 0);
+    return (from.find((v) => (left -= v.weight) < 0) ?? from[0]!).type;
+  };
+  const crooked = () => rng.range(-0.035, 0.035);
   for (let bay = 0; bay < 40; bay++) {
-    if (rng.chance(0.5)) cars.push(place(36.6, -16.2 + (bay + 0.5) * 2.7, { yaw: Math.PI / 2 + (rng.chance(0.3) ? Math.PI : 0) }));
+    if (rng.chance(0.5)) park(pick(cars), 36.5 + rng.range(-0.3, 0.3), -16.2 + (bay + 0.5) * 2.7, (rng.chance(0.7) ? -1 : 1) * (Math.PI / 2) + crooked());
   }
-  for (const along of [-84, -73]) cars.push(place(rng.chance(0.5) ? 18 : 26, along));
-  const trucks: Prop[] = [];
+  // At the pumps, beside the islands.
+  for (const [x, along] of [[19.6, -86], [24.4, -74]] as const) park(pick(cars), x, along, rng.chance(0.5) ? 0 : Math.PI);
   for (let bay = 0; bay < 50; bay++) {
-    if (rng.chance(0.42)) trucks.push(place(65, -110 + (bay + 0.5) * 4.4, { yaw: -Math.PI / 2 }));
+    if (rng.chance(0.42)) park(pick(heavy), 65, -110 + (bay + 0.5) * 4.4, Math.PI / 2 + crooked() * 0.4);
   }
-  return { canopy: [place(22, -78)], shop: [place(41, -45)], pylon: [place(3.5, -128)], lampPosts, cars, trucks, lights };
+  const police = TRAFFIC_SPECS.findIndex((spec) => spec.name === 'police');
+  if (police >= 0) park(police, 7, -118, 0.5);
+  return parked;
 }
 
 /** Face of the pylon. The brand is invented. */
