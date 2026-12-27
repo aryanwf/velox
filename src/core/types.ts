@@ -27,7 +27,7 @@ import type { RoadSpace } from './space';
 import type { Stage, StageMaterials } from './stages';
 import type { Track } from './track';
 import type { GameUi } from './ui';
-import type { VehicleConfig } from './vehicleConfig';
+import type { VehicleConfig, VehicleModelId } from './vehicleConfig';
 import type { WetnessField } from './wetness';
 
 /* ---------- Simulation state: written by game, read by everyone ---------- */
@@ -126,6 +126,13 @@ export interface TrafficCarState extends VehicleState {
   indicator: -1 | 0 | 1;
   /** 0 intact .. 1. */
   damage: number;
+  /** Police light bar, 0 off .. 1 full brightness. Any value above 0 strobes; Vehicles does the flashing from frame.time. */
+  siren?: number;
+  /**
+   * Angle of a trailer against its tractor, radians, right-handed about +Y like `yaw`: + swings the tail to the right.
+   * While it is missing, Vehicles derives it from the turn rate.
+   */
+  hinge?: number;
   /** Out of control for good: lights fail, hazards flash, pods sag. */
   wrecked: boolean;
 }
@@ -369,10 +376,24 @@ export interface ParkedVehicle {
   readonly variant: number;
 }
 
+/** A vehicle on a carriageway that nobody can reach: placed by world, drawn by vehicles with its lamps on. */
+export interface OncomingVehicle {
+  readonly s: number;
+  readonly x: number;
+  /** Radians, 0 drives with the player and pi towards them. */
+  readonly yaw: number;
+  /** Index into TRAFFIC_SPECS. */
+  readonly type: number;
+  /** 0..1, picks paint and dirt, for as long as the vehicle is in view. */
+  readonly variant: number;
+}
+
 /** CITY team: src/world/index.ts exports createWorld(). */
 export interface WorldModule {
   /** Always the same array; its contents change as the street is refilled. */
   readonly parked: readonly ParkedVehicle[];
+  /** Always the same array, rewritten in every update(). At most 64 are drawn, without beams on the road. */
+  readonly oncoming?: readonly OncomingVehicle[];
   update(frame: FrameInfo): void;
   readonly stats: { readonly chunks: number };
   /** Metres ahead at which the map ends, when that is not quality.drawDistance. */
@@ -394,6 +415,8 @@ export interface VehiclesModule {
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
   /** Hands over the live list of parked vehicles. Call once. */
   setParked(vehicles: readonly ParkedVehicle[]): void;
+  /** The same for vehicles on a carriageway of their own. */
+  setOncoming(vehicles: readonly OncomingVehicle[]): void;
   readonly garage: GarageShowroom;
   update(frame: FrameInfo): void;
 }
@@ -421,6 +444,8 @@ export interface RenderModule {
   setEnvironment(environment: MapEnvironment | null): void;
   /** Hands over the live list of parked vehicles, for their shade. Call once. */
   setParked(vehicles: readonly ParkedVehicle[]): void;
+  /** Asked every frame for the model that the player drives, which sets the size of shade, spray and tracks. Call once. */
+  setPlayerModel(model: () => VehicleModelId): void;
   resize(width: number, height: number): void;
   render(frame: FrameInfo): void;
   readonly stats: { drawCalls: number; triangles: number; textures: number; programs: number };

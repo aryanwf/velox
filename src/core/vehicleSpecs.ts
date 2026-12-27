@@ -95,7 +95,7 @@ const wheelPoints = (model: VehicleModelId) => {
 };
 
 /** Named points of every car that has a model. */
-export const PLAYER_ATTACH: Readonly<Record<'h7' | 'hatch' | 'muscle', Readonly<Record<AttachPoint, Vec3>>>> = {
+export const PLAYER_ATTACH: Readonly<Record<'h7' | 'hatch' | 'muscle' | 'rally', Readonly<Record<AttachPoint, Vec3>>>> = {
   h7: HERO_ATTACH,
   hatch: {
     ...wheelPoints('hatch'),
@@ -133,6 +133,24 @@ export const PLAYER_ATTACH: Readonly<Record<'h7' | 'hatch' | 'muscle', Readonly<
     spark_L: [-0.93, 0.3, 0],
     spark_R: [0.93, 0.3, 0],
   },
+  rally: {
+    ...wheelPoints('rally'),
+    exhaust_L: [0.47, 0.315, 2.27],
+    exhaust_R: [0.47, 0.315, 2.27],
+    thruster_L: [0.47, 0.315, 2.27],
+    thruster_R: [0.47, 0.315, 2.27],
+    cockpit: [-0.35, 1.13, 0.2],
+    head_L: [-0.55, 0.66, -2.1],
+    head_R: [0.55, 0.66, -2.1],
+    tail_L: [-0.67, 0.8, 2.13],
+    tail_R: [0.67, 0.8, 2.13],
+    spark_FL: [-0.78, 0.3, -2.05],
+    spark_FR: [0.78, 0.3, -2.05],
+    spark_RL: [-0.8, 0.38, 2.15],
+    spark_RR: [0.8, 0.38, 2.15],
+    spark_L: [-0.89, 0.3, 0],
+    spark_R: [0.89, 0.3, 0],
+  },
 };
 
 export const TRAFFIC_SPECS: readonly VehicleSpec[] = [
@@ -142,7 +160,15 @@ export const TRAFFIC_SPECS: readonly VehicleSpec[] = [
   car({ name: 'sedan', length: 4.9, width: 1.95, height: 1.48, clearance: 0.15, mass: 1650, front: axle(-1.5, 1.64, 0.34, 0.235, false), rear: axle(1.4, 1.64, 0.34, 0.235, true), cog: [0.55, 0.52] }),
   car({ name: 'suv', length: 4.8, width: 2, height: 1.75, clearance: 0.2, mass: 1950, front: axle(-1.44, 1.68, 0.375, 0.255, true), rear: axle(1.4, 1.68, 0.375, 0.255, true), cog: [0.68, 0.53] }),
   car({ name: 'bus', length: 11, width: 2.55, height: 3.2, clearance: 0.27, mass: 11000, front: axle(-2.95, 2.14, 0.49, 0.29, false), rear: axle(2.85, 1.88, 0.49, 0.6, true), cog: [1.2, 0.36] }),
+  // Weight 0 for good: police never drives as ordinary traffic. The height includes the light bar.
+  car({ name: 'police', length: 5.1, width: 2, height: 1.55, clearance: 0.15, mass: 1850, front: axle(-1.55, 1.7, 0.35, 0.255, true), rear: axle(1.5, 1.7, 0.35, 0.255, true), cog: [0.55, 0.54] }),
+  // The lorry is tractor and trailer together; its wheels are the tractor's.
+  car({ name: 'lorry', length: 16, width: 2.55, height: 4, clearance: 0.28, mass: 26000, front: axle(-6.55, 2.08, 0.5, 0.31, false), rear: axle(-2.85, 1.86, 0.5, 0.58, true), cog: [1.6, 0.35] }),
+  car({ name: 'coach', length: 12, width: 2.55, height: 3.7, clearance: 0.3, mass: 14000, front: axle(-3.3, 2.1, 0.5, 0.3, false), rear: axle(2.9, 1.86, 0.5, 0.58, true), cog: [1.4, 0.38] }),
+  car({ name: 'pickup', length: 5.4, width: 1.98, height: 1.85, clearance: 0.23, mass: 2300, front: axle(-1.75, 1.68, 0.39, 0.265, true), rear: axle(1.65, 1.68, 0.39, 0.265, true), cog: [0.75, 0.56] }),
 ];
 
 /** Relative spawn frequency, same order as TRAFFIC_SPECS. */
-export const TRAFFIC_WEIGHTS: readonly number[] = [4, 2, 1, 5, 3, 1];
+export const TRAFFIC_WEIGHTS: readonly number[] = [4, 2, 1, 5, 3, 1, 0, 0, 0, 1];
+/** On the highway: no city buses, but lorries and coaches. */
+export const HIGHWAY_TRAFFIC_WEIGHTS: readonly number[] = [3, 2, 1, 5, 3, 0, 0, 3, 1, 2];

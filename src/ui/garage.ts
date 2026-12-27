@@ -7,7 +7,7 @@ import {
 } from '../core/vehicleConfig';
 import { choice, slider, stepper, Tabs, type Control } from './controls';
 import { h, Ticks } from './dom';
-import { ratingText, thousands } from './format';
+import { ratingText, speedUnit, speedValue, thousands, type Units } from './format';
 import { heading, item, type MenuHost, type Screen } from './screens';
 
 const ZONES: readonly (readonly [PaintZone, string])[] = [['primary', 'Body'], ['secondary', 'Panels'], ['accent', 'Stripes'], ['trim', 'Trim']];
@@ -32,7 +32,7 @@ const word = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
 const slotName = (slot: string): string => word(slot.replace(/([A-Z])/g, (c) => ` ${c.toLowerCase()}`));
 
 /** A row of colours, the last one for any other colour. */
-function swatches(label: string, colors: readonly (readonly [HexColor, string])[], get: () => HexColor, set: (color: HexColor) => void): Control {
+function swatches(label: string, colors: readonly (readonly [HexColor, string])[], get: () => HexColor, set: (color: HexColor) => void, factory: () => HexColor): Control {
   const el = h('div', { class: 'swatches', role: 'group', 'aria-label': label });
   const chosen = h('output');
   const buttons = colors.map(([color, name]) => {
@@ -52,7 +52,7 @@ function swatches(label: string, colors: readonly (readonly [HexColor, string])[
   const refresh = () => {
     const now = get();
     buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(colors[i]![0] === now)));
-    chosen.textContent = colors.find(([color]) => color === now)?.[1] ?? now;
+    chosen.textContent = colors.find(([color]) => color === now)?.[1] ?? (now === factory() ? 'Factory colour' : 'Own colour');
     other.value = now;
   };
   refresh();
@@ -68,11 +68,14 @@ const step = (from: string, to: string, better: boolean) => [h('i', {}, `${from}
 class Stats {
   readonly el = h('div', { class: 'stats' });
 
+  constructor(private readonly units: () => Units) {}
+
   show(rating: number | null, stats: readonly CarStat[], next: UpgradeOption | null): void {
+    const read = ({ speed, text }: CarStat) => (speed === undefined ? text : `${speedValue(speed, this.units())} ${speedUnit(this.units())}`);
     const rows = stats.map((stat, i) => {
       const after = next?.stats[i] ?? stat;
       const change = after.value - stat.value;
-      const changed = after.text !== stat.text;
+      const changed = read(after) !== read(stat);
       const ticks = new Ticks(COUNT);
       let kept = Math.round(Math.min(stat.value, after.value) * COUNT);
       let lit = Math.round(Math.max(stat.value, after.value) * COUNT);
@@ -84,7 +87,7 @@ class Stats {
       ticks.set(lit / COUNT);
       ticks.el.style.setProperty('--kept', String(kept));
       if (changed) ticks.el.setAttribute('data-change', change > 0 ? 'up' : 'down');
-      return h('div', {}, h('span', {}, stat.label), ticks.el, h('span', {}, ...(changed ? step(stat.text, after.text, change > 0) : [stat.text])));
+      return h('div', {}, h('span', {}, stat.label), ticks.el, h('span', {}, ...(changed ? step(read(stat), read(after), change > 0) : [read(stat)])));
     });
     const title = rating === null ? [] : [h('h3', {}, ...(next && next.rating !== rating ? step(ratingText(rating), ratingText(next.rating), next.rating > rating) : [ratingText(rating)]))];
     this.el.replaceChildren(...title, ...rows);
@@ -93,7 +96,7 @@ class Stats {
 
 export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: PerspectiveCamera, shipped: typeof SHIPPED, calm: () => boolean): Screen {
   const { view, actions } = host;
-  const stats = new Stats();
+  const stats = new Stats(() => host.preferences.units);
   const credits = h('p', { class: 'credits' });
   const buy = h('button', { type: 'button', class: 'item buy' });
   const header = h('header', {});
@@ -117,7 +120,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   /* The car turns slowly until the player takes hold of it. */
   let yaw = 2.5;
   let pitch = 0.16;
-  let distance = 6.8;
+  let distance = 8.2;
   let heldUntil = 0;
   const hold = (now: number) => (heldUntil = now + 6000);
 
@@ -197,7 +200,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   function paintPage(): Control[] {
     if (!shipped.paint) return [];
     let zone: PaintZone = 'primary';
-    const color = swatches('Colour', COLORS, () => draft.paint[zone].color, edit((v) => (draft.paint[zone].color = v)));
+    const color = swatches('Colour', COLORS, () => draft.paint[zone].color, edit((v) => (draft.paint[zone].color = v)), () => defaultVehicleConfig(draft.model).paint[zone].color);
     const finish = choice('Finish', PAINT_FINISHES.map((f) => [f, word(f)] as const), () => draft.paint[zone].finish, edit((v) => (draft.paint[zone].finish = v)));
     return [
       choice('Paint', ZONES, () => zone, (v) => {
@@ -207,7 +210,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       }),
       color,
       ...(shipped.finish ? [finish] : []),
-      swatches('Tail lamps', LAMPS, () => draft.lights, edit((v) => (draft.lights = v))),
+      swatches('Tail lamps', LAMPS, () => draft.lights, edit((v) => (draft.lights = v)), () => defaultVehicleConfig(draft.model).lights),
       ...(shipped.wear ? [slider('Wear', () => draft.wear, edit((v) => (draft.wear = v)), { note: 'For looks only.' })] : []),
       {
         el: item('Reset to factory paint', () => {
@@ -339,7 +342,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     const { innerWidth: w, innerHeight: tall } = window;
     // Higher still while the figures stand below it.
     const figures = stats.el.hidden ? 0 : 1;
-    if (w > tall) camera.setViewOffset(w, tall, -w * 0.17, tall * (0.09 + 0.09 * figures), w, tall);
+    if (w > tall) camera.setViewOffset(w, tall, -w * 0.19, tall * (0.09 + 0.09 * figures), w, tall);
     else camera.setViewOffset(w, tall, 0, tall * (0.23 + 0.03 * figures), w, tall);
   };
 
@@ -356,7 +359,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   });
   el.addEventListener('wheel', (e) => {
     if (e.target !== el && e.target !== body) return;
-    distance = Math.min(9, Math.max(4, distance + Math.sign(e.deltaY) * 0.4));
+    distance = Math.min(9.5, Math.max(4.5, distance + Math.sign(e.deltaY) * 0.4));
   }, { passive: true });
 
   return {
@@ -382,7 +385,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
         yaw += stick.x * seconds * 2.2;
         pitch = Math.min(0.8, Math.max(0.02, pitch + stick.y * seconds));
       } else if (now > heldUntil && !calm()) yaw += seconds * 0.12;
-      vehicles.garage?.orbit(yaw, pitch, window.innerWidth > window.innerHeight ? distance : distance * 1.5);
+      vehicles.garage?.orbit(yaw, pitch, window.innerWidth > window.innerHeight ? distance : distance * 1.24);
     },
   };
 }
