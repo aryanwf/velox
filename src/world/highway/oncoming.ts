@@ -21,7 +21,12 @@ const MIX: Readonly<Record<string, Share>> = {
   coupe: [4, 2, 1, 0.5],
   van: [0, 1, 2, 2.5],
   truck: [0, 0, 1.2, 3],
-  bus: [0, 0, 0.4, 0.8],
+  bus: [0, 0, 0.2, 0.3],
+  coach: [0, 0, 0.6, 0.8],
+  lorry: [0, 0, 1, 3.2],
+  pickup: [0.5, 1.5, 2, 1.5],
+  // Never ordinary traffic.
+  police: [0, 0, 0, 0],
 };
 /** A type that is new in TRAFFIC_SPECS joins by itself: heavy ones in the slow lanes, others anywhere. */
 export const shareOf = ({ name, mass }: Pick<VehicleSpec, 'name' | 'mass'>): Share => MIX[name] ?? (mass > HEAVY ? [0, 0, 0.8, 2] : [1, 1.5, 1.5, 1]);

@@ -187,7 +187,25 @@ kit.subdivide = fake_subdivide
 kit.Parts.box, kit.Parts.text = box, text
 kit.Parts.ball = lambda self, size, at, mat, seg=12, mirror=False, rot=None: box(self, size, at, mat, rot=rot, mirror=mirror)
 kit.Parts.object = lambda self: Item(self.verts, self.faces, list(self.mats))
+
+
+def checked_loft(stations, lines, rear, front, *args, real=kit.loft, **options):
+    """A sloping end moves its stations towards the middle. Where one overtakes the next the body folds, and booleans fail.
+    A few centimetres survive, because subdivision smooths them away: truck and van have such places."""
+    count = len(stations)
+    for name, keys in lines:
+        def moved(k):
+            x, z = (kit.curve([(key[0], key[i]) for key in keys], stations[k]) for i in (1, 2))
+            ends = ((k, rear, -1), (count - 1 - k, front, 1))
+            return stations[k] + sum(sign * (1.0, 0.55, 0.12)[far] * shape(x, z) for far, shape, sign in ends if far < 3)
+        for k in range(count - 1):
+            if moved(k + 1) - moved(k) < -0.02:
+                print(f'   FOLDED at {name}, stations {stations[k]} and {stations[k + 1]}: {moved(k + 1) - moved(k):.3f}')
+    return real(stations, lines, rear, front, *args, **options)
+
+
 for module in (kit, common):
+    module.loft = checked_loft
     module.Shell = Shell
     module.drop_faces = lambda ob, material='DEL': ob
     module.fit = lambda objects, budget, name='': objects[0]
@@ -214,6 +232,15 @@ def draw(path, vehicle, objects, spec):
                 if name == 'rear' and v[f][:, 1].mean() > -spec['length'] * 0.3:
                     continue
                 pen.line([at(v[i]) for i in [*f, f[0]]], fill=colour)
+    for s in vehicle.shells:
+        for v in s.cuts:
+            low = np.abs(v[:, 0]).min() if len(v) else 0
+            kind = 'side' if np.ptp(v[:, 0]) > 5 or low > 0.2 and np.abs(v[:, 0]).max() > 5 else 'rear' if v[:, 1].min() < -8.9 else 'top' if v[:, 2].max() > 8.9 else None
+            if kind:
+                half_ = v[:len(v) // 2] - np.array([0, vehicle.origin, 0])
+                # Outlines are in model space; the rest of the drawing stands on its wheels.
+                half_[:, 2] = vehicle.clearance + (half_[:, 2] - vehicle.floor) * vehicle.stretch
+                pen.line([views[kind](p) for p in [*half_, half_[0]]], fill='#e08020')
     for x in (0, 1500):
         pen.line([(x, height - 6), (x + 1500, height - 6)], fill='black')
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -253,7 +280,7 @@ def main():
             wheel = kit.Parts()
             for y, track, r, w, design in vehicle.axles:
                 for side in (-1, 1):
-                    wheels.far_wheel(wheel, (side * track / 2, y, r), design, w, r, 1, side)
+                    wheels.far_wheel(wheel, (side * track / 2, y - vehicle.origin, r), design, w, r, 1, side)
             path = os.path.join(HERE, '..', '..', '..', 'shots', 'dryrun', f'{name}.png')
             draw(os.path.abspath(path), vehicle, [(ob, '#3a6ea5' if i < len(vehicle.shells) else '#888888') for i, ob in enumerate(objects)] + [(wheel.object(), '#b03030')], specs[name])
 

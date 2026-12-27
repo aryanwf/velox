@@ -27,7 +27,7 @@ import type { RoadSpace } from './space';
 import type { Stage, StageMaterials } from './stages';
 import type { Track } from './track';
 import type { GameUi } from './ui';
-import type { VehicleConfig } from './vehicleConfig';
+import type { VehicleConfig, VehicleModelId } from './vehicleConfig';
 import type { WetnessField } from './wetness';
 
 /* ---------- Simulation state: written by game, read by everyone ---------- */
@@ -126,6 +126,13 @@ export interface TrafficCarState extends VehicleState {
   indicator: -1 | 0 | 1;
   /** 0 intact .. 1. */
   damage: number;
+  /** Police light bar, 0 off .. 1 full brightness. Any value above 0 strobes; Vehicles does the flashing from frame.time. */
+  siren?: number;
+  /**
+   * Angle of a trailer against its tractor, radians, right-handed about +Y like `yaw`: + swings the tail to the right.
+   * While it is missing, Vehicles derives it from the turn rate.
+   */
+  hinge?: number;
   /** Out of control for good: lights fail, hazards flash, pods sag. */
   wrecked: boolean;
 }
@@ -437,6 +444,8 @@ export interface RenderModule {
   setEnvironment(environment: MapEnvironment | null): void;
   /** Hands over the live list of parked vehicles, for their shade. Call once. */
   setParked(vehicles: readonly ParkedVehicle[]): void;
+  /** Asked every frame for the model that the player drives, which sets the size of shade, spray and tracks. Call once. */
+  setPlayerModel(model: () => VehicleModelId): void;
   resize(width: number, height: number): void;
   render(frame: FrameInfo): void;
   readonly stats: { drawCalls: number; triangles: number; textures: number; programs: number };

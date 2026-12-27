@@ -71,6 +71,7 @@ const vehicles = createVehicles(ctx);
 vehicles.setParked(world.parked);
 if (world.oncoming) vehicles.setOncoming(world.oncoming);
 render.setParked(world.parked);
+render.setPlayerModel(() => vehicles.config.model);
 const game = createGame(ctx);
 const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences);
 const clock = new FixedClock((dt) => game.step(dt, vehicles.garage.active));

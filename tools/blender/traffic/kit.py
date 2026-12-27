@@ -19,12 +19,20 @@ from mathutils.bvhtree import BVHTree
 from cycles_gpu import bake_vertices
 
 # kind: what the shader does with the surface. Keep in step with src/vehicles/trafficMaterial.ts.
-NONE, TAIL, BRAKE, _FREE, CABIN_LIGHT, AMBER, WHITE, GLASS, SEE_THROUGH, LIT, PLATE = range(11)
+NONE, TAIL, BRAKE, SIREN_RED, CABIN_LIGHT, AMBER, WHITE, GLASS, SEE_THROUGH, LIT, PLATE = range(11)
+# 11 is the blur ring that the game adds to its wheels. 12 is the last number that fits: kind x 20 in a byte.
+SIREN_BLUE = 12
 
 # name: (sRGB colour, paint mask, roughness, metalness, kind)
 PALETTE = {
     'paint': (0xFFFFFF, 1.0, 0.30, 0.0, NONE),
     'paint2': (0xFFFFFF, 0.55, 0.36, 0.0, NONE),
+    # Fixed livery of the police car; the smoothness of `paint` marks it as lacquer.
+    'police_white': (0xD8DAD6, 0.0, 0.30, 0.0, NONE),
+    'police_blue': (0x1B3F7A, 0.0, 0.30, 0.0, NONE),
+    'siren_red': (0x8C0F0A, 0.0, 0.15, 0.0, SIREN_RED),
+    'siren_blue': (0x0F2A8C, 0.0, 0.15, 0.0, SIREN_BLUE),
+    'curtain': (0xFFFFFF, 0.48, 0.62, 0.0, NONE),
     'gloss': (0x07080A, 0.0, 0.10, 0.0, NONE),
     'plastic': (0x15171A, 0.0, 0.62, 0.0, NONE),
     'rubber': (0x08090A, 0.0, 0.85, 0.0, NONE),
@@ -630,7 +638,7 @@ def flatten(objects):
 
 def split_lights(objects):
     """(everything else, lamps): so that decimation cannot eat the light signature."""
-    lamps = {MAT['tail'], MAT['brake'], MAT['amber']}
+    lamps = {MAT['tail'], MAT['brake'], MAT['amber'], MAT['siren_red'], MAT['siren_blue']}
     pos, nor, mat = flatten(objects)
     out = []
     for keep in (~np.isin(mat, list(lamps)), np.isin(mat, list(lamps))):

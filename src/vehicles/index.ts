@@ -1,4 +1,4 @@
-import { lerpState, type GameContext, type OncomingVehicle, type ParkedVehicle, type VehiclesModule } from '../core/types';
+import { lerpState, type GameContext, type OncomingVehicle, type ParkedVehicle, type RivalState, type VehiclesModule } from '../core/types';
 import { defaultVehicleConfig, parseVehicleConfig, VEHICLE_MODELS } from '../core/vehicleConfig';
 import { createGarage } from './garage';
 import { CAR_MODELS } from './carModels';
@@ -7,6 +7,7 @@ import { createRivals } from './rivals';
 import { createTraffic } from './traffic';
 
 const MAX_TRAFFIC = 64;
+const isPolice = ({ kind }: RivalState) => kind === 'police';
 
 export function createVehicles(ctx: GameContext): VehiclesModule {
   // First: the player's car takes its parts out of the model.
@@ -51,7 +52,9 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
       const { s, x, yaw } = lerpState(player, frame.alpha);
       hero.update(player, x, ctx.space.toZ(s), yaw, s, frame.time);
       updateTraffic(frame, parked, oncoming);
-      updateRivals(frame);
+      // Patrol cars are drawn with the traffic, which has their model.
+      const { rivals } = frame.sim;
+      updateRivals(rivals.some(isPolice) ? { ...frame, sim: { ...frame.sim, rivals: rivals.filter((r) => !isPolice(r)) } } : frame);
       garage.pose(hero.group);
     },
   };
