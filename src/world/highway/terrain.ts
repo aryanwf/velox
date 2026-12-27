@@ -19,8 +19,17 @@ function wave(lap: number, s: number, metres: number, seed: number): number {
   return value(i) + (value(i + 1) - value(i)) * t * t * (3 - 2 * t);
 }
 
-/** Height of the snow above the road edge: ridge left by the plough, ditch, then a cutting, a bank or level fields. */
-export function vergeHeight(lap: number, s: number, side: -1 | 1, off: number): number {
+/** Height of the ground as drawn: straight lines between the corners at VERGE_OFFSETS. */
+export function groundHeight(lap: number, s: number, side: -1 | 1, off: number, level = 0): number {
+  let i = 0;
+  while (i < VERGE_OFFSETS.length - 2 && VERGE_OFFSETS[i + 1]! < off) i++;
+  const [a, b] = [VERGE_OFFSETS[i]!, VERGE_OFFSETS[i + 1]!];
+  const from = vergeHeight(lap, s, side, a, level);
+  return from + ((vergeHeight(lap, s, side, b, level) - from) * (off - a)) / (b - a);
+}
+
+/** Height of the snow above the road edge. `level` 0..1 flattens it for ramps and services. Ridge left by the plough, ditch, then a cutting, a bank or level fields. */
+export function vergeHeight(lap: number, s: number, side: -1 | 1, off: number, level = 0): number {
   const seed = side * 13 + 40;
   const ridge = (0.5 + 0.22 * wave(lap, s, 17, seed)) * smooth(0.1, 1.5, off) * (1 - smooth(1.9, 4, off));
   const ditch = -0.75 * smooth(2.2, 4.6, off) * (1 - smooth(5, 9, off));
@@ -28,5 +37,6 @@ export function vergeHeight(lap: number, s: number, side: -1 | 1, off: number): 
   const slope = (cut > 0 ? 9 : 5) * cut * smooth(5, 34, off);
   const hills = (7 * wave(lap, s, 310, seed + 2) + 9 * (wave(lap, s, 900, seed + 3) + 0.5)) * smooth(26, 170, off);
   const lumps = (0.35 * wave(lap, s, 34, seed + 4 + Math.round(off)) + 0.1) * smooth(4, 16, off);
-  return ridge + ditch + slope + hills + lumps - 0.02;
+  // Level ground lies a little lower, out of the way of the ramps.
+  return (ridge + ditch + slope + hills + lumps) * (1 - level * (1 - smooth(110, 188, off))) - level * 0.45 * smooth(0.3, 5, off) - 0.02;
 }

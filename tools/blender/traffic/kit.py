@@ -19,7 +19,7 @@ from mathutils.bvhtree import BVHTree
 from cycles_gpu import bake_vertices
 
 # kind: what the shader does with the surface. Keep in step with src/vehicles/trafficMaterial.ts.
-NONE, TAIL, BRAKE, POD, CABIN_LIGHT, AMBER, WHITE, GLASS, SEE_THROUGH, LIT = range(10)
+NONE, TAIL, BRAKE, _FREE, CABIN_LIGHT, AMBER, WHITE, GLASS, SEE_THROUGH, LIT, PLATE = range(11)
 
 # name: (sRGB colour, paint mask, roughness, metalness, kind)
 PALETTE = {
@@ -39,7 +39,7 @@ PALETTE = {
     'seat': (0x25272B, 0.0, 0.8, 0.0, NONE),
     'skin': (0x4A362B, 0.0, 0.8, 0.0, NONE),
     'coat': (0x1D2126, 0.0, 0.9, 0.0, NONE),
-    'plate': (0xC9CCC4, 0.0, 0.45, 0.0, NONE),
+    'plate': (0xC9CCC4, 0.0, 0.45, 0.0, PLATE),
     'ink': (0x14181C, 0.0, 0.6, 0.0, NONE),
     'decal': (0xB9BDB8, 0.0, 0.5, 0.0, NONE),
     'warn': (0xB98A1E, 0.0, 0.5, 0.0, NONE),
@@ -47,10 +47,16 @@ PALETTE = {
     'lamp_red': (0x3A0404, 0.0, 0.18, 0.0, NONE),
     'tail': (0xFF2A12, 0.0, 0.3, 0.0, TAIL),
     'brake': (0xFF2410, 0.0, 0.3, 0.0, BRAKE),
-    'pod': (0x6FE4FF, 0.0, 0.4, 0.0, POD),
     'cabin_light': (0xFFD9A0, 0.0, 0.6, 0.0, CABIN_LIGHT),
     'amber': (0xFF9020, 0.0, 0.3, 0.0, AMBER),
     'white': (0xDCE8FF, 0.0, 0.2, 0.0, WHITE),
+    'tyre': (0x101112, 0.0, 0.86, 0.0, NONE),
+    'tyre_dark': (0x060606, 0.0, 0.95, 0.0, NONE),
+    'rim': (0x9DA1A5, 0.0, 0.28, 0.9, NONE),
+    'rim_dark': (0x2A2C2F, 0.0, 0.30, 0.8, NONE),
+    'rim_steel': (0x7C8084, 0.0, 0.50, 0.6, NONE),
+    'brake_disc': (0x6E7072, 0.0, 0.34, 0.95, NONE),
+    'caliper': (0x5A1712, 0.0, 0.45, 0.1, NONE),
     'glass': (0x0A0E10, 0.0, 0.05, 0.0, GLASS),
     'glass_lit': (0xFFD9A0, 0.0, 0.05, 0.0, SEE_THROUGH),
     # Metalness 1 tells the shader that this is a clear cover, not tinted glass.
@@ -651,6 +657,11 @@ def decimate(objects, triangles):
     """One object with about that many triangles, for far away."""
     source = weld(objects)
     ob = collapse(*source, triangles / len(source[1]))
+    # Collapsing can throw a corner far outside the body.
+    co = np.empty(len(ob.data.vertices) * 3, 'f4')
+    ob.data.vertices.foreach_get('co', co)
+    co = np.clip(co.reshape(-1, 3), source[0].min(0), source[0].max(0))
+    ob.data.vertices.foreach_set('co', co.ravel())
     restore_normals(ob.data, *source)
     return ob
 
@@ -717,17 +728,23 @@ def thin_panels(objects, keep=0.35):
 
 
 def finish(objects, reach=1.1, ground=True, bake=True):
-    """Indexed arrays with occlusion, and the light that the lamps and pods throw on the body, per vertex."""
+    """Indexed arrays with occlusion, and the light that the lamps throw on the body, per vertex."""
     pos, nor, mat = flatten(objects)
     data = np.concatenate([np.round(pos, 4), np.round(nor, 2), mat[:, None]], axis=1).astype('f4')
     _, first, index = np.unique(data, axis=0, return_index=True, return_inverse=True)
     index = index.reshape(-1)
     pos, nor, mat = pos[first], nor[first], mat[first]
-    ones, zeros = np.ones(len(pos)), np.zeros(len(pos))
-    if not bake:
-        return {'pos': pos, 'nor': nor, 'mat': mat, 'ao': ones, 'lamps': zeros, 'pods': zeros, 'index': index}
-    kind = np.array([c[4] for c in PALETTE.values()])[mat[index[::3]]]
-    wide, close, lamps, pods = bake_vertices(pos, nor, index, np.isin(kind, (TAIL, BRAKE)), kind == POD, reach, ground)
-    # Large flat box panels have too few vertices for wide occlusion.
-    ao = np.where(np.isin(mat, (MAT['panel'], MAT['ink'], MAT['decal'])), np.maximum(close, 0.8), wide)
-    return {'pos': pos, 'nor': nor, 'mat': mat, 'ao': ao, 'lamps': lamps, 'pods': pods, 'index': index}
+    ao, glow, extra = np.ones(len(pos)), np.zeros(len(pos)), np.zeros(len(pos))
+    if bake:
+        kind = np.array([c[4] for c in PALETTE.values()])[mat[index[::3]]]
+        lamps = np.isin(kind, (TAIL, BRAKE))
+        wide, close, light = bake_vertices(pos, nor, index, lamps, reach, ground)
+        # Large flat box panels have too few vertices for wide occlusion.
+        ao = np.where(np.isin(mat, (MAT['panel'], MAT['ink'], MAT['decal'])), np.maximum(close, 0.8), wide)
+        glow = np.sqrt(np.clip(light / 4, 0, 1))
+    # The number plate needs no lamp glow; the shader finds its texture coordinates there.
+    plate = mat == MAT['plate']
+    if plate.any():
+        low, high = pos[plate].min(0), pos[plate].max(0)
+        glow[plate], _, extra[plate] = ((pos[plate] - low) / (high - low)).T
+    return {'pos': pos, 'nor': nor, 'mat': mat, 'ao': ao, 'glow': glow, 'extra': extra, 'index': index}

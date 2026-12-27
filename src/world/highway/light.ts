@@ -26,6 +26,8 @@ interface Weather {
   readonly night: number;
   readonly grade: GradeName;
   readonly snowfall: number;
+  /** Metres ahead that each shadow map reaches. Left out: no shadows, as at night, when the moon is too weak. */
+  readonly shadowReach?: readonly number[];
 }
 
 const CLOUDY_NIGHT: Weather = {
@@ -43,12 +45,12 @@ export const WEATHERS = {
   dusk: {
     top: [0.045, 0.085, 0.2], horizon: [0.62, 0.3, 0.17], cloud: [0.3, 0.17, 0.19], cover: 0.45, stars: 0.12,
     sunAt: [35, 3], sun: [1, 0.5, 0.26], sunPower: 1.1, disc: 1.4, ambient: 1,
-    fog: [0.25, 0.19, 0.21], fogDensity: 0.0006, exposure: 0.95, night: 0.7, grade: 'dusk', snowfall: 0,
+    fog: [0.25, 0.19, 0.21], fogDensity: 0.0006, exposure: 0.95, night: 0.7, grade: 'dusk', snowfall: 0, shadowReach: [60, 500],
   },
   day: {
     top: [0.13, 0.29, 0.62], horizon: [0.62, 0.74, 0.88], cloud: [0.86, 0.89, 0.94], cover: 0.42, stars: 0,
     sunAt: [35, 21], sun: [1, 0.92, 0.8], sunPower: 3, disc: 9, ambient: 1.15,
-    fog: [0.6, 0.71, 0.84], fogDensity: 0.0004, exposure: 0.75, night: 0, grade: 'day', snowfall: 0,
+    fog: [0.6, 0.71, 0.84], fogDensity: 0.0004, exposure: 0.75, night: 0, grade: 'day', snowfall: 0, shadowReach: [60, 500],
   },
 } as const satisfies Record<string, Weather>;
 
@@ -77,9 +79,8 @@ export function createLight(name: WeatherName, sky: HighwaySky, uniforms: Highwa
 
   const environment = createEnvironment({
     sky: sky.mesh, lightIntensity: w.ambient, exposure: w.exposure, grade: w.grade, night: w.night,
+    shadows: w.shadowReach ? { reach: w.shadowReach, mapSize: 2048, softness: name === 'dusk' ? 0.35 : 0.15 } : null,
     haze: { haze: 0.0002, mist: 0, scatter: 0.0008 },
-    // Moonlight is too weak for shadows that anyone would see.
-    shadows: w.night < 1 ? { reach: [60, 220], mapSize: 2048, softness: 0.15 } : null,
     precipitation: { kind: w.snowfall > 0 ? 'snow' : 'none', amount: w.snowfall },
   });
   environment.sun.color.setRGB(...w.sun);

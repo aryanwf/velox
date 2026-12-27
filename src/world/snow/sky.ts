@@ -156,9 +156,7 @@ function ridges(rng: Rng): (turn: number, out: number) => number {
     let sharp = 1;
     let period = 16;
     for (const grid of grids) {
-      const u = turn * period + out * 0.7;
       const n = 1 - Math.abs(value(grid, turn * period + 0.35 * Math.sin(out * 5), (out * period) / 7, period) * 2 - 1);
-      void u;
       sum += weight * n * n * sharp;
       sharp = Math.min(1, 0.3 + n * n * 1.2);
       weight *= 0.5;
@@ -181,7 +179,7 @@ function mountainRing(rng: Rng): BufferGeometry {
     const envelope = 0.10 * Math.min(1, out * 5) + 0.95 * Math.exp(-(((out - 0.66) / 0.23) ** 2));
     for (let i = 0; i < AROUND; i++) {
       const turn = i / AROUND;
-      const massif = 0.45 + 0.9 * tall(turn, 0.3) ;
+      const massif = 0.45 + 0.9 * tall(turn, 0.3);
       const y = envelope * massif * (0.35 + 1.05 * height(turn, out * 1.6)) * 1.55;
       const angle = turn * Math.PI * 2;
       position.set([Math.sin(angle) * radius, y, -Math.cos(angle) * radius], at(i, j));

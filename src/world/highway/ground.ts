@@ -1,9 +1,11 @@
+import type { Material } from 'three';
 import { LAYER } from '../../core/stages';
 import type { Track } from '../../core/track';
 import type { GameContext } from '../../core/types';
 import type { HighwayUniforms } from './glsl';
 import { LapStrip, type StripPlan } from './lapStrip';
 import { roadExtension, type RoadTextures } from './road';
+import { levelled, type Junction } from './ramps';
 import { BARRIER, VIEW, type CrossSection } from './section';
 import { vergeHeight, VERGE_OFFSETS } from './terrain';
 import { barrierExtension, vergeExtension } from './verge';
@@ -15,8 +17,15 @@ const OUTLINE: readonly (readonly [number, number])[] = [
   [BARRIER.width / 2, 0], [BARRIER.width / 2 - 0.02, 0.1], [0.17, 0.32], [0.1, BARRIER.height - 0.03], [0.07, BARRIER.height],
 ];
 
+export interface Ground {
+  readonly strips: readonly LapStrip[];
+  /** For ramps, which look the same. */
+  readonly road: Material;
+  readonly verge: Material;
+}
+
 /** Both carriageways, the median with its barriers, and the snow on either side. */
-export function createGround(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, textures: RoadTextures): LapStrip[] {
+export function createGround(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, textures: RoadTextures, list: readonly Junction[]): Ground {
   const { surfaces, scene } = ctx;
   const road = surfaces.standard({ roughness: 1 }, 'none', roadExtension(c, uniforms, textures));
   const verge = surfaces.standard({ roughness: 1 }, 'none', vergeExtension(c, uniforms));
@@ -53,7 +62,7 @@ export function createGround(ctx: GameContext, track: Track, c: CrossSection, un
       const room = Math.max(12, track.room(s, sign) - Math.abs(edge));
       out.a = Math.min(off, room);
       out.x = edge + sign * out.a;
-      out.y = vergeHeight(c.lap, s, sign, out.a);
+      out.y = vergeHeight(c.lap, s, sign, out.a, sign > 0 ? levelled(list, s) : 0);
       out.b = 0;
     },
   });
@@ -84,7 +93,7 @@ export function createGround(ctx: GameContext, track: Track, c: CrossSection, un
     },
   };
 
-  return [
+  const strips = [
     strip(ours, road, LAYER.GROUND),
     strip(theirs, road, LAYER.GROUND),
     strip(side(1), verge, LAYER.GROUND),
@@ -93,4 +102,5 @@ export function createGround(ctx: GameContext, track: Track, c: CrossSection, un
     strip(wall(rightWall, 1), barrier, LAYER.DETAIL_NO_REFLECT),
     strip(wall(leftWall, 0), barrier, LAYER.DETAIL_NO_REFLECT),
   ];
+  return { strips, road, verge };
 }
