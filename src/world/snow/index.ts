@@ -8,6 +8,7 @@ import { SnowField } from './field';
 import { planTrees } from './forest';
 import { createGround, loadGround } from './ground';
 import { createSunUniforms } from './light';
+import { createStopLights, planService } from './stopArea';
 import { createRoadside } from './roadside';
 import { createSky, loadSky, skyLight } from './sky';
 
@@ -88,11 +89,12 @@ export function createWorld(ctx: GameContext): WorldModule {
     createConifers(ctx, conifers, planTrees(ctx, field), { glow: sun.uGlowColor, shadows: { reach: 230, sun: sun.uSunDirection } }),
     createRoadside(ctx, field, sun, roadside),
   ];
+  const lights = createStopLights(ctx, field, hour.night);
   const lake = findLake(ctx);
   const here = trackPoint();
 
   return {
-    parked: [],
+    parked: planService(ctx, field),
     stats: { chunks: 0 },
     environment,
     update(frame) {
@@ -105,6 +107,7 @@ export function createWorld(ctx: GameContext): WorldModule {
       sky.uniforms.uHeading.value = here.heading;
       environment.mirrorY = lake && s > lake.from - 260 && s < lake.to + 6 ? lake.height - here.height : null;
       for (const move of movers) move(s);
+      lights(s);
     },
   };
 }

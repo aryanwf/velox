@@ -1,6 +1,6 @@
 """Tall two-box SUV. Light signature: a ladder of four short bars high on each rear pillar."""
 from common import Vehicle, above, back, back_line, both, move_arches, nose, nose_line, side_line, sides, top_line
-from kit import curve, loft, prism, rect, ribbon, rounded, symmetric
+from kit import curve, prism, rect, ribbon, rounded, symmetric
 
 STATIONS = [-2.4, -2.28, -2.0, -1.6, -1.15, -0.6, 0.0, 0.42, 0.78, 1.12, 1.36, 1.7, 2.05, 2.28, 2.4]
 
@@ -37,10 +37,10 @@ LINES = move_arches(LINES, {1.6: 1.44, -1.6: -1.4})
 def build(spec, lod):
     v = Vehicle(spec, lod)
     low, high = v.bounds
-    s = v.shell(*loft(STATIONS, LINES, rear_shape, front_shape,
+    s = v.body(STATIONS, LINES, rear_shape, front_shape,
                       creases={'shoulder': 0.75, 'belt': [(-2.4, 0.45), (0.8, 0.4), (1.2, 0.6)], 'sill': 0.55, 'floorE': 0.6,
                                'low': [(-1.3, 0.2), (-0.9, 0.62), (0.9, 0.62), (1.3, 0.2)], 'rail': [(-2.4, 0.4), (0.0, 0.4), (0.9, 0.15)]},
-                      ring_creases={0: 0.4}, level=v.level, bounds=(low, (high[0], high[1], 1.90))))
+                      ring_creases={0: 0.4}, bounds=(low, (high[0], high[1], 1.90)))
     # ----- glass house -----
     outer = rounded([(0.98, 1.205), (0.84, 1.33), (0.40, 1.67), (0.0, 1.80), (-0.7, 1.82), (-1.5, 1.79), (-1.98, 1.72), (-2.08, 1.60), (-1.95, 1.285), (-0.6, 1.255)], [0.02, 0.2, 0.3, 0.3, 0.5, 0.5, 0.1, 0.1, 0.05, 0.5], 4)
     s.carve(sides(outer, 0.45), 0.003, 'gloss')

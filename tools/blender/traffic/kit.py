@@ -155,10 +155,12 @@ def rounded(points, radius, seg=4):
         if radii[i] <= 0 or half > 1.55:
             out.append(tuple(p))
             continue
+        # Small corners do not earn many points.
+        steps = min(seg, 1 if radii[i] < 0.015 else 2 if radii[i] < 0.05 else 3 if radii[i] < 0.15 else seg)
         cut = min(radii[i] / math.tan(half), la * 0.49, lb * 0.49)
         p0, p1 = p + a * cut, p + b * cut
-        for k in range(seg + 1):
-            t = k / seg
+        for k in range(steps + 1):
+            t = k / steps
             out.append(tuple((1 - t) ** 2 * p0 + 2 * t * (1 - t) * p + t * t * p1))
     return out
 
@@ -414,6 +416,8 @@ class Shell:
         self.obj = to_object(self.verts, faces, mat, self.corner)
         self.parts = [self.obj]
         self.layers, self.pending = {}, {}
+        # Lighter copy of the same surface, for the inside of the cabin.
+        self.coarse = None
         self.bvh = BVHTree.FromPolygons([Vector(v) for v in self.verts], faces)
 
     def layer(self, depth, mat):
@@ -435,7 +439,7 @@ class Shell:
         boolean(self.obj, to_object(*join(solids), wall), 'DIFFERENCE')
 
     def hollow(self, thickness, box, mat='cabin'):
-        inner = self.layer(thickness, mat)
+        inner = self.coarse.layer(thickness, mat) if self.coarse else self.layer(thickness, mat)
         boolean(inner, to_object(*join([box]), mat), 'INTERSECT')
         boolean(self.obj, inner, 'DIFFERENCE')
 
@@ -472,7 +476,10 @@ class Shell:
 # ---------- small parts ----------
 
 class Parts:
-    """Collects simple hard-surface pieces into one mesh."""
+    """
+    Collects simple hard-surface pieces into one mesh. The callers say how round a piece may be; the limits here keep
+    it from being rounder than anybody can see from the next lane.
+    """
 
     def __init__(self):
         self.verts, self.faces, self.mats = [], [], []
@@ -490,6 +497,9 @@ class Parts:
 
     def box(self, size, at, mat, bevel=0.0, seg=1, rot=None, mirror=False, taper=None):
         """`taper` = (x, y) scale of the top."""
+        if bevel < 0.005 or sorted(size)[1] < 0.05:
+            bevel = 0
+        seg = 2 if seg >= 3 and min(size) > 0.08 else 1
         bm = bmesh.new()
         bmesh.ops.create_cube(bm, size=1)
         for v in bm.verts:
@@ -504,6 +514,8 @@ class Parts:
 
     def lathe(self, profile, at, mat, seg=24, rot=None, mirror=False, start=0.0, sweep=math.tau):
         """`profile` = [(radius, height)], spun around local z."""
+        if abs(sweep - math.tau) < 1e-6:
+            seg = max(5, min(seg, int(8 + 55 * max(q for q, _ in profile))))
         full = abs(sweep - math.tau) < 1e-6
         cols = seg if full else seg + 1
         verts, faces = [], []
@@ -520,6 +532,7 @@ class Parts:
     def tube(self, path, radius, mat, seg=6, mirror=False, caps=True):
         pts = [Vector(p) for p in path]
         verts, faces = [], []
+        seg = min(seg, 4 if radius < 0.012 else 5 if radius < 0.03 else 7)
         up = Vector((0, 0, 1))
         for i, p in enumerate(pts):
             t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
@@ -538,6 +551,7 @@ class Parts:
         self.add(verts, faces, mat, None, mirror)
 
     def ball(self, size, at, mat, seg=12, mirror=False, rot=None):
+        seg = min(seg, 8)
         bm = bmesh.new()
         bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=max(4, seg // 2 + 1), radius=0.5)
         for v in bm.verts:
@@ -650,6 +664,10 @@ def collapse(verts, faces, mat, normals, ratio, weights=None):
     ob.modifiers.clear()
     ob.data = me
     bpy.context.scene.collection.objects.unlink(ob)
+    # Collapsing can throw a corner outside the body.
+    co = np.empty(len(me.vertices) * 3, 'f4')
+    me.vertices.foreach_get('co', co)
+    me.vertices.foreach_set('co', np.clip(co.reshape(-1, 3), verts.min(0), verts.max(0)).ravel())
     return ob
 
 
@@ -657,11 +675,6 @@ def decimate(objects, triangles):
     """One object with about that many triangles, for far away."""
     source = weld(objects)
     ob = collapse(*source, triangles / len(source[1]))
-    # Collapsing can throw a corner far outside the body.
-    co = np.empty(len(ob.data.vertices) * 3, 'f4')
-    ob.data.vertices.foreach_get('co', co)
-    co = np.clip(co.reshape(-1, 3), source[0].min(0), source[0].max(0))
-    ob.data.vertices.foreach_set('co', co.ravel())
     restore_normals(ob.data, *source)
     return ob
 
@@ -706,9 +719,43 @@ def barycentric(p, a, b, c):
     return 1 - v - w, v, w
 
 
-def thin_panels(objects, keep=0.35):
-    """Drops part of the triangles inside smooth areas; seams, material borders and sharp edges stay exact."""
-    source = weld(objects)
+def dissolve(objects, angle=1.5):
+    """
+    Merges triangles that lie in one plane: the subdivision grid on flats, floors and walls of cuts. Not on paint: large
+    panels would be cut into slivers from seam to seam, which drag the dark of the seams across the door.
+    """
+    paint = {MAT['paint'], MAT['police_white']} if 'police_white' in MAT else {MAT['paint']}
+    out = []
+    for ob in objects:
+        if len(ob.data.polygons) == 0:
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        plain = lambda faces: all(f.material_index not in paint for f in faces)
+        verts = [v for v in bm.verts if plain(v.link_faces)]
+        edges = [e for e in bm.edges if plain(e.link_faces)]
+        bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(angle), use_dissolve_boundaries=False, verts=verts, edges=edges, delimit={'MATERIAL', 'SHARP'})
+        bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method='BEAUTY', ngon_method='BEAUTY')
+        bm.to_mesh(ob.data)
+        bm.free()
+        out.append(ob)
+    return out
+
+
+# The seams keep at least this share of their triangles, whatever the budget says.
+SEAM_SHARE = 0.70
+
+
+def triangles(objects):
+    return sum(len(p.vertices) - 2 for ob in objects for p in ob.data.polygons)
+
+
+def fit(objects, budget, name=''):
+    """
+    One object of about `budget` triangles, or more where that would show.
+    """
+    before = triangles(objects)
+    source = weld(dissolve(objects))
     verts, faces, mat, _ = source
     normal = np.cross(verts[faces[:, 1]] - verts[faces[:, 0]], verts[faces[:, 2]] - verts[faces[:, 0]])
     normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
@@ -721,10 +768,28 @@ def thin_panels(objects, keep=0.35):
     hold = (uses != 2) | (mat[a] != mat[b]) | ((normal[a] * normal[b]).sum(1) < 0.94)
     fixed = np.zeros(len(verts), bool)
     fixed[edges[hold].ravel()] = True
-    open_faces = int((~fixed[faces].any(axis=1)).sum())
-    ob = collapse(*source, 1 - (1 - keep) * open_faces / len(faces), ~fixed)
-    print(f'   panels: {len(faces)} -> {len(ob.data.polygons)} tris', flush=True)
+    seams = int(fixed[faces].any(axis=1).sum())
+    # First the insides of smooth areas, but never below half: a roof needs its curve in the silhouette.
+    first = max(budget, seams + (len(faces) - seams) // 2)
+    ob = collapse(*source, first / len(faces), ~fixed)
+    # Then points along the seams, those on straight stretches first because they cost nothing. Lamps and the thin chrome strips stay as they are.
+    left = len(ob.data.polygons)
+    if left > budget:
+        middle = weld([ob])
+        ends = np.unique(np.round(verts[fixed], 4), axis=0)
+        seam = np.isin(rows(middle[0]), rows(ends))
+        lamps = np.isin(middle[2], [i for i, c in enumerate(PALETTE.values()) if c[4] in (TAIL, BRAKE, AMBER, WHITE) or i == MAT['chrome']])
+        seam[middle[1][lamps].ravel()] = False
+        ob = collapse(*middle, max(budget, SEAM_SHARE * left) / len(middle[1]), seam)
+    restore_normals(ob.data, *source)
+    print(f'   {name}: {before} -> {len(faces)} flat areas merged -> {left} smooth areas thinned -> {len(ob.data.polygons)} seams thinned (budget {budget})', flush=True)
     return ob
+
+
+def rows(points):
+    """Points as comparable values, to the tenth of a millimetre."""
+    p = np.ascontiguousarray(np.round(points * 1e4).astype('i8'))
+    return p.view([('', 'i8')] * 3).ravel()
 
 
 def finish(objects, reach=1.1, ground=True, bake=True):
@@ -746,5 +811,5 @@ def finish(objects, reach=1.1, ground=True, bake=True):
     plate = mat == MAT['plate']
     if plate.any():
         low, high = pos[plate].min(0), pos[plate].max(0)
-        glow[plate], _, extra[plate] = ((pos[plate] - low) / (high - low)).T
+        glow[plate], _, extra[plate] = ((pos[plate] - low) / np.maximum(high - low, 1e-6)).T
     return {'pos': pos, 'nor': nor, 'mat': mat, 'ao': ao, 'glow': glow, 'extra': extra, 'index': index}

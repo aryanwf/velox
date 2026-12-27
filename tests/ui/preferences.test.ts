@@ -16,4 +16,15 @@ describe('parsePreferences', () => {
     const p = parsePreferences({ quality: 'best', cameraShake: 9, keys: { left: [], right: 'KeyD' }, pad: { boost: -1 } });
     expect(p).toEqual(defaultPreferences());
   });
+
+  it('does not give a standard key to an action when the player uses it for another', () => {
+    const p = defaultPreferences();
+    // The camera had no function yet when C was given to the gears.
+    p.keys.shiftUp = ['KeyC'];
+    p.keys.camera = [];
+    const loaded = parsePreferences(JSON.parse(JSON.stringify(p)));
+    expect(loaded.keys.shiftUp).toEqual(['KeyC']);
+    expect(loaded.keys.camera).toEqual([]);
+    expect(loaded.keys.lookBack).toEqual(['KeyV']);
+  });
 });
