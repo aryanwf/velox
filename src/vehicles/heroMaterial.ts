@@ -1,4 +1,4 @@
-import { Color, DoubleSide, Matrix4, Vector4, type IUniform, type MeshStandardMaterial, type Texture } from 'three';
+import { Color, DoubleSide, Matrix4, Vector3, Vector4, type IUniform, type MeshStandardMaterial, type Texture } from 'three';
 import type { GameContext, SurfaceExtension } from '../core/types';
 import { LIVERIES, type PaintFinish, type VehicleConfig } from '../core/vehicleConfig';
 
@@ -61,6 +61,8 @@ export function paintZones(config: VehicleConfig, set: (zone: number, color: Col
   });
 }
 
+const H7_TAIL = new Vector3(0.85, 0.79, 2.27);
+
 export interface HeroUniforms {
   readonly uZoneColor: IUniform<Color[]>;
   readonly uZoneSurface: IUniform<Vector4[]>;
@@ -73,6 +75,8 @@ export interface HeroUniforms {
   /** 0 clean .. 1 caked with snow. */
   readonly uSnow: IUniform<number>;
   readonly uStudio: IUniform<number>;
+  /** Half width, height and place along the car of its light bar, for the glow on the panels around it. */
+  readonly uTail: IUniform<Vector3>;
   /** World to car, so that turning wheels are lit and dirtied by where they are on the car. */
   readonly uCarInverse: IUniform<Matrix4>;
   readonly uLivery: IUniform<number>;
@@ -207,6 +211,7 @@ uniform float uZoneLight[6];
 uniform float uBrakeHeat;
 uniform float uSnow;
 uniform float uStudio;
+uniform vec3 uTail;
 uniform float uWear;
 uniform float uDamage;
 uniform float uLivery;
@@ -314,7 +319,7 @@ carSurface.x = mix(carSurface.x, 0.85, dirt * 0.8);
 carSurface.z *= 1.0 - dirt;
 // Snow thrown up by the wheels: tail, sills and arches first, then whatever faces up.
 if (uSnow > 0.0 && zone != ${ZONES.indexOf('interior')} && zone != ${ZONES.indexOf('leather')} && zone != ${ZONES.indexOf('screen')}) {
-  float thrown = smoothstep(0.95, 0.25, vPlace.y) * (0.45 + 0.55 * smoothstep(-0.6, 2.0, vPlace.z)) + 0.55 * smoothstep(1.9, 2.25, vPlace.z);
+  float thrown = smoothstep(0.95, 0.25, vPlace.y) * (0.45 + 0.55 * smoothstep(-0.6, 2.0, vPlace.z)) + 0.55 * smoothstep(uTail.z - 0.37, uTail.z - 0.02, vPlace.z);
   float settled = smoothstep(0.55, 0.95, vCarNormal.y) * 0.5;
   float cake = max(thrown, settled) + 0.45 * (big - 0.5) + 0.35 * (fine - 0.5) + 0.35 * seam;
   float snow = smoothstep(1.0 - uSnow * 0.95, 1.12 - uSnow * 0.95, cake) * smoothstep(0.0, 0.08, uSnow);
@@ -385,13 +390,13 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   float key = pow(clamp(dot(worldNormal, vec3(0.10, 0.93, 0.35)) * 0.72 + 0.28, 0.0, 1.0), 1.7) * smoothstep(-0.35, 0.92, vPlace.y);
   if (uStudio > 0.5) reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * roomLight(vPlace, worldNormal) * mix(ao, 1.0, 0.15);
   // Spill of the car's own lights on the panels around them.
-  vec2 toBar = vec2(max(abs(vPlace.x) - 0.85, 0.0), length(vec2(vPlace.y - 0.79, vPlace.z - 2.27)));
+  vec2 toBar = vec2(max(abs(vPlace.x) - uTail.x, 0.0), length(vec2(vPlace.y - uTail.y, vPlace.z - uTail.z)));
   reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[8] * uZoneLight[0] * 0.055 * exp(-dot(toBar, toBar) * 90.0);
   // What the wet road throws back up: without it tyres and valance are a black hole behind the lamps.
   vec3 bounce = vec3(0.95, 0.80, 0.58) * (0.10 + 0.06 * uWetness) * (0.65 - 0.35 * worldNormal.y) * smoothstep(0.75, 0.05, vPlace.y);
-  vec3 toLamp = vec3(clamp(vPlace.x, -0.8, 0.8), 0.76, 2.36) - vPlace;
+  vec3 toLamp = vec3(clamp(vPlace.x, 0.05 - uTail.x, uTail.x - 0.05), uTail.y - 0.03, uTail.z + 0.09) - vPlace;
   float lampAt = dot(toLamp, toLamp) + 0.06;
-  bounce += uZoneColor[8] * uZoneLight[0] * 0.022 * max(dot(worldNormal, toLamp) / sqrt(lampAt) + 0.35, 0.0) / lampAt * smoothstep(0.6, 1.4, vPlace.z);
+  bounce += uZoneColor[8] * uZoneLight[0] * 0.022 * max(dot(worldNormal, toLamp) / sqrt(lampAt) + 0.35, 0.0) / lampAt * smoothstep(uTail.z - 1.67, uTail.z - 0.87, vPlace.z);
   reflectedLight.directDiffuse += diffuseColor.rgb * bounce * mix(0.4, 1.0, ao) * uNight * (1.0 - uStudio);
   // Underglow, if the owner fitted any.
   reflectedLight.directDiffuse += diffuseColor.rgb * uZoneColor[10] * 1.2 * smoothstep(0.45, 0.05, vPlace.y) * (0.6 - 0.4 * worldNormal.y);
@@ -460,6 +465,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
     uBrakeHeat: { value: 0 },
     uSnow: { value: 0 },
     uStudio: { value: 0 },
+    uTail: { value: H7_TAIL.clone() },
     uCarInverse: { value: new Matrix4() },
     uLivery: { value: 0 },
     uDecals: { value: decals },
@@ -569,7 +575,7 @@ export interface RivalMaterials {
 }
 
 export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Texture, tiles: readonly [columns: number, rows: number]): RivalMaterials {
-  const uniforms = { uFleet: { value: fleet }, uDecals: { value: atlas }, uStudio: { value: 0 } };
+  const uniforms = { uFleet: { value: fleet }, uDecals: { value: atlas }, uStudio: { value: 0 }, uTail: { value: H7_TAIL } };
   const paint = (decal: boolean): SurfaceExtension => ({
     key: decal ? 'rival-decal' : 'rival-body',
     patch(shader) {

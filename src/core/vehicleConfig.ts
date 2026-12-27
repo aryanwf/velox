@@ -126,7 +126,7 @@ export function defaultVehicleConfig(model: VehicleModelId = 'h7'): VehicleConfi
       spoiler: 'stock',
       rearBumper: 'stock',
       rims: 'stock',
-      tyres: 'stock',
+      tyres: model === 'hatch' ? 'rally' : 'stock',
     },
   };
 }
