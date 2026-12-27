@@ -23,5 +23,4 @@ IF IT DOES NOT START
   - The picture stays black or the game is very slow: turn on hardware acceleration in the browser's settings.
   - The small window tells you when another program is in the way.
 
-All cars, people, places and brands in the game are invented.
 Licences of the parts made by others are in the folder "licences".

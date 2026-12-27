@@ -302,6 +302,8 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         session.rewind = null;
         return false;
       }
+      // Whatever went wrong has been taken back, and the clock with it.
+      if (before && running) troubled = -Infinity;
       if (sim.player.damageFlash > 0.3 || Math.abs(sim.player.yaw) > 1.5) troubled = sim.time;
       session.rewind = { left: allowed === null ? null : allowed - rewinds, suggested: running && sim.time - troubled < 2.5 && rewind.available > 2, active: !running };
       return !running;

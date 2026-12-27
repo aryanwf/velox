@@ -92,7 +92,7 @@ describe('Balance', () => {
     expect(first(cheapest, career(12, 8))).toBeLessThanOrEqual(4);
   });
 
-  it('opens a race on every map after three events, Whitepine first, and everything after a dozen', () => {
+  it('opens a race on every map after three events, the snow rally first, and everything after a dozen', () => {
     const open = (events: number) => EVENTS.filter((e) => e.reputation <= (events === 0 ? 0 : after[events - 1]!.reputation));
     expect(open(2).some((e) => e.id === 'whitepine-rally')).toBe(true);
     for (const map of ['city', 'snow', 'highway']) expect(open(3).some((e) => e.modeId === 'race' && loadTrack(e.trackId).map === map), map).toBe(true);
@@ -200,10 +200,10 @@ describe('Cars', () => {
     expect(again.current()).toEqual(garage.current());
     actions.selectCar('h7');
     expect(garage.current().spec).toEqual(fit(H7, {}).spec);
-    expect(view.config).toMatchObject({ model: 'h7', number: '07' });
+    expect(view.config).toMatchObject({ model: 'h7', number: '31' });
   });
 
-  it('drops times from before the finish at Whitepine moved, and no others', () => {
+  it('drops times from before the finish of the snow stage moved, and no others', () => {
     const bests = { 'whitepine-stage': 200, 'whitepine-rally': 210, 'lantern-cup': 230 };
     expect(parseSave({ version: 4, bests }).bests).toEqual({ 'lantern-cup': 230 });
     expect(parseSave({ version: 5, bests }).bests).toEqual(bests);
@@ -217,6 +217,27 @@ describe('Cars', () => {
     expect(parseSave({ model: 'hatch' }).model).toBe('h7');
   });
 
+  it('gives every car something it is good at for its price', () => {
+    const stock = fit(H7, {});
+    const of = Object.fromEntries(CARS.map(({ model, spec }) => [model, measure(fit(spec, {}), stock)])) as Record<string, ReturnType<typeof measure>>;
+    // The coupe is faster in a straight line than the other cars of its class.
+    for (const other of ['hatch', 'rally']) expect(of['muscle']!.topSpeed).toBeGreaterThan(of[other]!.topSpeed + 5);
+    // The GT is worth more than the car everybody starts with, and the hypercar a lot more than that.
+    expect(of['gt']!.rating).toBeGreaterThan(of['h7']!.rating + 50);
+    expect(of['gt']!.topSpeed).toBeGreaterThan(of['h7']!.topSpeed);
+    expect(of['rally']!.rating).toBeGreaterThan(of['hatch']!.rating + 80);
+    const track = loadTrack('whitepine');
+    const snow = Object.fromEntries(CARS.filter((c) => ['h7', 'hatch', 'rally', 'gt'].includes(c.model)).map(({ model, spec }) => {
+      const sim = new Simulation(1, new EventBus(), new TrackSurface(track, () => 0));
+      sim.fit(fit(spec, {}));
+      sim.reset(1, { s: 20, speed: 0, traffic: 0 });
+      sim.mode = 'playing';
+      while (sim.player.s < 900 && sim.time < 120) sim.step(SIM_DT, neutral(), true);
+      return [model, sim.time];
+    })) as Record<string, number>;
+    expect(snow['rally']!).toBeLessThan(snow['hatch']!);
+    for (const other of ['h7', 'gt']) expect(snow['hatch']!).toBeLessThan(snow[other]!);
+  }, 120_000);
   it('makes the hatch slower on asphalt and faster on snow', () => {
     const stock = fit(H7, {});
     const [h7, hatch] = [measure(stock, stock), measure(fit(HATCH, {}), stock)];

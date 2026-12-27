@@ -146,6 +146,9 @@ export class Pipeline {
     this.mirrorTarget.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
     this.volumetrics.setSize(width, height, this.mirrorTarget.width, this.mirrorTarget.height);
     this.bloom.setSize(width, height);
+    // three.js leaves the old size in the depth texture. The road reads the mirror's before the mirror is drawn again, which
+    // would allocate it too small or too large for good, and the street would lose its reflections.
+    for (const { depthTexture, width: w, height: h } of [this.sceneTarget, this.mirrorTarget]) Object.assign(depthTexture!.image, { width: w, height: h });
   }
 
   /** Compiles the materials as they are bound now, for the target the scene is drawn into. */

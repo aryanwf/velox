@@ -18,7 +18,7 @@ import { createTunePanel } from './tunePanel';
 export function createGame(ctx: GameContext): GameModule {
   const { params, bus, stage } = ctx;
   const road = new TrackSurface(ctx.track, (x, s) => ctx.wetness.puddleAt(x, s));
-  /** Read once per run, so that nothing changes the grip on the way. The first two stages of the reel have no rain yet. */
+  /** Read once per run, so that nothing changes the grip on the way. The first two stages have no rain yet. */
   const setRoad = () => (road.condition = roadCondition(ctx.track.map, stage.current >= 3 ? ctx.settings.weather : 'clear'));
   setRoad();
   const sim = new Simulation(params.seed, bus, road, params.start);
