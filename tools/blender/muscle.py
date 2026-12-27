@@ -314,9 +314,9 @@ def build_tail(part):
         for dx in (-.278, .278):
             box(f"frameend{side}{dx}", (.006, .158, .026), (x + dx * math.cos(turn), .782, z - dx * math.sin(turn)), CHROME, rot=(0, turn, 0), edge=.002, segments=1)
         box(f"reverse{side}", (.110, .040, .014), (side * .66, .500, tail_z(.66) + .012), "reverse", part, rot=(0, side * .10, 0), edge=.008)
-    # Filler cap between the lamps.
-    lathe("cap", [(.078, -.03), (.078, .010), (.070, .018), (.058, .018), (.054, .012), (.030, .013), (.026, .020), (0, .022)], (0, .782, tail_z(0) - .024), CHROME, axis="z", segments=48)
-    lathe("capinlay", [(.054, .0125), (.030, .0135)], (0, .782, tail_z(0) - .024), "accent", axis="z", segments=48)
+    # A plain dark panel with three fine ribs between the lamps.
+    for k in range(3):
+        strip(f"midrib{k}", [(x, .752 + k * .030, tail_z(x) - .034) for x in (-.19, 0, .19)], (0, 1, 0), .004, CHROME, depth=.008, depth_dir=(0, 0, 1))
     wrapped_bar("rearbumper", ((0, 2.420), (.40, 2.416), (.68, 2.396), (.84, 2.360), (.918, 2.295), (.950, 2.18), (.960, 2.00)), .590, BUMPER, CHROME, part)
     for side in (-1, 1):
         box(f"rearguard{side}", (.050, .150, .050), (side * .40, .590, 2.410), "rubber", part, edge=.016, segments=3)
