@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { gamepads, hearKeys, holdBack } from '../../src/benchmark/input';
+import { gamepads, hearEscape, hearKeys, holdBack } from '../../src/benchmark/input';
 import { padPresses } from '../../src/benchmark/screen';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -35,6 +35,21 @@ describe('the player\'s hands during the benchmark', () => {
     expect(game).not.toHaveBeenCalled();
     expect(clicks).toHaveBeenCalledTimes(1);
     expect(own).toHaveBeenCalledTimes(4);
+    expect(leave).not.toHaveBeenCalled();
+    events.dispatchEvent(key('keydown', 'Escape'));
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes what the benchmark has open with Esc before it leaves, and not both with one held key', () => {
+    const { events, leave } = page();
+    let open = true;
+    hearEscape(() => {
+      const had = open;
+      open = false;
+      return had;
+    });
+    events.dispatchEvent(key('keydown', 'Escape'));
+    events.dispatchEvent(Object.assign(key('keydown', 'Escape'), { repeat: true }));
     expect(leave).not.toHaveBeenCalled();
     events.dispatchEvent(key('keydown', 'Escape'));
     expect(leave).toHaveBeenCalledTimes(1);

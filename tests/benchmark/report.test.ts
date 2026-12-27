@@ -63,6 +63,11 @@ describe('the text a player copies', () => {
     expect(reportText(machine, readOptions('?benchmark&quality=ultra'), [])).not.toContain('NOT A STANDARD RUN');
   });
 
+  it('says which options on trial were on', () => {
+    expect(text).not.toContain('on trial');
+    expect(reportText(machine, readOptions('?benchmark&trial=msaa2,probe2'), [scene('city')])).toContain('Options on trial were on, from the address: msaa2, probe2. This is not the game as it is.');
+  });
+
   it('keeps the passes that cost something, biggest first', () => {
     expect(biggest({ a: 1, b: 3, c: 0.001, d: 2 }, 2)).toEqual([['b', 3], ['d', 2]]);
     expect(biggest({ c: 0.001 })).toEqual([]);

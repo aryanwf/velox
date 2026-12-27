@@ -4,6 +4,7 @@
  */
 import { defaultPreferences, savePreferences } from '../core/preferences';
 import { holdBack } from './input';
+import { dropPictures } from './pictures';
 import { dropCarry, readOptions, sceneAddress, SCENES, takeCarry, type Carry, type Options } from './plan';
 import { memoryStorage, replaceLocalStorage } from './storage';
 
@@ -21,7 +22,7 @@ export let page: BenchmarkPage | null = null;
 /** Back to the normal game, with the player's own saved game. */
 export function leave(): void {
   dropCarry(() => sessionStorage);
-  location.replace(location.pathname);
+  void dropPictures().then(() => location.replace(location.pathname));
 }
 
 export function setUp(): void {
@@ -36,6 +37,8 @@ export function setUp(): void {
   localStorage.setItem('nsr-save', JSON.stringify({ reputation: 1000 }));
   const options = readOptions(location.search);
   const carry = takeCarry(() => sessionStorage, options, VERSION, Date.now());
+  // A new run: the pictures of the one before go.
+  if (carry.results.length === 0) void dropPictures();
   history.replaceState(null, '', sceneAddress(location.pathname, options, SCENES[carry.results.length]!));
   page = { options, carry };
   // From the loading screen to the result.

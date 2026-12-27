@@ -23,6 +23,7 @@ import { Rng } from '../core/rng';
 import { PATH_SAMPLES } from '../core/space';
 import type { Stage } from '../core/stages';
 import type { SurfaceKind, SurfaceSample } from '../core/track';
+import type { Trials } from '../core/trials';
 import type { FrameInfo, GameContext, RenderModule, SharedUniforms } from '../core/types';
 import type { WetnessField } from '../core/wetness';
 import { withAllShown } from './allShown';
@@ -35,7 +36,7 @@ import { MapShadows } from './mapShadows';
 import { Particles } from './particles';
 import { timed } from './passTimes';
 import { Pipeline } from './pipeline';
-import { BASE_SCALE, FULL_PIXELS, QUALITY_PRESETS } from './quality';
+import { BASE_SCALE, FULL_PIXELS, QUALITY_PRESETS, TRIAL_SCALE } from './quality';
 import { createRain } from './rain';
 import { createSky, type CitySky } from './sky';
 import { createSnowfall } from './snowfall';
@@ -158,13 +159,21 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   let warm = false;
   /** Something may be needed that is not on the graphics card yet. */
   let cold = true;
+  let trials: Trials = new Set();
+
+  function useTrials(): void {
+    pipeline?.setTrials(trials);
+    probe?.setTrials(trials);
+  }
 
   /** Sizes everything but the canvas. */
   function sizeTargets(): void {
     const canvasSize = renderer.getDrawingBufferSize(new Vector2());
     // Drawing larger than the canvas is only worth it on a small one.
     const spare = Math.max(1, Math.sqrt(FULL_PIXELS[quality.name] / (canvasSize.x * canvasSize.y)));
-    const scale = Math.min(BASE_SCALE[quality.name], spare) * (ctx?.settings.dynamicResolution === false ? 1 : governor.scale);
+    const governed = ctx?.settings.dynamicResolution === false ? 1 : governor.scale;
+    // The two ways of lowering the resolution do not stack.
+    const scale = Math.min(BASE_SCALE[quality.name], spare) * (trials.has('scale75') ? Math.min(TRIAL_SCALE, governed) : governed);
     const size = uniforms.uResolution.value;
     size.set(Math.max(1, Math.round(canvasSize.x * scale)), Math.max(1, Math.round(canvasSize.y * scale)));
     pipeline?.resize(size.x, size.y, canvasSize.x, canvasSize.y);
@@ -312,6 +321,13 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       tracks = new TyreTracks(ctx, ground);
       moveSnow = createSnowfall(ctx, particles, road);
       sky = createSky(ctx);
+      useTrials();
+    },
+
+    setTrials(next) {
+      trials = next;
+      useTrials();
+      if (pipeline) sizeTargets();
     },
 
     prepareShaders() {

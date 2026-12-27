@@ -1,5 +1,6 @@
 /** What the benchmark drives, what its address may say, and what it carries over the reload between two maps. */
 import type { QualityName } from '../core/config';
+import { parseTrials, type TrialName } from '../core/trials';
 import type { SceneResult, Machine } from './report';
 
 export interface Scene {
@@ -29,15 +30,26 @@ export interface Options {
   /** Simulated seconds that are driven before measuring, and that are measured. */
   readonly warmup: number;
   readonly seconds: number;
+  /** `?benchmark=compare`: the options on trial against the game as it is, see comparison.ts. */
+  readonly compare: boolean;
+  /** Seconds of each block of a comparison that are drawn and not measured, after `warmup` seconds that are only simulated. */
+  readonly settle: number;
+  /** Options on trial that the address has on for a normal run. A comparison chooses its own. */
+  readonly trials: readonly TrialName[];
 }
 
-const STANDARD: Options = { quality: 'high', width: 1920, height: 1080, warmup: 6, seconds: 20 };
+const STANDARD: Options = { quality: 'high', width: 1920, height: 1080, warmup: 6, seconds: 20, compare: false, settle: 0, trials: [] };
+const COMPARISON: Options = { ...STANDARD, warmup: 9, seconds: 6, compare: true, settle: 1 };
+
+const standardFor = (compare: boolean): Options => (compare ? COMPARISON : STANDARD);
 
 /** Whether results can be compared with those of other runs. The quality may differ: it is part of every result. */
-export const isStandard = ({ width, height, warmup, seconds }: Options): boolean =>
-  width === STANDARD.width && height === STANDARD.height && warmup === STANDARD.warmup && seconds === STANDARD.seconds;
+export const isStandard = ({ compare, width, height, warmup, seconds, settle }: Options): boolean => {
+  const standard = standardFor(compare);
+  return width === standard.width && height === standard.height && warmup === standard.warmup && seconds === standard.seconds && settle === standard.settle;
+};
 
-/** `size`, `seconds` and `warmup` are for testing the benchmark itself. */
+/** `size`, `seconds`, `warmup` and `settle` are for testing the benchmark itself. */
 export function readOptions(search: string): Options {
   const query = new URLSearchParams(search);
   const number = (key: string, least: number, most: number, fallback: number) => {
@@ -47,22 +59,30 @@ export function readOptions(search: string): Options {
   };
   const size = /^(\d+)x(\d+)$/.exec(query.get('size') ?? '');
   const within = (value: string, least: number, most: number) => Math.min(most, Math.max(least, Number(value)));
+  const compare = query.get('benchmark') === 'compare';
+  const standard = standardFor(compare);
   return {
-    quality: (['low', 'medium', 'high', 'ultra'] as const).find((name) => name === query.get('quality')) ?? STANDARD.quality,
-    width: size ? within(size[1]!, 64, 3840) : STANDARD.width,
-    height: size ? within(size[2]!, 36, 2160) : STANDARD.height,
-    warmup: number('warmup', 0, 60, STANDARD.warmup),
-    seconds: number('seconds', 0.1, 600, STANDARD.seconds),
+    quality: (['low', 'medium', 'high', 'ultra'] as const).find((name) => name === query.get('quality')) ?? standard.quality,
+    width: size ? within(size[1]!, 64, 3840) : standard.width,
+    height: size ? within(size[2]!, 36, 2160) : standard.height,
+    warmup: number('warmup', 0, 60, standard.warmup),
+    seconds: number('seconds', 0.1, 600, standard.seconds),
+    compare,
+    settle: compare ? number('settle', 0, 10, standard.settle) : 0,
+    trials: compare ? [] : [...parseTrials(search)],
   };
 }
 
 /** The part of the address that asks for a run with these options. */
 function optionsQuery(options: Options): string {
-  const parts = ['benchmark'];
-  if (options.quality !== STANDARD.quality) parts.push(`quality=${options.quality}`);
-  if (options.width !== STANDARD.width || options.height !== STANDARD.height) parts.push(`size=${options.width}x${options.height}`);
-  if (options.seconds !== STANDARD.seconds) parts.push(`seconds=${options.seconds}`);
-  if (options.warmup !== STANDARD.warmup) parts.push(`warmup=${options.warmup}`);
+  const standard = standardFor(options.compare);
+  const parts = [options.compare ? 'benchmark=compare' : 'benchmark'];
+  if (options.quality !== standard.quality) parts.push(`quality=${options.quality}`);
+  if (options.width !== standard.width || options.height !== standard.height) parts.push(`size=${options.width}x${options.height}`);
+  if (options.seconds !== standard.seconds) parts.push(`seconds=${options.seconds}`);
+  if (options.warmup !== standard.warmup) parts.push(`warmup=${options.warmup}`);
+  if (options.settle !== standard.settle) parts.push(`settle=${options.settle}`);
+  if (options.trials.length > 0) parts.push(`trial=${options.trials.join(',')}`);
   return parts.join('&');
 }
 

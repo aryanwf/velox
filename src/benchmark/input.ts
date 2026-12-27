@@ -11,6 +11,13 @@ const HELD_BACK = [
 let keys: ((e: KeyboardEvent) => void) | null = null;
 let read: () => readonly (Gamepad | null)[] = () => [];
 
+let back: (() => boolean) | null = null;
+
+/** Offers Esc to the screen of the benchmark first; it says whether it had something of its own to close. */
+export function hearEscape(close: () => boolean): void {
+  back = close;
+}
+
 /** For the screen of the benchmark itself: every key but Esc. */
 export function hearKeys(listener: (e: KeyboardEvent) => void): void {
   keys = listener;
@@ -24,8 +31,9 @@ export function holdBack(leave: () => void): void {
   for (const type of HELD_BACK) window.addEventListener(type, (e) => e.stopImmediatePropagation(), { capture: true, passive: true });
   window.addEventListener('keydown', (e) => {
     e.stopImmediatePropagation();
-    if (e.code === 'Escape') leave();
-    else keys?.(e);
+    if (e.code !== 'Escape') keys?.(e);
+    // A held key must not close something and then leave as well.
+    else if (!e.repeat && !back?.()) leave();
   }, true);
   if (typeof navigator.getGamepads === 'function') {
     read = navigator.getGamepads.bind(navigator);
