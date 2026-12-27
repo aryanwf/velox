@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { MAP_OFFERS } from '../../src/core/maps';
 import type { EventInfo, ModeInfo, UiView } from '../../src/core/ui';
-import { mapsOf, offersOn, routesOf } from '../../src/ui/routes';
+import { mapsOf, offersOn, pick, routesOf } from '../../src/ui/routes';
 
 const mode = (id: string): ModeInfo => ({ id, name: id, summary: '', best: null });
 const view = (events?: readonly EventInfo[]): UiView => ({
@@ -29,4 +29,11 @@ test('events come first, and modes fill in what they do not cover', () => {
   const elsewhere = { ...event, id: 'other', trackId: 'other' };
   const offers = offersOn(track, view([event, elsewhere]));
   expect(offers.map((o) => o.event?.id ?? o.mode?.id)).toEqual(['opener', 'free']);
+});
+
+test('a condition is kept where the map offers it, and is the standard one elsewhere', () => {
+  const city = [{ id: 'rain', name: 'Rain' }, { id: 'clear', name: 'Clear' }];
+  expect(pick(city, 'clear', 'rain')).toBe('clear');
+  expect(pick(city, 'cloudyNight', null)).toBe('rain');
+  expect(pick([], 'clear')).toBe(null);
 });
