@@ -4,7 +4,7 @@ import type { GameContext, SimState } from '../core/types';
 import type { SessionView, TyreView } from '../core/ui';
 import { Digits, Flag, h, Reading, Ticks } from './dom';
 import { clock, delta, lapTime, longDistance, speedUnit, speedValue, thousands } from './format';
-import { keyLabel, padLabel } from './labels';
+import { keyLabel, padLabel, VIEW_NAMES } from './labels';
 import { TrackMap } from './trackMap';
 import './hud.css';
 
@@ -106,10 +106,12 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   const distance = new Reading((hundreds) => longDistance(hundreds * 100, preferences.units));
   const goal = new Reading((metres) => (metres > 0 ? ` of ${longDistance(metres, preferences.units)}` : ''));
   const distanceRow = h('div', { class: 'distance' }, distance.node, goal.node);
+  const camera = new Reading((hundreds) => longDistance(hundreds * 100, preferences.units));
+  const cameraRow = h('div', { class: 'distance' }, 'Next camera ', h('b', {}, camera.node));
   const combo = new Reading((n) => (n > 0 ? `x${n}` : ''));
   const comboLeft = new Ticks(12);
   const comboRow = h('div', { class: 'combo' }, comboLeft.el, h('span', { class: 'times' }, combo.node));
-  const scoreBlock = h('div', { class: 'hud-score' }, pointsRow, bestRow, lastRow, distanceRow, comboRow);
+  const scoreBlock = h('div', { class: 'hud-score' }, pointsRow, bestRow, lastRow, distanceRow, cameraRow, comboRow);
   const noCombo = new Flag(comboRow, 'data-off');
 
   /* Lower right: police, map, tyres, damage */
@@ -142,7 +144,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   const hidden = {
     tach: hide(tach), gear: hide(gearBox), lamps: hide(lampRow),
     place: hide(placeBlock), placeRow: hide(placeRow), lapRow: hide(lapRow), ahead: hide(aheadRow), behind: hide(behindRow),
-    clock: hide(clockBlock), split: hide(split), ghost: hide(ghostRow), distance: hide(distanceRow),
+    clock: hide(clockBlock), split: hide(split), ghost: hide(ghostRow), distance: hide(distanceRow), camera: hide(cameraRow),
     score: hide(pointsRow), combo: hide(comboRow), best: hide(bestRow), last: hide(lastRow),
     map: hide(mapBox), tyres: hide(tyreRow), damage: hide(damageRow), heat: hide(heatRow), state: hide(stateBlock),
     big: hide(big), prompt: hide(prompt), bust: hide(bustRow),
@@ -154,9 +156,13 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   let lapSeen = 0;
   let splitSeen = -1;
   let splitUntil = 0;
+  /** Where the next speed camera stands, and how many are behind the player. */
+  let cameraAt = 0;
+  let camerasPassed = 0;
   let bigText = '';
   let goUntil = 0;
   let shownPrompt = '';
+  let viewSeen = preferences.cameraView;
 
   const setBig = (text: string) => {
     if (text === bigText) return;
@@ -185,6 +191,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     speed.forget();
     distance.forget();
     goal.forget();
+    camera.forget();
     shownPrompt = '';
   };
   relabel();
@@ -295,8 +302,14 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
 
     // Laps say how far it is; without them the distance does.
     const far = session?.lap ? null : session?.distance;
-    hidden.distance.set(!far);
-    if (far) {
+    const toCamera = session?.modeId === 'trap' && far?.of != null ? far.of : 0;
+    hidden.camera.set(toCamera === 0);
+    if (toCamera < cameraAt) camerasPassed = 0;
+    else if (toCamera > cameraAt && cameraAt > 0) announce(`Camera ${++camerasPassed}`, `${speedValue(sim.player.speed, preferences.units)} ${speedUnit(preferences.units)}`);
+    cameraAt = toCamera;
+    if (toCamera > 0) camera.set(Math.max(0, Math.ceil((toCamera - far!.now) / 100)));
+    hidden.distance.set(!far || toCamera > 0);
+    if (far && toCamera === 0) {
       distance.set(Math.floor(far.now / 100));
       goal.set(far.of ?? 0);
     }
@@ -356,6 +369,10 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     update(sim, session, visible, onPad) {
       away.set(!visible);
       shown = visible;
+      if (preferences.cameraView !== viewSeen) {
+        viewSeen = preferences.cameraView;
+        if (visible && mode === 'full') announce(VIEW_NAMES[viewSeen]);
+      }
       if (!visible) return;
       speed.set(speedValue(sim.player.speed, preferences.units));
       if (mode !== 'full') return;
