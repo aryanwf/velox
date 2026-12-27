@@ -290,6 +290,10 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       boxes.parked = vehicles;
     },
 
+    setPlayerModel(model) {
+      boxes.playerModel = model;
+    },
+
     resize(width, height) {
       const enough = Math.max(1, Math.sqrt(FULL_PIXELS[quality.name] / (width * height)));
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, enough));
@@ -345,7 +349,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       const split = stage.wiping ? Math.round(stage.line * width) : width;
       if (stage.current >= 3) {
         applyStage(stage.current);
-        tracks?.update(frame);
+        tracks?.update(frame, boxes.playerSpec);
         probe?.update(frame);
       }
       if (split > 0) {

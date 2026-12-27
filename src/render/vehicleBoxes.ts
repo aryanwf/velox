@@ -1,7 +1,8 @@
 import { Vector4, type Vector3 } from 'three';
 import { SIM_DT } from '../core/config';
 import { lerpState, type FrameInfo, type ParkedVehicle, type VehicleSpec, type VehicleState } from '../core/types';
-import { HERO_SPEC, PLAYER_SPECS, TRAFFIC_SPECS } from '../core/vehicleSpecs';
+import type { VehicleModelId } from '../core/vehicleConfig';
+import { PLAYER_SPECS, TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import type { RoadSpace } from '../core/space';
 
 /** The player, and the vehicles nearest the camera. */
@@ -28,6 +29,8 @@ export class VehicleBoxes {
   count = 0;
   /** Set once; its contents change as the street is refilled. */
   parked: readonly ParkedVehicle[] = [];
+  /** Set once. It is asked every frame, because the garage can change the car at any time. */
+  playerModel: () => VehicleModelId = () => 'h7';
   /** Who drives in each place: the player always in the first. Null for parked vehicles and empty places. */
   readonly states: (VehicleState | null)[] = Array.from({ length: MAX_VEHICLES }, () => null);
   /** x, z, sine and cosine of the yaw. */
@@ -40,6 +43,10 @@ export class VehicleBoxes {
   readonly wheels = Array.from({ length: MAX_VEHICLES }, () => new Vector4());
   /** A vehicle keeps its place while it is near enough, so that what depends on the place, such as the spray, does not jump. */
   private readonly keys: (object | null)[] = Array.from({ length: MAX_VEHICLES }, () => null);
+
+  get playerSpec(): VehicleSpec {
+    return PLAYER_SPECS[this.playerModel()];
+  }
 
   update(frame: FrameInfo, space: RoadSpace, camera: Vector3): void {
     const { player, traffic, rivals } = frame.sim;
@@ -59,7 +66,7 @@ export class VehicleBoxes {
     const chosen = [...moving.sort(nearest), ...standing.sort(nearest)].slice(0, MAX_VEHICLES - 1);
 
     const { keys } = this;
-    this.put(0, { key: player, state: player, parked: null, spec: HERO_SPEC, distance: 0 }, frame.alpha, space);
+    this.put(0, { key: player, state: player, parked: null, spec: this.playerSpec, distance: 0 }, frame.alpha, space);
     for (let slot = 1; slot < MAX_VEHICLES; slot++) if (keys[slot] && !chosen.some(({ key }) => key === keys[slot])) this.clear(slot);
     this.count = 1;
     for (const one of chosen) {
