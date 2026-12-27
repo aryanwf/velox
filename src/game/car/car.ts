@@ -119,6 +119,17 @@ export class Car implements Body {
     this.report();
   }
 
+  /** Share of full throttle that the driven tyres can put down now, beside what they need for the corner. */
+  private launch(): number {
+    const { spec, tyres, drivetrain } = this;
+    const push = drivetrain.torque(drivetrain.rpm) * Math.abs(drivetrain.ratio);
+    if (push <= 0) return 1;
+    const hold = (i: number) => Math.sqrt(Math.max(0, tyres[i]!.limit ** 2 - tyres[i]!.right ** 2)) * spec.radius[i < 2 ? 0 : 1];
+    const front = spec.drive.front > 0 ? (hold(0) + hold(1)) / spec.drive.front : Infinity;
+    const rear = spec.drive.front < 1 ? (hold(2) + hold(3)) / (1 - spec.drive.front) : Infinity;
+    return Math.min(front, rear) / push;
+  }
+
   knock(forward: number, right: number): void {
     this.pitchRate = clamp(this.pitchRate + (forward * 0.1) / this.spec.pitchInertia, -1.5, 1.5);
     this.rollRate = clamp(this.rollRate - (right * 0.12) / this.spec.rollInertia, -2, 2);
@@ -152,7 +163,7 @@ export class Car implements Body {
       spec, u, w, yaw: p.yaw, yawRate: this.yawRate, across: this.vx, grip: mean('friction') * TUNING.grip * ((tyre.front + tyre.rear) / 2),
       peak: mean('peak'), shape: mean('shape'), // Drivers look ahead: the wheels turn a moment before the bend.
       bend: ground.curvature(p.s + Math.max(0, u) * 0.18) + (input.curve ?? 0),
-      gear: drivetrain.gear, tyres: this.tyres,
+      gear: drivetrain.gear, tyres: this.tyres, heat: p.wheels, launch: this.launch(),
     });
     if (order.gear !== null) drivetrain.change(order.gear);
     else if (assists.automatic) drivetrain.automatic(dt, u, order.throttle, order.brake, this.tyres[2]!.rho > 2 || Math.abs(w) > 4);
@@ -261,6 +272,12 @@ export class Car implements Body {
     p.exhaustFlame = pops ? 1 : Math.max(0, (p.exhaustFlame ?? 0) - dt * 6);
     this.lastThrottle = p.throttle;
     this.report();
+  }
+
+  /** Another engine, other springs: from now on it is this car. */
+  fit(spec: CarSpec): void {
+    this.spec = spec;
+    this.drivetrain.spec = spec;
   }
 
   /** New, warm tyres for the start of a run. */

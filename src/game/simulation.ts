@@ -4,8 +4,9 @@ import { Rng } from '../core/rng';
 import type { Track } from '../core/track';
 import type { GameMode, PlayerState, RivalState, SimState, SpeedFeel } from '../core/types';
 import { DEFAULT_ASSISTS, type AssistLevels } from './car/aids';
+import type { Build } from './career/performance';
 import { FEWER_SUBSTEPS, type Car, type Surface } from './car/car';
-import { mixGround, type Patch } from './car/ground';
+import { mixGround, type CompoundId, type Patch } from './car/ground';
 import { enginePower, H7 } from './car/spec';
 import { collide, type Body, type Contact } from './contact';
 import type { Controls } from './controls';
@@ -87,6 +88,7 @@ export class Simulation implements SimState {
   private readonly patch: Patch = { kind: 'asphalt', other: 'asphalt', share: 0 };
   private readonly ground = { friction: 1, peak: 1, shape: 1.42, drag: 0 };
   private roadGrip = 11.5;
+  private fitted: CompoundId = 'street';
   private arrivals = 0;
   private ticks = 0;
   private jolt = 0;
@@ -125,7 +127,7 @@ export class Simulation implements SimState {
     this.held = false;
     this.field.length = this.rivals.length = 0;
     this.racers = [this.me];
-    this.dynamics.compound = this.compound;
+    this.dynamics.compound = this.compoundFor(this.fitted);
     this.player.s = s;
     this.measureGrip();
     this.me.place(s, options.x ?? lanes[Math.floor((lanes.length - 1) / 2)]!, options.speed ?? Math.min(CRUISE, this.corners(s, this.roadGrip * 0.6)));
@@ -141,7 +143,7 @@ export class Simulation implements SimState {
     const state = createRivalState(this.arrivals++, options);
     const route = this.routeFor(options);
     const racer = new Racer(state, new Pilot(options.style, route), this.lanes, options.spec);
-    racer.car.compound = this.compound;
+    racer.car.compound = this.compoundFor('street');
     racer.car.substeps = FEWER_SUBSTEPS;
     racer.pilot.grip = this.roadGrip;
     racer.place(s, x, speed);
@@ -204,8 +206,16 @@ export class Simulation implements SimState {
     return { lanes: closed ? linesBeside(line, 1.6) : this.lanes, speed: this.corners, line, closed };
   }
 
-  private get compound(): 'studded' | 'street' {
-    return this.road.track?.map === 'snow' ? 'studded' : 'street';
+  /** The player's car with everything fitted. Takes effect at once. */
+  fit({ spec, compound }: Build): void {
+    this.fitted = compound;
+    this.dynamics.fit(spec);
+    this.dynamics.compound = this.compoundFor(compound);
+  }
+
+  /** Everybody gets studs on snow, whatever is fitted for the road. */
+  private compoundFor(fitted: CompoundId): CompoundId {
+    return this.road.track?.map === 'snow' ? 'studded' : fitted;
   }
 
   /** Sideways acceleration that the tyres can hold on this road, m/s². */

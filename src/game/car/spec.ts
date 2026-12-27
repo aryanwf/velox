@@ -41,6 +41,8 @@ export interface CarSpec {
     /** Share of the front brakes. */
     readonly bias: number;
     readonly handbrake: number;
+    /** Share of the force lost when the discs glow. */
+    readonly fade: number;
   };
   readonly suspension: {
     /** Bounces per second, and damping from 0 to 1, per axle. */
@@ -122,7 +124,7 @@ export const H7: CarSpec = {
   },
   gears: { ratios: [3.05, 2.12, 1.58, 1.24, 1.0, 0.82], reverse: 3.1, final: 3.75, shift: 0.11 },
   drive: { front: 0, lock: 0.45, coastLock: 0.3, preload: 60 },
-  brakes: { torque: 7600, bias: 0.6, handbrake: 2600 },
+  brakes: { torque: 7600, bias: 0.6, handbrake: 2600, fade: 0.4 },
   suspension: { frontHz: 1.9, rearHz: 2.05, damping: 0.55, frontBar: 21000, rearBar: 13000, travel: 0.09 },
   aero: { drag: 0.42, frontLift: 0.28, rearLift: 0.4 },
   lock: 0.6,

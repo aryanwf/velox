@@ -2,6 +2,8 @@ import { Rng } from '../../core/rng';
 import type { Track } from '../../core/track';
 import type { Entrant } from '../../core/ui';
 import { defaultVehicleConfig, type HexColor, type VehicleConfig } from '../../core/vehicleConfig';
+import { H7 } from '../car/spec';
+import { fit, type Fitted } from '../career/upgrades';
 import type { PilotStyle } from '../pilot';
 import type { Simulation } from '../simulation';
 import type { Outcome, Rules } from './rules';
@@ -16,6 +18,8 @@ export interface RaceFormat {
   readonly metres?: number;
   readonly opponents: number;
   readonly traffic: number;
+  /** What the opponents' cars have fitted. */
+  readonly kit?: Fitted;
 }
 
 interface Driver {
@@ -77,6 +81,7 @@ export function race(format: RaceFormat): Rules {
   let green = 0;
 
   const circuit = format.laps !== undefined;
+  const { spec } = fit(H7, format.kit ?? {});
   const order = () => [...entries].sort((a, b) => (a.finished ?? Infinity) - (b.finished ?? Infinity) || b.s - a.s);
   const table = (): Entrant[] => order().map((e, i) => ({ place: i + 1, name: e.name, car: CAR, rating: null, player: e.player }));
   const me = () => entries[0]!;
@@ -159,7 +164,7 @@ export function race(format: RaceFormat): Rules {
         const slot = track.gridSlot(i);
         const form = rng.range(-0.015, 0.015);
         const style: PilotStyle = { pace: 95, caution: driver.caution, skill: 0.6 + 0.2 * level + driver.talent + form, slips: driver.slips * (1.5 - level), seed: seed * 31 + i };
-        sim.addRival({ name: driver.name, kind: 'racer', style, config: look(driver) }, slot.s, slot.x, 0);
+        sim.addRival({ name: driver.name, kind: 'racer', style, spec, config: look(driver) }, slot.s, slot.x, 0);
         entries.push({ name: driver.name, player: false, s: slot.s, lapStart: 0, bestLap: null, lastLap: null, finished: null });
       });
     },

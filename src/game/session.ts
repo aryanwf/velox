@@ -1,5 +1,7 @@
 import type { GameContext } from '../core/types';
-import type { CarOffer, EventInfo, Figure, GameUi, MapMarker, RaceSetup, ResultsView, SessionView, UiView } from '../core/ui';
+import type { EventInfo, Figure, GameUi, MapMarker, RaceSetup, ResultsView, SessionView, UiView } from '../core/ui';
+import { bonusOf, lockOf, reward } from './career/career';
+import { createGarage } from './career/garage';
 import { createDashboard } from './dashboard';
 import { DIFFICULTIES, EVENTS, MODES, TRACK_INFOS } from './events';
 import type { Mutable, Outcome, Rules } from './modes/rules';
@@ -37,8 +39,9 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     return value === undefined ? null : { label: best.label, value, unit: best.unit };
   };
   const modes = MODES.map(({ id, name, summary, rules }) => ({ id: id as string, name: name as string, summary: summary as string, best: bestOf(id, rules()) }));
-  const events = EVENTS.map(({ rules, ...event }): Mutable<EventInfo> => ({
-    ...event, ratingLimit: null, reward: null, locked: null, best: bestOf(event.id, rules(ghosts)),
+  const events = EVENTS.map((event): Mutable<EventInfo> => ({
+    id: event.id, name: event.name, summary: event.summary, modeId: event.modeId, trackId: event.trackId, laps: event.laps, opponents: event.opponents,
+    ratingLimit: event.limit ?? null, reward: event.reward, locked: lockOf(event, save), best: bestOf(event.id, event.rules(ghosts)),
   }));
   const ghosts: GhostStore = {
     load: (id) => validGhost(save.ghosts[id], track),
@@ -47,15 +50,13 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
       storeSave(save);
     },
   };
-  const cars: CarOffer[] = [
-    { model: 'h7', name: 'H7', summary: 'Mid-engined, rear-wheel drive, yellow and weathered.', stats: [], price: null },
-  ];
-  const garage = { config: save.config, credits: null, cars, parts: [], upgrades: [] };
+  const garage = createGarage(save, (car) => sim.fit(car));
+  sim.fit(garage.current());
   const view = {
     modes, events, tracks: TRACK_INFOS, difficulties: DIFFICULTIES,
     session: null as Mutable<SessionView> | null,
     results: null as ResultsView | null,
-    garage,
+    garage: garage.view,
   } satisfies UiView;
 
   const dashboard = createDashboard(() => sim.dynamics);
@@ -114,7 +115,7 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
   const enter = (setup: RaceSetup) => {
     const { eventId, difficultyId } = setup;
     const event = events.find((e) => e.id === eventId && e.trackId === track.id);
-    if (!event) return start(setup.modeId);
+    if (!event || event.locked !== null) return start(setup.modeId);
     last = setup;
     const level = (DIFFICULTIES.find((d) => d.id === difficultyId) ?? DIFFICULTIES.find((d) => d.id === STANDARD)!).level;
     begin({ id: event.id, modeId: event.modeId, event, level, rules: EVENTS.find((e) => e.id === eventId)!.rules(ghosts) });
@@ -139,6 +140,13 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
       { label: 'Best combo', value: bestCombo, unit: 'count' },
       { label: 'Crashes', value: sim.crashes, unit: 'count' },
     ];
+    const def = run!.event ? EVENTS.find((e) => e.id === id) : undefined;
+    const paid = def ? reward(save, def, outcome, record, sim.nearMisses, bonusOf(last?.difficultyId ?? null, ctx.preferences.assists)) : [];
+    if (paid.length > 0) {
+      storeSave(save);
+      // More reputation opens more events.
+      EVENTS.forEach((e, i) => (events[i]!.locked = lockOf(e, save)));
+    }
     const race = outcome.standings !== undefined;
     const known = new Set([outcome.headline.label, ...outcome.figures.map((f) => f.label), ...(race ? ['Time', 'Best combo', 'Distance'] : [])]);
     view.results = {
@@ -147,7 +155,7 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
       place: outcome.place,
       headline: { ...outcome.headline, record },
       figures: [...outcome.figures, ...every.filter((f) => !known.has(f.label))],
-      rewards: [],
+      rewards: paid,
       ...(outcome.standings ? { standings: outcome.standings } : {}),
     };
     view.session = null;
@@ -199,12 +207,8 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
         sim.reset(ctx.params.seed);
         sim.mode = 'menu';
       },
-      saveConfig(config) {
-        save.config = garage.config = structuredClone(config);
-        storeSave(save);
-      },
-      buyCar: () => false,
-      buyPart: () => false,
+      bonus: ({ eventId, difficultyId }) => (eventId === null ? null : bonusOf(difficultyId, ctx.preferences.assists)),
+      ...garage.actions,
     },
   };
 
