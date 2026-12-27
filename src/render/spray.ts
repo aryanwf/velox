@@ -101,7 +101,7 @@ uniform float uGroundY[${MAX_VEHICLES}];
 
         // Light of the street on this side and above, very blurred.
         vec3 sky = textureLod(uStreetB, vec3(side * 0.8, 0.5, -0.35), 5.0).rgb + textureLod(uStreetB, vec3(side * 0.25, 0.45, -1.0), 4.0).rgb;
-        vec3 tail = vec3(1.0, 0.16, 0.06) * exp(-3.0 * max(local.z - box.z, 0.0)) * smoothstep(1.1, 0.3, abs(local.y - 0.5));
+        vec3 tail = vec3(1.0, 0.16, 0.06) * exp(-3.0 * max(local.z - box.z, 0.0)) * smoothstep(-0.05, 0.3, local.z - box.z) * smoothstep(1.1, 0.3, abs(local.y - 0.5));
         vLight = min(sky, vec3(2.5)) * 0.9 + vec3(0.1, 0.105, 0.1) + tail * (hero ? 0.35 : 0.55);
 
         // White and rough, snow scatters everything that falls on it.
@@ -115,7 +115,7 @@ uniform float uGroundY[${MAX_VEHICLES}];
           float radius = 0.16 + age * (hero ? 0.75 : 1.5) * (0.6 + 0.8 * seed) * (1.0 + 0.5 * powder);
           view.xy += vCorner * vec2(radius * 1.25, radius);
           gl_Position = projectionMatrix * view;
-          vAlpha = water * fade * (1.0 - age) * seen * smoothstep(1.2, 3.0, far) * (hero ? 1.0 + 0.9 * uFeel : 1.3) * (1.0 + 0.7 * powder);
+          vAlpha = water * fade * (1.0 - age) * seen * smoothstep(1.2, 3.0, far) * (hero ? 0.65 + 0.6 * uFeel : 1.0) * (1.0 + 0.7 * powder);
         } else {
           // A streak along the path that the camera sees while its shutter is open.
           vec3 drift = turned(kick - vec3(0.0, 9.8 * t, 0.0), place) + vec3(0.0, 0.0, uBox[0].w - box.w);
@@ -151,7 +151,7 @@ uniform float uGroundY[${MAX_VEHICLES}];
           float r = dot(vCorner, vCorner);
           // Torn edges and gaps: two scales of the same noise.
           float wisp = texture2D(uPuddleMap, vCorner * 0.11 + vWisp).r * 0.65 + texture2D(uPuddleMap, vCorner * 0.29 - vWisp).r * 0.35;
-          shape = smoothstep(1.0, 0.1, r) * smoothstep(0.05, 0.75, wisp * 0.8 + 0.3 * (1.0 - r)) * softness(0.3);
+          shape = smoothstep(1.0, 0.0, r) * smoothstep(0.12, 0.8, wisp * 0.9 + 0.22 * (1.0 - r)) * softness(0.3);
         } else {
           shape = (1.0 - vCorner.x * vCorner.x) * (1.0 - vCorner.y * vCorner.y) * softness(0.04);
         }

@@ -363,8 +363,6 @@ export interface WorldModule {
   readonly parked: readonly ParkedVehicle[];
   update(frame: FrameInfo): void;
   readonly stats: { readonly chunks: number };
-  /** The light and air of this map. Left out: the looks of the city. */
-  readonly environment?: MapEnvironment;
   /** Metres ahead at which the map ends, when that is not quality.drawDistance. */
   readonly drawDistance?: number;
   /** Light and air of the map. Left out: render uses the looks of the city. */

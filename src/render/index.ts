@@ -226,8 +226,10 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       if (!next || !ctx || !pipeline) return;
       pipeline.environment = next;
       if (!next.shadows) return;
-      // One sun with shadows for the two plain lights. Before the first frame, so that no shader is built twice.
-      ctx.scene.remove(sun, hemi);
+      // The sun with shadows replaces the plain one, before the first frame, so that no shader is built twice.
+      ctx.scene.remove(sun);
+      // A map with light from its sky needs no hemisphere light.
+      if (next.light) ctx.scene.remove(hemi);
       shadows = new MapShadows(renderer, ctx, next);
       pipeline.setShadows(shadows);
     },
