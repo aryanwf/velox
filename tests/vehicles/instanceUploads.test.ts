@@ -65,7 +65,7 @@ function card() {
     },
     deleteBuffer: () => {},
   };
-  return { gl, sent, attributes: WebGLAttributes(gl as unknown as WebGL2RenderingContext) };
+  return { gl, sent, attributes: new WebGLAttributes(gl as unknown as WebGL2RenderingContext) };
 }
 
 describe('instance data on the graphics card', () => {

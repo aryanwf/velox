@@ -42,7 +42,7 @@ export function longDrive(trackId = 'boulevard') {
     sim.mode = 'playing';
     rewind.clear();
     rewind.rules = rules.memory ?? null;
-    bus.emit('game:reset', {});
+    bus.emit('game:reset', { seed: 1 });
   };
 
   const moment = (part: Part, alpha = 0.5): Moment => {
