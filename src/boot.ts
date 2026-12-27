@@ -1,5 +1,5 @@
 import files from 'virtual:game-files';
-import { downloadFiles, OfflineError, releaseFiles } from './core/download';
+import { DownloadError, downloadFiles, OfflineError, releaseFiles } from './core/download';
 import { journey, routeAddress } from './core/journey';
 import { loading } from './core/progress';
 import './ui/ui.css';
@@ -57,6 +57,7 @@ try {
   }
 } catch (error) {
   console.error(error);
+  loading.stop();
   screen.toggleAttribute('data-failed', true);
   const offline = error instanceof OfflineError || !navigator.onLine;
   // What has arrived is kept, so this goes on where it stopped.
@@ -65,7 +66,9 @@ try {
     ? 'This browser cannot start WebGL 2, which the game needs. Turn on hardware acceleration in the browser settings, or try a current version of Chrome.'
     : offline
       ? 'You are offline. The game needs a connection to download its graphics; it carries on as soon as you are back.'
-      : `${journey ? journey.route : 'The game'} could not be loaded. Check the connection and try again.`;
+      : error instanceof DownloadError
+        ? `The graphics could not all be downloaded. Check the connection and try again.${error.kept ? ' What has arrived is kept.' : ''}`
+        : `${journey ? journey.route : 'The game'} could not be loaded. Check the connection and try again.`;
   const retry = offer('Try again', location.href);
   label.after(retry, ...(new URLSearchParams(location.search).has('track') ? [offer('Back to the first route', routeAddress(null))] : []));
   retry.focus();

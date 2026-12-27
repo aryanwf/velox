@@ -64,7 +64,7 @@ const MAPS: Partial<Record<MapId, () => Promise<{ createWorld(ctx: GameContext):
   highway: () => import('./world/highway'),
 };
 // The address of this file changes with every build.
-if (params.t === null) loading.isFirst(import.meta.url, `${track.map} ${params.quality}`);
+const first = params.t === null && loading.isFirst(import.meta.url, `${track.map} ${params.quality}`);
 const { createWorld } = await (MAPS[track.map] ?? MAPS.city!)();
 await loading.step('building the road', 0.15);
 const world = createWorld(ctx);
@@ -200,8 +200,8 @@ resize();
 await loading.step('setting up the shaders', 0.32);
 if (params.t !== null) stepTo(params.t);
 else {
-  // Without this the first picture would wait for the driver, and the page would stand still for as long.
-  await loading.shaders(render.prepareShaders());
+  // Without this the very first picture would wait for the driver, and the page would stand still for as long.
+  if (first) await loading.shaders(render.prepareShaders());
   await loading.step('first picture', 0.9);
   drawFrame();
   loading.finished();

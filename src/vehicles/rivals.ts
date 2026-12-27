@@ -21,7 +21,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type RivalState } from '../core/types';
-import type { VehicleConfig } from '../core/vehicleConfig';
+import type { VehicleConfig, VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
 import { builtModel, flapSwing, flapPlace, perModel, snowAfter, tailOf, type BuiltModel } from './carModels';
 import { dentShape, LONGEST_EDGE, readyForDents } from './damage';
@@ -73,14 +73,12 @@ function pieces(id: BuiltModel, model: Object3D, level: Level) {
   return Object.fromEntries(Object.entries(sorted).map(([key, list]) => [key, mergeGeometries(list) as BufferGeometry]));
 }
 
-const NOWHERE = new Matrix4().makeScale(0, 0, 0);
 const STILL = [0, 0, 0] as const;
 const NO_WHEEL = [0, 0, 0, 0] as const;
 
 /** An instanced mesh plus what each instance tells the shader: which car it is, and where its wheel is. */
 class Batch {
   readonly mesh: InstancedMesh;
-  private layers = 0;
   private readonly car: InstancedBufferAttribute;
   private readonly hub: InstancedBufferAttribute;
   private readonly turn: InstancedBufferAttribute;
@@ -113,21 +111,6 @@ class Batch {
     this.turn.set(turn, i * 3);
   }
 
-  /**
-   * Sends the mesh to the graphics card by drawing it once, shrunk to nothing. `off` ends that. What only the mirror sees
-   * has to be drawn in the open for it, because menus have no mirror.
-   */
-  warm(on: boolean): void {
-    if (on) {
-      this.layers = this.mesh.layers.mask;
-      this.mesh.layers.set(LAYER.DETAIL_NO_REFLECT);
-      this.add(0, NOWHERE, NO_WHEEL, STILL);
-    } else {
-      this.mesh.count = 0;
-      this.mesh.layers.mask = this.layers;
-    }
-  }
-
   finish(): void {
     this.mesh.visible = this.mesh.count > 0;
     if (this.mesh.count === 0) return;
@@ -139,7 +122,7 @@ class Batch {
  * Up to MAX_RIVALS cars like the player's, each with its own paint, wear, number and moving wheels, in a few draw calls.
  * All that differs from car to car is in one small texture (`fleet`), a row per car; see FLEET in heroMaterial.ts.
  */
-export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltModel, Object3D>>): (frame: FrameInfo) => void {
+export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltModel, Object3D>>): (frame: FrameInfo, playerModel: VehicleModelId) => void {
   const data = new Float32Array(FLEET.width * MAX_RIVALS * 4);
   const fleet = new DataTexture(data, FLEET.width, MAX_RIVALS, RGBAFormat, FloatType);
   const canvas = document.createElement('canvas');
@@ -178,6 +161,35 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   };
   const fleets = perModel(fleetOf);
   const all = Object.values(fleets).flatMap((batches) => Object.values(batches).flatMap((group) => Object.values(group)));
+  // At load: splitting the long triangles takes too long for the start of a race.
+  for (const [id, { mid }] of Object.entries(fleets)) {
+    const meshes = [mid['body'], mid['glass'], mid['decals']].flatMap((batch) => (batch ? [batch.mesh] : []));
+    readyForDents(meshes, PLAYER_SPECS[id as BuiltModel], LONGEST_EDGE.rival);
+  }
+  for (const batch of all) batch.mesh.userData['cold'] = true;
+
+  /**
+   * Only the cars in the field are in the memory of the graphics card, and the player's as a ghost, which may turn up
+   * during a time trial.
+   */
+  let chosen = '';
+  function choose(rivals: readonly RivalState[], player: VehicleModelId): void {
+    const racing = new Set(rivals.filter(({ kind }) => kind !== 'ghost').map(({ config }) => builtModel(config.model)));
+    const ghosts = new Set([builtModel(player), ...rivals.filter(({ kind }) => kind === 'ghost').map(({ config }) => builtModel(config.model))]);
+    const next = `${[...racing].sort()} ${[...ghosts].sort()}`;
+    if (next === chosen) return;
+    chosen = next;
+    for (const [id, batches] of Object.entries(fleets)) {
+      for (const [place, group] of Object.entries(batches)) {
+        const cold = !(place.startsWith('ghost') ? ghosts : racing).has(id as BuiltModel);
+        for (const { mesh } of Object.values(group)) {
+          if (cold && !mesh.userData['cold']) mesh.geometry.dispose();
+          mesh.userData['cold'] = cold;
+        }
+      }
+    }
+    ctx.bus.emit('scene:changed', {});
+  }
 
   const shown: (VehicleConfig | null)[] = Array.from({ length: MAX_RIVALS }, () => null);
   const color = new Color();
@@ -213,21 +225,6 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   const rotation = new Quaternion();
   const euler = new Euler();
 
-  /** Meshes that still have to be made ready for dents. In the menu that comes before they go to the graphics card. */
-  const stiff = new Map<Batch, BuiltModel>();
-  for (const [id, { mid }] of Object.entries(fleets)) for (const batch of [mid.body, mid.glass, mid.decals]) if (batch) stiff.set(batch, id as BuiltModel);
-  function bendable(batch: Batch): void {
-    const id = stiff.get(batch);
-    if (id && stiff.delete(batch)) readyForDents([batch.mesh], PLAYER_SPECS[id], LONGEST_EDGE.rival);
-  }
-  /** For a race that starts before the menu got that far: one model per frame, so that a mixed field does not hold up the first one. */
-  function prepare(rivals: readonly RivalState[]): void {
-    if (stiff.size === 0) return;
-    const ids = rivals.filter(({ kind }) => kind !== 'ghost').map(({ config }) => builtModel(config.model));
-    const late = [...stiff].filter(([, id]) => ids.includes(id));
-    for (const [batch, id] of late) if (id === late[0]![1]) bendable(batch);
-  }
-
   function add(rival: RivalState, car: number, alpha: number, playerS: number, playerX: number, time: number): void {
     const id = builtModel(rival.config.model);
     const batches = fleets[id];
@@ -262,21 +259,14 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     put(car, FLEET.lights + 2, heat, ctx.track.map === 'snow' ? snowAfter(s - started) : 0, liveryIndex(rival.config), rival.kind === 'ghost' ? Math.min(1, Math.max(0.12, (Math.abs(s - playerS) - 3) / 9)) : 1);
   }
 
-  let warmed = 0;
-  let warming: Batch | null = null;
   atlas.needsUpdate = true;
 
-  return ({ sim, alpha, time }) => {
+  return ({ sim, alpha, time }, playerModel) => {
     for (const batch of all) batch.mesh.count = 0;
     const player = lerpState(sim.player, alpha);
     const count = Math.min(MAX_RIVALS, sim.rivals.length);
     if (!(sim.player.s >= started)) started = sim.player.s;
-    prepare(sim.rivals);
-    // One mesh per picture while there is nobody to race: all together they made the first start stand still.
-    warming?.warm(false);
-    warming = count === 0 ? (all[warmed++] ?? null) : null;
-    if (warming) bendable(warming);
-    warming?.warm(true);
+    choose(sim.rivals, playerModel);
     for (let i = 0; i < count; i++) add(sim.rivals[i]!, i, alpha, player.s, player.x, time);
     for (const batch of all) batch.finish();
     if (count > 0) fleet.needsUpdate = true;

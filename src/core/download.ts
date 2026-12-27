@@ -17,6 +17,14 @@ export class OfflineError extends Error {
   override readonly name = 'OfflineError';
 }
 
+/** A file did not arrive, after several tries. `kept` tells whether the others stay on this device. */
+export class DownloadError extends Error {
+  override readonly name = 'DownloadError';
+  constructor(cause: unknown, readonly kept: boolean) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
 const CACHE = 'nsr-files';
 const AT_ONCE = 6;
 const TRIES = 4;
@@ -55,6 +63,9 @@ export async function downloadFiles(files: readonly GameFile[], listener: Downlo
   const cache = await openCache();
   const keyOf = ([url, , hash]: GameFile) => new URL(`${url}${url.includes('?') ? '&' : '?'}v=${hash}`, location.href).href;
   const kept = new Set((await cache?.keys().catch(() => []))?.map((request) => request.url));
+  // What an earlier version of the game left behind goes first: its room may be needed.
+  const wanted = new Set(files.map(keyOf));
+  await Promise.all([...kept].filter((key) => !wanted.has(key)).map((key) => cache!.delete(key))).catch(() => {});
   const missing: GameFile[] = [];
   await Promise.all(files.map(async (file) => {
     const [url, bytes] = file;
@@ -105,10 +116,6 @@ export async function downloadFiles(files: readonly GameFile[], listener: Downlo
     stop.abort();
     throw error;
   }
-
-  // What an earlier version of the game left behind.
-  const wanted = new Set(files.map(keyOf));
-  await Promise.all([...kept].filter((key) => !wanted.has(key)).map((key) => cache!.delete(key))).catch(() => {});
 }
 
 async function fetchFile(
@@ -144,7 +151,7 @@ async function fetchFile(
     } catch (error) {
       if (stop.aborted) throw error;
       if (!navigator.onLine) throw new OfflineError(`Offline: ${url}`);
-      if (attempt === TRIES) throw error;
+      if (attempt === TRIES) throw new DownloadError(error, isKept);
       listener.retrying();
       await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
     } finally {

@@ -58,7 +58,7 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
       updateTraffic(frame, parked, oncoming);
       // Patrol cars are drawn with the traffic, which has their model.
       const { rivals } = frame.sim;
-      updateRivals(rivals.some(isPolice) ? { ...frame, sim: { ...frame.sim, rivals: rivals.filter((r) => !isPolice(r)) } } : frame);
+      updateRivals(rivals.some(isPolice) ? { ...frame, sim: { ...frame.sim, rivals: rivals.filter((r) => !isPolice(r)) } } : frame, hero.config.model);
       garage.pose(hero.group);
     },
   };

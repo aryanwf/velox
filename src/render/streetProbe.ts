@@ -43,6 +43,11 @@ export class StreetProbe {
     });
   }
 
+  /** The second and third cube are otherwise made while driving, when their turn comes. */
+  warm(): void {
+    for (const cube of this.cubes) this.renderer.initRenderTarget(cube);
+  }
+
   update(frame: FrameInfo): void {
     const { street } = this;
     if (!this.started || frame.dt === 0 || frame.dt > 0.25) {

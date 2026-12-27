@@ -64,6 +64,12 @@ class LoadProgress {
     this.show((DOWNLOAD_SHARE * received) / everything, `Downloading graphics ${megabytes(received, total)} of ${megabytes(total, total)} MB`);
   }
 
+  /** Nothing more will come: the screen keeps what it is told next. */
+  stop(): void {
+    clearInterval(this.creeping);
+    this.listener = null;
+  }
+
   /** Says something without moving the bar. */
   note(label: string): void {
     this.show(this.shown, label);

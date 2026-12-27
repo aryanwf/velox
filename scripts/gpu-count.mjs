@@ -1,12 +1,18 @@
-// node scripts/gpu-count.mjs [--track boulevard --weather rain --event boulevard-sprint] [--frames 20000] [--quality high]
+// node scripts/gpu-count.mjs [--track boulevard --weather rain --event boulevard-sprint --mode race] [--view cockpit]
+//   [--frames 20000] [--quality high] [--dynres 0]
 // Counts what is created, uploaded and compiled while loading, on the grid and during one whole race, and how much
 // graphics memory is held. Development server, so that the game can drive itself and the places can be named.
+// With NSR_SOFTWARE=1 nothing is drawn: every upload, compile and allocation happens as before, so the counts hold,
+// but the times mean nothing.
 import { parseArgs } from 'node:util';
-import { withGame } from './browser.mjs';
+import { SOFTWARE, withGame } from './browser.mjs';
 
 const text = (value) => ({ type: 'string', default: value });
 const { values: opt } = parseArgs({
-  options: { track: text('boulevard'), weather: text('rain'), event: text('boulevard-sprint'), frames: text('20000'), quality: text('high') },
+  options: {
+    track: text('boulevard'), weather: text('rain'), event: text('boulevard-sprint'), frames: text('20000'), quality: text('high'),
+    width: text(SOFTWARE ? '640' : '1920'), height: text(SOFTWARE ? '360' : '1080'), dynres: text('1'), mode: text('race'), view: text('chase'),
+  },
 });
 
 /** Runs in the page before the game. */
@@ -131,27 +137,39 @@ const minus = (a, b) => Object.fromEntries(Object.keys(a).map((k) => [k, a[k] - 
 const short = (counts) => Object.entries(counts).map(([k, v]) => `${k} ${/Bytes/.test(k) ? `${(v / 1e6).toFixed(2)} MB` : v}`).join(', ') || 'nothing';
 const memory = (m) => `textures ${m.textureMB.toFixed(0)} MB, targets ${m.targetMB.toFixed(0)} MB, buffers ${m.bufferMB.toFixed(0)} MB (${m.textures} textures, ${m.buffers} buffers)`;
 
-await withGame({ width: 1920, height: 1080 }, async (context, base) => {
+/** Leaves out the drawing itself, which takes seconds per picture on a processor. */
+function skipDraws() {
+  const GL = WebGL2RenderingContext.prototype;
+  for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements', 'clear', 'blitFramebuffer', 'generateMipmap']) GL[name] = () => {};
+}
+
+await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (context, base) => {
+  // Before the counting, which then wraps the empty functions.
+  if (SOFTWARE) await context.addInitScript(skipDraws);
   await context.addInitScript(instrument);
-  await context.addInitScript(({ event, track, weather, quality }) => {
+  await context.addInitScript(({ event, mode, view, track, weather, quality }) => {
     if (location.protocol !== 'http:') return;
-    localStorage.setItem('nsr-preferences', JSON.stringify({ version: 2, quality }));
+    localStorage.setItem('nsr-preferences', JSON.stringify({ version: 2, quality, cameraView: view }));
     localStorage.setItem('nsr-save', JSON.stringify({ version: 7, reputation: 1000 }));
-    sessionStorage.setItem('nsr-journey', JSON.stringify({ setup: { eventId: event, modeId: 'race', trackId: track, difficultyId: null, condition: weather, time: null }, map: '', route: '', path: '' }));
+    sessionStorage.setItem('nsr-journey', JSON.stringify({ setup: { eventId: event, modeId: mode, trackId: track, difficultyId: null, condition: weather, time: null }, map: '', route: '', path: '' }));
   }, opt);
   const page = await context.newPage();
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`${base}?${new URLSearchParams({ track: opt.track, weather: opt.weather })}`);
+  let requests = [];
+  page.on('request', (r) => /^https?:/.test(r.url()) && requests.push(r.url()));
+  await page.goto(`${base}?${new URLSearchParams({ track: opt.track, weather: opt.weather, ...(opt.dynres === '0' ? { dynres: '0' } : {}) })}`);
   await page.waitForFunction(() => window.__game?.state.ready === true, null, { timeout: 150_000 });
   const count = () => page.evaluate(() => window.__count.snapshot());
   const loaded = await count();
-  console.log(`${opt.event}, ${opt.weather}, ${opt.quality}\nwhile loading: ${short(loaded)}\nheld after loading: ${memory(await page.evaluate(() => window.__count.memory()))}`);
-  await page.waitForSelector('.grid-field li', { state: 'visible', timeout: 30_000 });
+  console.log(`${opt.event}, ${opt.weather}, ${opt.quality}, ${opt.view} view\nwhile loading: ${short(loaded)}\nheld after loading: ${memory(await page.evaluate(() => window.__count.memory()))}`);
+  // Without opponents there is no grid to wait on.
+  await page.waitForSelector('.grid-field li', { state: 'visible', timeout: 10_000 }).catch(() => {});
   await page.waitForTimeout(3000);
   const grid = await count();
   console.log(`on the grid (3 s): ${short(minus(grid, loaded))}`);
+  requests = [];
   await page.evaluate(() => window.__count.watch(true));
   await page.keyboard.press('Enter');
   await page.waitForTimeout(100);
@@ -195,6 +213,7 @@ await withGame({ width: 1920, height: 1080 }, async (context, base) => {
   times.sort((a, b) => a - b);
   console.log(`during the race (${frames} frames): ${short(race)}`);
   console.log(`most in one frame: ${short(Object.fromEntries(Object.entries(worst).filter(([, v]) => v)))}`);
+  console.log(`network requests during the race: ${requests.length}${requests.length ? ` (${requests.slice(0, 5).join(' ')})` : ''}`);
   console.log(`frames that created or allocated anything: ${allocating}`);
   console.log(`frame ms (with read-back): median ${times[Math.floor(times.length / 2)].toFixed(1)}, p99 ${times[Math.floor(times.length * 0.99)].toFixed(1)}, longest ${times.at(-1).toFixed(1)}`);
   console.log(`held after the race: ${memory(await page.evaluate(() => window.__count.memory()))}`);

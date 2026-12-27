@@ -1,10 +1,12 @@
 // npm run load:check, after npm run build [-- <folder with a build>]: the loading screen in Chrome. A first and a
-// second visit on every map, how long the bar ever stands, a dropped file and a lost connection.
+// second visit on every map, how long the bar ever stands, a dropped file, a lost connection and a full device.
+// With NSR_SOFTWARE=1 nothing is drawn, on a small window: what is loaded holds, what it takes in time does not.
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { BROWSER, SOFTWARE } from './browser.mjs';
 
 const folder = process.argv[2] ?? 'dist';
 const GRAPHICS = /\.(glb|webp|ktx2|bin)(\?|$)/;
@@ -19,11 +21,16 @@ function check(label, ok, detail = '') {
 const server = await preview({ logLevel: 'error', build: { outDir: folder }, preview: { host: '127.0.0.1', port: 0 } });
 const base = server.resolvedUrls.local[0];
 const profile = await mkdtemp(join(tmpdir(), 'nsr-load-'));
-const open = () => chromium.launchPersistentContext(profile, {
-  channel: 'chrome',
-  viewport: { width: 1920, height: 1080 },
-  args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--force_high_performance_gpu'],
-});
+const open = async () => {
+  const context = await chromium.launchPersistentContext(profile, { ...BROWSER, viewport: SOFTWARE ? { width: 640, height: 360 } : { width: 1920, height: 1080 } });
+  if (SOFTWARE) {
+    await context.addInitScript(() => {
+      const GL = WebGL2RenderingContext.prototype;
+      for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements', 'clear', 'blitFramebuffer', 'generateMipmap']) GL[name] = () => {};
+    });
+  }
+  return context;
+};
 
 /** Every value of the bar and its line, with the time. */
 const record = () => {
@@ -82,7 +89,8 @@ for (const [track, visitOf, line] of [['boulevard', 'first visit', LINE], ['boul
     const downloads = m.texts.filter((t) => t.startsWith('Downloading'));
     console.log(`      e.g. "${downloads[Math.floor(downloads.length / 2)]}", "${m.texts.filter((t) => /shader \d/.test(t)).at(-1)}"`);
     check('the download is counted up', downloads.length > 5, `${downloads.length} values`);
-  } else if (visitOf === 'second visit') check('nothing is downloaded again', fetched.length === 0, `${fetched.length} requests`);
+  } else check('nothing is downloaded again', fetched.length === 0, `${fetched.length} requests`);
+  if (visitOf === 'first visit') check('each file is asked for once', new Set(fetched).size === fetched.length, `${fetched.length} requests, ${new Set(fetched).size} files`);
   check('the bar never goes back', m.back === 0);
   check('the bar never stands for 3 s', m.still < 3, `${m.still.toFixed(1)} s`);
   check('no errors', errors.length === 0, errors.slice(0, 3).join(' | '));
@@ -117,6 +125,19 @@ const forget = (page) => page.evaluate(() => caches.delete('nsr-files'));
   await reloaded;
   await run.page.waitForFunction(() => window.done, null, { timeout: 180_000 });
   check('it carries on when the connection is back', true, `${run.fetched.length} requests in both tries`);
+  await run.page.close();
+}
+{
+  const fill = async (p) => {
+    const cdp = await context.newCDPSession(p);
+    await cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(base).origin, quotaSize: 1000 });
+  };
+  const clear = await context.newPage();
+  await clear.goto(base);
+  await forget(clear);
+  await clear.close();
+  const run = await visit(context, '?track=boulevard', { before: fill });
+  check('it starts on a device with no room', (await run.page.locator('#boot[data-failed]').count()) === 0 && run.errors.length === 0, run.errors.slice(0, 3).join(' | '));
   await run.page.close();
 }
 await context.close();

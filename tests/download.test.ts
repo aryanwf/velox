@@ -1,29 +1,56 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { GameFile } from '../src/core/download';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
-/** A page that has just been opened, with a server of `files` and a cache that stays between visits. */
-async function open(files: Record<string, string>, cache: Map<string, Blob>, fail: Record<string, number> = {}, onLine = true) {
+type Trouble = 'full' | 'none' | 'drop' | 'stall' | 'short';
+
+/**
+ * A page that has just been opened, with a server of `files` and a cache that stays between visits. `fail` says how often
+ * a file fails before it arrives; `trouble` what else is wrong: no room to keep files, no cache at all, or a first answer
+ * that breaks off, never ends or is too short.
+ */
+async function open(files: Record<string, string>, cache: Map<string, Blob>, fail: Record<string, number> = {}, onLine = true, trouble?: Trouble) {
   vi.resetModules();
   const asked: string[] = [];
   vi.stubGlobal('location', { href: 'http://game.test/' });
   vi.stubGlobal('navigator', { onLine });
   vi.stubGlobal('caches', {
-    open: async () => ({
-      keys: async () => [...cache.keys()].map((url) => ({ url })),
-      match: async (key: string) => new Response(cache.get(key)),
-      put: async (key: string, response: Response) => void cache.set(key, await response.blob()),
-      delete: async (key: string) => cache.delete(key),
-    }),
+    open: async () => {
+      if (trouble === 'none') throw new Error('SecurityError');
+      return {
+        keys: async () => [...cache.keys()].map((url) => ({ url })),
+        match: async (key: string) => new Response(cache.get(key)),
+        put: async (key: string, response: Response) => {
+          if (trouble === 'full') throw new Error('QuotaExceededError');
+          cache.set(key, await response.blob());
+        },
+        delete: async (key: string) => cache.delete(key),
+      };
+    },
   });
-  vi.stubGlobal('fetch', async (url: string) => {
+  vi.stubGlobal('fetch', async (url: string, init: { signal: AbortSignal }) => {
     asked.push(url);
     if ((fail[url] ?? 0) > 0) {
       fail[url]!--;
       throw new TypeError('Failed to fetch');
     }
-    return new Response(files[url]);
+    const first = asked.filter((u) => u === url).length === 1;
+    if (!first || !(trouble === 'drop' || trouble === 'stall' || trouble === 'short')) return new Response(files[url]);
+    const half = new TextEncoder().encode(files[url]!.slice(0, 2));
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(half);
+          if (trouble === 'short') controller.close();
+          if (trouble === 'drop') setTimeout(() => controller.error(new TypeError('network error')), 0);
+          init.signal.addEventListener('abort', () => controller.error(new Error('aborted')));
+        },
+      }),
+    );
   });
   return { ...(await import('../src/core/download')), asked };
 }
@@ -66,4 +93,53 @@ it('says when the player is offline', async () => {
   const files = { 'a.glb': 'aaaa' };
   const page = await open(files, new Map(), { 'a.glb': 9 }, false);
   await expect(page.downloadFiles(list(files), quiet)).rejects.toThrow(page.OfflineError);
+});
+
+it.each(['drop', 'short'] as const)('asks again for a file whose download is interrupted (%s), and keeps only the whole one', async (trouble) => {
+  const files = { 'a.glb': 'aaaa' };
+  const cache = new Map<string, Blob>();
+  const page = await open(files, cache, {}, true, trouble);
+  const retrying = vi.fn();
+  const seen: number[] = [];
+  await page.downloadFiles(list(files), { progress: (got) => seen.push(got), retrying });
+  expect(retrying).toHaveBeenCalledOnce();
+  expect(seen).toEqual([...seen].sort((a, b) => a - b));
+  expect(await [...cache.values()][0]!.text()).toBe('aaaa');
+});
+
+it('gives up on a download that stands still and asks again', async () => {
+  vi.useFakeTimers();
+  const files = { 'a.glb': 'aaaa' };
+  const page = await open(files, new Map(), {}, true, 'stall');
+  const done = page.downloadFiles(list(files), quiet);
+  await vi.advanceTimersByTimeAsync(19_000);
+  expect(page.asked).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(3_000);
+  await done;
+  expect(page.asked).toHaveLength(2);
+});
+
+it('says after several tries that a file did not arrive', async () => {
+  vi.useFakeTimers();
+  const files = { 'a.glb': 'aaaa' };
+  const page = await open(files, new Map(), { 'a.glb': 9 });
+  const failed = expect(page.downloadFiles(list(files), quiet)).rejects.toMatchObject({ name: 'DownloadError', kept: true });
+  await vi.advanceTimersByTimeAsync(20_000);
+  await failed;
+  expect(page.asked).toHaveLength(4);
+});
+
+it.each(['full', 'none'] as const)('starts all the same when the files cannot be kept (%s)', async (trouble) => {
+  const files = { 'a.glb': 'aaaa' };
+  const page = await open(files, new Map(), {}, true, trouble);
+  await page.downloadFiles(list(files), quiet);
+  expect(page.fileUrl('a.glb')).toMatch(/^blob:/);
+});
+
+it('clears out old files before it needs their room', async () => {
+  const cache = new Map([['http://game.test/a.glb?v=old', new Blob(['old'])]]);
+  const files = { 'a.glb': 'aaaa' };
+  const page = await open(files, cache, { 'a.glb': 9 }, false);
+  await expect(page.downloadFiles(list(files), quiet)).rejects.toThrow(page.OfflineError);
+  expect(cache.size).toBe(0);
 });
