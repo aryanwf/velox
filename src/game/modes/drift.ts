@@ -177,6 +177,8 @@ export function drift({ laps }: DriftFormat = {}): Rules {
     figures: [
       { label: 'Best drift', value: state.best, unit: 'points' },
       { label: 'Best combo', value: state.chain, unit: 'count' },
+      // Said, because the same slide scores more in such a car.
+      ...(worth > 1.005 ? [{ label: 'Grippy car bonus', value: worth - 1, unit: 'percent' as const }] : []),
     ],
   });
 

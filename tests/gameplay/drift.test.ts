@@ -74,6 +74,17 @@ describe('Drift points', () => {
     expect(slide('hyper', 'whitepine')).toBeCloseTo(slide('h7', 'whitepine'), 5);
   });
 
+  it('say on the results when the car is paid more for its grip', () => {
+    const figures = (model: string) => {
+      const run = puppet();
+      run.sim.fit({ spec: CARS.find((c) => c.model === model)!.spec, compound: 'street' });
+      run.rules.start(run.sim, { track: run.track, seed: 1, level: 0.5 });
+      return run.rules.stop(run.sim).figures;
+    };
+    expect(figures('hyper').find((f) => f.label === 'Grippy car bonus')?.value).toBeCloseTo(0.9, 1);
+    expect(figures('h7').map((f) => f.label)).not.toContain('Grippy car bonus');
+  });
+
   it('are banked by clean driving, not before', () => {
     const run = puppet();
     expect(run.hold(1, { angle: 0.4 }).points).toBeGreaterThan(50);
