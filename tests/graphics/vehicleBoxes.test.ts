@@ -2,8 +2,9 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { RoadSpace } from '../../src/core/space';
 import type { FrameInfo, ParkedVehicle, RivalState, TrafficCarState } from '../../src/core/types';
-import { defaultVehicleConfig } from '../../src/core/vehicleConfig';
+import { defaultVehicleConfig, type VehicleModelId } from '../../src/core/vehicleConfig';
 import { createPlayerState, createRivalState } from '../../src/game/racer';
+import { PLAYER_SPECS } from '../../src/core/vehicleSpecs';
 import { MAX_VEHICLES, VehicleBoxes } from '../../src/render/vehicleBoxes';
 
 const space = { originS: 0, toZ: (s: number) => -s, place: () => 0 } as unknown as RoadSpace;
@@ -35,6 +36,23 @@ describe('vehicle boxes', () => {
     boxes.update(frame(traffic), space, camera);
     for (const one of traffic) expect(boxes.states).toContain(one);
     expect(boxes.count).toBe(MAX_VEHICLES);
+  });
+
+  it('has the size and axles of the car that the player and each opponent drive', () => {
+    const boxes = new VehicleBoxes();
+    let model: VehicleModelId = 'h7';
+    boxes.playerModel = () => model;
+    const hatch = at(Object.assign(rival(8), { config: defaultVehicleConfig('hatch') }), 8);
+    const measures = (slot: number) => [boxes.size[slot]!.x * 2, boxes.size[slot]!.z * 2, boxes.wheels[slot]!.y, boxes.wheels[slot]!.z];
+    const expected = (id: VehicleModelId) => {
+      const { width, length, wheels } = PLAYER_SPECS[id];
+      return [width, length, wheels[0]!.position[2], wheels[2]!.position[2]];
+    };
+    for (model of ['h7', 'hatch'] as const) {
+      boxes.update(frame([], [hatch]), space, camera);
+      expect(measures(0)).toEqual(expected(model));
+      expect(measures(boxes.states.indexOf(hatch))).toEqual(expected('hatch'));
+    }
   });
 
   it('keeps a vehicle in its place while others come and go', () => {
