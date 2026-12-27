@@ -3,6 +3,8 @@ import type {
   IUniform,
   Material,
   Matrix4,
+  MeshDepthMaterial,
+  MeshDepthMaterialParameters,
   MeshStandardMaterial,
   MeshStandardMaterialParameters,
   Object3D,
@@ -109,8 +111,6 @@ export interface PlayerState extends VehicleState {
   reversing?: boolean;
   /** 0..1, flame at the exhausts: overrun pops, gear changes, boost. */
   exhaustFlame?: number;
-  /** How far the pods lean into a turn, radians, + leans right. Follows `steer` when absent. */
-  podTilt?: number;
   /** 0 intact .. 1 wrecked, lasting. Drives scratches, dents and loose parts. */
   damage: number;
 }
@@ -130,6 +130,18 @@ export interface TrafficCarState extends VehicleState {
   wrecked: boolean;
 }
 
+export type RivalKind = 'racer' | 'police' | 'ghost';
+
+/**
+ * Another racing car: an opponent, the police, or the ghost of an earlier run (no collisions; draw it see-through).
+ * It has everything the player's car has. `type` and `variant` are for a traffic model as a stand-in.
+ */
+export interface RivalState extends PlayerState, TrafficCarState {
+  readonly name: string;
+  readonly kind: RivalKind;
+  readonly config: VehicleConfig;
+}
+
 /** How fast it should feel, for everything that sells speed: camera, motion blur, rain, wind. Written once per step. */
 export interface SpeedFeel {
   /** 0..1, not linear: nearly 0 up to 100 km/h, about 0.2 at 150, 0.6 at 200 and 1 at full boost. */
@@ -147,6 +159,8 @@ export interface SimState {
   mode: GameMode;
   readonly player: PlayerState;
   readonly traffic: readonly TrafficCarState[];
+  /** Empty outside races and pursuits. */
+  readonly rivals: readonly RivalState[];
   readonly feel: Readonly<SpeedFeel>;
   score: number;
   combo: number;
@@ -279,6 +293,8 @@ export type WetKind =
 export interface SurfaceExtension {
   /** Unique per variant of the code; materials with the same key share a program. */
   readonly key: string;
+  /** The material's emissive parts are a vehicle's own lights: they shine by day as well. Street lamps and signs do not. */
+  readonly ownLights?: boolean;
   patch(shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms' | 'vertexShader' | 'fragmentShader'>): void;
 }
 
@@ -299,6 +315,8 @@ export interface SurfaceFactory {
   standard(params: MeshStandardMaterialParameters, wet?: WetKind, extension?: SurfaceExtension, placement?: Placement): MeshStandardMaterial;
   /** Stage 0: plain diffuse colour, no textures. */
   flat(color: number | Color, options?: { map?: Texture; vertexColors?: boolean }, placement?: Placement): Material;
+  /** Depth of a shadow caster. It must be placed, and changed by the extension, exactly like its visible material. */
+  depth(extension?: SurfaceExtension, placement?: Placement, params?: MeshDepthMaterialParameters): MeshDepthMaterial;
   /** Adds the road bend to any other built-in three.js material. Required for everything placed along the street. */
   bend<T extends Material>(material: T, placement?: Placement): T;
 }
@@ -360,7 +378,7 @@ export interface WorldModule {
   dispose?(): void;
 }
 
-/** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero, ground traffic and the flyers in the sky. */
+/** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero and traffic. */
 export interface VehiclesModule {
   readonly hero: Object3D;
   /** The config now shown. Change it with applyConfig, not in place. */
@@ -380,8 +398,8 @@ export interface GameModule {
   readonly sim: SimState;
   /** What UI shows and may ask for. */
   readonly ui: GameUi;
-  /** One fixed step. Must not touch the DOM, three.js objects or the wall clock. */
-  step(dt: number): void;
+  /** One fixed step. Must not touch the DOM, three.js objects or the wall clock. `still` holds the run, as while the garage is open. */
+  step(dt: number, still?: boolean): void;
   /** Camera and audio; once per rendered frame, after vehicles. */
   update(frame: FrameInfo): void;
   reset(seed: number): void;

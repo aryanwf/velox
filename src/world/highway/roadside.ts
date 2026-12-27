@@ -8,7 +8,10 @@ import type { Track } from '../../core/track';
 import type { GameContext, SurfaceExtension } from '../../core/types';
 import { around, bindHighway, lightCode, NOISE, withoutPool, type HighwayUniforms } from './glsl';
 import { LapProps, type Prop } from './lapProps';
+import type { Ground } from './ground';
 import { LapStrip } from './lapStrip';
+import { DECK_TOP, levelled, onRamp, railOpen, SERVICE_HALF, slipGeometry, type Junction } from './ramps';
+import { FORECOURT_GLOW, forecourt, forecourtSurface, placeServices, pylonFace, servicesAt } from './service';
 import { Oncoming } from './oncoming';
 import { LAMP, VIEW, type CrossSection } from './section';
 import { signAtlas, SIGN_GRID, SIGN_SIZE, SIGNS } from './signs';
@@ -22,19 +25,24 @@ const SNOW = 0xc3ccd8;
 const DECK = 6.4;
 
 /** Anything solid beside the road, coloured per vertex and lit by the same lamps as the road. */
-const propExtension = (c: CrossSection, uniforms: HighwayUniforms, surface = ''): SurfaceExtension => ({
-  key: surface ? 'highway-wall' : 'highway-prop',
+const propExtension = (c: CrossSection, uniforms: HighwayUniforms, key = 'prop', surface = '', glow = ''): SurfaceExtension => ({
+  key: `highway-${key}`,
   patch(shader) {
     bindHighway(shader, uniforms);
     shader.fragmentShader = `${NOISE}\n${lightCode(c)}\n${around(
       around(withoutPool(shader.fragmentShader), 'color_fragment', '', surface),
       'emissivemap_fragment',
-      // Render multiplies this by the vertex colour, which is the albedo here.
+      // Render multiplies this by the vertex colour, which the surface colour already contains.
       /* glsl */ `
       vec3 hwGloss = vec3(0.0);
       vec3 hwN = nsrStraighten(transpose(mat3(viewMatrix)) * normal);
-      totalEmissiveRadiance += 0.3183 * (hwCars(vNsrStraight) * 0.5
-        + hwLamps(vNsrStraight, hwN, normalize(nsrStraighten(cameraPosition - vNsrWorld)), 14.0, hwGloss));`,
+      vec3 hwAlbedo = diffuseColor.rgb;
+      #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+        hwAlbedo /= max(vColor.rgb, vec3(0.01));
+      #endif
+      totalEmissiveRadiance += 0.3183 * hwAlbedo * (hwCars(vNsrStraight) * 0.5
+        + hwLamps(vNsrStraight, hwN, normalize(nsrStraighten(cameraPosition - vNsrWorld)), 14.0, hwGloss));
+      ${glow}`,
     )}`;
   },
 });
@@ -136,6 +144,7 @@ function overpass(c: CrossSection): BufferGeometry {
     box(width, 1, 0.3, middle, DECK + 2.1, -6, CONCRETE),
     box(width, 0.1, 0.34, middle, DECK + 2.64, 6, SNOW),
     box(width, 0.05, 11, middle, DECK + 1.74, 0, SNOW),
+    box(width + 80, 0.08, 7, middle, DECK_TOP, 0, 0x2b2e31),
   ];
   for (const z of [-4.5, -1.5, 1.5, 4.5]) parts.push(box(width, 1.3, 0.7, middle, DECK + 0.65, z, CONCRETE));
   for (const x of [c.median, c.rightMost + 4.5, c.farEdge - 4.5]) {
@@ -175,6 +184,36 @@ function oncomingTruck(): BufferGeometry {
   return merge(parts);
 }
 
+const CANOPY = { width: 16, length: 32, height: 5.4 } as const;
+/** Roof over the pumps, on six columns. */
+function canopy(): BufferGeometry {
+  const { width, length, height } = CANOPY;
+  const parts = [box(width, 0.9, length, 0, height + 0.45, 0, 0xc9cdd0), box(width, 0.12, length, 0, height + 0.96, 0, SNOW)];
+  for (const x of [-4.5, 4.5]) for (const z of [-11, 0, 11]) {
+    parts.push(box(0.4, height, 0.4, x, height / 2, z, STEEL), box(1.5, 0.18, 6, x, 0.09, z, CONCRETE), box(0.7, 1.7, 0.9, x, 0.95, z + 1.6, 0x2a2f34), box(0.7, 1.7, 0.9, x, 0.95, z - 1.6, 0x2a2f34));
+  }
+  return merge(parts);
+}
+function canopyLight(): BufferGeometry {
+  const { width, length, height } = CANOPY;
+  const parts = [box(width + 0.06, 0.28, length + 0.06, 0, height + 0.3, 0, 0xff6a12)];
+  for (const x of [-4.5, 0, 4.5]) for (const z of [-12, -4, 4, 12]) parts.push(box(1.1, 0.05, 1.1, x, height - 0.02, z, 0xffffff));
+  return merge(parts);
+}
+/** Shop and restaurant. The front faces the pumps, towards -x. */
+function shop(): BufferGeometry {
+  return merge([
+    box(13, 4.8, 34, 0, 2.4, 0, 0x6d6a64), box(14.6, 0.5, 35.4, -0.4, 4.95, 0, 0x30353a), box(14.4, 0.14, 35.2, -0.4, 5.26, 0, SNOW),
+    box(4, 1.3, 5, 2, 5.7, 8, STEEL), box(2.4, 0.9, 2.4, 1, 5.6, -7, STEEL),
+  ]);
+}
+function shopLight(): BufferGeometry {
+  const parts = [box(0.08, 0.5, 33, -7.75, 4.95, 0, 0xff6a12)];
+  for (let z = -15; z <= 15; z += 2.5) parts.push(box(0.08, 2.9, 2.25, -6.55, 1.75, z, z > 6 ? 0x9a5a24 : 0xb58a52));
+  for (let z = -12; z <= 12; z += 6) parts.push(box(2.6, 1.1, 0.08, -2 + (z % 4), 2.6, 17.05, 0x7a5a34));
+  return merge(parts);
+}
+
 /** 0..1, how far a noise wall has risen here. */
 function noiseWallAt(lap: number, s: number, side: -1 | 1): number {
   const turn = (s / lap) * Math.PI * 2;
@@ -190,18 +229,18 @@ function fill(strip: LapStrip, hex: number): LapStrip {
 }
 
 /** Everything that stands along the lap. */
-export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, rng: Rng): { readonly parts: (LapProps | LapStrip)[]; readonly oncoming: Oncoming } {
+export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, rng: Rng, list: readonly Junction[], ground: Ground): { readonly parts: (LapProps | LapStrip)[]; readonly oncoming: Oncoming; readonly bridges: readonly number[] } {
   const { surfaces, scene } = ctx;
   const solid = surfaces.standard({ roughness: 0.75, vertexColors: true }, 'none', propExtension(c, uniforms), 'rigid');
   const lining = surfaces.standard({ roughness: 0.6, vertexColors: true, side: DoubleSide }, 'none', propExtension(c, uniforms), 'road');
-  const panels = surfaces.standard({ roughness: 0.8, vertexColors: true, side: DoubleSide }, 'none', propExtension(c, uniforms, WALL), 'road');
+  const panels = surfaces.standard({ roughness: 0.8, vertexColors: true, side: DoubleSide }, 'none', propExtension(c, uniforms, 'wall', WALL), 'road');
   const glow = surfaces.standard(
     { color: 0, emissive: 0xffffff, roughness: 1, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false },
     'none', glowExtension(uniforms), 'rigid',
   );
   const out: (LapProps | LapStrip)[] = [];
-  const props = (name: string, reach: number, geometry: BufferGeometry, material: Material, list: readonly Prop[], layer: number = LAYER.DETAIL_NO_REFLECT) =>
-    out.push(new LapProps(scene, c.lap, reach, geometry, material, layer, list, name));
+  const props = (name: string, reach: number, geometry: BufferGeometry, material: Material, placed: readonly Prop[], layer: number = LAYER.DETAIL_NO_REFLECT, length = 0) =>
+    out.push(new LapProps(scene, c.lap, reach, geometry, material, layer, placed, name, length));
 
   const lights: Prop[] = [];
   const warm = new Color(1, 0.8, 0.52);
@@ -214,8 +253,12 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     twins.push({ s, x: c.median });
     for (const side of [-1, 1]) lights.push({ s, x: c.median + side * LAMP.medianArm, y: LAMP.height, color: warm });
     const between = s + c.lampSpacing / 2;
-    singles.push({ s: between, x: c.vergeLamp + LAMP.vergeArm }, { s: between, x: c.farLamp - LAMP.vergeArm, yaw: Math.PI });
-    lights.push({ s: between, x: c.vergeLamp, y: LAMP.height, color: cool }, { s: between, x: c.farLamp, y: LAMP.height, color: cool });
+    const pole = c.vergeLamp + LAMP.vergeArm;
+    const free = !onRamp(list, between, pole);
+    if (free) singles.push({ s: between, x: pole });
+    singles.push({ s: between, x: c.farLamp - LAMP.vergeArm, yaw: Math.PI });
+    if (free) lights.push({ s: between, x: c.vergeLamp, y: LAMP.height, color: cool });
+    lights.push({ s: between, x: c.farLamp, y: LAMP.height, color: cool });
   }
   props('twin-lamps', VIEW.ahead, lampPost([-LAMP.medianArm, LAMP.medianArm]), solid, twins, LAYER.DETAIL);
   props('verge-lamps', VIEW.ahead, lampPost([-LAMP.vergeArm]), solid, singles, LAYER.DETAIL);
@@ -224,8 +267,10 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   const railPosts: Prop[] = [];
   const reflector = new Color(0.5, 0.52, 0.55);
   for (let s = 0; s < c.lap; s += 4) {
-    railPosts.push({ s, x: track.edge(s, 1) + 0.72 }, { s, x: c.farEdge - 0.72 });
-    if (s % 48 !== 0) continue;
+    const open = railOpen(list, track, s);
+    if (!open) railPosts.push({ s, x: track.edge(s, 1) + 0.72 });
+    railPosts.push({ s, x: c.farEdge - 0.72 });
+    if (s % 48 !== 0 || open) continue;
     markers.push({ s, x: track.edge(s, 1) + 1.15 });
     lights.push({ s: s - 0.1, x: track.edge(s, 1) + 1.15, y: 0.98, scale: 0.2, color: reflector });
   }
@@ -244,7 +289,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
       point(s, column, p) {
         const [inwards, y] = beam[column]!;
         p.x = edge(s) + side * (0.6 - inwards);
-        p.y = y;
+        p.y = side > 0 && railOpen(list, track, s) ? y - 2 : y;
       },
     }, lining, LAYER.DETAIL_NO_REFLECT), 0x7d858a));
     // Where there is no wall it runs below the ground.
@@ -255,7 +300,7 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
       point(s, column, p) {
         const [outwards, y] = wallOutline[column]!;
         p.x = edge(s) + side * (3.1 + outwards);
-        p.y = y - 9 * (1 - noiseWallAt(c.lap, s, side));
+        p.y = y - 9 * (1 - noiseWallAt(c.lap, s, side) * (side > 0 && levelled(list, s) > 0 ? 0 : 1));
       },
     }, panels, LAYER.DETAIL_NO_REFLECT), side > 0 ? 0x8a8f78 : 0x8f8571));
   }
@@ -265,12 +310,10 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   const gantryX = c.median + span / 2;
   const places: { s: number; exit: boolean }[] = [];
   for (let s = 700; s < c.lap - 200; s += 1400) places.push({ s, exit: false });
-  for (let s = 8, open = false; s < c.lap; s += 8) {
-    const wide = track.lanes(s).length > 4;
-    if (wide && !open) places.push({ s: s - 620, exit: true }, { s: s + 60, exit: true });
-    open = wide;
-  }
-  const kept = places.filter((p) => p.exit || !places.some((q) => q.exit && Math.abs(q.s - p.s) < 500)).sort((a, b) => a.s - b.s);
+  for (const { opens } of list) places.push({ s: opens - 620, exit: true }, { s: opens + 60, exit: true });
+  const inTheWay = (s: number) =>
+    onRamp(list, s, c.rightMost + 1.3, 1.5) || places.some((q) => q.exit && Math.abs(q.s - s) < 500) || list.some((j) => Math.abs(j.middle - s) < 200);
+  const kept = places.filter((p) => p.exit || !inTheWay(p.s)).sort((a, b) => a.s - b.s);
   const signs: Prop[][] = SIGNS.map(() => []);
   const gantries: Prop[] = [];
   const backs: Prop[] = [];
@@ -300,12 +343,16 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   });
 
   const bridges: Prop[] = [];
+  const across = (at: number) => {
+    bridges.push({ s: at, x: 0 });
+    for (let x = c.farEdge - 24; x < c.rightMost + 28; x += 26) lights.push({ s: at, x, y: DECK + 8, color: warm, scale: 0.8 });
+  };
+  for (const { middle, service } of list) if (!service) across(middle);
   for (let s = 1650; s < c.lap - 300; s += rng.range(2300, 3300)) {
     // Clear of the gantries, so that signs stay readable.
     let at = Math.round(s / 8) * 8;
     while (gantries.some((g) => Math.abs(g.s - at) < 130)) at += 40;
-    bridges.push({ s: at, x: 0 });
-    for (let x = c.farEdge - 24; x < c.rightMost + 28; x += 26) lights.push({ s: at, x, y: DECK + 8, color: warm, scale: 0.8 });
+    if (!list.some((j) => Math.abs(j.middle - at) < 900)) across(at);
   }
   props('bridges', VIEW.ahead, overpass(c), solid, bridges, LAYER.DETAIL);
 
@@ -317,12 +364,55 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
     for (let n = rng.int(9) + 3; n > 0; n--) {
       const s = middle + rng.range(-60, 60);
       const off = rng.range(95, 175);
+      if (side > 0 && levelled(list, s) > 0) continue;
       const edge = side > 0 ? track.edge(s, 1) : c.farEdge;
       const y = vergeHeight(c.lap, s, side, off) + rng.range(1.5, 5);
       lights.push({ s, x: edge + side * off, y, color: rng.chance(0.75) ? window : cool, scale: rng.range(0.35, 0.7) });
     }
   }
-  props('lights', VIEW.ahead, new PlaneGeometry(1.1, 1.1), glow, lights, LAYER.DETAIL);
+
+  // Ramps. They are closed for the night, which spares the player an invisible wall where the rail is open.
+  const boards: Prop[] = [];
+  const amber = new Color(1, 0.5, 0.06);
+  for (const { exit, entry } of list) {
+    for (const slip of [exit, entry]) {
+      const { road, banks } = slipGeometry(track, slip);
+      const place = [{ s: slip.from, x: 0 }];
+      const length = slip.to - slip.from;
+      props('ramp', VIEW.ahead, road, ground.road, place, LAYER.GROUND, length);
+      for (const bank of banks) props('ramp-bank', VIEW.ahead, bank, ground.verge, place, LAYER.GROUND, length);
+      let n = 0;
+      for (let s = slip.from; s < slip.to; s += 2.1) {
+        if (!railOpen(list, track, s)) continue;
+        const x = track.edge(s, 1) + 0.75;
+        boards.push({ s, x, color: new Color(n % 2 ? 0xd8dad8 : 0xb3200f) });
+        if (n++ % 4 === 0) lights.push({ s: s - 0.1, x, y: 1.15, scale: 0.42, color: amber });
+      }
+    }
+  }
+  props('ramp-boards', 700, merge([box(0.5, 0.35, 2, 0, 0.17, 0, 0xffffff), box(0.28, 0.55, 2, 0, 0.6, 0, 0xffffff)]), solid, boards);
+
   const shapes = { car: oncomingCar(), truck: oncomingTruck(), lamp: new PlaneGeometry(1.1, 1.1) };
-  return { parts: out, oncoming: new Oncoming(scene, c, rng.fork('oncoming'), shapes, solid, glow) };
+  for (const junction of list.filter((j) => j.service)) {
+    const at = servicesAt(junction, c);
+    const lot = surfaces.standard({ roughness: 0.85 }, 'none', propExtension(c, uniforms, 'forecourt', forecourtSurface(at), FORECOURT_GLOW));
+    props('forecourt', VIEW.ahead, forecourt(at), lot, [{ s: at.s - SERVICE_HALF - 2, x: 0 }], LAYER.GROUND, SERVICE_HALF * 2 + 4);
+    const placed = placeServices(at, rng.fork('services'), cool);
+    lights.push(...placed.lights);
+    props('services-canopy', VIEW.ahead, canopy(), solid, placed.canopy, LAYER.DETAIL);
+    props('services-shop', VIEW.ahead, shop(), solid, placed.shop, LAYER.DETAIL);
+    const shining = surfaces.standard({ color: 0, emissive: 0xffffff, emissiveIntensity: 1.6, vertexColors: true }, 'none', undefined, 'rigid');
+    props('services-canopy-light', VIEW.ahead, canopyLight(), shining, placed.canopy, LAYER.DETAIL);
+    props('services-shop-light', VIEW.ahead, shopLight(), shining, placed.shop, LAYER.DETAIL);
+    const face = pylonFace();
+    const pylon = surfaces.standard({ map: face, emissiveMap: face, emissive: 0xffffff, emissiveIntensity: 0.9, side: DoubleSide }, 'none', undefined, 'rigid');
+    props('services-pylon', VIEW.ahead, new PlaneGeometry(3.2, 12.8).translate(0, 8, 0), pylon, placed.pylon, LAYER.DETAIL);
+    props('services-lamps', VIEW.ahead, post(0.12, 0.08, 10.2, 0, -0.3, 0, STEEL), solid, placed.lampPosts);
+    const paints = [0xffffff, 0x8f9394, 0x5a1512, 0x12233a, 0x3a3f44].map((hex) => new Color(hex));
+    const painted = (some: Prop[]) => some.map((p) => ({ ...p, color: paints[rng.int(paints.length)]! }));
+    props('services-cars', 900, shapes.car, solid, painted(placed.cars));
+    props('services-trucks', 1400, shapes.truck, solid, painted(placed.trucks), LAYER.DETAIL);
+  }
+  props('lights', VIEW.ahead, new PlaneGeometry(1.1, 1.1), glow, lights, LAYER.DETAIL);
+  return { parts: out, bridges: bridges.map((b) => b.s), oncoming: new Oncoming(scene, c, rng.fork('oncoming'), shapes, solid, glow) };
 }

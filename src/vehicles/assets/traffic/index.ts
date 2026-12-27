@@ -2,16 +2,16 @@ import type { BufferGeometry, Mesh } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import bus from './bus.glb?url';
 import coupe from './coupe.glb?url';
-import flyers from './flyers.glb?url';
 import sedan from './sedan.glb?url';
 import suv from './suv.glb?url';
 import truck from './truck.glb?url';
 import van from './van.glb?url';
+import wheels from './wheels.glb?url';
 
 /** Written by tools/blender/traffic/build.py. Positions are quantised: multiply them by `scale`. */
 export interface TrafficModel {
   readonly scale: number;
-  /** By node name: `coupe_0`, `coupe_0_glass`, `coupe_1`, `coupe_2`, `flyer_0`... */
+  /** By node name: `coupe_0`, `coupe_0_glass`, `coupe_1`, `coupe_2`, `wheel_coupe`... */
   readonly parts: ReadonlyMap<string, BufferGeometry>;
 }
 
@@ -21,7 +21,7 @@ async function load(url: string): Promise<TrafficModel> {
   return { scale: scene.children[0]!.scale.x, parts };
 }
 
-const files: Record<string, string> = { bus, coupe, flyers, sedan, suv, truck, van };
+const files: Record<string, string> = { bus, coupe, sedan, suv, truck, van, wheels };
 
 // Awaited here so that the models exist before createVehicles() runs: a frozen frame is drawn only once.
 export const TRAFFIC_MODELS: Readonly<Record<string, TrafficModel>> = Object.fromEntries(

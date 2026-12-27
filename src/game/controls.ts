@@ -14,6 +14,8 @@ export interface Controls {
   digital: boolean;
   /** An autopilot asks for a speed across the road (m/s, + is right) instead of steering. */
   across?: number;
+  /** With `across`: curvature of its path on top of the road's, 1/m, + bends right. */
+  curve?: number;
 }
 
 export const neutral = (): Controls => ({ steer: 0, throttle: 0, brake: 0, handbrake: false, shiftUp: false, shiftDown: false, recover: false, digital: true });
@@ -30,7 +32,7 @@ export class Input {
   readonly controls = neutral();
   private readonly down = new Set<string>();
   /** The gamepad was touched last. */
-  usingPad = false;
+  private usingPad = false;
   private lastRumble = 0;
 
   constructor(

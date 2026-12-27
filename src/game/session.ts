@@ -1,98 +1,176 @@
-import type { CarOffer, Figure, GameUi, ModeInfo, ResultsView, SessionView } from '../core/ui';
 import type { GameContext } from '../core/types';
-import { parseVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
+import type { CarOffer, EventInfo, Figure, GameUi, MapMarker, RaceSetup, ResultsView, SessionView, UiView } from '../core/ui';
 import { createDashboard } from './dashboard';
+import { DIFFICULTIES, EVENTS, MODES, TRACK_INFOS } from './events';
+import type { Mutable, Outcome, Rules } from './modes/rules';
+import { loadSave, storeSave } from './save';
 import { COMBO_SECONDS, type Simulation } from './simulation';
 
-const STORE = 'nsr-save';
-
-type Mutable<T> = { -readonly [K in keyof T]: T[K] };
-
-interface Save {
-  bestScore: number;
-  config: VehicleConfig;
-}
-
-function load(): Save {
-  let raw: Record<string, unknown> = {};
-  try {
-    raw = (JSON.parse(localStorage.getItem(STORE) ?? '{}') as Record<string, unknown> | null) ?? {};
-  } catch {
-    // A damaged save starts over.
-  }
-  const best = raw['bestScore'];
-  return { bestScore: typeof best === 'number' && best > 0 ? best : 0, config: parseVehicleConfig(raw['config']) };
-}
-
-const FREE_RUN = 'free';
+const FREE_RUN = MODES[0].id;
+const STANDARD = 'steady';
 
 export interface Session extends GameUi {
   /** After each simulation step. */
-  step(): void;
+  step(dt: number): void;
+  /** Distance of the finish line of the running mode. */
+  readonly finish: number | null;
 }
 
-/** What UI sees and may ask for. Free run is the only mode so far; race modes, economy and upgrades fill in the rest. */
-export function createSession(ctx: GameContext, sim: Simulation): Session {
-  const save = load();
-  const store = () => {
-    try {
-      localStorage.setItem(STORE, JSON.stringify(save));
-    } catch {
-      // Private windows may refuse storage.
-    }
-  };
+/** What is being driven: a mode on its own, or an event with a difficulty. */
+interface Run {
+  /** Under which the best result is saved. */
+  readonly id: string;
+  readonly modeId: string;
+  readonly event: EventInfo | null;
+  readonly level: number;
+  readonly rules: Rules;
+}
 
-  const dashboard = createDashboard(() => sim.dynamics);
-  const distance = { now: 0, of: null };
-  const session: Mutable<SessionView> = {
-    modeId: FREE_RUN, place: null, lap: null, distance, clock: null, scored: true, comboLeft: 0, damage: false, heat: null,
-    dashboard: dashboard.view,
+/** Runs the modes and events and keeps the view for UI: what is on, what it tracks, how it ended. */
+export function createSession(ctx: GameContext, sim: Simulation): Session {
+  const save = loadSave();
+  const { track } = ctx;
+
+  const bestOf = (id: string, { best }: Rules): Figure | null => {
+    const value = save.bests[id];
+    return value === undefined ? null : { label: best.label, value, unit: best.unit };
   };
-  const best = (): Figure | null => (save.bestScore > 0 ? { label: 'Best score', value: save.bestScore, unit: 'points' } : null);
-  const mode: Mutable<ModeInfo> = {
-    id: FREE_RUN,
-    name: 'Free run',
-    summary: 'No finish line. Near misses build a combo.',
-    best: best(),
-  };
+  const modes = MODES.map(({ id, name, summary, rules }) => ({ id: id as string, name: name as string, summary: summary as string, best: bestOf(id, rules()) }));
+  const events = EVENTS.map(({ rules, ...event }): Mutable<EventInfo> => ({
+    ...event, ratingLimit: null, reward: null, locked: null, best: bestOf(event.id, rules()),
+  }));
   const cars: CarOffer[] = [
-    { model: 'h7', name: 'H7', summary: 'Yellow, weathered and quick to turn.', stats: [], price: null },
+    { model: 'h7', name: 'H7', summary: 'Mid-engined, rear-wheel drive, yellow and weathered.', stats: [], price: null },
   ];
   const garage = { config: save.config, credits: null, cars, parts: [], upgrades: [] };
   const view = {
-    modes: [mode],
-    session: null as SessionView | null,
+    modes, events, tracks: TRACK_INFOS, difficulties: DIFFICULTIES,
+    session: null as Mutable<SessionView> | null,
     results: null as ResultsView | null,
     garage,
-  };
+  } satisfies UiView;
 
+  const dashboard = createDashboard(() => sim.dynamics);
+  const trackInfo = TRACK_INFOS.find((t) => t.id === track.id) ?? null;
+  const markers: Mutable<MapMarker>[] = [];
+  let run: Run | null = null;
+  let last: RaceSetup | null = null;
   let topSpeed = 0;
   let bestCombo = 0;
 
-  const start = () => {
-    sim.reset(ctx.params.seed);
+  const blank = (modeId: string): Mutable<SessionView> => ({
+    modeId, place: null, lap: null, distance: null, clock: null, scored: false, comboLeft: 0, damage: true, heat: null,
+    timing: null, grid: null, rewind: null, wrongWay: false, startsIn: null, gap: null, delta: null, bust: null,
+    dashboard: dashboard.view, map: trackInfo && { track: trackInfo, markers },
+  });
+
+  const show = () => {
+    const { session } = view;
+    if (!session || !run) return;
+    session.distance = { now: Math.max(0, sim.player.s), of: null };
+    session.comboLeft = Math.max(0, sim.comboTimer / COMBO_SECONDS);
+    dashboard.update(sim.assists);
+    run.rules.show(sim, session);
+    const spot = (s: number) => track.wrap(Math.max(0, s)) / track.length;
+    markers[0]!.at = spot(sim.player.s);
+    sim.rivals.forEach((rival, i) => (markers[i + 1]!.at = spot(rival.s)));
+  };
+
+  const begin = (next: Run) => {
+    run = next;
+    next.rules.start(sim, { track, seed: ctx.params.seed, level: next.level });
     sim.mode = 'playing';
     topSpeed = bestCombo = 0;
-    distance.now = session.comboLeft = 0;
-    view.session = session;
+    markers.length = 0;
+    markers.push({ at: 0, kind: 'player' }, ...sim.rivals.map(({ kind }) => ({ at: 0, kind: kind === 'racer' ? ('rival' as const) : kind })));
+    view.session = blank(next.modeId);
+    const entrants = next.rules.entrants?.();
+    if (entrants && next.event) view.session.grid = { event: next.event, entrants };
     view.results = null;
+    show();
     ctx.bus.emit('game:started', {});
   };
 
-  return {
+  const start = (modeId: string) => {
+    const mode = MODES.find((m) => m.id === modeId) ?? MODES[0];
+    begin({ id: mode.id, modeId: mode.id, event: null, level: 0.5, rules: mode.rules() });
+  };
+
+  /** UI has loaded the route already. */
+  const enter = (setup: RaceSetup) => {
+    const { eventId, difficultyId } = setup;
+    const event = events.find((e) => e.id === eventId && e.trackId === track.id);
+    if (!event) return start(setup.modeId);
+    last = setup;
+    const level = (DIFFICULTIES.find((d) => d.id === difficultyId) ?? DIFFICULTIES.find((d) => d.id === STANDARD)!).level;
+    begin({ id: event.id, modeId: event.modeId, event, level, rules: EVENTS.find((e) => e.id === eventId)!.rules() });
+  };
+
+  const end = (outcome: Outcome) => {
+    const { id, modeId, rules } = run!;
+    const { value } = outcome.headline;
+    const old = save.bests[id];
+    const record = outcome.counts && value > 0 && (old === undefined || (rules.best.better === 'higher' ? value > old : value < old));
+    if (record) {
+      save.bests[id] = value;
+      const info = [...modes, ...events].find((m) => m.id === id);
+      if (info) info.best = bestOf(id, rules);
+      storeSave(save);
+    }
+    const every: Figure[] = [
+      { label: 'Distance', value: Math.max(0, sim.player.s), unit: 'metres' },
+      { label: 'Time', value: sim.time, unit: 'seconds' },
+      { label: 'Top speed', value: topSpeed, unit: 'speed' },
+      { label: 'Near misses', value: sim.nearMisses, unit: 'count' },
+      { label: 'Best combo', value: bestCombo, unit: 'count' },
+      { label: 'Crashes', value: sim.crashes, unit: 'count' },
+    ];
+    const race = outcome.standings !== undefined;
+    const known = new Set([outcome.headline.label, ...outcome.figures.map((f) => f.label), ...(race ? ['Time', 'Best combo', 'Distance'] : [])]);
+    view.results = {
+      modeId,
+      title: outcome.title,
+      place: outcome.place,
+      headline: { ...outcome.headline, record },
+      figures: [...outcome.figures, ...every.filter((f) => !known.has(f.label))],
+      rewards: [],
+      ...(outcome.standings ? { standings: outcome.standings } : {}),
+    };
+    view.session = null;
+    // The car drives itself behind the results, and the others go on racing.
+    sim.mode = 'menu';
+    sim.held = false;
+    sim.me.pilot.reset(sim.player.s, sim.player.x);
+  };
+
+  const session: Session = {
     view,
-    step() {
-      if (sim.mode !== 'playing' || !view.session) return;
-      distance.now = sim.player.s;
-      dashboard.update(sim.assists);
-      session.comboLeft = Math.max(0, sim.comboTimer / COMBO_SECONDS);
-      session.damage = sim.player.damage !== undefined;
+    get finish() {
+      return view.session && run ? run.rules.finish : null;
+    },
+    step(dt) {
+      if (sim.mode !== 'playing' || !view.session || !run) return;
       topSpeed = Math.max(topSpeed, sim.player.speed);
       bestCombo = Math.max(bestCombo, sim.combo);
+      const outcome = run.rules.step(sim, dt);
+      show();
+      if (outcome) end(outcome);
     },
     actions: {
       start,
-      restart: start,
+      enter,
+      launch() {
+        if (!view.session?.grid) return;
+        view.session.grid = null;
+        run!.rules.launch?.();
+      },
+      restart() {
+        if (!run) return start(FREE_RUN);
+        if (!run.event || !last) return start(run.modeId);
+        enter(last);
+        // Trying again needs no second look at the grid.
+        session.actions.launch!();
+      },
       pause() {
         if (sim.mode === 'playing') sim.mode = 'paused';
       },
@@ -100,31 +178,7 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
         if (sim.mode === 'paused') sim.mode = 'playing';
       },
       finish() {
-        if (!view.session) return;
-        const score = Math.floor(sim.score);
-        const record = score > save.bestScore;
-        if (record) {
-          save.bestScore = score;
-          mode.best = best();
-          store();
-        }
-        view.results = {
-          modeId: FREE_RUN,
-          title: 'Run complete',
-          place: null,
-          headline: { label: 'Score', value: score, unit: 'points', record },
-          figures: [
-            { label: 'Distance', value: distance.now, unit: 'metres' },
-            { label: 'Time', value: sim.time, unit: 'seconds' },
-            { label: 'Top speed', value: topSpeed, unit: 'speed' },
-            { label: 'Near misses', value: sim.nearMisses, unit: 'count' },
-            { label: 'Best combo', value: bestCombo, unit: 'count' },
-            { label: 'Crashes', value: sim.crashes, unit: 'count' },
-          ],
-          rewards: [],
-        };
-        view.session = null;
-        sim.mode = 'menu';
+        if (view.session && run) end(run.rules.stop(sim));
       },
       quit() {
         view.session = view.results = null;
@@ -133,10 +187,12 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
       },
       saveConfig(config) {
         save.config = garage.config = structuredClone(config);
-        store();
+        storeSave(save);
       },
       buyCar: () => false,
       buyPart: () => false,
     },
   };
+
+  return session;
 }

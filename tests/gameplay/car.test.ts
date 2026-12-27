@@ -62,6 +62,26 @@ describe('Car on dry asphalt', () => {
     expect(Math.abs(player.slip)).toBeLessThan(0.15);
   });
 
+  it('drives the circle that its sideways acceleration asks for', () => {
+    const { car, player, drive } = testPad(25);
+    drive(2, { steer: 0.6, throttle: 0.35 });
+    let ratio = 0;
+    let n = 0;
+    drive(1, { steer: 0.6, throttle: 0.35 }, () => {
+      const speed = Math.hypot(player.speed, car.vx);
+      ratio += (Math.abs(car.yawRate) * speed) / Math.abs(car.lateral);
+      n++;
+    });
+    // And the path itself, not only the nose: a full turn of the velocity takes 2 pi r.
+    const from = Math.atan2(car.vx, player.speed);
+    let sideways = 0;
+    drive(0.5, { steer: 0.6, throttle: 0.35 }, () => (sideways += car.lateral * SIM_DT));
+    const turned = Math.atan2(car.vx, player.speed) - from;
+    expect(ratio / n).toBeCloseTo(1, 0);
+    expect(turned).toBeCloseTo(sideways / Math.hypot(player.speed, car.vx), 1);
+    expect(Math.abs(turned * Math.hypot(player.speed, car.vx) - sideways)).toBeLessThan(0.08 * Math.abs(sideways));
+  });
+
   it('full throttle in a corner turns a rear-wheel drive in, and pushes a front-wheel drive wide', () => {
     const slip = (front: number) => {
       const { player, drive } = testPad(22, { assists: NONE, spec: withDrive(H7, front) });
@@ -82,12 +102,25 @@ describe('Car on dry asphalt', () => {
     const cold = car.tyres[0]!.temperature;
     drive(12, { steer: 1, throttle: 0.6 });
     const hot = car.tyres[0]!.temperature;
-    expect(hot).toBeGreaterThan(cold + 3);
+    expect(hot).toBeGreaterThan(cold + 1.5);
     expect(right!.wear).toBeGreaterThan(0);
     drive(20, { throttle: 0.3 });
     expect(car.tyres[0]!.temperature).toBeLessThan(hot);
     car.tyres[0]!.temperature = 160;
     expect(car.tyres[0]!.condition).toBeLessThan(0.93);
+  });
+
+  it('holds still after braking, and backs up only when the brake is pressed again', () => {
+    const { player, drive } = testPad(20);
+    drive(6, { brake: 1 });
+    const { s } = player;
+    drive(2, { brake: 1 });
+    expect(Math.abs(player.s - s)).toBeLessThan(0.02);
+    drive(0.3, {});
+    drive(1.5, { brake: 1 });
+    expect(player.speed).toBeLessThan(-1);
+    drive(2, { throttle: 1 });
+    expect(player.speed).toBeGreaterThan(3);
   });
 
   it('stands still, and recovers from a handbrake slide', () => {

@@ -17,13 +17,27 @@
     <section id="boot" class="screen" aria-label="Loading">
       <header>
         <h1>Neon Street Racer</h1>
-        <div class="tail-light" aria-hidden="true" style="--share: 0">
+        <svg class="journey" viewBox="0 0 100 100" aria-hidden="true"><path /><path pathLength="1" /></svg>
+        <div class="tail-light" aria-hidden="true">
           <div class="ticks" style="--n: 14; --lit: 0"></div>
           <div class="ticks" style="--n: 14; --lit: 0"></div>
         </div>
         <p role="status">Loading</p>
       </header>
     </section>
+    <script>
+      // On the way to another route: show it from the first moment. src/core/journey.ts writes this entry.
+      try {
+        const trip = JSON.parse(sessionStorage.getItem('nsr-journey'));
+        if (trip) {
+          const boot = document.querySelector('#boot');
+          boot.toggleAttribute('data-journey', true);
+          boot.querySelector('h1').textContent = trip.route;
+          boot.querySelector('[role="status"]').textContent = trip.map;
+          boot.querySelectorAll('.journey path').forEach((path) => path.setAttribute('d', trip.path));
+        }
+      } catch {}
+    </script>
     <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>

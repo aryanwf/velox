@@ -1,0 +1,143 @@
+import type { PlayerState, RivalKind, RivalState, VehicleState } from '../core/types';
+import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
+import { HERO_SPEC } from '../core/vehicleSpecs';
+import { DEFAULT_ASSISTS, type AssistLevels } from './car/aids';
+import { Car, type Surface } from './car/car';
+import { H7, type CarSpec } from './car/spec';
+import { hitBarriers, type Body, type Contact } from './contact';
+import { neutral, type Controls } from './controls';
+import { nearestLane, type Lanes } from './lanes';
+import { Pilot, type PilotStyle } from './pilot';
+
+const DAZED = neutral();
+/** Nobody at the wheel. */
+const UNAIDED: AssistLevels = { ...DEFAULT_ASSISTS, stability: false, steering: 'simulation' };
+/** Slipstream: how far behind another car it reaches, and the share of air drag it takes away at the bumper. */
+const TOW_REACH = 45;
+const TOW_SHARE = 0.4;
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+const vehicle = (): VehicleState => ({
+  s: 0, x: 0, yaw: 0, prevS: 0, prevX: 0, prevYaw: 0, speed: 0, steer: 0, throttle: 0, brake: 0,
+  roll: 0, pitch: 0, bob: 0,
+});
+
+const atRest = () => ({
+  ...vehicle(), boost: 0, boostCharge: 0, rpm: 0, redline: 1, gear: 1, thrust: 0, slip: 0, podSteer: 0, handbrake: false,
+  damageFlash: 0, damage: 0,
+});
+
+export const createPlayerState = (): PlayerState => ({
+  ...atRest(),
+  pods: HERO_SPEC.pods.map(() => ({ compression: 0, load: 1 })),
+  wheels: [0, 1, 2, 3].map(() => ({ steer: 0, spin: 0, travel: 0, camber: 0, slip: 0, load: 1, brakeHeat: 0 })),
+});
+
+export interface RivalOptions {
+  name: string;
+  kind: RivalKind;
+  style: PilotStyle;
+  spec?: CarSpec;
+  config?: VehicleConfig;
+}
+
+export function createRivalState(id: number, { name, kind, config }: RivalOptions): RivalState {
+  return {
+    ...createPlayerState(), id: 1000 + id, name, kind, config: config ?? defaultVehicleConfig(),
+    type: 0, variant: (id * 0.37 + 0.1) % 1, lane: 1, indicator: 0, wrecked: false,
+  };
+}
+
+/** One racing car and its driver's fate: the player, an opponent or the police. All of them obey the same physics. */
+export class Racer {
+  readonly car: Car;
+  /** Seconds until the driver can act again after a hard hit. */
+  private stunned = 0;
+  /** 0..1 share of the slipstream it is in. */
+  private tow = 0;
+  private recoverTimer = 0;
+
+  constructor(
+    readonly state: PlayerState,
+    readonly pilot: Pilot,
+    private readonly lanes: Lanes,
+    spec: CarSpec = H7,
+  ) {
+    this.car = new Car(state, spec);
+  }
+
+  place(s: number, x: number, speed: number): void {
+    Object.assign(this.state, atRest(), { s, x, speed });
+    this.stunned = this.recoverTimer = this.tow = 0;
+    this.car.airShare = 1;
+    this.car.reset();
+    this.car.renewTyres();
+    this.remember();
+    this.pilot.reset(s, x);
+  }
+
+  remember(): void {
+    const { state } = this;
+    state.prevS = state.s;
+    state.prevX = state.x;
+    state.prevYaw = state.yaw;
+  }
+
+  /** Air pushed aside by the car ahead, whoever drives it. */
+  draft(others: readonly Body[], dt: number): void {
+    const { car } = this;
+    let tow = 0;
+    if (car.speed > 25) {
+      for (const o of others) {
+        const ahead = o.s - car.s;
+        if (o === car || ahead < 0 || ahead > TOW_REACH + 12 || o.speed < 15) continue;
+        const gap = ahead - o.halfLength - car.halfLength;
+        const aside = Math.abs(o.x - car.x);
+        if (gap > TOW_REACH || aside > 1.8) continue;
+        tow = Math.max(tow, (1 - Math.max(0, gap) / TOW_REACH) * (1 - aside / 2.4) * Math.min(1.3, o.halfWidth));
+      }
+    }
+    this.tow += (Math.min(1, tow) - this.tow) * (1 - Math.exp(-dt * 3));
+    car.airShare = 1 - TOW_SHARE * this.tow;
+  }
+
+  /** Returns the contact with the barriers, and the shock it gave. */
+  step(dt: number, controls: Controls, assists: AssistLevels, road: Surface): [hit: Contact | null, shock: number] {
+    const { state: p, car } = this;
+    p.damageFlash = Math.max(0, p.damageFlash - dt * 1.5);
+    this.recoverTimer = Math.max(0, this.recoverTimer - dt);
+    // Facing back down a one-way street there is nothing to do but start again.
+    const lost = Math.abs(p.yaw) > 2 && Math.abs(car.yawRate) < 0.6 && Math.abs(p.speed) < 6;
+    if ((controls.recover || lost) && this.recoverTimer === 0) this.recover();
+
+    this.stunned = Math.max(0, this.stunned - dt);
+    if (this.stunned > 0) car.step(dt, DAZED, UNAIDED, road);
+    else car.step(dt, controls, assists, road);
+    const { speed, vx } = car;
+    const hit = hitBarriers(car, road.barrier ? (s, side) => road.barrier!(s, side) : undefined);
+    return [hit, hit ? Math.hypot(car.speed - speed, car.vx - vx) : 0];
+  }
+
+  /** What a contact does to the car and its driver. Returns whether it counts as a new crash. */
+  feel(hit: Contact, shock: number): boolean {
+    const p = this.state;
+    if (hit.impact < 3.5) return false;
+    p.damage = Math.min(1, p.damage + (shock / 34) ** 1.5);
+    if (shock > 8) this.stunned = Math.max(this.stunned, clamp(shock * 0.05, 0, 1.4));
+    if (p.damageFlash >= 0.4) return false;
+    p.damageFlash = clamp(0.4 + shock / 14, 0, 1);
+    return true;
+  }
+
+  /** Straightens the car in the nearest lane, moving slowly. */
+  private recover(): void {
+    const p = this.state;
+    this.recoverTimer = 1.5;
+    const lanes = this.lanes(p.s);
+    const { s, damage } = p;
+    Object.assign(p, atRest(), { s, x: lanes[nearestLane(lanes, p.x)]!, speed: 8, damage });
+    this.car.reset();
+    this.remember();
+  }
+}
