@@ -285,6 +285,26 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       sky = createSky(ctx);
     },
 
+    prepareShaders() {
+      applyStage(stage.current);
+      pipeline!.compile();
+      // Missing in the types of three.js. Without the browser's help it always answers yes.
+      const programs = [...(renderer.info.programs ?? [])] as unknown as { isReady(): boolean; getUniforms(): unknown }[];
+      let before = 0;
+      let still = 0;
+      return () => {
+        const waiting = programs.filter((p) => !p.isReady());
+        still = waiting.length === before ? still + 1 : 0;
+        before = waiting.length;
+        // Only asking can take much longer than insisting, so now and then this waits for one of them.
+        if (still >= 3 && waiting.length > 0) {
+          waiting[0]!.getUniforms();
+          still = 0;
+        }
+        return programs.length === 0 ? 1 : 1 - waiting.length / programs.length;
+      };
+    },
+
     setEnvironment(next) {
       if (!ctx) throw new Error('attach() has to come before setEnvironment()');
       if (next) useEnvironment(next);
