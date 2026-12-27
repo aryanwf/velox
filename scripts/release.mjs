@@ -4,7 +4,7 @@ import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promi
 import { join, relative } from 'node:path';
 import { build } from 'vite';
 
-const out = join('dist-release', 'Neon Street Racer');
+const out = join('dist-release', 'Velox');
 const game = join(out, 'game');
 
 /** Text that only the development build may contain. */
