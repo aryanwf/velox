@@ -13,7 +13,8 @@ export function openSession(trackId: string) {
   const track = loadTrack(trackId);
   const bus = new EventBus();
   const sim = new Simulation(1, bus, new TrackSurface(track, () => 0));
-  const ctx = { track, bus, params: { seed: 1 }, preferences: defaultPreferences() } as unknown as GameContext;
+  const preferences = defaultPreferences();
+  const ctx = { track, bus, params: { seed: 1 }, preferences } as unknown as GameContext;
   const session = createSession(ctx, sim);
   const drive = (seconds: number) => {
     for (let i = 0; i < seconds / SIM_DT; i++) {
@@ -21,5 +22,5 @@ export function openSession(trackId: string) {
       session.step(SIM_DT);
     }
   };
-  return { sim, session, drive };
+  return { sim, session, drive, preferences };
 }
