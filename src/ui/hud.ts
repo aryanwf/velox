@@ -89,7 +89,11 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   const time = new Digits(7, (tenths) => clock(tenths / 10));
   const timeRow = h('div', { class: 'time' }, time.el);
   const split = h('div', { class: 'split' });
-  const clockBlock = h('div', { class: 'hud-clock' }, timeRow, split);
+  /* Against the ghost, in tenths: any finer and it could not be read at speed. */
+  const ghost = new Reading((tenths) => delta(tenths / 10, 1));
+  const ghostRow = h('div', { class: 'split' }, 'Ghost', h('b', {}, ghost.node));
+  const ghostTone = new Flag(ghostRow.lastElementChild as HTMLElement, 'data-slower');
+  const clockBlock = h('div', { class: 'hud-clock' }, timeRow, split, ghostRow);
   const urgent = new Flag(timeRow, 'data-urgent');
 
   /* Upper right: score, or best and last lap */
@@ -111,6 +115,8 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   /* Lower right: police, map, tyres, damage */
   const heatTicks = new Ticks(5);
   const heatRow = h('div', { class: 'meter hud-heat' }, 'Police', heatTicks.el);
+  const bustTicks = new Ticks(12);
+  const bustRow = h('div', { class: 'hud-bust' }, 'Drive or be arrested', bustTicks.el);
   const map = new TrackMap();
   const mapBox = h('div', { class: 'map' }, map.el);
   const tyres = [new Tyre(), new Tyre(), new Tyre(), new Tyre()];
@@ -130,16 +136,16 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   const rewindText = document.createTextNode('');
   const prompt = h('div', { class: 'hud-prompt' }, rewindKey, rewindText);
 
-  hud.append(speedBlock, placeBlock, clockBlock, scoreBlock, stateBlock, call, big, prompt);
+  hud.append(speedBlock, placeBlock, clockBlock, scoreBlock, stateBlock, call, big, prompt, bustRow);
   root.append(hud);
 
   const hidden = {
     tach: hide(tach), gear: hide(gearBox), lamps: hide(lampRow),
     place: hide(placeBlock), placeRow: hide(placeRow), lapRow: hide(lapRow), ahead: hide(aheadRow), behind: hide(behindRow),
-    clock: hide(clockBlock), split: hide(split), distance: hide(distanceRow),
+    clock: hide(clockBlock), split: hide(split), ghost: hide(ghostRow), distance: hide(distanceRow),
     score: hide(pointsRow), combo: hide(comboRow), best: hide(bestRow), last: hide(lastRow),
     map: hide(mapBox), tyres: hide(tyreRow), damage: hide(damageRow), heat: hide(heatRow), state: hide(stateBlock),
-    big: hide(big), prompt: hide(prompt),
+    big: hide(big), prompt: hide(prompt), bust: hide(bustRow),
   };
   const away = new Flag(hud, 'data-away');
 
@@ -259,7 +265,16 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
       );
     }
     splitSeen = id;
-    hidden.split.set(!passed || sim.time > splitUntil);
+    const splitShown = passed != null && sim.time <= splitUntil;
+    hidden.split.set(!splitShown);
+    // A split says the same and more precisely, so the two take turns.
+    const against = splitShown ? null : (session?.delta ?? null);
+    hidden.ghost.set(against === null);
+    if (against !== null) {
+      const tenths = Math.round(against * 10);
+      ghost.set(tenths);
+      ghostTone.set(tenths > 0);
+    }
 
     scored = session?.scored === true;
     hidden.score.set(!scored);
@@ -319,6 +334,10 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     else if (!session || session.grid) goUntil = 0;
     setBig(startsIn > 0 ? String(Math.ceil(startsIn)) : sim.time < goUntil ? 'Go' : session?.wrongWay ? 'Wrong way' : '');
     hidden.big.set(bigText === '');
+
+    const bust = session?.bust ?? 0;
+    hidden.bust.set(bust <= 0);
+    bustTicks.set(bust);
 
     const rewind = session?.rewind;
     const wanted = rewind?.active === true || rewind?.suggested === true;
