@@ -374,8 +374,12 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
   .menu::before { background: linear-gradient(rgb(5 7 9 / 0.84) 30%, rgb(5 7 9 / 0.76) 40%, rgb(5 7 9 / 0.24) 52%, rgb(5 7 9 / 0.4) 62%, rgb(5 7 9 / 0.88) 76%); }
   .screen { padding-block: 7vh 11vh; }
   .hints { right: auto; left: var(--edge); bottom: 5vh; }
-  /* No free corner beside the name here, so the warning goes under it. */
-  .title .chip-line { top: calc(7vh + 1.2 * var(--t-name) + var(--s5)); left: var(--edge); width: auto; }
+  /* No free corner beside the name here, and short windows have no free room at all: the warning and the credits link
+     take their place in the list of things that scroll, which ends above the key hints. */
+  .title { bottom: calc(5vh + 32 * var(--u)); padding-bottom: 2vh; }
+  .title .chip-line { position: relative; inset: auto; width: auto; margin-bottom: auto; }
+  .title > div { order: 1; }
+  .title .credits-link { position: static; order: 2; align-self: flex-end; margin-top: calc(-1 * var(--s3)); }
   .driving-hint:not([data-text]) { display: grid; grid-template-columns: repeat(3, auto); bottom: 4vh; }
 }
 /* Touch and small windows: larger targets, no key hints. */
