@@ -10,7 +10,7 @@ const MAX_TRAFFIC = 64;
 
 export function createVehicles(ctx: GameContext): VehiclesModule {
   // First: the player's car takes its parts out of the model.
-  const updateRivals = createRivals(ctx, CAR_MODELS.h7);
+  const updateRivals = createRivals(ctx, CAR_MODELS);
   const hero = createHero(ctx);
   ctx.scene.add(hero.group);
   const updateTraffic = createTraffic(ctx, MAX_TRAFFIC);

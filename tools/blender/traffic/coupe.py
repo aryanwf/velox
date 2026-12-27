@@ -1,6 +1,6 @@
 """Low fastback coupe. Light signature: one thin bar across the full width, thicker at the ends."""
 from common import Vehicle, above, back, back_line, both, dashes, move_arches, nose, nose_line, side_line, sides, top_line
-from kit import curve, loft, prism, rect, ribbon, rounded, symmetric
+from kit import curve, prism, rect, ribbon, rounded, symmetric
 
 STATIONS = [-2.3, -2.14, -1.92, -1.6, -1.25, -0.9, -0.5, -0.1, 0.3, 0.68, 1.05, 1.3, 1.6, 1.92, 2.16, 2.3]
 
@@ -38,9 +38,9 @@ SIDE_RADII = [0.02, 0.1, 0.4, 0.3, 0.4, 0.4, 0.04, 0.03, 0.5, 0.5]
 
 def build(spec, lod):
     v = Vehicle(spec, lod)
-    s = v.shell(*loft(STATIONS, LINES, rear_shape, front_shape,
+    s = v.body(STATIONS, LINES, rear_shape, front_shape,
                       creases={'shoulder': 0.7, 'low': [(-1.3, 0.2), (-0.9, 0.6), (0.9, 0.6), (1.2, 0.2)], 'belt': [(-2.3, 0.6), (-1.4, 0.35), (0.8, 0.3), (1.2, 0.5)], 'sill': 0.5, 'floorE': 0.6},
-                      level=v.level, bounds=v.bounds))
+                      bounds=v.bounds)
     # ----- glass house -----
     side_glass = rounded(SIDE_GLASS, SIDE_RADII, 4)
     rear_glass = symmetric([(0.60, -1.70), (0.615, -1.62), (0.505, -0.80), (0.46, -0.76)])

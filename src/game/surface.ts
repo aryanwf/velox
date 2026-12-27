@@ -1,3 +1,4 @@
+import { isWet, type RoadCondition } from '../core/roadCondition';
 import { Track, trackPoint, type SurfaceSample } from '../core/track';
 import type { Surface } from './car/car';
 import type { GroundKind, Patch } from './car/ground';
@@ -23,8 +24,8 @@ export const FLAT: Surface = pad();
 
 /** A track as the wheels feel it: its surface, a slightly uneven road, and puddles that match the picture. */
 export class TrackSurface implements Surface {
-  /** 0 dry .. 1 soaked. */
-  wet = 0;
+  /** Set before a run starts, never during one. */
+  condition: RoadCondition = { wetness: 0, standing: 0 };
   private readonly sample: SurfaceSample = { height: 0, normal: [0, 1, 0], curvature: 0, kind: 'asphalt', wet: 0, water: 0 };
   private readonly point = trackPoint();
 
@@ -38,10 +39,11 @@ export class TrackSurface implements Surface {
     const { sample } = this;
     this.track.surface(s, x, sample);
     const paved = sample.kind === 'asphalt';
-    out.kind = paved && this.wet > 0.5 ? 'wetAsphalt' : sample.kind;
+    const { standing } = this.condition;
+    out.kind = paved && isWet(this.condition) ? 'wetAsphalt' : sample.kind;
     out.other = 'puddle';
     // Standing water lifts the tyres, the more the faster they go.
-    out.share = paved ? this.wet * this.puddleAt(x, s) * (0.2 + 0.8 * clamp((speed - 12) / 45, 0, 1)) : 0;
+    out.share = paved && standing > 0 ? Math.min(1, standing * this.puddleAt(x, s)) * (0.2 + 0.8 * clamp((speed - 12) / 45, 0, 1)) : 0;
     // The drawn road is smooth, so the bumps stay below a centimetre.
     const bumps = 0.0045 * Math.sin(s * 0.31 + x * 0.35) + 0.0022 * Math.sin(s * 0.83 - x * 0.9 + 1.3) + 0.0012 * Math.sin(s * 2.7 + x * 1.7);
     // The car moves in the plane of the road, so slope and banking act as forces and only what sticks out of it counts here.
