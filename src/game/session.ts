@@ -174,7 +174,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       { label: 'Crashes', value: sim.crashes, unit: 'count' },
     ];
     const def = run!.event ? EVENTS.find((e) => e.id === id) : undefined;
-    const paid = def ? reward(save, def, outcome, record, sim.nearMisses, bonusOf(last?.difficultyId ?? null, help ?? ctx.preferences.assists)) : [];
+    const paid = def ? reward(save, def, outcome, record, sim.nearMisses, bonusOf(def.opponents > 0 ? (last?.difficultyId ?? null) : null, help ?? ctx.preferences.assists), track.map === 'city' && surface !== DRY) : [];
     if (paid.length > 0) {
       storeSave(save);
       // More reputation opens more events.
@@ -241,7 +241,11 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         sim.reset(ctx.params.seed);
         sim.mode = 'menu';
       },
-      bonus: ({ eventId, difficultyId }) => (eventId === null ? null : bonusOf(difficultyId, ctx.preferences.assists)),
+      bonus({ eventId, difficultyId }) {
+        const def = EVENTS.find((e) => e.id === eventId);
+        // Without opponents their difficulty is worth nothing.
+        return def ? bonusOf(def.opponents > 0 ? difficultyId : null, ctx.preferences.assists) : null;
+      },
       ...garage.actions,
     },
   };

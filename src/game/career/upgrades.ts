@@ -44,8 +44,8 @@ export const UPGRADES: readonly UpgradeDef[] = [
     id: 'engine', label: 'Engine', summary: 'More torque, and later more revs.',
     kits: [
       { id: 'stock', label: 'Stock', price: 0 },
-      { id: 'street', label: 'Street map', price: 3500, fit: (c) => power(c, 1.08) },
-      { id: 'sport', label: 'Sport cams', price: 9000, fit: (c) => power(c, 1.17, 250) },
+      { id: 'street', label: 'Street map', price: 5800, fit: (c) => power(c, 1.08) },
+      { id: 'sport', label: 'Sport cams', price: 10_500, fit: (c) => power(c, 1.17, 250) },
       { id: 'race', label: 'Race engine', price: 24_000, fit: (c) => power(c, 1.3, 500) },
     ],
   },
@@ -53,32 +53,32 @@ export const UPGRADES: readonly UpgradeDef[] = [
     id: 'gearbox', label: 'Gearbox', summary: 'Shorter pauses between the gears.',
     kits: [
       { id: 'stock', label: 'Stock', price: 0 },
-      { id: 'sport', label: 'Sport gearbox', price: 2800, fit: (c) => void (c.gears.shift = 0.07) },
-      { id: 'race', label: 'Sequential', price: 9500, fit: (c) => void (c.gears.shift = 0.035) },
+      { id: 'sport', label: 'Sport gearbox', price: 5400, fit: (c) => void (c.gears.shift = 0.07) },
+      { id: 'race', label: 'Sequential', price: 11_000, fit: (c) => void (c.gears.shift = 0.035) },
     ],
   },
   {
     id: 'differential', label: 'Differential', summary: 'How firmly the driven wheels hold together on the throttle.',
     kits: [
       { id: 'stock', label: 'Stock', price: 0 },
-      { id: 'sport', label: 'Adjustable', price: 3200, fit: (c) => void Object.assign(c.drive, { lock: 0.55, coastLock: 0.35, preload: 90 }) },
+      { id: 'sport', label: 'Adjustable', price: 5600, fit: (c) => void Object.assign(c.drive, { lock: 0.55, coastLock: 0.35, preload: 90 }) },
     ],
   },
   {
     id: 'tyres', label: 'Tyres', summary: 'Rain tyres for a wet city, semi-slicks for a dry one.',
     kits: [
       { id: 'stock', label: 'Sport tyres', price: 0 },
-      { id: 'rain', label: 'Rain tyres', price: 2400, compound: 'rain' },
-      { id: 'wide', label: 'Wide sport tyres', price: 5200, fit: (c) => grip(c, 1.05) },
-      { id: 'slick', label: 'Semi-slicks', price: 7800, compound: 'slick', fit: (c) => grip(c, 1.02) },
+      { id: 'rain', label: 'Rain tyres', price: 5000, compound: 'rain' },
+      { id: 'wide', label: 'Wide sport tyres', price: 7000, fit: (c) => grip(c, 1.05) },
+      { id: 'slick', label: 'Semi-slicks', price: 9000, compound: 'slick', fit: (c) => grip(c, 1.02) },
     ],
   },
   {
     id: 'brakes', label: 'Brakes', summary: 'Bigger discs stay cool when you brake hard again and again.',
     kits: [
       { id: 'stock', label: 'Stock', price: 0 },
-      { id: 'sport', label: 'Sport pads', price: 1800, fit: (c) => void ((c.brakes.torque *= 1.12), (c.brakes.fade = 0.22)) },
-      { id: 'race', label: 'Race brakes', price: 6800, fit: (c) => void ((c.brakes.torque *= 1.3), (c.brakes.fade = 0.06)) },
+      { id: 'sport', label: 'Sport pads', price: 5000, fit: (c) => void ((c.brakes.torque *= 1.12), (c.brakes.fade = 0.22)) },
+      { id: 'race', label: 'Race brakes', price: 9000, fit: (c) => void ((c.brakes.torque *= 1.3), (c.brakes.fade = 0.06)) },
     ],
   },
   {
@@ -86,11 +86,11 @@ export const UPGRADES: readonly UpgradeDef[] = [
     kits: [
       { id: 'stock', label: 'Stock', price: 0 },
       {
-        id: 'sport', label: 'Sport springs', price: 3000,
+        id: 'sport', label: 'Sport springs', price: 5600,
         fit: (c) => void ((c.massHeight -= 0.02), (c.suspension.frontHz *= 1.12), (c.suspension.rearHz *= 1.12), (c.suspension.frontBar *= 1.2), (c.suspension.rearBar *= 1.2)),
       },
       {
-        id: 'race', label: 'Coilovers', price: 9200,
+        id: 'race', label: 'Coilovers', price: 10_500,
         fit: (c) => void ((c.massHeight -= 0.04), (c.suspension.frontHz *= 1.25), (c.suspension.rearHz *= 1.25), (c.suspension.frontBar *= 1.4), (c.suspension.rearBar *= 1.4), (c.suspension.damping *= 1.1)),
       },
     ],
@@ -99,7 +99,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     id: 'weight', label: 'Weight', summary: 'Helps everywhere: launching, turning and stopping.',
     kits: [
       { id: 'stock', label: 'Stock', price: 0 },
-      { id: 'light', label: 'Stripped interior', price: 2600, fit: (c) => lighter(c, 0.045) },
+      { id: 'light', label: 'Stripped interior', price: 5400, fit: (c) => lighter(c, 0.045) },
       { id: 'lighter', label: 'Carbon panels', price: 11_000, fit: (c) => lighter(c, 0.09) },
       { id: 'race', label: 'Race shell', price: 27_000, fit: (c) => lighter(c, 0.15) },
     ],
@@ -108,7 +108,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     id: 'aero', label: 'Aerodynamics', summary: 'Presses the car down in fast bends and costs a little top speed.',
     kits: [
       { id: 'stock', label: 'Stock', price: 0 },
-      { id: 'street', label: 'Street wing', price: 3400, fit: (c) => void ((c.aero.frontLift *= 1.6), (c.aero.rearLift *= 1.7), (c.aero.drag *= 1.04)) },
+      { id: 'street', label: 'Street wing', price: 6000, fit: (c) => void ((c.aero.frontLift *= 1.6), (c.aero.rearLift *= 1.7), (c.aero.drag *= 1.04)) },
       { id: 'race', label: 'Race aero', price: 12_500, fit: (c) => void ((c.aero.frontLift *= 2.6), (c.aero.rearLift *= 2.8), (c.aero.drag *= 1.1)) },
     ],
   },
