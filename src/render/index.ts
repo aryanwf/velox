@@ -296,7 +296,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     },
 
     setPlayerModel(model) {
-      boxes.playerModel = model;
+      boxes.playerModel = pipeline!.windscreen.playerModel = model;
     },
 
     resize(width, height) {
