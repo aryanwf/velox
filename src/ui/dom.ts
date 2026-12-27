@@ -31,7 +31,7 @@ export class Reading {
 
 /**
  * Large numerals: every digit in a cell of its own, so that the number does not jitter while the digits keep
- * the footless 1 of the reel. Tabular figures would swap it for one with a slab.
+ * the footless 1 of Space Grotesk. Tabular figures would swap it for one with a slab.
  */
 export class Digits {
   readonly el = h('span', { class: 'digits' });

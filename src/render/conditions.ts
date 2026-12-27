@@ -4,7 +4,7 @@ import type { GraphicsSettings, TimeOfDay, Weather } from '../core/settings';
 import type { Stage } from '../core/stages';
 import { HAZE, STAGE_LOOKS, type StageLook } from './looks';
 
-/** The city at night. Rain is the look of the reel, down to the last number. */
+/** The city at night. Rain is the standard look, and the looks in looks.ts are made for it. */
 const NIGHTS: Readonly<Record<Weather, StageLook>> = {
   clear: {
     ...HAZE, skyTop: 0x0a1424, skyHorizon: 0x1c2738, cover: 0.2, stars: 1, rain: 0, ripple: 0, wetness: 0, reflection: 0,
