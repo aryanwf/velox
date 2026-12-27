@@ -6,7 +6,7 @@ import { DIFFICULTY, keepCarry, sceneAddress, SCENES, startAddress, type Carry }
 import { browserName, type Machine, type Measured, type SceneResult } from './report';
 import { padPresses, resultScreen, runningBox } from './screen';
 import { leave, page, VERSION, type BenchmarkPage } from './setup';
-import { averageFps, lowFps, mean, percentile, spread } from './stats';
+import { averageFps, fasterThanRefresh, lowFps, mean, percentile, spread } from './stats';
 
 export interface BenchmarkHost {
   readonly canvas: HTMLCanvasElement;
@@ -128,7 +128,10 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
     if (!problem && covered < options.seconds - EXACT) problem = `cut short after ${covered.toFixed(1)} of ${options.seconds} s`;
     const result: SceneResult = { id: scene.id, problem, restarted: carry.restarted, measured: found };
     timer?.dispose();
-    const next: Carry = { results: [...carry.results, result], machine: machine(), restarted: false, startedOver: carry.startedOver };
+    const made = machine();
+    // A rate that the frames outrun is not the screen's, and says nothing about what holds them back.
+    const steady = fasterThanRefresh(intervals, made.refresh) ? { ...made, refresh: null } : made;
+    const next: Carry = { results: [...carry.results, result], machine: steady, restarted: false, startedOver: carry.startedOver };
     let failed = '';
     if (next.results.length < SCENES.length) {
       if (keepCarry(() => sessionStorage, next, options, VERSION, Date.now())) {
@@ -143,7 +146,7 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
     host.drawFrame();
     box.remove();
     document.removeEventListener('visibilitychange', onVisibility);
-    resultScreen(next.machine!, options, next, failed, {
+    resultScreen(steady, options, next, failed, {
       again: () => location.replace(startAddress(location.pathname, options)),
       back: leave,
     });
