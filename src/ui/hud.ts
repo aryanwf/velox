@@ -344,7 +344,11 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
       position(session);
       times(sim, session);
       condition(sim, session);
+<<<<<<< HEAD
       middle(sim, session, onPad);
+=======
+      middle(session, onPad);
+>>>>>>> origin/feat/races
     },
   };
 }
