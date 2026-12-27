@@ -422,8 +422,9 @@ const VEHICLE_RIM = /* glsl */ `
   totalEmissiveRadiance += uCarRim * (0.12 + nsrEdge) * smoothstep(-0.4, 0.7, nsrUp);
 }
 `;
+const SURFACE_WET_COLOR = 'diffuseColor.rgb *= mix(1.0, 0.75, uWetness);';
 const SURFACE_WET = /* glsl */ `
-diffuseColor.rgb *= mix(1.0, 0.75, uWetness);
+${SURFACE_WET_COLOR}
 roughnessFactor *= mix(1.0, 0.7, uWetness);
 `;
 
@@ -501,6 +502,23 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms & St
         shader.fragmentShader = fragment;
       };
       material.customProgramCacheKey = () => `nsr-${wet}-${placement}-${extension?.key ?? ''}${extension?.ownLights ? '-own' : ''}`;
+      return material;
+    },
+
+    plain(params, extension, placement = 'road') {
+      const material = new MeshLambertMaterial(params);
+      material.userData['placement'] = placement;
+      material.onBeforeCompile = (shader) => {
+        extension?.patch(shader);
+        placeVertex(shader, placement);
+        shader.fragmentShader = FRAGMENT_HEAD + replaceOnce(shader.fragmentShader, 'emissivemap_fragment', /* glsl */ `$CHUNK
+          #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+            totalEmissiveRadiance *= vColor.rgb;
+          #endif
+          totalEmissiveRadiance *= uEmissiveScale;
+          ${SURFACE_WET_COLOR}`);
+      };
+      material.customProgramCacheKey = () => `nsr-plain-${placement}-${extension?.key ?? ''}`;
       return material;
     },
 
