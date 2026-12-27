@@ -56,7 +56,7 @@ if (roadDry > 0.0) {
   // Where puddles dried up they leave a pale rim.
   float dried = texture2D(uPuddleMap, roadAt / 32.0).r;
   float rim = smoothstep(0.05, 0.14, dried) * smoothstep(0.3, 0.16, dried);
-  vec3 pale = roadColor * vec3(3.5, 3.4, 3.3) * (1.0 - 0.28 * wheelPath);
+  vec3 pale = roadColor * vec3(4.7, 4.55, 4.35) * (1.0 - 0.28 * wheelPath);
   pale = mix(pale, vec3(0.17, 0.155, 0.13), 0.5 * dust + 0.09 * rim);
   roadColor = mix(roadColor, pale, roadDry);
   roadRough = mix(roadRough, clamp(roadRough + 0.18 - 0.14 * wheelPath + 0.1 * dust, 0.6, 1.0), roadDry);
@@ -82,7 +82,8 @@ for (int i = 0; i < 3; i++) {
   skidMarks = max(skidMarks, smoothstep(0.13, 0.09, tyre) * smoothstep(from, from + 0.12, along) * smoothstep(from + length_, from + length_ - 0.03, along));
 }
 skidMarks *= raceLine.b * (0.55 + 0.45 * cityNoise(vec2(roadAt.x * 30.0, roadAt.y * 0.5)));
-float raceRubber = clamp(max(raceBand * 0.75, skidMarks * 0.85), 0.0, 0.9);
+// On a dry road nothing hides it, and nothing washes it away.
+float raceRubber = clamp(max(raceBand * mix(0.75, 1.7, roadDry), skidMarks * mix(0.85, 1.1, roadDry)), 0.0, mix(0.9, 0.82, roadDry));
 // Crumbs of rubber lie beside the line until rain washes them off.
 float marbles = roadDry * raceLine.g * exp(-(abs(raceX) - 1.9) * (abs(raceX) - 1.9) * 4.0) * step(0.8, cityHash(floor(vec2(roadAt.x, mod(roadAt.y, 1024.0)) * 28.0))) * roadGrain;
 raceRubber = max(raceRubber, 0.75 * marbles);
