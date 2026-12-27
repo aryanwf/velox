@@ -3,7 +3,7 @@ import { trackPoint } from '../core/track';
 import type { AttachPoint, GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
 import { PLAYER_ATTACH } from '../core/vehicleSpecs';
-import { builtModel, fitCar, snowAfter, tailOf, type BuiltModel, type FittedCar } from './carModels';
+import { builtModel, fitCar, perModel, snowAfter, tailOf, type BuiltModel, type FittedCar } from './carModels';
 import { createContactShadow } from './contactShadow';
 import { createDecalAtlas } from './heroDecals';
 import { createHeroMaterials } from './heroMaterial';
@@ -30,14 +30,14 @@ export function createHero(ctx: GameContext): Hero {
   const atlas = createDecalAtlas();
   const materials = createHeroMaterials(ctx, atlas.texture);
   const road = trackPoint();
-  const cars: Record<BuiltModel, FittedCar> = { h7: fitCar('h7', materials), hatch: fitCar('hatch', materials) };
+  const cars: Record<BuiltModel, FittedCar> = perModel((id) => fitCar(id, materials));
   for (const car of Object.values(cars)) group.add(car.group);
   let car = cars.h7;
   let attach = PLAYER_ATTACH.h7;
 
   // Only for the showroom: on the street, render draws the shade under every car.
-  const shadows = { h7: createContactShadow(ctx, cars.h7.spec), hatch: createContactShadow(ctx, cars.hatch.spec) };
-  group.add(shadows.h7, shadows.hatch);
+  const shadows = perModel((id) => createContactShadow(ctx, cars[id].spec));
+  group.add(...Object.values(shadows));
 
   // Red light on the road and on whatever is behind, only while braking.
   const wash = ctx.lights.add({

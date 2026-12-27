@@ -107,11 +107,14 @@ const FRAGMENT_SURFACE = /* glsl */ `
 vec2 snowP = vec2(vNsrStraight.x, uSnowOrigin - vNsrStraight.z);
 float snowFar = length(vViewPosition);
 vec4 snowA = snowTable(snowP.y, 0.0);
-float snowLake = snowTable(snowP.y, 2.0).x;
+vec4 snowC = snowTable(snowP.y, 2.0);
+float snowLake = snowC.x;
 vec4 snowBig = texture2D(uSnowNoise, snowP / 22.0);
 vec4 snowMid = texture2D(uSnowNoise, snowP / 5.3);
 float snowEdge = abs(snowP.x) - snowA.x;
 float snowRoad = 1.0 - smoothstep(-0.7, 0.25, snowEdge + (snowBig.g - 0.5) * 0.9);
+// Trodden ground where the cars stop after the finish.
+snowRoad = max(snowRoad, 0.85 * snowC.z * (1.0 - smoothstep(13.0, 17.0, snowEdge + (snowBig.g - 0.5) * 4.0)));
 float snowOnIce = snowLake * (1.0 - smoothstep(-0.8, 0.6, snowEdge - snowA.y + (snowBig.g - 0.5) * 3.0));
 
 // Far away the relief is finer than a pixel; it fades out instead of shimmering.
