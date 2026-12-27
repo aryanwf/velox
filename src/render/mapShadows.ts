@@ -39,8 +39,8 @@ export class MapShadows {
     private readonly map: MapEnvironment,
   ) {
     const { reach, softness } = map.shadows!;
-    const mapSize = map.shadows!.mapSize * { low: 0.5, medium: 0.5, high: 1, ultra: 1 }[ctx.quality.name];
-    const far = reach.at(-1)!;
+    const mapSize = map.shadows!.mapSize * { low: 0.5, medium: 0.5, high: 1, ultra: 1.5 }[ctx.quality.name];
+    const far = reach.at(-1)! * (ctx.quality.name === 'ultra' ? 1.35 : 1);
     this.sun = new SunLight(map.sun.color, map.sun.intensity);
     this.sun.castShadow = true;
     renderer.shadowMap.enabled = true;
