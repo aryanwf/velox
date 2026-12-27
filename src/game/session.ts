@@ -46,6 +46,17 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
       storeSave(save);
     },
   };
+  // Earlier versions could save laps that nobody drove. The best lap of a trial is always that of its ghost.
+  for (const { id, modeId, trackId, rules } of EVENTS) {
+    if (modeId === 'trial') {
+      const ghost = validGhost(save.ghosts[trackId]);
+      if (ghost) save.bests[id] = ghost.seconds;
+      else {
+        delete save.ghosts[trackId];
+        delete save.bests[id];
+      }
+    } else if (trackId === track.id && save.bests[id]! < (rules(ghosts).least?.(track) ?? 0)) delete save.bests[id];
+  }
   const events = EVENTS.map((event): Mutable<EventInfo> => ({
     id: event.id, name: event.name, summary: event.summary, modeId: event.modeId, trackId: event.trackId, laps: event.laps, opponents: event.opponents,
     ratingLimit: event.limit ?? null, reward: event.reward, locked: lockOf(event, save), best: bestOf(event.id, event.rules(ghosts)),

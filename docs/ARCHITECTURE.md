@@ -217,6 +217,10 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - Give vehicle materials `ownLights: true` in their `SurfaceExtension`: their emissive parts then shine by day too. Everything else emissive goes off with the street lamps.
 - Contact shade under bodies and tyres comes from `VehicleSpec` too: size, ground clearance and wheel positions.
 
+## Tyre tracks
+
+`uTyreTracks` remembers where every car's tyres went, over 20 m across and 128 m along the road. In a standard surface, `nsrTracks(vNsrStraight.xz)` returns the depth pressed into snow, the place across the tyre, rubber from sliding, and water pushed aside, each 0..1. What a tyre leaves depends on `track.surface().kind`. The city road already uses rubber and water. Do not draw tracks yourself.
+
 ## Reflections and wetness
 
 - The mirror is a second render of the scene, seen from below the road, at `quality.reflectionScale` of the screen size. **Everything reflected is drawn twice.** Put small or low props on `DETAIL_NO_REFLECT`.
