@@ -18,7 +18,7 @@
 
 **Seen.** One look by day on the motorway: each vehicle from behind the player and from the rear, lorry and coach also from the front. They stand on their wheels, and the trailer sits on the tractor while changing lanes.
 
-![Lorry, coach and pickup](images/2026-12-27-highway-vehicles.webp)
+The picture was removed: it showed lettering that has been replaced since.
 
 **Open.**
 - The lorry's hit box is one straight 16 m block that does not bend with the trailer.
