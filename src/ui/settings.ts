@@ -43,7 +43,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED): Screen 
     choice('Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], () => p.quality, save((v) => {
       p.quality = v;
       fitReload();
-    }), 'Changes when the game reloads.'),
+    }), 'Resolution, reflections and shadows. Changes when the game reloads.'),
     reload,
     toggle('Full screen', () => document.fullscreenElement !== null, (on) => {
       void (on ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => {});
@@ -51,7 +51,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED): Screen 
     shipped.motionBlur && slider('Motion blur', () => p.motionBlur, save((v) => (p.motionBlur = v))),
     shipped.lensDrops && toggle('Raindrops on the lens', () => p.lensDrops, save((v) => (p.lensDrops = v))),
     shipped.dynamicResolution
-      && toggle('Adjust resolution', () => p.dynamicResolution, save((v) => (p.dynamicResolution = v)), 'Lowers it for a moment when frames take too long.'),
+      && toggle('Adjust resolution', () => p.dynamicResolution, save((v) => (p.dynamicResolution = v)), 'Lowers it while the game runs slowly, and tries the full picture again later.'),
   ));
   document.addEventListener('fullscreenchange', () => controls.forEach((c) => c.refresh()));
 
