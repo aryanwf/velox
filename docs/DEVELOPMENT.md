@@ -15,4 +15,6 @@ You need Node 22.12 or newer. The game is developed in desktop Chrome on an RTX 
 
 The finished game and `npm run dev` keep separate progress, because a browser stores it per address. Settings, Save game moves it from one to the other.
 
+The website, https://veloxrace.pages.dev, is this same build as static files on Cloudflare Pages, deployed from `main` only, with `~/projects/neon/deploy.sh` on the server. `public/_headers` sets what the browser may keep and `public/404.html` answers for what is not there; the build writes `licences.txt`. Pages has every other file checked again on each visit. The address must never change: browsers keep saved games by address.
+
 How the code fits together, and the options for the address: [ARCHITECTURE.md](ARCHITECTURE.md). The look of the city: [ART_BIBLE.md](ART_BIBLE.md).

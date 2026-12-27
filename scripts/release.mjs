@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { build } from 'vite';
+import { licenceFiles } from './licences.mjs';
 
 const out = join('dist-release', 'Velox');
 const game = join(out, 'game');
@@ -38,12 +39,7 @@ for (const name of ['Start game.cmd', 'README.txt']) {
 
 const licences = join(out, 'licences');
 await mkdir(licences, { recursive: true });
-await cp(join('node_modules', 'three', 'LICENSE'), join(licences, 'three.js.txt'));
-await cp(join('release', 'licences'), licences, { recursive: true });
-for (const file of await files('src')) {
-  if (!/(LICENSES\.md|OFL\.txt)$/.test(file)) continue;
-  await cp(file, join(licences, relative('src', file).replaceAll(/[\\/]/g, '-')));
-}
+for (const [name, path] of licenceFiles()) await cp(path, join(licences, name));
 
 const leaks = [];
 let bytes = 0;

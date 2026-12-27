@@ -1,0 +1,11 @@
+# Read by Cloudflare Pages. Pages itself already has every file checked again before it is used; see docs/DEVELOPMENT.md.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: base-uri 'none'; object-src 'none'; frame-ancestors 'none'
+  # Until the name has had a trademark check.
+  X-Robots-Tag: noindex
+
+# Built files carry a hash of their content in their name, so they never change.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
