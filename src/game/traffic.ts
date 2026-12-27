@@ -362,7 +362,7 @@ export class Traffic {
     const wide = lanes.length > 3;
     const last = lanes.length - 1;
     if (wide) car.lane = heavy ? last - rng.int(2) : rng.int(lanes.length);
-    // In the city trucks and buses keep to the outer lanes, as in the reel.
+    // In the city trucks and buses keep to the outer lanes.
     else car.lane = heavy || rng.chance(0.3) ? (rng.chance(0.5) ? 0 : last) : rng.int(lanes.length);
     // Never the third lane beside two others.
     const shuts = (lane: number) => {

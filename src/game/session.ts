@@ -4,7 +4,7 @@ import type { GameContext } from '../core/types';
 import { SIM_DT } from '../core/config';
 import { CAMERA_VIEWS, type Assists } from '../core/preferences';
 import { TRACKS } from '../core/tracks';
-import type { EventInfo, Figure, GameUi, MapMarker, RaceSetup, ResultsView, SessionView, UiView } from '../core/ui';
+import { PHOTO_RANGE, type EventInfo, type Figure, type GameUi, type MapMarker, type RaceSetup, type ResultsView, type SessionView, type UiView, type PhotoSettings } from '../core/ui';
 import { bonusOf, gainOf, lockOf, mostHelp, reward } from './career/career';
 import { createGarage } from './career/garage';
 import { createDashboard } from './dashboard';
@@ -22,6 +22,8 @@ const STANDARD = 'steady';
 /** Those beside the road first, then the ones of the player. */
 export const REPLAY_CAMERAS = ['roadside', ...CAMERA_VIEWS] as const;
 
+const PHOTO_START: PhotoSettings = { distance: 6, lens: 38, tilt: 0 };
+
 export interface Session extends GameUi {
   /** After each simulation step. */
   step(dt: number): void;
@@ -31,6 +33,10 @@ export interface Session extends GameUi {
   readonly finish: number | null;
   /** Call before each simulation step. True while the last run is shown again instead. */
   replaying(dt: number): boolean;
+  /** The camera of photo mode, as the interface has set it. */
+  readonly photoCamera: { -readonly [K in keyof PhotoSettings]: PhotoSettings[K] };
+  /** Whether the player has asked for a picture since the last call. */
+  shot(): boolean;
 }
 
 /** What is being driven: a mode on its own, or an event with a difficulty. */
@@ -95,6 +101,10 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
   const raced = EVENTS.some((e) => e.opponents > 0 && ['', DRY].some((on) => save.bests[e.id + on] !== undefined));
   const levelOf = (id: string | null) => DIFFICULTIES.findIndex((d) => d.id === id);
   if (levelOf(save.level) < 0) save.level = raced ? STANDARD : DIFFICULTIES[0]!.id;
+  let photo = false;
+  const photoCamera = { ...PHOTO_START };
+  /** A picture is to be saved with the next frame. */
+  let shutter = false;
   const view = {
     modes, events, tracks: TRACK_INFOS,
     /** `standard` marks the one to preselect. */
@@ -104,6 +114,10 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     session: null as Mutable<SessionView> | null,
     results: null as ResultsView | null,
     garage: garage.view,
+    photoCamera,
+    get photo() {
+      return photo && sim.mode === 'paused';
+    },
     get reputation() {
       return save.reputation;
     },
@@ -269,6 +283,12 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     get finish() {
       return view.session && run ? run.rules.finish : null;
     },
+    photoCamera,
+    shot() {
+      const taken = shutter;
+      shutter = false;
+      return taken;
+    },
     rewinding(wanted) {
       const { session } = view;
       if (sim.mode !== 'playing' || !session || !rewind.rules) return false;
@@ -282,6 +302,8 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         session.rewind = null;
         return false;
       }
+      // Whatever went wrong has been taken back, and the clock with it.
+      if (before && running) troubled = -Infinity;
       if (sim.player.damageFlash > 0.3 || Math.abs(sim.player.yaw) > 1.5) troubled = sim.time;
       session.rewind = { left: allowed === null ? null : allowed - rewinds, suggested: running && sim.time - troubled < 2.5 && rewind.available > 2, active: !running };
       return !running;
@@ -323,9 +345,25 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         session.actions.launch!();
       },
       pause() {
+        photo = false;
         if (sim.mode === 'playing') sim.mode = 'paused';
       },
+      photo(on) {
+        photo = on;
+        Object.assign(photoCamera, PHOTO_START);
+      },
+      setPhoto(change) {
+        for (const name of ['distance', 'lens', 'tilt'] as const) {
+          const value = change[name];
+          const [least, most] = PHOTO_RANGE[name];
+          if (value !== undefined && Number.isFinite(value)) photoCamera[name] = Math.min(most, Math.max(least, value));
+        }
+      },
+      takePhoto() {
+        shutter = view.photo;
+      },
       resume() {
+        photo = false;
         if (sim.mode === 'paused') sim.mode = 'playing';
       },
       finish() {

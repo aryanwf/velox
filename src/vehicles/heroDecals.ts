@@ -4,11 +4,21 @@ import layout from './heroDecals.json';
 
 type Cell = keyof typeof layout.cells;
 
-/** The #07 has the plate of the reel's car; every other number gets one of its own. */
-const plate = (number: string): string => (number === '07' ? 'KV 0719' : `KV ${number.padStart(2, '0')}${10 + ((Number(number) * 37 + 23) % 90)}`);
+/** Stickers of the rally cars, each with its own colours. Plain words on purpose: made-up company names turned out to exist. */
+const STICKERS: readonly (readonly [cell: Cell, name: string, line: string, back: string, ink: string])[] = [
+  ['stickerA', 'TYRES', 'STUDDED FOR WINTER', '#e8e8e4', '#a3161a'],
+  ['stickerB', 'MOTOR OIL', 'COLD START', '#d8a912', '#14161a'],
+  ['stickerC', 'LAMPS', 'FOR LONG NIGHTS', '#15181c', '#e9e6dc'],
+  ['stickerD', 'BRAKES', 'DISCS AND PADS', '#1d4b8f', '#eef0f0'],
+  ['stickerE', 'MOUNTAIN', 'RESCUE FUND', '#e8e8e4', '#1b5a3c'],
+  ['stickerF', 'DAMPERS', 'GRAVEL AND SNOW', '#15181c', '#e06a1c'],
+];
+
+/** Every number has a plate of its own. */
+const plate = (number: string): string => `KV ${number.padStart(2, '0')}${10 + ((Number(number) * 37 + 23) % 90)}`;
 
 /**
- * Lettering for one car, `size` pixels square from the origin of the canvas. All names are invented.
+ * Lettering for one car, `size` pixels square from the origin of the canvas. No names of makers or companies.
  * Cells and placements are in heroDecals.json, which the Blender script reads too.
  */
 export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, size: number): void {
@@ -51,6 +61,7 @@ export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, s
     const ink = plated ? '#101214' : config.paint.accent.color;
     g.fillStyle = ink;
     const works = config.livery !== 'none';
+    const team = config.model === 'h7' ? 'TESSARK' : config.model === 'hatch' || config.model === 'rally' ? 'RALLY TEAM' : 'WORKS';
 
     inCell('number', (w, h) => {
       if (!config.number) return;
@@ -81,24 +92,13 @@ export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, s
       return;
     }
     g.fillStyle = ink;
-    inCell('replaced', (w, h) => text('L/R 2', '600 84px "Bahnschrift", "Arial Narrow", sans-serif', 8, h / 2 + 4, w - 16));
     inCell('service', (w) => {
       g.fillRect(4, 10, 40, 24);
       smallPrint(54, 12, w - 80, 3);
       g.fillRect(4, 58, w - 40, 3);
     });
-    inCell('arrow', (w, h) => {
-      g.strokeStyle = '#d8dad6';
-      g.lineWidth = 7;
-      g.beginPath();
-      g.moveTo(10, h - 18);
-      g.quadraticCurveTo(w * 0.5, h - 20, w - 30, 24);
-      g.moveTo(w - 62, 20);
-      g.lineTo(w - 28, 22);
-      g.lineTo(w - 38, 52);
-      g.stroke();
-    });
     inCell('hazard', (w, h) => {
+      if (config.model === 'h7') return;
       for (let x = 0; x < w; x += 34) {
         g.beginPath();
         g.moveTo(x + 14, 6);
@@ -116,7 +116,7 @@ export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, s
     });
     inCell('bumperRight', (w, h) => {
       g.letterSpacing = '14px';
-      text('ORVANE', 'bold 50px "Bahnschrift", sans-serif', 6, h / 2 + 3, w - 12);
+      text(team, 'bold 50px "Bahnschrift", sans-serif', 6, h / 2 + 3, w - 12);
     });
     inCell('warning', (w) => {
       g.fillRect(6, 8, w - 60, 8);
@@ -130,16 +130,32 @@ export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, s
     });
     inCell('nostep', (w, h) => text('NO STEP', '600 44px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
     inCell('side', (_, h) => {
-      text('ORVANE', 'bold 74px "Bahnschrift", sans-serif', 6, 46, 330);
+      text(team, 'bold 74px "Bahnschrift", sans-serif', 6, 46, 330);
       smallPrint(8, 92, 260, 2);
       g.fillRect(360, 14, 14, h - 28);
       g.fillRect(384, 14, 34, h - 28);
       g.fillRect(428, 14, 74, h - 28);
     });
+    if (config.model === 'hatch' || config.model === 'rally') {
+      for (const [cell, name, line, back, letters] of STICKERS) {
+        inCell(cell, (w, h) => {
+          g.fillStyle = back;
+          g.beginPath();
+          g.roundRect(2, 2, w - 4, h - 4, 8);
+          g.fill();
+          g.fillStyle = letters;
+          g.letterSpacing = '4px';
+          text(name, 'bold 50px "Bahnschrift", "Arial Narrow", sans-serif', w / 2, 32, w - 28, 'center');
+          g.letterSpacing = '6px';
+          text(line, '600 17px "Bahnschrift", "Arial Narrow", sans-serif', w / 2, 65, w - 40, 'center');
+        });
+      }
+      g.letterSpacing = '0px';
+    }
     // On black parts the lettering is pale.
     g.fillStyle = '#a9aeb0';
-    inCell('maker', (w, h) => text('ORVANE MOTORWORKS', 'bold 42px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
-    inCell('roof', (w, h) => text('ORV-7', 'bold 46px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
+    inCell('maker', (w, h) => text(team, 'bold 42px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
+    inCell('roof', (w, h) => text(config.number, 'bold 46px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
     g.letterSpacing = '0px';
   }
 }

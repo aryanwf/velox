@@ -49,6 +49,8 @@ export const MODES = [
 /** What opponents have fitted, by step of the career. */
 const CLUB: Fitted = { engine: 'street', tyres: 'wide', weight: 'light' };
 const WORKS: Fitted = { engine: 'race', gearbox: 'race', differential: 'sport', tyres: 'wide', brakes: 'race', suspension: 'race', weight: 'lighter', aero: 'race' };
+/** For the finals on Ringway: with race engines on its long straights nobody could catch them with the kits a player has by then. */
+const NIGHT: Fitted = { ...WORKS, engine: 'sport', weight: 'light', aero: 'street' };
 
 /** The same on every circuit; `par` is a good lap in the stock car. */
 const trial = (trackId: string, name: string, par: number, minutes: number): EventDef => ({
@@ -58,16 +60,16 @@ const trial = (trackId: string, name: string, par: number, minutes: number): Eve
 
 const ALL: readonly EventDef[] = [
   {
-    id: 'lantern-cup', name: 'Lantern Cup', summary: 'Three laps of flowing bends and one hard stop, on closed roads.',
+    id: 'lantern-cup', name: 'Market Cup', summary: 'Three laps of flowing bends and one hard stop, on closed roads.',
     modeId: 'race', trackId: 'lantern-mile', laps: 3, opponents: 5, ...pay(3.6, 0), reputation: 0, limit: LIMIT_STOCK,
     rules: () => race({ laps: 3, opponents: 5, traffic: 0 }),
   },
   {
-    id: 'lantern-masters', name: 'Lantern Masters', summary: 'Five laps against works cars.',
+    id: 'lantern-masters', name: 'Market Trophy', summary: 'Five laps against works cars.',
     modeId: 'race', trackId: 'lantern-mile', laps: 5, opponents: 7, ...pay(5.8, 3), reputation: 280,
     rules: () => race({ laps: 5, opponents: 7, traffic: 0, kit: WORKS }),
   },
-  trial('lantern-mile', 'Lantern Mile time trial', 68, 3.4),
+  trial('lantern-mile', 'Market Loop time trial', 68, 3.4),
   {
     id: 'copperyard-dash', name: 'Copperyard Dash', summary: 'Four laps between warehouses. Hardly a straight to pass on.',
     modeId: 'race', trackId: 'copperyard', laps: 4, opponents: 5, ...pay(5.8, 0), reputation: 0, limit: LIMIT_STOCK,
@@ -82,7 +84,7 @@ const ALL: readonly EventDef[] = [
   {
     id: 'ringway-finals', name: 'Ringway Night Finals', summary: 'Four laps, the fastest field in the city.',
     modeId: 'race', trackId: 'ringway', laps: 4, opponents: 7, ...pay(8.3, 3), reputation: 400,
-    rules: () => race({ laps: 4, opponents: 7, traffic: 0, kit: WORKS }),
+    rules: () => race({ laps: 4, opponents: 7, traffic: 0, kit: NIGHT }),
   },
   trial('ringway', 'Ringway time trial', 126, 6.2),
   {
@@ -99,12 +101,12 @@ const ALL: readonly EventDef[] = [
     modeId: 'pursuit', trackId: 'boulevard', laps: null, opponents: 0, ...pay(2, 0), reputation: 0, par: 6000, rules: pursuit,
   },
   {
-    id: 'whitepine-rally', name: 'Whitepine rally', summary: 'Four cars, one narrow road of packed snow and ice. Start last, finish first.',
+    id: 'whitepine-rally', name: 'Frozen Lake rally', summary: 'Four cars, one narrow road of packed snow and ice.',
     modeId: 'race', trackId: 'whitepine', laps: null, opponents: 3, ...pay(2.9, 1), reputation: 60, limit: LIMIT_CLUB,
     rules: () => race({ metres: Infinity, opponents: 3, traffic: 0, cars: ['hatch'], ease: -0.08 }),
   },
   {
-    id: 'whitepine-stage', name: 'Whitepine stage', summary: 'The whole road alone, against the clock.',
+    id: 'whitepine-stage', name: 'Frozen Lake solo', summary: 'The whole road alone, against the clock.',
     modeId: 'stage', trackId: 'whitepine', laps: null, opponents: 0, ...pay(2.7, 0), reputation: 0, par: 165, parLower: true,
     rules: () => race({ metres: Infinity, opponents: 0, traffic: 0 }),
   },
@@ -131,10 +133,10 @@ const ALL: readonly EventDef[] = [
 export const EVENTS = ALL.filter((e) => TRACKS[e.trackId]);
 
 export const DIFFICULTIES: readonly (Difficulty & { readonly level: number; /** Per event; null is as many as wanted. */ readonly rewinds: number | null })[] = [
-  { id: 'relaxed', name: 'Relaxed', summary: 'Opponents brake early and make mistakes.', level: 0.15, rewinds: null },
-  { id: 'steady', name: 'Steady', summary: 'A fair fight for a clean lap.', level: 0.5, rewinds: 3 },
-  { id: 'sharp', name: 'Sharp', summary: 'They use most of the grip and leave little room.', level: 0.8, rewinds: 1 },
-  { id: 'works', name: 'Works drivers', summary: 'Close to the limit, lap after lap.', level: 1, rewinds: 0 },
+  { id: 'relaxed', name: 'Relaxed', summary: 'Opponents brake early and make mistakes. You start last.', level: 0.15, rewinds: null },
+  { id: 'steady', name: 'Steady', summary: 'A fair fight for a clean lap. You start last.', level: 0.5, rewinds: 3 },
+  { id: 'sharp', name: 'Sharp', summary: 'They use most of the grip and leave little room. You start third.', level: 0.8, rewinds: 1 },
+  { id: 'works', name: 'Works drivers', summary: 'Close to the limit, lap after lap. You start third.', level: 1, rewinds: 0 },
 ];
 
 const SUMMARIES: Readonly<Record<string, string>> = {

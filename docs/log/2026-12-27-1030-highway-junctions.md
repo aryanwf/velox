@@ -2,8 +2,6 @@
 
 Fifth lanes now come in pairs, an exit and an entry. Three pairs have a bridge between them, with ramps up to it; the fourth has the services, on the 1.3 km straight. All of it is scenery: routes do not branch.
 
-![Exit, bridge, entry and services](images/2026-12-27-highway-junctions.webp)
-
 - **Closed ramps.** Red and white barriers with amber lamps stand where a ramp leaves the road, so that the player does not meet an invisible wall in the gap of the guard rail.
 - `ramps.ts` works out junctions from the lanes of the track, so moving a `ramp()` in `tracks.ts` moves everything with it.
 - **Lamp light** on props now falls on the finished surface. Panels and snow on noise walls used to be missing from it.

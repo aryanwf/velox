@@ -61,6 +61,6 @@ Add one file per PR or work session to `docs/log/`, named `YYYY-MM-DD-HHMM-topic
 
 ## Never commit
 
-- `reference/` or anything else from the reel: it is someone else's content. Our own game screenshots may go in `docs/log/images/`, compressed.
+- Pictures, video or other material that is not ours, unless its licence allows it and is recorded beside the file. Our own game screenshots may go in `docs/log/images/`, compressed.
 - Tokens, credentials or personal data
 - `node_modules/`, `dist/`, `shots/`

@@ -9,6 +9,7 @@ import { createFinishLine } from './finishLine';
 import { LookAround } from './lookAround';
 import { createSession } from './session';
 import { placeRoadside } from './roadside';
+import { PhotoCamera, savePicture } from './photo';
 import { Simulation } from './simulation';
 import { createSparks } from './sparks';
 import { TrackSurface } from './surface';
@@ -17,7 +18,7 @@ import { createTunePanel } from './tunePanel';
 export function createGame(ctx: GameContext): GameModule {
   const { params, bus, stage } = ctx;
   const road = new TrackSurface(ctx.track, (x, s) => ctx.wetness.puddleAt(x, s));
-  /** Read once per run, so that nothing changes the grip on the way. The first two stages of the reel have no rain yet. */
+  /** Read once per run, so that nothing changes the grip on the way. The first two stages have no rain yet. */
   const setRoad = () => (road.condition = roadCondition(ctx.track.map, stage.current >= 3 ? ctx.settings.weather : 'clear'));
   setRoad();
   const sim = new Simulation(params.seed, bus, road, params.start);
@@ -39,6 +40,8 @@ export function createGame(ctx: GameContext): GameModule {
   // Pausing and starting are up to the menus in src/ui/.
   const input = new Input(window, ctx.preferences);
   const looking = new LookAround(window);
+  const photo = new PhotoCamera(window, session.photoCamera);
+  const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 
   const degrees = (radians: number) => ((radians * 180) / Math.PI).toFixed(1);
   const updatePanel = import.meta.env.DEV && query.get('tune') === '1'
@@ -84,11 +87,19 @@ export function createGame(ctx: GameContext): GameModule {
         preferences.cameraView = CAMERA_VIEWS[(CAMERA_VIEWS.indexOf(preferences.cameraView) + 1) % CAMERA_VIEWS.length]!;
         savePreferences(preferences);
       }
-      if (!scripted) looking.update(frame.time, input.look.x, input.look.y, Math.abs(sim.player.speed) > 4);
+      if (!scripted) looking.update(frame.time, input.look.x, input.look.y, playing && Math.abs(sim.player.speed) > 4);
+      if (session.view.photo && !photo.active) {
+        // From behind is what everybody has just seen.
+        if (Math.abs(looking.yaw) < 0.2) looking.yaw = 0.65;
+      }
+      photo.active = session.view.photo === true;
       // Behind the menus the car is always seen from outside.
       const watched = replay && replay.camera !== 'roadside' ? (replay.camera as CameraView) : 'chase';
       const view = playing || sim.mode === 'paused' ? ctx.preferences.cameraView : watched;
-      if (replay?.camera === 'roadside') placeRoadside(ctx, frame);
+      if (photo.active) {
+        photo.place(ctx, frame, looking.yaw, looking.lift);
+        if (session.shot()) savePicture(canvas);
+      } else if (replay?.camera === 'roadside') placeRoadside(ctx, frame);
       else updateCamera(ctx, frame, sim.camera, comfort(), { view, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
       placeFinish(session.finish);
       updateSparks(frame);

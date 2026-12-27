@@ -102,7 +102,7 @@ def build(spec, lod):
             y = -4.6 + i * 1.15
             s.slab(sides(rect(y - 0.05, 1.255, y + 0.05, 1.28), 0.8), -0.004, 0.01, 'amber')
         for sign in (1, -1):
-            for text, y, z, size in (('METROLINE', -1.35, 2.905, 0.13), ('42', 2.75, 2.905, 0.14)):
+            for text, y, z, size in (('CITY  BUS', -1.35, 2.905, 0.13), ('42', 2.75, 2.905, 0.14)):
                 co, _ = s.hit('x', y, z, sign)
                 d.text(text, size, (co.x + sign * 0.014, y, z), 'decal', (math.pi / 2 - 0.20, 0, sign * math.pi / 2))
     else:

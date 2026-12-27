@@ -1,9 +1,9 @@
 /*
  * The look of everything drawn over the game, defined once.
  *
- * It comes from the car, not from the city: white stencil numerals, near-black panels, and the bank of
- * vertical ticks from the tail light as the one ornament. Yellow is for the one thing that matters now:
- * the focused control, a running combo, a new best.
+ * White numerals on near-black plates that enter from the edge of the screen: menu lines from the left, the
+ * driving display from the right. A bank of ticks is the one ornament. The accent, a light green, is for the
+ * one thing that matters now: the focused control, a running combo, a new best.
  * Ember is damage and danger. Ice is boost, like the thrusters.
  */
 @font-face {
@@ -23,7 +23,7 @@
   --line: rgb(255 255 255 / 0.16);
   --text: #fff;
   --text-soft: rgb(255 255 255 / 0.74);
-  --yellow: #ffd21f;
+  --accent: #63e6a5;
   --ember: #ff5a2e;
   --ice: #bfeeff;
 
@@ -54,7 +54,7 @@
   :root {
     --u: max(0.85px, min(100vw / 760, 100vh / 1350));
     --t-title: calc(104 * var(--u));
-    /* The reel's margin. */
+    /* A narrow picture needs the wider margin. */
     --edge: 9vw;
   }
 }
