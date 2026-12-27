@@ -80,7 +80,22 @@ export class Pool {
     scene.add(this.mesh);
   }
 
-  begin(): void {
+  /** Distance along the road that the instances are measured from. */
+  private base = 0;
+
+  /** Puts the whole pool in its place. Cheap, so an origin shift needs no upload. */
+  place(z: number): void {
+    this.mesh.position.z = z;
+    this.mesh.updateMatrix();
+  }
+
+  /** z of the pool for the distance its instances start from. */
+  placeFor(toZ: (s: number) => number): void {
+    this.place(toZ(this.base));
+  }
+
+  begin(base: number): void {
+    this.base = base;
     this.mesh.count = 0;
     this.dropped = 0;
   }

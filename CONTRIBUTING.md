@@ -2,7 +2,7 @@
 
 ## Pull requests
 
-- Nothing goes directly to `main`. One feature per PR, on a small branch such as `feat/city-instancing`, `feat/planar-reflections` or `feat/hero-car`.
+- Nothing goes directly to `main`. One feature per PR, on a small branch such as `feat/city-corners` or `fix/turning-grip`.
 - Each PR links the issue it closes and fills in the template with real results.
 - A PR merges only when typecheck, build and tests pass **and** an agent other than its author has reviewed it. Authors do not merge their own PRs.
 - Never force-push to `main`. Commit small and push often.
@@ -14,7 +14,7 @@ There is no CI. The author runs the checks and the reviewer runs them again:
 npm run typecheck
 npm run build
 npm test
-npm run shot -- --stage all --t 12 --bench 1
+npm run shot -- --t 12 --bench 1
 npm run play
 ```
 
@@ -24,7 +24,7 @@ Each team works in its own worktree, so branches do not disturb each other:
 
 ```
 git fetch origin
-git worktree add ../nsr-city -b feat/city-instancing origin/main
+git worktree add ../nsr-city -b feat/city-corners origin/main
 cd ../nsr-city
 npm install
 ```

@@ -111,8 +111,6 @@ export interface PlayerState extends VehicleState {
   reversing?: boolean;
   /** 0..1, flame at the exhausts: overrun pops, gear changes, boost. */
   exhaustFlame?: number;
-  /** How far the pods lean into a turn, radians, + leans right. Follows `steer` when absent. */
-  podTilt?: number;
   /** 0 intact .. 1 wrecked, lasting. Drives scratches, dents and loose parts. */
   damage: number;
 }
@@ -132,6 +130,18 @@ export interface TrafficCarState extends VehicleState {
   wrecked: boolean;
 }
 
+export type RivalKind = 'racer' | 'police' | 'ghost';
+
+/**
+ * Another racing car: an opponent, the police, or the ghost of an earlier run (no collisions; draw it see-through).
+ * It has everything the player's car has. `type` and `variant` are for a traffic model as a stand-in.
+ */
+export interface RivalState extends PlayerState, TrafficCarState {
+  readonly name: string;
+  readonly kind: RivalKind;
+  readonly config: VehicleConfig;
+}
+
 /** How fast it should feel, for everything that sells speed: camera, motion blur, rain, wind. Written once per step. */
 export interface SpeedFeel {
   /** 0..1, not linear: nearly 0 up to 100 km/h, about 0.2 at 150, 0.6 at 200 and 1 at full boost. */
@@ -149,6 +159,8 @@ export interface SimState {
   mode: GameMode;
   readonly player: PlayerState;
   readonly traffic: readonly TrafficCarState[];
+  /** Empty outside races and pursuits. */
+  readonly rivals: readonly RivalState[];
   readonly feel: Readonly<SpeedFeel>;
   score: number;
   combo: number;
@@ -252,6 +264,11 @@ export interface SharedUniforms {
   readonly uWetness: IUniform<number>;
   /** Tileable, sampled with world xz / PUDDLE_TILE. */
   readonly uPuddleMap: IUniform<Texture | null>;
+  /**
+   * Where tyres went, for every car: red is the depth pressed into snow, green the place across the tyre, blue rubber,
+   * alpha water pushed aside. Read it through nsrTracks() in a standard surface.
+   */
+  readonly uTyreTracks: IUniform<Texture | null>;
   readonly uReflectionMap: IUniform<Texture | null>;
   readonly uReflectionMatrix: IUniform<Matrix4>;
   /** 0 below stage 3. */
@@ -281,6 +298,8 @@ export type WetKind =
 export interface SurfaceExtension {
   /** Unique per variant of the code; materials with the same key share a program. */
   readonly key: string;
+  /** The material's emissive parts are a vehicle's own lights: they shine by day as well. Street lamps and signs do not. */
+  readonly ownLights?: boolean;
   patch(shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms' | 'vertexShader' | 'fragmentShader'>): void;
 }
 
@@ -364,7 +383,7 @@ export interface WorldModule {
   dispose?(): void;
 }
 
-/** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero, ground traffic and the flyers in the sky. */
+/** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero and traffic. */
 export interface VehiclesModule {
   readonly hero: Object3D;
   /** The config now shown. Change it with applyConfig, not in place. */

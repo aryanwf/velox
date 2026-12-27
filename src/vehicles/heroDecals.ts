@@ -4,17 +4,14 @@ import layout from './heroDecals.json';
 
 type Cell = keyof typeof layout.cells;
 
-/** Lettering for the car. All names are invented. Cells and placements are in heroDecals.json, which the Blender script reads too. */
-export function createDecalAtlas(): { texture: CanvasTexture; draw(config: VehicleConfig): void } {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = layout.size;
-  const g = canvas.getContext('2d')!;
-  const texture = new CanvasTexture(canvas);
-  // glTF puts v = 0 at the top.
-  texture.flipY = false;
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
+/** The #07 has the plate of the reel's car; every other number gets one of its own. */
+const plate = (number: string): string => (number === '07' ? 'KV 0719' : `KV ${number.padStart(2, '0')}${10 + ((Number(number) * 37 + 23) % 90)}`);
 
+/**
+ * Lettering for one car, `size` pixels square from the origin of the canvas. All names are invented.
+ * Cells and placements are in heroDecals.json, which the Blender script reads too.
+ */
+export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, size: number): void {
   const inCell = (name: Cell, paint: (w: number, h: number) => void) => {
     const [x, y, w, h] = layout.cells[name] as [number, number, number, number];
     g.save();
@@ -42,99 +39,118 @@ export function createDecalAtlas(): { texture: CanvasTexture; draw(config: Vehic
     }
   };
 
+  g.save();
+  g.scale(size / layout.size, size / layout.size);
+  letter();
+  g.restore();
+
+  function letter(): void {
+    g.clearRect(0, 0, layout.size, layout.size);
+    const ink = config.paint.accent.color;
+    g.fillStyle = ink;
+    const works = config.livery !== 'none';
+
+    inCell('number', (w, h) => {
+      if (!config.number) return;
+      g.translate(w / 2, h / 2);
+      g.scale(0.82, 1.18);
+      text(config.number, 'bold 190px "Bahnschrift", "DIN Condensed", "Arial Narrow", sans-serif', 0, 8, w * 1.14, 'center');
+    });
+    inCell('plate', (w, h) => {
+      g.fillStyle = '#b9c0ab';
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = g.fillStyle = '#20302a';
+      g.lineWidth = 6;
+      g.strokeRect(12, 12, w - 24, h - 24);
+      text(plate(config.number), 'bold 92px "Bahnschrift", "Consolas", monospace', w / 2, h / 2 + 14, w - 60, 'center');
+      smallPrint(140, 26, 100, 1);
+      for (const x of [30, w - 30]) {
+        g.beginPath();
+        g.arc(x, 30, 8, 0, 7);
+        g.fill();
+      }
+    });
+    if (!works) {
+      return;
+    }
+    g.fillStyle = ink;
+    inCell('replaced', (w, h) => text('L/R 2', '600 84px "Bahnschrift", "Arial Narrow", sans-serif', 8, h / 2 + 4, w - 16));
+    inCell('service', (w) => {
+      g.fillRect(4, 10, 40, 24);
+      smallPrint(54, 12, w - 80, 3);
+      g.fillRect(4, 58, w - 40, 3);
+    });
+    inCell('arrow', (w, h) => {
+      g.strokeStyle = '#d8dad6';
+      g.lineWidth = 7;
+      g.beginPath();
+      g.moveTo(10, h - 18);
+      g.quadraticCurveTo(w * 0.5, h - 20, w - 30, 24);
+      g.moveTo(w - 62, 20);
+      g.lineTo(w - 28, 22);
+      g.lineTo(w - 38, 52);
+      g.stroke();
+    });
+    inCell('hazard', (w, h) => {
+      for (let x = 0; x < w; x += 34) {
+        g.beginPath();
+        g.moveTo(x + 14, 6);
+        g.lineTo(x + 32, 6);
+        g.lineTo(x + 18, h - 6);
+        g.lineTo(x, h - 6);
+        g.fill();
+      }
+    });
+    inCell('bumperLeft', (_, h) => {
+      smallPrint(6, 14, 300, 3);
+      g.fillRect(330, 12, 150, h - 24);
+      g.clearRect(340, 22, 40, h - 44);
+      g.clearRect(392, 22, 78, 6);
+    });
+    inCell('bumperRight', (w, h) => {
+      g.letterSpacing = '14px';
+      text('ORVANE', 'bold 50px "Bahnschrift", sans-serif', 6, h / 2 + 3, w - 12);
+    });
+    inCell('warning', (w) => {
+      g.fillRect(6, 8, w - 60, 8);
+      smallPrint(6, 28, w - 70, 4);
+      g.beginPath();
+      g.moveTo(20, 116);
+      g.lineTo(38, 84);
+      g.lineTo(56, 116);
+      g.fill();
+      smallPrint(70, 92, 120, 2);
+    });
+    inCell('nostep', (w, h) => text('NO STEP', '600 44px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
+    inCell('side', (_, h) => {
+      text('ORVANE', 'bold 74px "Bahnschrift", sans-serif', 6, 46, 330);
+      smallPrint(8, 92, 260, 2);
+      g.fillRect(360, 14, 14, h - 28);
+      g.fillRect(384, 14, 34, h - 28);
+      g.fillRect(428, 14, 74, h - 28);
+    });
+    // On black parts the lettering is pale.
+    g.fillStyle = '#a9aeb0';
+    inCell('maker', (w, h) => text('ORVANE MOTORWORKS', 'bold 42px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
+    inCell('roof', (w, h) => text('ORV-7', 'bold 46px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
+    g.letterSpacing = '0px';
+  }
+}
+
+/** The player's own lettering. */
+export function createDecalAtlas(): { texture: CanvasTexture; draw(config: VehicleConfig): void } {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = layout.size;
+  const g = canvas.getContext('2d')!;
+  const texture = new CanvasTexture(canvas);
+  // glTF puts v = 0 at the top.
+  texture.flipY = false;
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 8;
   return {
     texture,
     draw(config) {
-      g.clearRect(0, 0, layout.size, layout.size);
-      const ink = config.paint.accent.color;
-      g.fillStyle = ink;
-      const works = config.livery !== 'none';
-
-      inCell('number', (w, h) => {
-        if (!config.number) return;
-        g.translate(w / 2, h / 2);
-        g.scale(0.82, 1.18);
-        text(config.number, 'bold 190px "Bahnschrift", "DIN Condensed", "Arial Narrow", sans-serif', 0, 8, w * 1.14, 'center');
-      });
-      inCell('plate', (w, h) => {
-        g.fillStyle = '#b9c0ab';
-        g.fillRect(0, 0, w, h);
-        g.strokeStyle = g.fillStyle = '#20302a';
-        g.lineWidth = 6;
-        g.strokeRect(12, 12, w - 24, h - 24);
-        text('KV 0719', 'bold 92px "Bahnschrift", "Consolas", monospace', w / 2, h / 2 + 14, w - 60, 'center');
-        smallPrint(140, 26, 100, 1);
-        for (const x of [30, w - 30]) {
-          g.beginPath();
-          g.arc(x, 30, 8, 0, 7);
-          g.fill();
-        }
-      });
-      if (!works) {
-        texture.needsUpdate = true;
-        return;
-      }
-      g.fillStyle = ink;
-      inCell('replaced', (w, h) => text('L/R 2', '600 84px "Bahnschrift", "Arial Narrow", sans-serif', 8, h / 2 + 4, w - 16));
-      inCell('service', (w) => {
-        g.fillRect(4, 10, 40, 24);
-        smallPrint(54, 12, w - 80, 3);
-        g.fillRect(4, 58, w - 40, 3);
-      });
-      inCell('arrow', (w, h) => {
-        g.strokeStyle = '#d8dad6';
-        g.lineWidth = 7;
-        g.beginPath();
-        g.moveTo(10, h - 18);
-        g.quadraticCurveTo(w * 0.5, h - 20, w - 30, 24);
-        g.moveTo(w - 62, 20);
-        g.lineTo(w - 28, 22);
-        g.lineTo(w - 38, 52);
-        g.stroke();
-      });
-      inCell('hazard', (w, h) => {
-        for (let x = 0; x < w; x += 34) {
-          g.beginPath();
-          g.moveTo(x + 14, 6);
-          g.lineTo(x + 32, 6);
-          g.lineTo(x + 18, h - 6);
-          g.lineTo(x, h - 6);
-          g.fill();
-        }
-      });
-      inCell('bumperLeft', (_, h) => {
-        smallPrint(6, 14, 300, 3);
-        g.fillRect(330, 12, 150, h - 24);
-        g.clearRect(340, 22, 40, h - 44);
-        g.clearRect(392, 22, 78, 6);
-      });
-      inCell('bumperRight', (w, h) => {
-        g.letterSpacing = '14px';
-        text('ORVANE', 'bold 50px "Bahnschrift", sans-serif', 6, h / 2 + 3, w - 12);
-      });
-      inCell('warning', (w) => {
-        g.fillRect(6, 8, w - 60, 8);
-        smallPrint(6, 28, w - 70, 4);
-        g.beginPath();
-        g.moveTo(20, 116);
-        g.lineTo(38, 84);
-        g.lineTo(56, 116);
-        g.fill();
-        smallPrint(70, 92, 120, 2);
-      });
-      inCell('nostep', (w, h) => text('NO STEP', '600 44px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
-      inCell('side', (_, h) => {
-        text('ORVANE', 'bold 74px "Bahnschrift", sans-serif', 6, 46, 330);
-        smallPrint(8, 92, 260, 2);
-        g.fillRect(360, 14, 14, h - 28);
-        g.fillRect(384, 14, 34, h - 28);
-        g.fillRect(428, 14, 74, h - 28);
-      });
-      // On black parts the lettering is pale.
-      g.fillStyle = '#a9aeb0';
-      inCell('maker', (w, h) => text('ORVANE MOTORWORKS', 'bold 42px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
-      inCell('roof', (w, h) => text('ORV-7', 'bold 46px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
-      g.letterSpacing = '0px';
+      drawDecals(g, config, layout.size);
       texture.needsUpdate = true;
     },
   };

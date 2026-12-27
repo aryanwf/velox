@@ -7,6 +7,7 @@ import { NO_RACE, planRace, raceZones, type RaceZones } from './circuit';
 import { districtAt, TUNNEL, type District } from './districts';
 import type { KitName } from './kit';
 import { InstanceList } from './pools';
+import { straightWall, wallFitter, type FitWall } from './wall';
 
 /** Plain data only: no three.js and no DOM, so the street can be tested without a browser. */
 
@@ -63,7 +64,7 @@ export interface PlannedLight {
   intensity: number;
 }
 
-export const FACADE_EXTRA = 16;
+export const FACADE_EXTRA = 20;
 export const PART_EXTRA = 4;
 export const SIGN_EXTRA = 8;
 export const PERSON_EXTRA = 8;
@@ -86,6 +87,8 @@ export class ChunkPlan {
   /** The four lamps with real light, as x, y, z. */
   readonly lamps: number[][] = Array.from({ length: LAMPS_PER_CHUNK }, () => [0, 0, 0]);
   lampIntensity: number = LAMP.intensity;
+  /** Real lengths of walls along the road of this chunk. */
+  fit: FitWall = straightWall;
 
   clear(): void {
     this.facades.clear();
@@ -169,7 +172,8 @@ function addFacade(plan: ChunkPlan, b: Building, glow: Glow): void {
   const list = plan.facades;
   const o = list.add(b.side * (b.front + b.depth / 2), b.height / 2, b.z, b.depth, b.height, b.width);
   const { style: s } = b;
-  list.data.set([s.bay, s.floor, s.winW, s.winH, b.seed, b.kind, b.lit, b.ground, ...b.skin, b.layer, glow.z, glow.y, glow.color, glow.strength], o);
+  const { scale, slope } = plan.fit(b.side, b.front, b.z, b.width);
+  list.data.set([s.bay, s.floor, s.winW, s.winH, b.seed, b.kind, b.lit, b.ground, ...b.skin, b.layer, glow.z, glow.y, glow.color, glow.strength, scale, slope, 0, 0], o);
   list.data[o + 5] = b.kind + s.presence * 0.5;
 }
 
@@ -183,13 +187,22 @@ const walkYaw = (side: number) => (side < 0 ? Math.PI : 0);
  * Every roll happens at every density, so the quality presets show the same city.
  */
 export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: number, track?: Track): ChunkPlan {
+  const steps = planSteps(plan, index, rng, density, track);
+  while (!steps.next().done);
+  return plan;
+}
+
+/** The same in steps, so that the work can be spread over several frames. */
+export function* planSteps(plan: ChunkPlan, index: number, rng: Rng, density: number, track?: Track): Generator<void, void> {
   plan.index = index;
   plan.clear();
+  plan.fit = wallFitter(track, index);
   const district = districtAt(index, track);
   streetLamps(plan);
   const zones = raceZones(track, index);
   planRace(plan, track, index, rng.fork('race'), zones, (own, x, z, yaw) => person(plan, own, x, z, 0, yaw));
   if (district.kind === 'tunnel') tunnel(plan, district, rng.fork('tunnel'));
+  yield;
   for (const side of [-1, 1]) {
     const name = side < 0 ? 'left' : 'right';
     if (district.kind === 'tunnel') continue;
@@ -211,13 +224,15 @@ export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: num
       industry(plan, side, rng.fork(name), density, room);
     } else {
       streetWall(plan, side, rng.fork(name), density, room, zones.stands(side) ? 9 : 0);
+      yield;
       towers(plan, side, rng.fork(`towers-${name}`), room);
     }
+    yield;
     if (zones.stands(side)) streetLampPosts(plan, side);
     else pavement(plan, side, rng.fork(`walk-${name}`), density, industrial, zones === NO_RACE && isRoadworks(index, district), zones);
+    yield;
   }
   if (district.kind !== 'tunnel') overhead(plan, index, district, rng.fork('overhead'), density, zones);
-  return plan;
 }
 
 function streetLampPosts(plan: ChunkPlan, side: number): void {
@@ -315,6 +330,14 @@ function dress(plan: ChunkPlan, b: Building, floors: number, rng: Rng, density: 
   /** A box on the wall, `d` metres deep, centred on (y, zz). */
   const slab = (d: number, y: number, zz: number, h: number, w: number, tint = trim, l = layer) =>
     plan.part('box', out(d / 2 - 0.05), y, zz, d + 0.1, h, w, 0, tint, l);
+  // Bays, shops and pipes are spaced in drawn metres, as the facade shader does it.
+  const wall = plan.fit(side, front, z, width);
+  const real = wall.real;
+  /** A narrow one at `u` drawn metres along the wall, `w` drawn metres wide and never past its ends. */
+  const post = (d: number, y: number, u: number, h: number, w: number) => {
+    const zz = wall.at(Math.min(Math.max(u, w * 0.6), Math.max(w * 0.6, real - w * 0.6)));
+    slab(d, y, zz, h, wall.length(zz, w));
+  };
 
   slab(0.42, ground - 0.02, z, 0.34, width + 0.06);
   slab(0.24, ground - 0.36, z, 0.34, width);
@@ -323,31 +346,29 @@ function dress(plan: ChunkPlan, b: Building, floors: number, rng: Rng, density: 
   // The parapet stands on the roof edge, so the skyline is not a row of flat boxes.
   plan.part('box', side * (front + 0.15), height + 0.35, z, 0.3, 0.7, width, 0, trim, layer);
 
-  const bays = Math.max(1, Math.round(width / s.bay));
-  const bw = width / bays;
+  const bays = Math.max(1, Math.round(real / s.bay));
+  const bw = real / bays;
   const bodyMid = (ground + height) / 2;
   const bodyHeight = height - ground;
   const relief = rng.next();
   if (kind === FACADE.fins) {
     const depth = 0.28 + relief * 0.4;
-    for (let i = 0; i <= bays; i++) slab(depth, bodyMid, z - width / 2 + Math.min(Math.max(i * bw, 0.12), width - 0.12), bodyHeight, 0.2);
+    for (let i = 0; i <= bays; i++) post(depth, bodyMid, i * bw, bodyHeight, 0.2);
   } else if (kind === FACADE.grid) {
-    for (let i = 0; i <= bays; i++) slab(0.22, bodyMid, z - width / 2 + Math.min(Math.max(i * bw, 0.2), width - 0.2), bodyHeight, 0.4);
+    for (let i = 0; i <= bays; i++) post(0.22, bodyMid, i * bw, bodyHeight, 0.4);
     for (let j = 1; j < floors; j++) slab(0.16, ground + j * s.floor, z, 0.4, width);
   } else if (kind === FACADE.ribbon) {
     for (let j = 1; j <= floors; j++) slab(0.14, ground + j * s.floor - s.floor * 0.14, z, s.floor * 0.12, width);
   } else {
     const every = relief < 0.5 ? 2 : 3;
     for (let j = every; j < floors; j += every) slab(0.14, ground + j * s.floor, z, 0.2, width);
-    for (const end of [-1, 1]) slab(0.18, bodyMid, z + end * (width / 2 - 0.35), bodyHeight, 0.7);
+    for (const u of [0, real]) post(0.18, bodyMid, u, bodyHeight, 0.7);
   }
   // Shopfront piers.
-  const shops = Math.max(1, Math.round(width / 4));
-  for (let i = 0; i <= shops; i++) {
-    slab(0.12, ground / 2, z - width / 2 + Math.min(Math.max((i * width) / shops, 0.2), width - 0.2), ground - 0.5, 0.4);
-  }
+  const shops = Math.max(1, Math.round(real / 4));
+  for (let i = 0; i <= shops; i++) post(0.12, ground / 2, (i * real) / shops, ground - 0.5, 0.4);
 
-  const bayZ = (bay: number) => z - width / 2 + (bay + 0.5) * bw;
+  const bayZ = (bay: number) => wall.at((bay + 0.5) * bw);
   const floorY = (floor: number) => ground + floor * s.floor;
   const wallDepth = kind === FACADE.fins ? 0.5 : 0.1;
 
@@ -368,16 +389,16 @@ function dress(plan: ChunkPlan, b: Building, floors: number, rng: Rng, density: 
       if (balconies < 0.3 && bays > 4) plan.part('balcony', out(0), floorY(j) + 0.1, bayZ((stack + 3) % bays), 1, 1, 1, yaw);
     }
   } else if ((kind === FACADE.masonry || kind === FACADE.industrial) && balconies < 0.85) {
-    const zz = Math.min(Math.max(bayZ(stack), z - width / 2 + 2), z + width / 2 - 2);
+    const zz = wall.at(Math.min(Math.max((stack + 0.5) * bw, 2), Math.max(real / 2, real - 2)));
     for (let j = 0; j < floors - 1; j++) plan.part('fireEscape', out(0), floorY(j) + 0.1, zz, 1, s.floor / 3.4, 1, yaw);
   }
 
   const pipes = 1 + rng.int(4);
-  const pipeStart = rng.range(0.4, width - 2.4);
+  const pipeStart = rng.range(0.4, Math.max(0.5, real - 2.4));
   const rusty = rng.chance(0.65);
   const fromGround = rng.chance(0.6);
   for (let i = 0; i < pipes; i++) {
-    const zz = z - width / 2 + pipeStart + i * 0.42;
+    const zz = wall.at(Math.min(real, pipeStart + i * 0.42));
     const y0 = fromGround ? ROAD.kerbHeight : ground + 0.2;
     const top = height - rng.range(0, 6);
     const d = rng.range(0.12, 0.26);
@@ -398,7 +419,7 @@ function dress(plan: ChunkPlan, b: Building, floors: number, rng: Rng, density: 
   for (let i = 0; i < shops; i++) {
     const keep = rng.next() < 0.3 * density;
     const tint = rng.pick([[0.5, 0.18, 0.12], [0.2, 0.32, 0.3], [0.5, 0.42, 0.3], [0.2, 0.22, 0.26]] as const);
-    if (keep) plan.part('awning', out(0.05), 3.75, z - width / 2 + ((i + 0.5) * width) / shops, 1, 1, Math.min(1, (width / shops - 0.5) / 3.2), yaw, tint);
+    if (keep) plan.part('awning', out(0.05), 3.75, wall.at(((i + 0.5) * real) / shops), 1, 1, Math.min(1, Math.max(0.3, (real / shops - 0.5) / 3.2)), yaw, tint);
   }
 
   // Rooftop. Only what is near the front edge can be seen from the road.
@@ -460,18 +481,21 @@ function signs(plan: ChunkPlan, b: Building, rng: Rng, density: number): Glow {
     if (i === 0) glow = { z: zz - z, y: y + h / 2, color, strength: build === SIGN.lightbox ? strength : strength * 0.5 };
   }
   // Lightboxes above the shops, flat on the wall.
-  const shops = Math.max(1, Math.round(width / 4));
+  const wall = plan.fit(side, front, z, width);
+  const shops = Math.max(1, Math.round(wall.real / 4));
+  const shopWidth = wall.real / shops;
   for (let i = 0; i < shops; i++) {
     const keep = rng.next() < 0.5 * density;
     const color = rng.pick(SIGN_MIX);
-    const w = rng.range(1.8, 3.1);
+    const w = Math.min(rng.range(1.8, 3.1), Math.max(0.8, shopWidth - 0.3));
     const h = rng.range(0.6, 0.95);
     const build = rng.chance(0.75) ? SIGN.lightbox : SIGN.outline;
     const seed = rng.int(4096);
     const flag = rng.chance(0.3);
     if (!keep) continue;
-    const zz = z - width / 2 + ((i + 0.5) * width) / shops;
-    if (flag) addSign(plan, side * (front - 0.9), 3.9, zz + 1.4, 1.2, 0.7, 0.2, build, color, seed, 1);
+    const u = (i + 0.5) * shopWidth;
+    const zz = wall.at(u);
+    if (flag) addSign(plan, side * (front - 0.9), 3.9, wall.at(Math.min(wall.real, u + 1.4)), 1.2, 0.7, 0.2, build, color, seed, 1);
     else addSign(plan, side * (front - 0.22), 4.0, zz, 0.26, h, w, build, color, seed, 0.9);
   }
   // Now and then a large picture high on the wall.
@@ -784,7 +808,7 @@ function tunnel(plan: ChunkPlan, { since, left }: District, rng: Rng): void {
     const s = style(FACADE.grid, rng);
     const depth = 14;
     const o = plan.facades.add(0, 9.4 + 22, z + (yaw === 0 ? -depth / 2 : depth / 2), 52, 44, depth);
-    plan.facades.data.set([s.bay, s.floor, s.winW, s.winH, rng.int(4096), FACADE.grid + 0.5, 0.3, 0, ...skin, layer, 0, 0, 0, 0], o);
+    plan.facades.data.set([s.bay, s.floor, s.winW, s.winH, rng.int(4096), FACADE.grid + 0.5, 0.3, 0, ...skin, layer, 0, 0, 0, 0, 1, 0, 0, 0], o);
     const face = z + (yaw === 0 ? 0.6 : -0.6);
     for (const x of [-15, 15]) addSign(plan, x, 17, face, 1.8, 9, 0.4, SIGN.outline, x < 0 ? 0 : 3, rng.int(4096), 1);
     addSign(plan, 0, 8.45, face, 7, 1.1, 0.3, SIGN.lightbox, 0, rng.int(4096), 0.8);
@@ -827,8 +851,11 @@ function skyline(plan: ChunkPlan, side: number, rng: Rng, towerRng: Rng, density
   const marks = mark(plan);
   // Moved outwards afterwards, so that much less room is left.
   const nearer: Room = (z, width) => room(z, width) - 9;
+  const { fit } = plan;
+  plan.fit = (s, front, z, width) => fit(s, front + 7, z, width);
   streetWall(plan, side, rng, density, nearer);
   towers(plan, side, towerRng, nearer);
+  plan.fit = fit;
   const away = rng.range(5, 9);
   shiftSince(plan, marks, side * away, -DROP);
   for (let i = 0; i < 2; i++) {

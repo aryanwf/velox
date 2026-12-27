@@ -2,6 +2,7 @@ import { Color, Group, type Matrix4, Mesh, Vector3, type IUniform, type Object3D
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LAYER } from '../core/stages';
+import { trackPoint } from '../core/track';
 import type { AttachPoint, GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type PartSlot, type VehicleConfig } from '../core/vehicleConfig';
 import { HERO_ATTACH, HERO_SPEC } from '../core/vehicleSpecs';
@@ -9,9 +10,10 @@ import modelUrl from './assets/h7.glb?url';
 import { createContactShadow } from './contactShadow';
 import { createDecalAtlas } from './heroDecals';
 import { createHeroMaterials } from './heroMaterial';
+import { standOnRoad } from './stance';
 
 // Loaded before createVehicles runs, so a frozen screenshot never misses the car.
-const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl);
+export const heroModel = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl)).scene;
 
 export interface Hero {
   readonly group: Group;
@@ -33,6 +35,8 @@ interface Corner {
 
 /** Parts that are modelled once at the origin and fitted to the four corners. */
 const WHEEL_PART = /^(rims|tyres|disc|caliper)_(?:([a-z]+)_)?([FR])$/;
+/** Lighter copies made by lighter_copies() in tools/blender/carlib.py. */
+const LEVEL = /^(mid|far)_(.*)$/;
 
 /** The model is built by tools/blender/h7.py. */
 export function createHero(ctx: GameContext): Hero {
@@ -54,20 +58,26 @@ export function createHero(ctx: GameContext): Hero {
     return { hub, spinner };
   });
   const steering = new Group();
-  const marker = model.scene.getObjectByName('steering_at');
+  const marker = heroModel.getObjectByName('steering_at');
   if (marker) {
     steering.position.copy(marker.position);
     steering.quaternion.copy(marker.quaternion);
   }
+  const road = trackPoint();
   const column = new Group();
   steering.add(column);
   group.add(steering);
 
-  for (const node of [...model.scene.children]) {
+  for (const node of [...heroModel.children]) {
     if (!(node instanceof Mesh)) continue;
-    const { name } = node;
+    const [, level, base] = LEVEL.exec(node.name) ?? [];
+    // The player's car needs no middle level: it is for rivals.
+    if (level === 'mid') continue;
+    const name = base ?? node.name;
+    // The mirror draws the light copy, everything else the full car.
+    const layer = level === 'far' ? LAYER.REFLECTION_ONLY : LAYER.DETAIL_NO_REFLECT;
     node.material = name === 'glass' ? materials.glass : name.startsWith('decal') ? materials.decals : materials.body;
-    node.layers.set(LAYER.SHARED);
+    node.layers.set(layer);
     if (name === 'glass') node.renderOrder = 2;
     else if (name.startsWith('decal')) node.renderOrder = 1;
     const wheel = WHEEL_PART.exec(name);
@@ -75,7 +85,7 @@ export function createHero(ctx: GameContext): Hero {
       corners.forEach(({ hub, spinner }, i) => {
         if ((i < 2 ? 'F' : 'R') !== wheel[3]) return;
         const copy = new Mesh(node.geometry, node.material);
-        copy.layers.set(LAYER.SHARED);
+        copy.layers.set(layer);
         if (wheel[1] === 'caliper') {
           if (i % 2 === 0) copy.scale.x = -1;
           hub.add(copy);
@@ -124,11 +134,11 @@ export function createHero(ctx: GameContext): Hero {
     },
     applyConfig,
     attachPoint(name, out) {
-      return out.fromArray(HERO_ATTACH[name]).applyEuler(group.rotation).add(group.position);
+      return out.fromArray(HERO_ATTACH[name]).applyQuaternion(group.quaternion).add(group.position);
     },
     update(player, x, z, yaw, s) {
-      group.position.set(x, player.bob, z);
-      group.rotation.set(player.pitch, yaw, -player.roll, 'YXZ');
+      const { grade, bank } = ctx.track.sample(s, road);
+      standOnRoad(group, x, z, grade, bank, { yaw, pitch: player.pitch, roll: player.roll, bob: player.bob });
       // Stays flat on the ground whatever the body does.
       shadow.position.y = 0.012 - player.bob;
       // On the street, render draws the shade under every car.
@@ -149,7 +159,8 @@ export function createHero(ctx: GameContext): Hero {
         const side = position[0] < 0 ? -1 : 1;
         hub.position.y = position[1] + travel;
         hub.rotation.set(0, -steer, -side * (wheel?.camber ?? -0.018), 'YXZ');
-        spinner.rotation.set(-side * (spin % (2 * Math.PI)), side < 0 ? Math.PI : 0, 0, 'XYZ');
+        // Turns about the axle of the hub, which points right on both sides, so the sign is the same.
+        spinner.rotation.set(-(spin % (2 * Math.PI)), side < 0 ? Math.PI : 0, 0, 'XYZ');
         heat = Math.max(heat, wheel?.brakeHeat ?? 0);
       });
       column.rotation.z = -(player.wheels?.[0]?.steer ?? player.podSteer) * 7;
@@ -160,7 +171,7 @@ export function createHero(ctx: GameContext): Hero {
       uBrakeHeat.value = heat;
       uDamage.value = player.damage;
       wash.intensity = 9 * player.brake;
-      wash.position.set(x, 0.75, z + 3.1);
+      wash.position.set(x, group.position.y + 0.75, z + 3.1);
     },
   };
 }

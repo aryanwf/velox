@@ -128,5 +128,8 @@ export const H7: CarSpec = {
   lock: 0.6,
 };
 
+/** Most power the engine gives, W. */
+export const enginePower = ({ engine }: CarSpec): number => Math.max(...engine.torque.map(([rpm, torque]) => (rpm * Math.PI * torque) / 30));
+
 /** The same car with other driven wheels, for tests and for conversions later on. */
 export const withDrive = (spec: CarSpec, front: number): CarSpec => ({ ...spec, drive: { ...spec.drive, front } });
