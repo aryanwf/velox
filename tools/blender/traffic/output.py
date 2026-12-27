@@ -24,8 +24,8 @@ def write_glb(path, meshes):
     meshes: {name: arrays from kit.finish}. Per vertex, 24 bytes:
       POSITION  int16 x3, scaled by the node
       NORMAL    int16 x3, normalised
-      _LAMPS    int16, light from the tail lamps: sqrt, 1 = 4
-      _PODS      int16, light from the pods: same
+      _GLOW      int16: light from the tail lamps, root of a quarter; on the plate its u
+      _EXTRA     int16: on the plate its v
       _COL      uint8 x4: sRGB colour, paint mask
       _MAT      uint8 x4: roughness, metalness, ambient occlusion, kind (integer x 20)
     """
@@ -52,8 +52,8 @@ def write_glb(path, meshes):
         buf = np.zeros(count, dtype=[('p', '<i2', 3), ('_a', '<i2'), ('n', '<i2', 3), ('_b', '<i2'), ('c', 'u1', 4), ('m', 'u1', 4)])
         buf['p'] = np.round(p / scale * 32767)
         buf['n'] = np.round(n * 32767)
-        buf['_a'] = np.round(np.sqrt(np.clip(m['lamps'] / 4, 0, 1)) * 32767)
-        buf['_b'] = np.round(np.sqrt(np.clip(m['pods'] / 4, 0, 1)) * 32767)
+        buf['_a'] = np.round(m['glow'] * 32767)
+        buf['_b'] = np.round(m['extra'] * 32767)
         buf['c'][:, :3] = np.round(rgb[m['mat']] * 255)
         buf['c'][:, 3] = np.round(rest[m['mat'], 0] * 255)
         buf['m'][:, 0] = np.round(rest[m['mat'], 1] * 255)
@@ -75,7 +75,7 @@ def write_glb(path, meshes):
             {'bufferView': i, 'componentType': 5123 if short else 5125, 'count': len(m['index']), 'type': 'SCALAR'},
         ])
         gltf_meshes.append({'name': name, 'primitives': [{
-            'attributes': {'POSITION': base, 'NORMAL': base + 1, '_COL': base + 2, '_MAT': base + 3, '_LAMPS': base + 4, '_PODS': base + 5}, 'indices': base + 6}]})
+            'attributes': {'POSITION': base, 'NORMAL': base + 1, '_COL': base + 2, '_MAT': base + 3, '_GLOW': base + 4, '_EXTRA': base + 5}, 'indices': base + 6}]})
         nodes.append({'name': name, 'mesh': len(gltf_meshes) - 1, 'scale': [scale] * 3})
     doc = {
         'asset': {'version': '2.0', 'generator': 'tools/blender/traffic'},
