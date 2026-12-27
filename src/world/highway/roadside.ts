@@ -356,7 +356,8 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   const nearCamera = (s: number, room: number) => cameras.some((at) => Math.abs(at - s) < room);
   const inTheWay = (s: number) =>
     nearCamera(s, 160) ||
-    onRiver(s, 40) || inTunnel(s, 60) ||
+    // Nothing stands across the view of the bridge on the way to it.
+    (s > RIVER.from - 750 && s < RIVER.to + 40) || inTunnel(s, 60) ||
     onRamp(list, s, c.rightMost + 1.3, 1.5) || places.some((q) => q.exit && Math.abs(q.s - s) < 500) || list.some((j) => Math.abs(j.middle - s) < 200);
   const kept = places.filter((p) => p.exit || !inTheWay(p.s)).sort((a, b) => a.s - b.s);
   const signs: Prop[][] = SIGNS.map(() => []);
