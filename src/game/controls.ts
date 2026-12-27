@@ -31,6 +31,8 @@ const PAD_RIGHT = 15;
 export class Input {
   readonly controls = neutral();
   private readonly down = new Set<string>();
+  /** Right stick, -1..1. */
+  readonly look = { x: 0, y: 0 };
   /** The gamepad was touched last. */
   private usingPad = false;
   private lastRumble = 0;
@@ -74,6 +76,12 @@ export class Input {
     actuator.playEffect(kind as GamepadHapticEffectType, effect).catch(() => {});
   }
 
+  /** Whether the player holds the key or button of an action that only changes the view. */
+  holds(action: 'camera' | 'lookBack' | 'rewind'): boolean {
+    const pad = navigator.getGamepads().find((p) => p?.connected && p.mapping === 'standard');
+    return this.preferences.keys[action].some((code) => this.down.has(code)) || (pad?.buttons[this.preferences.pad[action]]?.pressed ?? false);
+  }
+
   /** Once per rendered frame: gamepads have no events. */
   poll(): void {
     if (navigator.getGamepads().some((p) => p?.connected)) this.refresh();
@@ -104,6 +112,9 @@ export class Input {
     if (travel > 0 || PAD_ACTIONS.some((action) => held(action) > 0.5)) this.usingPad = true;
     // Gentle around the centre, full at the edge. More sensitivity reaches full lock before the end of the travel.
     if (travel > 0) c.steer = Math.sign(stick) * Math.min(1, travel * (0.5 + steeringSensitivity)) ** (1 + 1.4 * steeringCurve);
+    const turned = (v: number) => (Math.abs(v) < 0.18 ? 0 : v);
+    this.look.x = turned(pad.axes[2] ?? 0);
+    this.look.y = turned(pad.axes[3] ?? 0);
     const across = (pad.buttons[PAD_RIGHT]?.value ?? 0) - (pad.buttons[PAD_LEFT]?.value ?? 0);
     if (across !== 0) c.steer = across;
     const pedal = (action: PadAction, dead: number) => Math.max(0, held(action) - dead) / (1 - dead);
