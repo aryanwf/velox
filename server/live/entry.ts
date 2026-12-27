@@ -45,6 +45,7 @@ export class LedgerObject extends Ledger {
 
   override report(code: string, tally: Tally, closed: boolean): boolean {
     counts.reports++;
+    if (ledgerBroken) throw new Error('broken for a test');
     counts.reported.messages += tally.messages;
     counts.reported.connections += tally.connections;
     counts.reported.alarms += tally.alarms;

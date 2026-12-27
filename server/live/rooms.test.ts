@@ -400,6 +400,33 @@ describe('A player who does nothing but change the lobby', () => {
   });
 });
 
+describe('A room whose ledger does not answer', () => {
+  server({ TEST_ROOM: '{"changes":1000000}' });
+
+  it('tries again only after as much use again, and then delivers what it counted', async () => {
+    const [host, guest] = await table.room(2);
+    let ready = false;
+    const toggle = async (times: number) => {
+      for (let i = 0; i < times; i++) {
+        guest!.session.setReady((ready = !ready));
+        await sleep(10);
+      }
+      await sleep(500);
+    };
+    await fetch(`http://127.0.0.1:${PORT}/test/ledger?broken`);
+    await toggle(300);
+    const broken = await counts();
+    expect(broken.reports).toBeGreaterThanOrEqual(1);
+    expect(broken.reports).toBeLessThanOrEqual(4);
+    // One row for each change, and two for each try.
+    expect(broken.puts).toBeLessThan(330);
+    await fetch(`http://127.0.0.1:${PORT}/test/ledger`);
+    await toggle(150);
+    expect((await counts()).reported.rows).toBeGreaterThanOrEqual(300);
+    expect([host!.link.problem, guest!.link.problem]).toEqual([null, null]);
+  });
+});
+
 describe('Rooms on a small budget', () => {
   server({ NEW_ROOM_UNITS: 60, SHUTDOWN_UNITS: 80 });
 

@@ -43,6 +43,8 @@ export class RoomObject extends DurableObject<Env> {
   private alarmAt: number | null | undefined;
   /** Rows, alarms, and counts that a failed call did not deliver, for the next report. */
   private owed: Tally;
+  /** Units at which the ledger is next told; further off after it could not be, or every message would try again. */
+  private due = REPORT_UNITS;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -212,7 +214,8 @@ export class RoomObject extends DurableObject<Env> {
     if (!this.made) return;
     const { messages, connections } = this.room.unreported();
     const { owed, room } = this;
-    if (unitsOf({ ...owed, messages: messages + owed.messages, connections: connections + owed.connections }) < REPORT_UNITS) return;
+    if (unitsOf({ ...owed, messages: messages + owed.messages, connections: connections + owed.connections }) < this.due) return;
+    this.due = REPORT_UNITS;
     const usage = this.take(room.takeUsage());
     for (const id of this.sockets.keys()) this.keep(id);
     this.store();
@@ -234,6 +237,7 @@ export class RoomObject extends DurableObject<Env> {
       this.owed.connections += tally.connections;
       this.owed.alarms += tally.alarms;
       this.owed.rows += tally.rows;
+      this.due = unitsOf(this.owed) + REPORT_UNITS;
       if (!closed) this.store();
       return false;
     }
