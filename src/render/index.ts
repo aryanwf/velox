@@ -48,7 +48,7 @@ import { createSplashes } from './splashes';
 import { createSpray } from './spray';
 import { createSurfaces, type RoadUniforms, type StreetUniforms } from './surfaces';
 import { createTyreSmoke } from './tyreSmoke';
-import { TyreTracks } from './tyreTracks';
+import { copyRows, TyreTracks } from './tyreTracks';
 import { VehicleBoxes } from './vehicleBoxes';
 import { VehicleLights } from './vehicleLights';
 import { STREET_GLOW } from './volumetrics';
@@ -308,7 +308,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveSmoke = createTyreSmoke(ctx, particles, boxes, road, ground);
       moveSparks = createSparks(ctx, particles);
       snowSpray = new SnowSpray(ctx, particles, boxes, road, ground);
-      tracks = new TyreTracks(ctx, ground);
+      tracks = new TyreTracks(ctx, ground, copyRows(renderer));
       moveSnow = createSnowfall(ctx, particles, road);
       sky = createSky(ctx);
     },

@@ -7,7 +7,7 @@ import { TyreTracks } from '../../src/render/tyreTracks';
 /** Drives 20 m on dry asphalt with the rear wheels sliding this much, and returns the darkest rubber left behind. */
 function rubberAfter(slip: number): number {
   const uTyreTracks = { value: null as { image: { data: Uint8Array } } | null };
-  const tracks = new TyreTracks({ uniforms: { uTyreTracks } } as unknown as GameContext, (_s, _x, out) => Object.assign(out, { snow: 0, water: 0, rubber: 1 }));
+  const tracks = new TyreTracks({ uniforms: { uTyreTracks } } as unknown as GameContext, (_s, _x, out) => Object.assign(out, { snow: 0, water: 0, rubber: 1 }), () => {});
   const player = createPlayerState() as PlayerState;
   player.speed = 25;
   player.wheels.forEach((wheel, i) => Object.assign(wheel, { slip: i > 1 ? slip : 0, load: 1 }));
