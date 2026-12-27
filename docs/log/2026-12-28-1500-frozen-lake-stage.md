@@ -24,6 +24,20 @@ Original work only. Everything new is modelled in `tools/blender/snow/identity.p
 
 **Unchanged:** the road, the shape of the snow that tyres feel, and so the lap times. `tests/snow` drives the whole stage without a crash.
 
+## Frame time
+
+RTX 4070 laptop, 1920x1080, `high`, frames in motion, with the snow from the wheels (#185). Five conditions measured in turns, 50 frames each, five rounds. Other work on the laptop slowed the first two rounds to half speed, all five alike; the last two were quiet:
+
+| | Quiet rounds | Draw calls | Triangles |
+|---|---|---|---|
+| Start, evening | 8.6 and 10.8 ms | 208 | 0.97 M |
+| Start, night | 9.6 and 11.2 ms | 226 | 0.99 M |
+| Lake, evening | 11.1 and 10.6 ms | 220 | 1.00 M |
+| Lake, night with the beam | 10.9 and 11.4 ms | 240 | 1.02 M |
+| Lake, snowfall | 10.0 and 12.3 ms | 221 | 1.02 M |
+
+At seven places the triangles were 0.93 to 1.13 M; before the redesign 1.36 to 1.55 M. Single runs beside other work gave up to 25.9 ms and say nothing about the stage. The new evening changes only colours, so it was not measured again.
+
 **Mistakes on the way:** the beam first began at its far end; the spiral on the tower had steps until its faces turned with it.
 
 **For a picture:** `node scripts/snow/look.mjs --at 1670 --t 1 --speed 40 --size 1280x720`, car at 1,680 m.
