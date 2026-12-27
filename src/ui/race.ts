@@ -1,11 +1,11 @@
-import type { MapOffer } from '../core/maps';
+import type { Condition, MapOffer } from '../core/maps';
 import type { VehiclesModule } from '../core/types';
 import type { RaceSetup, SHIPPED, TrackInfo } from '../core/ui';
 import { assistControls } from './assists';
 import { choice, Tabs, type Control } from './controls';
 import { h } from './dom';
 import { figure, longDistance, ratingText, thousands } from './format';
-import { currentCondition, currentMap, currentTrackId, mapsOf, type Offer, offersOn, type Plan, routesOf } from './routes';
+import { currentCondition, currentMap, currentTime, currentTrackId, mapsOf, type Offer, offersOn, pick, type Plan, routesOf } from './routes';
 import { heading, item, type MenuHost, type Screen } from './screens';
 import { TrackMap } from './trackMap';
 
@@ -136,6 +136,7 @@ export function setupScreen(host: MenuHost, vehicles: VehiclesModule, plan: Plan
     trackId: offer.track.id,
     difficultyId: plan.difficultyId,
     condition: plan.condition,
+    time: plan.time,
   });
   const go = item('Start', () => {
     if (plan.offer && plan.map) begin(setup(plan.offer), plan.offer.track, plan.map);
@@ -158,13 +159,17 @@ export function setupScreen(host: MenuHost, vehicles: VehiclesModule, plan: Plan
     go.toggleAttribute('disabled', tooFast);
   };
 
-  /** Keeps the last choice if this map offers it. */
+  /** Keeps the last choice if this map offers it. With a single condition there is nothing to choose. */
   const conditions = (): Control[] => {
-    const offered = plan.map?.conditions ?? [];
-    const here = plan.map === currentMap() ? currentCondition() : null;
-    plan.condition = [plan.condition, here].find((id) => offered.some((c) => c.id === id)) ?? offered[0]?.id ?? null;
-    if (offered.length < 2) return [];
-    return [choice('Weather and light', offered.map((c) => [c.id, c.name] as const), () => plan.condition!, (id) => (plan.condition = id))];
+    const { conditions: skies = [], times = [] } = plan.map ?? {};
+    const here = plan.map === currentMap();
+    plan.condition = pick(skies, plan.condition, here ? currentCondition() : null);
+    plan.time = pick(times, plan.time, here ? currentTime() : null);
+    const names = (offers: readonly Condition[]) => offers.map((c) => [c.id, c.name] as const);
+    return [
+      ...(skies.length > 1 ? [choice(times.length > 0 ? 'Weather' : 'Weather and light', names(skies), () => plan.condition!, (id) => (plan.condition = id))] : []),
+      ...(times.length > 1 ? [choice('Time of day', names(times), () => plan.time!, (id) => (plan.time = id))] : []),
+    ];
   };
 
   return {

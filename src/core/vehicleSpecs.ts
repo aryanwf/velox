@@ -89,6 +89,34 @@ export const HERO_ATTACH: Readonly<Record<AttachPoint, Vec3>> = {
   spark_R: [0.98, 0.3, 0],
 };
 
+const wheelPoints = (model: VehicleModelId) => {
+  const [fl, fr, rl, rr] = PLAYER_SPECS[model].wheels;
+  return { wheel_FL: fl!.position, wheel_FR: fr!.position, wheel_RL: rl!.position, wheel_RR: rr!.position };
+};
+
+/** Named points of every car that has a model. */
+export const PLAYER_ATTACH: Readonly<Record<'h7' | 'hatch', Readonly<Record<AttachPoint, Vec3>>>> = {
+  h7: HERO_ATTACH,
+  hatch: {
+    ...wheelPoints('hatch'),
+    exhaust_L: [0.36, 0.335, 2.05],
+    exhaust_R: [0.36, 0.335, 2.05],
+    thruster_L: [0.36, 0.335, 2.05],
+    thruster_R: [0.36, 0.335, 2.05],
+    cockpit: [-0.33, 1.13, 0.3],
+    head_L: [-0.42, 0.86, -2.07],
+    head_R: [0.42, 0.86, -2.07],
+    tail_L: [-0.62, 0.74, 1.97],
+    tail_R: [0.62, 0.74, 1.97],
+    spark_FL: [-0.72, 0.35, -2.05],
+    spark_FR: [0.72, 0.35, -2.05],
+    spark_RL: [-0.74, 0.45, 2],
+    spark_RR: [0.74, 0.45, 2],
+    spark_L: [-0.9, 0.35, 0],
+    spark_R: [0.9, 0.35, 0],
+  },
+};
+
 export const TRAFFIC_SPECS: readonly VehicleSpec[] = [
   car({ name: 'coupe', length: 4.6, width: 1.9, height: 1.32, clearance: 0.13, mass: 1450, front: axle(-1.4, 1.62, 0.34, 0.245, false), rear: axle(1.35, 1.6, 0.34, 0.265, true), cog: [0.5, 0.53] }),
   car({ name: 'van', length: 5.4, width: 2.05, height: 2.45, clearance: 0.19, mass: 2100, front: axle(-1.8, 1.74, 0.355, 0.225, true), rear: axle(1.6, 1.72, 0.355, 0.225, false), cog: [0.85, 0.56] }),

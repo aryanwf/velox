@@ -1,3 +1,4 @@
+import { finishLine } from '../../core/finishLine';
 import { Rng } from '../../core/rng';
 import type { Track } from '../../core/track';
 import type { Entrant } from '../../core/ui';
@@ -144,7 +145,7 @@ export function race(format: RaceFormat): Rules {
   };
 
   return {
-    least: (on) => (circuit ? format.laps! * on.length : Math.min(format.metres!, on.finish)) / TOP_PACE,
+    least: (on) => (circuit ? format.laps! * on.length : Math.min(format.metres!, finishLine(on))) / TOP_PACE,
     best: { label: 'Best race time', unit: 'seconds', better: 'lower' },
     get finish() {
       // Circuits have a gantry of their own.
@@ -152,7 +153,7 @@ export function race(format: RaceFormat): Rules {
     },
     start(sim, { track: on, seed, level }) {
       track = on;
-      distance = circuit ? format.laps! * track.length : Math.min(format.metres!, track.closed ? Infinity : track.finish);
+      distance = circuit ? format.laps! * track.length : Math.min(format.metres!, track.closed ? Infinity : finishLine(track));
       countdown = null;
       green = 0;
       sector = null;

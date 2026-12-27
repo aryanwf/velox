@@ -27,7 +27,6 @@ export type QualityName = 'low' | 'medium' | 'high' | 'ultra';
 
 export interface QualitySettings {
   readonly name: QualityName;
-  readonly pixelRatioCap: number;
   readonly msaa: number;
   /** Planar reflection target size relative to the drawing buffer. */
   readonly reflectionScale: number;

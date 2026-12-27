@@ -2,7 +2,9 @@ import { parseVehicleConfig, type VehicleConfig, type VehicleModelId } from '../
 import { CARS } from './car/cars';
 
 const STORE = 'nsr-save';
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
+/** Since version 5 the finish at Whitepine is 230 m earlier, so older times there cannot be compared. */
+const SHORTENED = ['whitepine-rally', 'whitepine-stage'];
 /** Enough for a first kit or two. */
 const STARTING_CREDITS = 4000;
 
@@ -58,6 +60,7 @@ export function parseSave(input: unknown): Save {
   const bests = numbers(raw['bests']);
   // Version 1 knew only free run.
   if (typeof raw['bestScore'] === 'number' && raw['bestScore'] > 0) bests['free'] ??= raw['bestScore'];
+  if (!(typeof raw['version'] === 'number' && raw['version'] >= 5)) for (const id of SHORTENED) delete bests[id];
   // Before version 4 there was only the H7.
   const garage = { h7: { ...record(raw['car']), config: raw['config'] }, ...record(raw['cars']) } as Record<string, unknown>;
   const cars: Save['cars'] = {};

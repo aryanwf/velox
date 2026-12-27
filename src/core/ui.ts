@@ -89,6 +89,8 @@ export interface RaceSetup {
   readonly difficultyId: string | null;
   /** Id of a MapOffer.conditions entry, or null when the map offers no choice. The map has loaded with it already. */
   readonly condition: string | null;
+  /** The same for MapOffer.times. */
+  readonly time: string | null;
 }
 
 export interface Entrant {
@@ -345,7 +347,7 @@ export const SHIPPED = {
   /** Graphics: GraphicsSettings that change the picture. */
   motionBlur: true,
   lensDrops: true,
-  dynamicResolution: false,
+  dynamicResolution: true,
   /** Gameplay: sound that follows Preferences.volume. */
   audio: true,
   /** Vehicles: the parts of VehicleConfig that are visible on the car. */
