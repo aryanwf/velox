@@ -108,6 +108,11 @@ def tyre(part, radius, width, rim, style):
             bm.faces.new((a[k], b[k], b[n], a[n]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     c.new_object("tyre", bm, "rubber", part, 28)
+    if style == "rally":
+        for k in range(72):
+            a = TAU * k / 72
+            x = h * (-.78, -.30, .36, .70)[k % 4]
+            box(f"stud{k}", (.007, .006, .007), (x, -(radius + .001) * math.cos(a), (radius + .001) * math.sin(a)), "steel", part, rot=(-a, 0, 0), edge=0)
     # Moulded lettering band and rim protector.
     for start in (0.2, 0.2 + TAU / 2):
         for k in range(9):

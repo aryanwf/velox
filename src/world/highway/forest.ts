@@ -6,9 +6,10 @@ import type { GameContext } from '../../core/types';
 import { Batch } from '../shared/batch';
 import { TREE_NAMES, TREES, type ConiferModels, type Tree, type TreeName } from '../shared/conifers';
 import { impostorMaterials, treeMaterials } from '../shared/conifers/materials';
+import { inTunnel, onRiver } from './landmarks';
 import { levelled, type Junction } from './ramps';
 import { VIEW, type CrossSection } from './section';
-import { groundHeight } from './terrain';
+import { groundHeight, type GroundAt } from './terrain';
 
 /** Metres from the paved edge to the nearest and the furthest tree. */
 const FIRST = 9.5;
@@ -41,10 +42,10 @@ export interface PlantedTree extends Tree {
   readonly off: number;
 }
 
-/** Where trees stand on the whole lap, sorted by s. `clear` keeps them off bridges and noise walls. */
+/** Where trees stand on the whole lap, sorted by s. `clear` keeps them off bridges; `extra` are places away from the road. */
 export function plantForest(
   track: Track, c: CrossSection, junctions: readonly Junction[], rng: Rng, density: number,
-  clear: (s: number, side: -1 | 1, off: number) => boolean,
+  groundAt: GroundAt, clear: (s: number, side: -1 | 1, off: number) => boolean, extra: readonly { s: number; x: number; y: number }[] = [],
 ): PlantedTree[] {
   const trees: PlantedTree[] = [];
   const turn = (Math.PI * 2) / c.lap;
@@ -65,7 +66,9 @@ export function plantForest(
         const thick = smooth(0.12, 0.85, cover + smooth(40, 150, off) * 0.45);
         const chance = thick * (off < 16 ? 0.5 : 0.78);
         if (keep > chance || off > room || (off > 45 && keep > density * chance)) continue;
-        if ((level > 0 && off < 108) || !clear(at, side, off)) continue;
+        if ((level > 0 && off < 108) || onRiver(at, 12) || !clear(at, side, off)) continue;
+        // On the hill over the tunnel they begin beyond the mouth, and stand closer.
+        if (inTunnel(at, 40) && off < 15) continue;
         let left = kind;
         let type = KINDS[0]![0];
         for (const [name, share] of KINDS) {
@@ -75,11 +78,17 @@ export function plantForest(
         if (off < 18 && shade < 0.25) type = 'young';
         const tone = 0.8 + 0.3 * shade;
         trees.push({
-          off, type, s: at, x: edge + side * off, y: groundHeight(c.lap, at, side, off, level) - 0.25, yaw: yaw * Math.PI * 2,
+          off, type, s: at, x: edge + side * off, y: groundHeight(groundAt, at, side, off) - 0.25, yaw: yaw * Math.PI * 2,
           scale: 0.75 + 0.5 * size * size + 0.12 * smooth(20, 60, off), tint: new Color(tone * (0.96 + 0.08 * u), tone, tone * (0.98 + 0.06 * v)),
         });
       }
     }
+  }
+  for (const place of extra) {
+    const [kind, size, yaw, shade] = [rng.next(), rng.next(), rng.next(), rng.next()] as const;
+    const tone = 0.8 + 0.3 * shade;
+    // Counted as near the road, so that they are drawn from any distance: nothing stands in front of them.
+    trees.push({ ...place, off: 0, type: KINDS[Math.floor(kind * 4)]![0], yaw: yaw * Math.PI * 2, scale: 0.9 + 0.5 * size, tint: new Color(tone, tone, tone) });
   }
   return trees.sort((p, q) => p.s - q.s);
 }
