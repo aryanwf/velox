@@ -162,18 +162,23 @@ export function measure(build: Build, stock: Build): Figures {
   }
 }
 
-let queue: { builds: Iterator<Build>; stock: Build; work: Generator<void, Figures> | null } | null = null;
+let queue: { builds: Iterator<Build>; stock: Build; work: Generator<void, Figures> | null; busy: () => boolean } | null = null;
 let waiting = false;
 
-/** Measures these cars a few milliseconds at a time, so that `measure` has the answers when the garage asks. Replaces what was still to do. */
-export function measureAhead(builds: Iterable<Build>, stock: Build): void {
-  queue = { builds: builds[Symbol.iterator](), stock, work: null };
+/** Measures these cars a few milliseconds at a time, so that `measure` has the answers when the garage asks. Replaces what was still to do, and waits while `busy`. */
+export function measureAhead(builds: Iterable<Build>, stock: Build, busy: () => boolean = () => false): void {
+  queue = { builds: builds[Symbol.iterator](), stock, work: null, busy };
   if (waiting) return;
   waiting = true;
   setTimeout(work, 200);
 }
 
 function work(): void {
+  // Nobody looks at the garage while driving, and every frame is needed.
+  if (queue?.busy()) {
+    setTimeout(work, 500);
+    return;
+  }
   const until = performance.now() + 4;
   while (queue && performance.now() < until) {
     if (!queue.work) {

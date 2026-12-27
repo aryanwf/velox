@@ -89,7 +89,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     id: event.id, name: event.name, summary: event.summary, modeId: event.modeId, trackId: event.trackId, laps: event.laps, opponents: event.opponents,
     ratingLimit: event.limit ?? null, reward: event.reward, reputation: event.reputation, locked: lockOf(event, save), best: bestOf(event.id, event.rules(ghosts), mapOf(event.trackId)),
   }));
-  const garage = createGarage(save, (car) => sim.fit(car));
+  const garage = createGarage(save, (car) => sim.fit(car), () => sim.mode === 'playing');
   sim.fit(garage.current());
   /** The easiest level until a race has been finished. A win then moves it up, never the player's results down. */
   const raced = EVENTS.some((e) => e.opponents > 0 && ['', DRY].some((on) => save.bests[e.id + on] !== undefined));

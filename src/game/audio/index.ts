@@ -68,6 +68,7 @@ function wasMuted(): boolean {
 
 /**
  * All sound of the game. M mutes it, also for the next visit. Browsers allow audio only after a key press or click, so it starts with the first one.
+ * It is built while the game loads, silent until then: opening the sound device takes some 150 ms, which would be a jolt in a race.
  * `volumes` and `weather` are read every frame.
  */
 export function createAudio(ctx: GameContext, volumes: () => Volumes, weather: () => Weather): (frame: FrameInfo) => void {
@@ -76,14 +77,22 @@ export function createAudio(ctx: GameContext, volumes: () => Volumes, weather: (
   // A frozen frame has no sound.
   if (ctx.params.t !== null) return () => {};
 
+  /** Whether the player has pressed anything yet. */
+  let allowed = false;
+  try {
+    running = start();
+  } catch {
+    // Tried again with the first key.
+  }
   const wake = () => {
+    allowed = true;
     running ??= start();
-    void running.context.resume();
+    if (running.context.state !== 'running') void running.context.resume();
   };
   for (const type of ['keydown', 'pointerdown', 'touchend'] as const) window.addEventListener(type, wake, { capture: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) void running?.context.suspend();
-    else void running?.context.resume();
+    else if (allowed) void running?.context.resume();
   });
 
   let muted = wasMuted();
