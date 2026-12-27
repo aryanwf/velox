@@ -4,6 +4,7 @@ import { EventBus } from '../../src/core/events';
 import { loadTrack } from '../../src/core/tracks';
 import type { SessionView } from '../../src/core/ui';
 import { neutral } from '../../src/game/controls';
+import { DIFFICULTIES } from '../../src/game/events';
 import { race, type RaceFormat } from '../../src/game/modes/race';
 import type { Mutable, Outcome } from '../../src/game/modes/rules';
 import { Simulation } from '../../src/game/simulation';
@@ -48,6 +49,17 @@ describe('Race', () => {
     const times = outcome!.standings!.map((e) => e.seconds ?? Infinity);
     expect([...times].sort((a, b) => a - b)).toEqual(times);
   }, 60_000);
+
+  it('starts the player last on the lower levels and third on the upper ones, as the menu says', () => {
+    for (const { level, summary } of DIFFICULTIES) {
+      const { sim } = runRace('lantern-mile', { laps: 1, opponents: 5, traffic: 0 }, level, 0);
+      const place = 1 + sim.rivals.filter((r) => r.s > sim.player.s).length;
+      expect(place).toBe(level < 0.7 ? 6 : 3);
+      expect(summary).toContain(place === 3 ? 'You start third.' : 'You start last.');
+      // Nobody shares a place.
+      expect(new Set([sim.player.s, ...sim.rivals.map((r) => r.s)]).size).toBe(6);
+    }
+  });
 
   it('does not reward leaning on the walls: flat out all the way is slower than the slowest opponent', () => {
     const track = loadTrack('lantern-mile');
