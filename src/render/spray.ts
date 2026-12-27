@@ -6,7 +6,7 @@ import type { StreetUniforms } from './surfaces';
 import { MAX_VEHICLES, type VehicleBoxes } from './vehicleBoxes';
 
 /** Per vehicle: fine droplets, then puffs of mist. */
-const COUNTS = { low: [40, 14], medium: [110, 24], high: [260, 40], ultra: [420, 60] } as const;
+const COUNTS = { low: [40, 14], medium: [110, 24], high: [260, 60], ultra: [420, 90] } as const;
 
 /**
  * Water or snow thrown up by the tyres. Every particle is a function of time and the vehicle's place, so nothing is stored.
@@ -86,7 +86,7 @@ uniform float uGroundY[${MAX_VEHICLES}];
         float axle = other < 0.75 ? wheels.z + 0.25 : wheels.y + 0.25;
         // Metres per second as seen from the car: outwards, up, and left behind.
         vec3 kick = mist
-          ? vec3(side * (0.3 + 1.6 * seed) * pace, (0.5 + 1.0 * other) * pace, speed * (0.32 + 0.2 * seed))
+          ? vec3(side * (0.3 + 1.6 * seed) * pace, (0.6 + 1.3 * other) * pace, speed * (hero ? 0.09 + 0.13 * seed : 0.32 + 0.2 * seed))
           : vec3(side * (3.2 * seed * seed - 0.5) * pace, (0.7 + 3.4 * other * other) * pace, speed * (0.25 + 0.4 * seed));
         vec3 local = vec3(side * wheels.x + (seed - 0.5) * 0.3, mist ? 0.16 : 0.05 + 0.25 * other * other, axle) + kick * t;
         // Snow comes off the tyre in a higher fan, and powder hangs in the air.
@@ -101,11 +101,13 @@ uniform float uGroundY[${MAX_VEHICLES}];
 
         // Light of the street on this side and above, very blurred.
         vec3 sky = textureLod(uStreetB, vec3(side * 0.8, 0.5, -0.35), 5.0).rgb + textureLod(uStreetB, vec3(side * 0.25, 0.45, -1.0), 4.0).rgb;
-        vec3 tail = vec3(1.0, 0.16, 0.06) * exp(-3.0 * max(local.z - box.z, 0.0)) * smoothstep(1.1, 0.3, abs(local.y - 0.5));
+        vec3 tail = vec3(1.0, 0.16, 0.06) * exp(-3.0 * max(local.z - box.z, 0.0)) * smoothstep(-0.05, 0.3, local.z - box.z) * smoothstep(1.1, 0.3, abs(local.y - 0.5));
         vLight = min(sky, vec3(2.5)) * 0.9 + vec3(0.1, 0.105, 0.1) + tail * (hero ? 0.35 : 0.55);
 
         // White and rough, snow scatters everything that falls on it.
-        vLight = mix(vLight, min(sky, vec3(6.0)) * 0.95 + vec3(0.03, 0.034, 0.04) + tail * 0.4, powder);
+        vLight = mix(vLight, min(sky, vec3(3.0)) * 0.34 + vec3(0.03, 0.034, 0.04) + tail * 0.3, powder);
+        // Mist is thin, but lit from all sides and from behind.
+        if (mist) vLight *= mix(2.1, 1.0, powder);
         float water = uWet[id] * mix(pace * pace, min(1.0, 1.4 * pace), powder);
         float fade = smoothstep(0.0, 0.1, age) * (1.0 - age);
         float seen = smoothstep(120.0, 45.0, far);
@@ -113,7 +115,7 @@ uniform float uGroundY[${MAX_VEHICLES}];
           float radius = 0.16 + age * (hero ? 0.75 : 1.5) * (0.6 + 0.8 * seed) * (1.0 + 0.5 * powder);
           view.xy += vCorner * vec2(radius * 1.25, radius);
           gl_Position = projectionMatrix * view;
-          vAlpha = water * fade * (1.0 - age) * seen * smoothstep(1.2, 3.0, far) * (hero ? 0.5 + 0.35 * uFeel : 0.95);
+          vAlpha = water * fade * (1.0 - age) * seen * smoothstep(1.2, 3.0, far) * (hero ? 0.65 + 0.6 * uFeel : 1.0) * (1.0 + 0.7 * powder);
         } else {
           // A streak along the path that the camera sees while its shutter is open.
           vec3 drift = turned(kick - vec3(0.0, 9.8 * t, 0.0), place) + vec3(0.0, 0.0, uBox[0].w - box.w);
@@ -122,11 +124,11 @@ uniform float uGroundY[${MAX_VEHICLES}];
           vec2 along = normalize((b.xy / b.w - a.xy / a.w) * uResolution + vec2(0.001, 0.0));
           vec4 clip = mix(a, b, position.y);
           // Snow flies in clumps, a few of them as big as a fist.
-          float width = (0.0025 + 0.004 * seed * seed + powder * (0.006 + 0.05 * pow(other, 9.0))) * projectionMatrix[1][1] * uResolution.y / max(clip.w, 0.1);
+          float width = (0.0025 + 0.004 * seed * seed + powder * (0.01 + 0.06 * pow(other, 5.0))) * projectionMatrix[1][1] * uResolution.y / max(clip.w, 0.1);
           float shown = max(width, 1.1);
           clip.xy += vec2(-along.y, along.x) * position.x * shown / uResolution * clip.w;
           gl_Position = clip;
-          vAlpha = min(1.0, water * 1.6) * fade * seen * smoothstep(0.8, 1.8, far) * (width / shown) * (0.35 + 0.65 * other);
+          vAlpha = min(1.0, water * 1.6) * fade * seen * smoothstep(0.8, 1.8, far) * (width / shown) * mix(0.35 + 0.65 * other, 1.0, powder);
           // Drops are little lenses: some catch a lamp fully.
           vLight = mix(vLight, vec3(dot(vLight, vec3(0.33))), 0.55) * mix(1.1 + 1.6 * step(0.9, seed), 1.0, powder);
         }
@@ -149,7 +151,7 @@ uniform float uGroundY[${MAX_VEHICLES}];
           float r = dot(vCorner, vCorner);
           // Torn edges and gaps: two scales of the same noise.
           float wisp = texture2D(uPuddleMap, vCorner * 0.11 + vWisp).r * 0.65 + texture2D(uPuddleMap, vCorner * 0.29 - vWisp).r * 0.35;
-          shape = smoothstep(1.0, 0.1, r) * smoothstep(0.05, 0.75, wisp * 0.8 + 0.3 * (1.0 - r)) * softness(0.3);
+          shape = smoothstep(1.0, 0.0, r) * smoothstep(0.12, 0.8, wisp * 0.9 + 0.22 * (1.0 - r)) * softness(0.3);
         } else {
           shape = (1.0 - vCorner.x * vCorner.x) * (1.0 - vCorner.y * vCorner.y) * softness(0.04);
         }

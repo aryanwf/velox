@@ -86,6 +86,12 @@ export interface PodState {
 }
 
 export interface PlayerState extends VehicleState {
+  /** In the order of VehicleSpec.wheels. */
+  readonly wheels: readonly WheelState[];
+  rpm: number;
+  redline: number;
+  /** -1 reverse, 0 neutral or changing, 1 and up. */
+  gear: number;
   /** 0..1, how hard the boost is firing. */
   boost: number;
   /** 0..1, boost left. */
@@ -101,8 +107,6 @@ export interface PlayerState extends VehicleState {
   /** 0..1, decays after a crash. */
   damageFlash: number;
   /* Optional until Gameplay writes them; Vehicles then stops deriving its own. */
-  /** In the order of VehicleSpec.wheels. While absent, wheels follow `podSteer`, `pods` and the distance driven. */
-  readonly wheels?: readonly WheelState[];
   /** In reverse gear: white lights at the back. */
   reversing?: boolean;
   /** 0..1, flame at the exhausts: overrun pops, gear changes, boost. */
@@ -359,10 +363,10 @@ export interface WorldModule {
   readonly parked: readonly ParkedVehicle[];
   update(frame: FrameInfo): void;
   readonly stats: { readonly chunks: number };
-  /** The light and air of this map. Left out: the looks of the city. */
-  readonly environment?: MapEnvironment;
   /** Metres ahead at which the map ends, when that is not quality.drawDistance. */
   readonly drawDistance?: number;
+  /** Light and air of the map. Left out: render uses the looks of the city. */
+  readonly environment?: MapEnvironment | null;
   /** Frees everything the map made. Needed once maps change without a page reload. */
   dispose?(): void;
 }
@@ -387,8 +391,8 @@ export interface GameModule {
   readonly sim: SimState;
   /** What UI shows and may ask for. */
   readonly ui: GameUi;
-  /** One fixed step. Must not touch the DOM, three.js objects or the wall clock. */
-  step(dt: number): void;
+  /** One fixed step. Must not touch the DOM, three.js objects or the wall clock. `still` holds the run, as while the garage is open. */
+  step(dt: number, still?: boolean): void;
   /** Camera and audio; once per rendered frame, after vehicles. */
   update(frame: FrameInfo): void;
   reset(seed: number): void;

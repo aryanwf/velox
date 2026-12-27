@@ -183,7 +183,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     ctx!.stageMaterials.apply(target);
   }
 
-  /** A map's own light and air, over the looks of the city. The volumetric pass draws its fog; snowfall follows. */
+  /** A map's own light and air, over the looks of the city. Snowfall follows. */
   function applyEnvironment(env: MapEnvironment): void {
     const { scene } = ctx!;
     const dome = scene.getObjectByName('sky');
@@ -196,7 +196,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     sun.color.copy(env.sun.color);
     sun.intensity = env.sun.intensity;
     fog.color.copy(env.fog.color);
-    fog.density = 0;
+    // Without haze of its own, the volumetric pass draws the map's fog.
+    fog.density = env.haze ? env.fog.density : 0;
     uniforms.uNight.value = env.night;
     uniforms.uEmissiveScale.value = env.night;
     uniforms.uWetness.value = env.wetness;
@@ -247,8 +248,10 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       if (!next || !ctx || !pipeline) return;
       pipeline.environment = next;
       if (!next.shadows) return;
-      // One sun with shadows for the two plain lights. Before the first frame, so that no shader is built twice.
-      ctx.scene.remove(sun, hemi);
+      // The sun with shadows replaces the plain one, before the first frame, so that no shader is built twice.
+      ctx.scene.remove(sun);
+      // A map with light from its sky needs no hemisphere light.
+      if (next.light) ctx.scene.remove(hemi);
       shadows = new MapShadows(renderer, ctx, next);
       pipeline.setShadows(shadows);
     },
@@ -273,6 +276,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       uniforms.uPathZ.value = ctx.space.pathZ;
       uniforms.uBend.value = ctx.space.curvature / 2;
       uniforms.uBendZ.value = ctx.space.pivotZ;
+      // Wheels need to know how wet it is, in the very first frame too.
+      applyStage(stage.current);
       boxes.update(frame, ctx.space);
       vehicleLights.update(frame, boxes);
       moveRain(frame);

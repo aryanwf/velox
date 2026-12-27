@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHUNK_LENGTH, ROAD } from '../../src/core/config';
 import { Rng } from '../../src/core/rng';
+import { loadTrack } from '../../src/core/tracks';
 import { CYCLE_CHUNKS, districtAt, findStretch } from '../../src/world/districts';
 import { ChunkPlan, planChunk } from '../../src/world/layout';
 
@@ -67,6 +68,25 @@ describe('planChunk', () => {
       }
     }
     expect(people).toBeGreaterThan(200);
+  });
+
+  it('keeps buildings out of each other on the tightest circuit', () => {
+    const track = loadTrack('proving');
+    const p = new ChunkPlan();
+    for (let i = 0; i < track.length / CHUNK_LENGTH; i++) {
+      planChunk(p, i, new Rng(1).fork('chunk', i), 1, track);
+      for (const r of rows(p.facades)) {
+        const back = Math.abs(r[12]!) + r[0]! / 2;
+        const side = r[12]! < 0 ? -1 : 1;
+        const middle = i * CHUNK_LENGTH - r[14]!;
+        for (const d of [-0.4, 0, 0.4]) expect(back, `chunk ${i}`).toBeLessThanOrEqual(Math.max(14.5, track.room(middle + d * r[10]!, side)) + 0.6);
+      }
+      // Nothing solid may stand on the road, whatever the bend.
+      for (const name of ['tyreWall', 'catchFence', 'jersey', 'brake1', 'brake2', 'brake3', 'chevronL', 'chevronR'] as const) {
+        const list = p.parts.get(name);
+        if (list) for (const r of rows(list)) expect(Math.abs(r[12]!), name).toBeGreaterThan(ROAD.halfWidth + 0.4);
+      }
+    }
   });
 
   it('is fast enough to run while driving', () => {

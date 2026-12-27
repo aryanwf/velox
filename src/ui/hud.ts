@@ -1,101 +1,190 @@
 import type { HudMode } from '../core/params';
 import type { Preferences } from '../core/preferences';
 import type { GameContext, SimState } from '../core/types';
-import type { SessionView } from '../core/ui';
+import type { SessionView, TyreView } from '../core/ui';
 import { Digits, Flag, h, Reading, Ticks } from './dom';
-import { clock, longDistance, speedUnit, speedValue, thousands } from './format';
+import { clock, delta, lapTime, longDistance, speedUnit, speedValue, thousands } from './format';
+import { keyLabel, padLabel } from './labels';
+import { TrackMap } from './trackMap';
 import './hud.css';
 
-/** Steps of 1/30 are finer than anyone sees, and most frames then write nothing. */
-const STEPS = 30;
+const TACH_TICKS = 40;
+/** How long a split stays up. */
+const SPLIT_SECONDS = 4;
 
 export interface Hud {
-  update(sim: SimState, session: SessionView | null, visible: boolean): void;
-  /** After a change of units. */
+  /** `onPad` tells which device to name in prompts. */
+  update(sim: SimState, session: SessionView | null, visible: boolean, onPad: boolean): void;
+  /** After a change of units or keys. */
   relabel(): void;
+}
+
+const hide = (el: HTMLElement) => new Flag(el, 'hidden');
+
+/** A lamp for one driving aid: faint while it is only switched on, lit while it is working. */
+function lamp(label: string): { el: HTMLElement; set(state: boolean | null): void } {
+  const el = h('span', { class: 'lamp' }, label);
+  const working = new Flag(el, 'data-on');
+  const off = hide(el);
+  return {
+    el,
+    set(state) {
+      off.set(state === null);
+      working.set(state === true);
+    },
+  };
+}
+
+/** One tyre: the fill is what is left of it, the colour its temperature. */
+class Tyre {
+  readonly el = h('i', { class: 'tyre' });
+  private readonly cold = new Flag(this.el, 'data-cold');
+  private readonly hot = new Flag(this.el, 'data-hot');
+  private left = -1;
+
+  set({ temperature, ideal, wear }: TyreView): void {
+    this.cold.set(temperature < ideal[0]);
+    this.hot.set(temperature > ideal[1]);
+    const left = Math.round((1 - wear) * 20);
+    if (left === this.left) return;
+    this.left = left;
+    this.el.style.setProperty('--left', String(left / 20));
+  }
 }
 
 export function createHud(root: HTMLElement, ctx: GameContext, preferences: Preferences, mode: HudMode, calm: () => boolean): Hud {
   const hud = h('div', { class: 'hud', 'aria-hidden': 'true' });
   if (mode === 'speed') hud.toggleAttribute('data-only-speed', true);
 
+  /* Lower left: engine speed, road speed, gear, aids */
+  const tach = h('div', { class: 'tach' }, h('i'));
   const speed = new Digits(3);
   const unit = h('div', { class: 'unit' });
-  const charge = new Ticks(18);
-  const boost = h('div', { class: 'hud-boost' }, charge.el, 'Boost');
-  const speedBlock = h('div', { class: 'hud-speed' }, h('div', { class: 'row' }, h('div', { class: 'value' }, speed.el), unit), boost);
-  const firing = new Flag(boost, 'data-firing');
-  const low = new Flag(boost, 'data-low');
+  const gear = new Reading((n) => (n < 0 ? 'R' : n === 0 ? 'N' : String(n)));
+  const gearBox = h('div', { class: 'gear' }, gear.node);
+  const shift = new Flag(gearBox, 'data-shift');
+  const abs = lamp('ABS');
+  const traction = lamp('TC');
+  const stability = lamp('SC');
+  const lampRow = h('div', { class: 'lamps' }, abs.el, traction.el, stability.el);
+  const speedRow = h('div', { class: 'row' }, h('div', { class: 'value' }, speed.el), unit, gearBox);
+  const speedBlock = h('div', { class: 'hud-speed' }, tach, speedRow, lampRow);
+  let revs = -1;
+  let redline = -1;
 
+  /* Upper left: position */
   const place = new Reading();
   const placeOf = new Reading((n) => `/${n}`);
   const lap = new Reading();
   const laps = new Reading((n) => `/${n}`);
+  const ahead = new Reading((tenths) => (tenths / 10).toFixed(1));
+  const behind = new Reading((tenths) => (tenths / 10).toFixed(1));
   const placeRow = h('div', {}, h('span', { class: 'big' }, place.node), h('span', { class: 'of' }, placeOf.node));
   const lapRow = h('div', { class: 'lap' }, 'Lap ', lap.node, laps.node);
-  const placeBlock = h('div', { class: 'hud-place' }, placeRow, lapRow);
+  const aheadRow = h('div', { class: 'gap' }, h('span', {}, 'Ahead'), h('b', {}, ahead.node));
+  const behindRow = h('div', { class: 'gap' }, h('span', {}, 'Behind'), h('b', {}, behind.node));
+  const placeBlock = h('div', { class: 'hud-place' }, placeRow, lapRow, aheadRow, behindRow);
 
+  /* Top: time */
   const time = new Digits(7, (tenths) => clock(tenths / 10));
   const timeRow = h('div', { class: 'time' }, time.el);
+  const split = h('div', { class: 'split' });
+  const clockBlock = h('div', { class: 'hud-clock' }, timeRow, split);
+  const urgent = new Flag(timeRow, 'data-urgent');
+
+  /* Upper right: score, or best and last lap */
+  const points = new Digits(11, thousands);
+  const pointsRow = h('div', {}, h('div', { class: 'label' }, 'Score'), h('div', { class: 'points' }, points.el));
+  const best = new Reading((ms) => lapTime(ms / 1000));
+  const last = new Reading((ms) => lapTime(ms / 1000));
+  const bestRow = h('div', { class: 'lap-time' }, 'Best ', h('b', {}, best.node));
+  const lastRow = h('div', { class: 'lap-time' }, 'Last ', h('b', {}, last.node));
   const distance = new Reading((hundreds) => longDistance(hundreds * 100, preferences.units));
   const goal = new Reading((metres) => (metres > 0 ? ` of ${longDistance(metres, preferences.units)}` : ''));
   const distanceRow = h('div', { class: 'distance' }, distance.node, goal.node);
-  const clockBlock = h('div', { class: 'hud-clock' }, timeRow, distanceRow);
-  const urgent = new Flag(timeRow, 'data-urgent');
-
-  const points = new Digits(11, thousands);
   const combo = new Reading((n) => (n > 0 ? `x${n}` : ''));
   const comboLeft = new Ticks(12);
   const comboRow = h('div', { class: 'combo' }, comboLeft.el, h('span', { class: 'times' }, combo.node));
-  const scoreBlock = h('div', { class: 'hud-score' }, h('div', { class: 'label' }, 'Score'), h('div', { class: 'points' }, points.el), comboRow);
+  const scoreBlock = h('div', { class: 'hud-score' }, pointsRow, bestRow, lastRow, distanceRow, comboRow);
   const noCombo = new Flag(comboRow, 'data-off');
 
-  const damageTicks = new Ticks(17);
-  const damageRow = h('div', { class: 'damage' }, 'Damage', damageTicks.el);
+  /* Lower right: police, map, tyres, damage */
   const heatTicks = new Ticks(5);
-  const heatRow = h('div', { class: 'hud-heat' }, 'Police', heatTicks.el);
-  const stateBlock = h('div', { class: 'hud-state' }, heatRow, damageRow);
+  const heatRow = h('div', { class: 'meter hud-heat' }, 'Police', heatTicks.el);
+  const map = new TrackMap();
+  const mapBox = h('div', { class: 'map' }, map.el);
+  const tyres = [new Tyre(), new Tyre(), new Tyre(), new Tyre()];
+  const tyreState = new Reading((sliding) => (sliding ? 'Sliding' : 'Tyres'));
+  const tyreLabel = h('span', { class: 'tyre-state' }, tyreState.node);
+  const sliding = new Flag(tyreLabel, 'data-sliding');
+  const tyreRow = h('div', { class: 'meter' }, tyreLabel, h('div', { class: 'tyres' }, ...tyres.map((t) => t.el)));
+  const damageTicks = new Ticks(17);
+  const damageRow = h('div', { class: 'meter damage' }, 'Damage', damageTicks.el);
+  const stateBlock = h('div', { class: 'hud-state' }, heatRow, mapBox, h('div', { class: 'body' }, damageRow, tyreRow));
   const bad = new Flag(damageRow, 'data-bad');
 
-  const callText = h('span');
-  const call = h('div', { class: 'hud-call' }, 'Near miss', callText);
+  /* Middle: only for a moment, or when something is wrong */
+  const call = h('div', { class: 'hud-call' });
+  const big = h('div', { class: 'hud-big' });
+  const rewindKey = h('kbd');
+  const rewindText = document.createTextNode('');
+  const prompt = h('div', { class: 'hud-prompt' }, rewindKey, rewindText);
 
-  hud.append(speedBlock, placeBlock, clockBlock, scoreBlock, stateBlock, call);
+  hud.append(speedBlock, placeBlock, clockBlock, scoreBlock, stateBlock, call, big, prompt);
   root.append(hud);
 
-  const hide = (el: HTMLElement) => new Flag(el, 'hidden');
   const hidden = {
-    boost: hide(boost), place: hide(placeBlock), placeRow: hide(placeRow), lapRow: hide(lapRow), clock: hide(clockBlock), time: hide(timeRow),
-    distance: hide(distanceRow), score: hide(scoreBlock), damage: hide(damageRow), heat: hide(heatRow), state: hide(stateBlock),
+    tach: hide(tach), gear: hide(gearBox), lamps: hide(lampRow),
+    place: hide(placeBlock), placeRow: hide(placeRow), lapRow: hide(lapRow), ahead: hide(aheadRow), behind: hide(behindRow),
+    clock: hide(clockBlock), split: hide(split), distance: hide(distanceRow),
+    score: hide(pointsRow), combo: hide(comboRow), best: hide(bestRow), last: hide(lastRow),
+    map: hide(mapBox), tyres: hide(tyreRow), damage: hide(damageRow), heat: hide(heatRow), state: hide(stateBlock),
+    big: hide(big), prompt: hide(prompt),
   };
   const away = new Flag(hud, 'data-away');
+
+  let shown = false;
+  let scored = false;
+  let lapSeen = 0;
+  let splitSeen = -1;
+  let splitUntil = 0;
+  let bigText = '';
+  let shownPrompt = '';
+
+  const setBig = (text: string) => {
+    if (text === bigText) return;
+    bigText = text;
+    big.textContent = text;
+    if (text && !calm()) big.animate([{ transform: 'scale(1.25)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' });
+  };
+
+  const announce = (title: string, detail = '') => {
+    call.replaceChildren(title, ...(detail ? [h('span', {}, detail)] : []));
+    call.animate(
+      calm()
+        ? { opacity: [1, 1, 0] }
+        : [
+            { opacity: 0, transform: 'scale(1.18)' },
+            { opacity: 1, transform: 'none', offset: 0.1, easing: 'ease-out' },
+            { opacity: 1, transform: 'none', offset: 0.8 },
+            { opacity: 0, transform: 'none' },
+          ],
+      1400,
+    );
+  };
 
   const relabel = () => {
     unit.textContent = speedUnit(preferences.units);
     speed.forget();
     distance.forget();
     goal.forget();
+    shownPrompt = '';
   };
   relabel();
 
-  let shown = false;
   if (mode === 'full') {
     ctx.bus.on('game:nearMiss', ({ gap }) => {
-      if (!shown) return;
-      callText.textContent = `${Math.max(0, gap).toFixed(1)} m`;
-      call.animate(
-        calm()
-          ? { opacity: [1, 1, 0] }
-          : [
-              { opacity: 0, transform: 'scale(1.18)' },
-              { opacity: 1, transform: 'none', offset: 0.12, easing: 'ease-out' },
-              { opacity: 1, transform: 'none', offset: 0.75 },
-              { opacity: 0, transform: 'none' },
-            ],
-        1000,
-      );
-      // The call takes the place of the distance for a moment.
-      if (!timeRow.hidden) distanceRow.animate({ opacity: [0, 0, 1] }, 1100);
+      if (shown && scored) announce('Near miss', `${Math.max(0, gap).toFixed(1)} m`);
     });
     ctx.bus.on('game:crash', ({ impact }) => {
       if (!shown || calm()) return;
@@ -105,72 +194,154 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     });
   }
 
-  let swell = -1;
+  function engine(session: SessionView | null): void {
+    const dash = session?.dashboard;
+    hidden.tach.set(!dash);
+    hidden.gear.set(!dash);
+    hidden.lamps.set(!dash);
+    if (!dash) return;
+    const lit = Math.round((Math.min(dash.rpm, dash.maxRpm) / dash.maxRpm) * TACH_TICKS);
+    if (lit !== revs) {
+      revs = lit;
+      tach.style.setProperty('--lit', String(lit));
+    }
+    const red = Math.round((dash.redline / dash.maxRpm) * TACH_TICKS);
+    if (red !== redline) {
+      redline = red;
+      tach.style.setProperty('--red', String(red));
+    }
+    gear.set(dash.gear);
+    shift.set(dash.gear > 0 && dash.rpm >= dash.shiftAt);
+    abs.set(dash.abs);
+    traction.set(dash.traction);
+    stability.set(dash.stability);
+  }
+
+  function position(session: SessionView | null): void {
+    const at = session?.place;
+    const round = session?.lap;
+    const gapAhead = session?.gap?.ahead ?? null;
+    const gapBehind = session?.gap?.behind ?? null;
+    hidden.place.set(!at && !round);
+    hidden.placeRow.set(!at);
+    hidden.lapRow.set(!round);
+    hidden.ahead.set(gapAhead === null);
+    hidden.behind.set(gapBehind === null);
+    if (at) {
+      place.set(at.now);
+      placeOf.set(at.of);
+    }
+    if (round) {
+      lap.set(round.now);
+      laps.set(round.of);
+      if (round.now !== lapSeen && round.now === round.of && lapSeen > 0) announce('Final lap');
+    }
+    lapSeen = round?.now ?? 0;
+    if (gapAhead !== null) ahead.set(Math.round(gapAhead * 10));
+    if (gapBehind !== null) behind.set(Math.round(gapBehind * 10));
+  }
+
+  function times(sim: SimState, session: SessionView | null): void {
+    const timing = session?.timing;
+    const seconds = timing?.current ?? session?.clock?.seconds ?? null;
+    hidden.clock.set(seconds === null);
+    if (seconds !== null) time.set(Math.floor(seconds * 10 + 1e-6));
+    urgent.set(!timing && session?.clock?.countdown === true && session.clock.seconds < 10);
+
+    const passed = timing?.split;
+    const id = passed ? passed.lap * 100 + passed.number : -1;
+    if (passed && id !== splitSeen) {
+      splitUntil = sim.time + SPLIT_SECONDS;
+      split.replaceChildren(
+        `Split ${passed.number}  ${lapTime(passed.seconds)}`,
+        ...(passed.delta === null ? [] : [h('b', { class: passed.delta < 0 ? 'faster' : 'slower' }, delta(passed.delta))]),
+      );
+    }
+    splitSeen = id;
+    hidden.split.set(!passed || sim.time > splitUntil);
+
+    scored = session?.scored === true;
+    hidden.score.set(!scored);
+    hidden.combo.set(!scored);
+    if (session && scored) {
+      points.set(Math.floor(sim.score));
+      // Keeps the last combo while it fades out.
+      if (sim.combo > 0) combo.set(sim.combo);
+      noCombo.set(sim.combo < 1);
+      comboLeft.set(session.comboLeft);
+    }
+    const bestLap = timing?.best ?? null;
+    const lastLap = timing?.last ?? null;
+    hidden.best.set(bestLap === null);
+    hidden.last.set(lastLap === null);
+    if (bestLap !== null) best.set(Math.round(bestLap * 1000));
+    if (lastLap !== null) last.set(Math.round(lastLap * 1000));
+
+    // Laps say how far it is; without them the distance does.
+    const far = session?.lap ? null : session?.distance;
+    hidden.distance.set(!far);
+    if (far) {
+      distance.set(Math.floor(far.now / 100));
+      goal.set(far.of ?? 0);
+    }
+  }
+
+  function condition(sim: SimState, session: SessionView | null): void {
+    const heat = session?.heat ?? null;
+    const hurt = session?.damage ? sim.player.damage : 0;
+    const wheels = session?.dashboard?.tyres ?? [];
+    const track = session?.map;
+    hidden.state.set(heat === null && hurt <= 0 && wheels.length === 0 && !track);
+    hidden.heat.set(heat === null);
+    hidden.damage.set(hurt <= 0);
+    hidden.tyres.set(wheels.length === 0);
+    hidden.map.set(!track);
+    if (heat !== null) heatTicks.set(heat / 5);
+    damageTicks.set(hurt);
+    bad.set(hurt > 0.6);
+    let slides = false;
+    for (let i = 0; i < wheels.length && i < tyres.length; i++) {
+      tyres[i]!.set(wheels[i]!);
+      if (wheels[i]!.slip > 0.6) slides = true;
+    }
+    tyreState.set(slides ? 1 : 0);
+    sliding.set(slides);
+    if (track) {
+      map.show(track.track);
+      map.mark(track.markers);
+    }
+  }
+
+  function middle(session: SessionView | null, onPad: boolean): void {
+    const startsIn = session?.startsIn ?? 0;
+    setBig(startsIn > 0 ? String(Math.ceil(startsIn)) : session?.wrongWay ? 'Wrong way' : '');
+    hidden.big.set(bigText === '');
+
+    const rewind = session?.rewind;
+    const wanted = rewind?.active === true || rewind?.suggested === true;
+    hidden.prompt.set(!wanted);
+    if (!rewind || !wanted) return;
+    const text = rewind.active ? 'Let go to drive on from here' : rewind.left === null ? 'Rewind' : `Rewind, ${rewind.left} left`;
+    const id = onPad ? `${text} pad` : text;
+    if (id === shownPrompt) return;
+    shownPrompt = id;
+    rewindKey.textContent = onPad ? padLabel(preferences.pad.rewind) : keyLabel(preferences.keys.rewind[0]!);
+    rewindText.data = text;
+  }
+
   return {
     relabel,
-    update(sim, session, visible) {
+    update(sim, session, visible, onPad) {
       away.set(!visible);
       shown = visible;
       if (!visible) return;
-      const { player, feel } = sim;
-      speed.set(speedValue(player.speed, preferences.units));
+      speed.set(speedValue(sim.player.speed, preferences.units));
       if (mode !== 'full') return;
-
-      charge.set(player.boostCharge);
-      firing.set(player.boost > 0.1);
-      low.set(player.boostCharge < 0.15);
-      // The digits grow a little with boost: a transform, so nothing is laid out again.
-      const step = calm() ? 0 : Math.round(feel.boost * STEPS);
-      if (step !== swell) {
-        swell = step;
-        speedBlock.style.transform = step === 0 ? '' : `scale(${1 + (0.07 * step) / STEPS})`;
-      }
-
-      hidden.boost.set(session === null);
-      hidden.place.set(!session?.place && !session?.lap);
-      hidden.placeRow.set(!session?.place);
-      hidden.lapRow.set(!session?.lap);
-      if (session?.place) {
-        place.set(session.place.now);
-        placeOf.set(session.place.of);
-      }
-      if (session?.lap) {
-        lap.set(session.lap.now);
-        laps.set(session.lap.of);
-      }
-
-      hidden.clock.set(!session?.clock);
-      hidden.time.set(!session?.clock);
-      hidden.distance.set(!session?.distance);
-      if (session?.clock) {
-        time.set(Math.floor(session.clock.seconds * 10 + 1e-6));
-        urgent.set(session.clock.countdown && session.clock.seconds < 10);
-      }
-      if (session?.distance) {
-        // Beside the clock when there is one, otherwise with the score, so that there is one place to look.
-        const home = session.clock ? clockBlock : scoreBlock;
-        if (distanceRow.parentElement !== home) home.insertBefore(distanceRow, session.clock ? null : comboRow);
-        distance.set(Math.floor(session.distance.now / 100));
-        goal.set(session.distance.of ?? 0);
-      }
-
-      hidden.score.set(!session?.scored);
-      if (session?.scored) {
-        points.set(Math.floor(sim.score));
-        // Keeps the last combo while it fades out.
-        if (sim.combo > 0) combo.set(sim.combo);
-        noCombo.set(sim.combo < 1);
-        comboLeft.set(session.comboLeft);
-      }
-
-      const heat = session?.heat ?? null;
-      const hurt = session?.damage ? (player.damage ?? 0) : 0;
-      hidden.state.set(heat === null && hurt <= 0);
-      hidden.heat.set(heat === null);
-      hidden.damage.set(hurt <= 0);
-      if (heat !== null) heatTicks.set(heat / 5);
-      damageTicks.set(hurt);
-      bad.set(hurt > 0.6);
+      engine(session);
+      position(session);
+      times(sim, session);
+      condition(sim, session);
+      middle(session, onPad);
     },
   };
 }

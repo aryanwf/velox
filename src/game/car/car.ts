@@ -1,0 +1,327 @@
+import type { PlayerState, WheelState } from '../../core/types';
+import { HERO_SPEC } from '../../core/vehicleSpecs';
+import type { Body } from '../contact';
+import type { Controls } from '../controls';
+import { TUNING } from '../tuning';
+import { Aids, type AssistLevels } from './aids';
+import { Drivetrain, type Wheels } from './drivetrain';
+import { mixGround, type CompoundId, type Patch } from './ground';
+import { H7, type CarSpec } from './spec';
+import { Tyre } from './tyre';
+
+const G = 9.81;
+/** Wheels, suspension and drivetrain run this many times per simulation step: 480 Hz. */
+const SUBSTEPS = 4;
+const REVERSE_LIMIT = 14;
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * What the car needs to know about the ground, in road coordinates: `s` along the road and `x` across, + right.
+ * The car model itself knows nothing about lanes or bends.
+ */
+export interface Surface {
+  /** Asked once per wheel and step: writes what lies there and returns its height. `speed` in m/s matters in standing water. */
+  under(x: number, s: number, speed: number, out: Patch): number;
+  /** Curvature of the road, 1/m, + bends right. The car drives straight on; the road turns away under it. */
+  curvature(s: number): number;
+  /** Metres climbed per metre driven. */
+  slope?(s: number): number;
+  /** Metres fallen per metre to the right, beside the road included. */
+  bank?(s: number, x: number): number;
+  /** Curvature of the slope, 1/m: + in a dip, - over a crest, where the car gets light and may take off. */
+  dip?(s: number): number;
+  /** Where the barrier stands on one side: -1 left, 1 right. */
+  barrier?(s: number, side: -1 | 1): number;
+}
+
+/** A car on four wheels. Forces come only from the tyres, the air and gravity. */
+export class Car implements Body {
+  readonly halfLength = HERO_SPEC.length / 2;
+  readonly halfWidth = HERO_SPEC.width / 2;
+  /** Velocity across the road, m/s, + is right. The velocity along it is player.speed. */
+  vx = 0;
+  /** + turns the nose left. */
+  yawRate = 0;
+  /** Acceleration in the last step along the nose and to its right, m/s². */
+  accel = 0;
+  lateral = 0;
+  /** Share of the air drag that is left in someone's slipstream. */
+  airShare = 1;
+  readonly drivetrain: Drivetrain;
+  readonly aids = new Aids();
+  readonly tyres: readonly Tyre[] = [new Tyre(), new Tyre(), new Tyre(), new Tyre()];
+  compound: CompoundId = 'street';
+  private readonly grounds = [0, 1, 2, 3].map(() => ({ friction: 1, peak: 1, shape: 1.42, drag: 0 }));
+  private readonly patch: Patch = { kind: 'asphalt', other: 'asphalt', share: 0 };
+  /** Turning speed of each wheel, rad/s. */
+  readonly omega: Wheels = [0, 0, 0, 0];
+  private readonly load: Wheels = [0, 0, 0, 0];
+  private readonly squeeze: Wheels = [0, 0, 0, 0];
+  private lastThrottle = 0;
+  private heaveRate = 0;
+  private rollRate = 0;
+  private pitchRate = 0;
+  /** Tyre forces of the last substep, for the body's lean and dive. */
+  private forward = 0;
+  private right = 0;
+
+  constructor(
+    readonly state: PlayerState,
+    public spec: CarSpec = H7,
+  ) {
+    this.drivetrain = new Drivetrain(spec);
+  }
+
+  get s(): number {
+    return this.state.s;
+  }
+  set s(v: number) {
+    this.state.s = v;
+  }
+  get x(): number {
+    return this.state.x;
+  }
+  set x(v: number) {
+    this.state.x = v;
+  }
+  get yaw(): number {
+    return this.state.yaw;
+  }
+  set yaw(v: number) {
+    this.state.yaw = v;
+  }
+  get speed(): number {
+    return this.state.speed;
+  }
+  set speed(v: number) {
+    this.state.speed = v;
+  }
+  get mass(): number {
+    return this.spec.mass;
+  }
+  get inertia(): number {
+    return this.spec.yawInertia * TUNING.yawInertia;
+  }
+
+  reset(): void {
+    this.forward = this.right = this.vx = this.yawRate = this.accel = this.lateral = this.heaveRate = this.rollRate = this.pitchRate = 0;
+    const p = this.state;
+    this.omega.forEach((_, i) => (this.omega[i] = p.speed / this.spec.radius[i < 2 ? 0 : 1]));
+    this.squeeze.fill(0);
+    this.tyres.forEach((t) => t.reset());
+    this.drivetrain.reset(p.speed);
+    this.aids.reset();
+    p.wheels.forEach((w) => Object.assign(w, { spin: 0, steer: 0, travel: 0, camber: 0, slip: 0, load: 1, brakeHeat: 0 }));
+    this.report();
+  }
+
+  knock(forward: number, right: number): void {
+    this.pitchRate = clamp(this.pitchRate + (forward * 0.1) / this.spec.pitchInertia, -1.5, 1.5);
+    this.rollRate = clamp(this.rollRate - (right * 0.12) / this.spec.rollInertia, -2, 2);
+  }
+
+  step(dt: number, input: Controls, assists: AssistLevels, ground: Surface): void {
+    const { spec, state: p, drivetrain, aids, omega } = this;
+    const { toFront, toRear, track, tyres: tyre, radius } = spec;
+    const sin0 = Math.sin(p.yaw);
+    const cos0 = Math.cos(p.yaw);
+    /** Speed along the nose and to its right. */
+    let u = p.speed * cos0 - this.vx * sin0;
+    let w = p.speed * sin0 + this.vx * cos0;
+
+    const places = [[toFront, -track[0]], [toFront, track[0]], [-toRear, -track[1]], [-toRear, track[1]]] as const;
+    const { grounds, patch } = this;
+    const heights = places.map(([f, r], i) => {
+      const height = ground.under(p.x + r * cos0 - f * sin0, p.s + r * sin0 + f * cos0, Math.abs(u), patch);
+      mixGround(patch, this.compound, grounds[i]!);
+      return height;
+    });
+    const mean = (key: 'friction' | 'peak' | 'shape') => (grounds[0]![key] + grounds[1]![key] + grounds[2]![key] + grounds[3]![key]) / 4;
+    const slope = ground.slope?.(p.s) ?? 0;
+    const bank = ground.bank?.(p.s, p.x) ?? 0;
+    // Over a crest the road falls away under the car; in a dip it presses.
+    const gravity = G + (ground.dip?.(p.s) ?? 0) * p.speed * p.speed;
+    const pullForward = G * (-slope * cos0 - bank * sin0);
+    const pullRight = G * (bank * cos0 - slope * sin0);
+
+    const order = aids.drive(dt, input, assists, {
+      spec, u, w, yaw: p.yaw, yawRate: this.yawRate, across: this.vx, grip: mean('friction') * TUNING.grip * ((tyre.front + tyre.rear) / 2),
+      peak: mean('peak'), shape: mean('shape'), // Drivers look ahead: the wheels turn a moment before the bend.
+      bend: ground.curvature(p.s + Math.max(0, u) * 0.18),
+      gear: drivetrain.gear, tyres: this.tyres,
+    });
+    if (order.gear !== null) drivetrain.change(order.gear);
+    else if (assists.automatic) drivetrain.automatic(dt, u, order.throttle, order.brake, this.tyres[2]!.rho > 2 || Math.abs(w) > 4);
+
+    const share = spec.mass * G * 0.5;
+    const rest = [(share * toRear) / (toFront + toRear), (share * toFront) / (toFront + toRear)] as const;
+    const h = dt / SUBSTEPS;
+    let sumForward = 0;
+    let sumRight = 0;
+    /** How far the car has turned within this step. */
+    let turned = 0;
+    const steerSin = Math.sin(order.angle);
+    const steerCos = Math.cos(order.angle);
+
+    for (let n = 0; n < SUBSTEPS; n++) {
+      this.suspend(h, heights, rest, u, gravity);
+      let forward = 0;
+      let right = 0;
+      let turn = 0;
+      for (let i = 0; i < 4; i++) {
+        const front = i < 2;
+        const [f, r] = places[i]!;
+        const vf = u + this.yawRate * r;
+        const vr = w - this.yawRate * f;
+        const sd = front ? steerSin : 0;
+        const cd = front ? steerCos : 1;
+        const along = vf * cd + vr * sd;
+        const across = vr * cd - vf * sd;
+        const t = this.tyres[i]!;
+        const friction = grounds[i]!.friction * t.condition * TUNING.grip * (front ? tyre.front : tyre.rear * TUNING.rearGrip);
+        t.update(h, tyre, along, across, omega[i]! * radius[front ? 0 : 1], this.load[i]!, rest[front ? 0 : 1], friction, grounds[i]!);
+        const rolling = (tyre.rolling + grounds[i]!.drag) * this.load[i]! * clamp(along, -1, 1);
+        const tf = t.forward - rolling;
+        const bodyForward = tf * cd - t.right * sd;
+        const bodyRight = tf * sd + t.right * cd;
+        forward += bodyForward;
+        right += bodyRight;
+        turn += r * bodyForward - f * bodyRight;
+        omega[i]! -= (h * t.forward * radius[front ? 0 : 1]) / spec.wheelInertia;
+      }
+      drivetrain.step(h, omega, order.throttle);
+      for (let i = 0; i < 4; i++) {
+        const most = (h * order.brakes[i]!) / spec.wheelInertia;
+        omega[i] = Math.abs(omega[i]!) <= most ? 0 : omega[i]! - Math.sign(omega[i]!) * most;
+      }
+      this.forward = forward;
+      this.right = right;
+      sumForward += forward;
+      sumRight += right;
+      const drag = spec.aero.drag * TUNING.drag * this.airShare;
+      const du = (forward - drag * u * Math.abs(u)) / spec.mass + pullForward - w * this.yawRate;
+      const dw = (right - drag * 3 * w * Math.abs(w)) / spec.mass + pullRight + u * this.yawRate;
+      u += du * h;
+      w += dw * h;
+      this.yawRate += (turn / this.inertia) * h;
+      turned += this.yawRate * h;
+    }
+    this.accel = sumForward / SUBSTEPS / spec.mass;
+    this.lateral = sumRight / SUBSTEPS / spec.mass;
+
+    // From the car's own directions to road coordinates. A bend to the right shortens the way on its inner side.
+    // Speeds along the nose belong to the heading at the end of the step, so the heading has to be there first.
+    p.yaw += turned;
+    const sin = Math.sin(p.yaw);
+    const cos = Math.cos(p.yaw);
+    p.speed = u * cos + w * sin;
+    this.vx = w * cos - u * sin;
+    const bend = ground.curvature(p.s);
+    const along = p.speed / Math.max(0.2, 1 - bend * p.x);
+    p.s += along * dt;
+    p.x += this.vx * dt;
+    p.yaw += bend * along * dt;
+    if (bend !== 0) {
+      // The road's directions have turned under the car; its velocity has not.
+      const away = bend * along * dt;
+      const speed = p.speed;
+      p.speed = speed * Math.cos(away) + this.vx * Math.sin(away);
+      this.vx = this.vx * Math.cos(away) - speed * Math.sin(away);
+    }
+
+    p.steer = order.steer;
+    p.throttle = order.throttle;
+    p.brake = order.brake;
+    p.handbrake = input.handbrake;
+    p.podSteer = order.angle;
+    p.slip = Math.abs(u) + Math.abs(w) < 2 ? 0 : Math.atan2(w, Math.abs(u));
+    for (let i = 0; i < 4; i++) {
+      const wheel = p.wheels[i] as WheelState;
+      wheel.spin += omega[i]! * dt;
+      wheel.steer = i < 2 ? order.angle : 0;
+      wheel.travel = this.squeeze[i]!;
+      wheel.load = this.load[i]! / rest[i < 2 ? 0 : 1];
+      const tread = Math.abs(omega[i]!) * radius[i < 2 ? 0 : 1];
+      wheel.slip = wheel.load <= 0 || Math.abs(u) + tread < 1.5 ? 0 : clamp((this.tyres[i]!.rho - 0.9) / 2.2, 0, 1);
+      const t = this.tyres[i]!;
+      const across = w - this.yawRate * places[i]![0];
+      t.age(dt, Math.hypot(tread - Math.abs(u), across - Math.tan(wheel.steer) * u), Math.abs(u), this.load[i]!, grounds[i]!.friction < 0.95);
+      // Discs glow after a hard stop from high speed and cool within seconds.
+      const work = (order.brakes[i]! * Math.abs(omega[i]!)) / 260_000;
+      wheel.brakeHeat = clamp(wheel.brakeHeat + (work - wheel.brakeHeat * 0.35) * dt, 0, 1);
+      const pod = p.pods[i];
+      if (pod) Object.assign(pod, { compression: wheel.travel, load: wheel.load });
+    }
+    p.reversing = drivetrain.gear < 0;
+    const pops = drivetrain.shifting > 0 || (this.lastThrottle > 0.6 && p.throttle < 0.2 && p.rpm > p.redline * 0.55);
+    p.exhaustFlame = pops ? 1 : Math.max(0, (p.exhaustFlame ?? 0) - dt * 6);
+    this.lastThrottle = p.throttle;
+    this.report();
+  }
+
+  /** New, warm tyres for the start of a run. */
+  renewTyres(): void {
+    for (const tyre of this.tyres) tyre.renew();
+  }
+
+  /** Reversing is a gear like any other, up to a jogging pace. */
+  get tooFastBackwards(): boolean {
+    return this.drivetrain.gear < 0 && this.speed < -REVERSE_LIMIT;
+  }
+
+  private report(): void {
+    const { state: p, drivetrain, spec } = this;
+    p.rpm = drivetrain.rpm;
+    p.redline = spec.engine.redline;
+    p.gear = drivetrain.shifting > 0 ? 0 : drivetrain.gear;
+    p.thrust = p.throttle;
+  }
+
+  /** Springs, dampers, anti-roll bars and air press the wheels onto the road and move the body. */
+  private suspend(dt: number, heights: readonly number[], rest: readonly [number, number], u: number, gravity: number): void {
+    const { spec, state: p, load, squeeze, forward, right } = this;
+    const { suspension: s, toFront, toRear, track, aero, massHeight } = spec;
+    const stiff = TUNING.springs;
+    let heave = 0;
+    let roll = 0;
+    let pitch = 0;
+    const lean = Math.sin(p.roll);
+    const nose = Math.sin(p.pitch);
+    const before = [...squeeze];
+    for (let i = 0; i < 4; i++) {
+      const f = i < 2 ? toFront : -toRear;
+      const r = (i % 2 === 0 ? -1 : 1) * track[i < 2 ? 0 : 1];
+      squeeze[i] = heights[i]! - (p.bob - r * lean + f * nose);
+    }
+    for (let i = 0; i < 4; i++) {
+      const front = i < 2;
+      const base = rest[front ? 0 : 1];
+      const rate = 2 * Math.PI * (front ? s.frontHz : s.rearHz) * Math.sqrt(stiff);
+      const spring = (base / G) * rate * rate;
+      const damper = 2 * s.damping * TUNING.damping * (base / G) * rate;
+      const bar = (front ? s.frontBar * TUNING.frontBar : s.rearBar * TUNING.rearBar) * stiff;
+      const c = squeeze[i]!;
+      const speed = clamp((c - before[i]!) / dt, -2.5, 2.5);
+      const stop = Math.max(0, c - s.travel) * spring * 7;
+      load[i] = Math.max(0, base + spring * c + damper * speed + bar * (c - squeeze[i ^ 1]!) + stop);
+      const extra = load[i]! - base;
+      heave += extra;
+      roll -= (i % 2 === 0 ? -1 : 1) * track[front ? 0 : 1] * extra;
+      pitch += (front ? toFront : -toRear) * extra;
+    }
+    const air = u * u;
+    const down = [aero.frontLift * air, aero.rearLift * air] as const;
+    heave -= down[0] + down[1] + spec.mass * (gravity - G);
+    pitch -= down[0] * toFront - down[1] * toRear;
+    // Tyre forces act at the ground, the mass sits above: it leans out of the turn and dives under braking.
+    roll -= right * massHeight;
+    pitch += forward * massHeight;
+    this.heaveRate += (heave / spec.mass) * dt;
+    this.rollRate += (roll / spec.rollInertia) * dt;
+    this.pitchRate += (pitch / spec.pitchInertia) * dt;
+    p.bob = clamp(p.bob + this.heaveRate * dt, -0.2, 6);
+    p.roll = clamp(p.roll + this.rollRate * dt, -0.3, 0.3);
+    p.pitch = clamp(p.pitch + this.pitchRate * dt, -0.2, 0.2);
+  }
+}
