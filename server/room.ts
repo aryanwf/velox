@@ -18,6 +18,8 @@ export const ROOM = {
   countdown: 5000,
   /** How long a lost connection keeps its place. */
   grace: 60_000,
+  /** A ready player not heard from for this long is taken for gone, and the race waits. Browsers ping every 20 s. */
+  silent: 45_000,
   /** How long a connection may take to say who it is. */
   join: 10_000,
   empty: 120_000,
@@ -519,6 +521,12 @@ export class Room {
   private start(t: number): void {
     const room = this.record!;
     if (room.phase !== 'lobby' || room.seats.length < 2 || !room.seats.every((s) => s.online && s.ready)) return;
+    // A connection can die without closing: no race starts with nobody at one of the wheels.
+    const silent = room.seats.filter((seat) => t - this.peers.get(this.peerOf(seat.slot)!)!.at > ROOM.silent);
+    if (silent.length > 0) {
+      for (const seat of silent) seat.ready = false;
+      return;
+    }
     room.phase = 'race';
     room.start = t + ROOM.countdown;
     room.firstFinish = null;

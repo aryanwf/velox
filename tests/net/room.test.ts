@@ -172,6 +172,22 @@ describe('Lobby', () => {
     expect(host.view().players.map((p) => p.grid)).toEqual([0, 1]);
   });
 
+  it('does not start with a ready player whose connection has gone silent', () => {
+    const host = new Host();
+    host.create('a');
+    host.join('b');
+    host.join('c');
+    host.ready('a', 'b');
+    host.now += ROOM.silent + 1;
+    host.send('a', { t: 'ping', at: 1 });
+    host.ready('c');
+    expect(host.view('c').phase).toBe('lobby');
+    expect(host.view('c').players.map((p) => p.ready)).toEqual([true, false, true]);
+    // A connection that was only quiet says so again.
+    host.ready('b');
+    expect(host.view().phase).toBe('countdown');
+  });
+
   it('takes settings from the host only, and asks everybody again', () => {
     const host = new Host();
     host.create('a');
