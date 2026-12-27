@@ -194,12 +194,12 @@ export class Simulation implements SimState {
     this.moveCamera(dt);
   }
 
-  /** What a racer knows about the road: the shared racing line, driven with this car, these tyres and this courage. */
   /** Finding it takes about a tenth of a second, so it is asked for once while the game loads. */
   opponentsLine(track: Track): RacingLine {
     return (this.raceLine ??= new RacingLine(track, { ...LAP_CAR, clearance: RACE_CLEARANCE }));
   }
 
+  /** What a racer knows about the road: the shared racing line, driven with this car, these tyres and this courage. */
   private routeFor({ style, spec = H7 }: RivalOptions): Route {
     const { track } = this.road;
     if (!track) return { lanes: this.lanes, speed: this.corners };
