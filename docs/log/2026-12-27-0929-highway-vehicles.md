@@ -1,6 +1,6 @@
 # Lorry, coach and pickup
 
-**What.** Three new vehicles, mainly for the highway: an articulated lorry whose trailer turns at the kingpin, a touring coach, and a crew-cab pickup. All are our own designs with invented names.
+**What.** Three new vehicles, mainly for the highway: an articulated lorry whose trailer turns at the kingpin, a touring coach, and a crew-cab pickup. All are our own designs. Their first lettering has been replaced since.
 
 | Triangles with wheels and glass | Near | Middle | Far |
 |---|---|---|---|
@@ -17,6 +17,8 @@
 **Dead end.** The first coach came out torn, with 46,000 triangles. Its sloping nose had pushed the last body sections behind the ones before them, so the body folded and every cut into it failed. The sections are now further apart, and `dryrun.py` reports folded bodies before a build. The pickup's tail lamps also lit its flanks at first.
 
 **Seen.** One look by day on the motorway: each vehicle from behind the player and from the rear, lorry and coach also from the front. They stand on their wheels, and the trailer sits on the tractor while changing lanes.
+
+The picture was removed: it showed lettering that has been replaced since.
 
 **Open.**
 - The lorry's hit box is one straight 16 m block that does not bend with the trailer.
