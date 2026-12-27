@@ -104,7 +104,7 @@ varying vec4 vCarCol;
 varying vec4 vCarMat;
 varying vec4 vCarPaint; // linear paint colour, wear 0..1
 varying vec4 vCarState; // brake, seed, lamp signal, model scale
-varying vec4 vCarMore; // damage, fade, wheel radius or minus the siren, lamp power
+varying vec4 vCarMore; // damage, fade, wheel radius or minus the siren, lamp power plus headlights
 varying vec3 vCarPos;
 varying vec3 vCarNormal;
 varying vec2 vCarSpill;
@@ -293,7 +293,8 @@ const vec3 CAR_AMBER = vec3(1.0, 0.34, 0.03);
 float carBrake = vCarState.x;
 float carSide = vCarPos.x < 0.0 ? 1.0 : 2.0;
 // Lamp power below 1 means a wreck: its lamps stutter, and one side may be dead for good.
-float carPower = vCarMore.w;
+float carPower = min(1.0, vCarMore.w);
+float carHead = max(0.0, vCarMore.w - 1.0);
 float carAlive = carPower > 0.99 ? 1.0 : carPower * step(0.45, nsrHash(vec2(carSide, vCarState.y * 91.0)));
 // Signal: 1 left, 2 right, 3 both flashing amber.
 float carSignal = floor(vCarState.z + 0.5);
@@ -315,7 +316,7 @@ else if (carKind == 3) carGlow = carRed * 24.0;
 else if (carKind == 12) carGlow = carBlue * 30.0;
 else if (carKind == 4) carGlow = vec3(1.0, 0.78, 0.50) * 2.2 * carPower;
 else if (carKind == 5) carGlow = CAR_AMBER * (carFlash ? 11.0 : 2.0 * carAlive);
-else if (carKind == 6) carGlow = carFlash ? CAR_AMBER * 9.0 : vec3(0.86, 0.92, 1.0) * 0.8 * carAlive;
+else if (carKind == 6) carGlow = carFlash ? CAR_AMBER * 9.0 : mix(vec3(0.86, 0.92, 1.0), vec3(1.0, 0.95, 0.86), step(0.6, vCarState.y) * carHead) * (0.8 + 19.0 * carHead) * carAlive;
 else if (carKind == 8) {
   // A lit cabin seen from too far away to model: bright ceiling, dark seats and heads.
   float seats = nsrNoise(vec2(vCarPos.z * 2.6, 3.0) + carSeed) * 0.45 + 1.62;
@@ -476,6 +477,8 @@ export interface Look {
   siren: number;
   /** Power of the lamps: 1 is healthy; anything less is a wreck. */
   lights: number;
+  /** 0 daytime strips only .. 1 headlights on, as seen from ahead. They throw no light on the road. Needs `lights` 1. */
+  head: number;
 }
 
 /** The part of a wheel that shows when its spokes blur: a shallow cone between hub and rim, just behind their faces. */
@@ -564,7 +567,7 @@ export class Fleet {
     this.mesh.setMatrixAt(i, matrix);
     this.paint.setXYZW(i, paint.r, paint.g, paint.b, this.wheelRadius > 0 ? look.wear * 0.3 : look.wear);
     this.state.setXYZW(i, look.brake, look.seed, look.signal, this.scale);
-    this.more.setXYZW(i, this.wheelRadius > 0 ? 0 : look.damage, fade, this.wheelRadius > 0 ? this.wheelRadius : -look.siren, look.lights);
+    this.more.setXYZW(i, this.wheelRadius > 0 ? 0 : look.damage, fade, this.wheelRadius > 0 ? this.wheelRadius : -look.siren, look.lights + look.head);
   }
 
   begin(): void {
