@@ -462,6 +462,16 @@ describe('Keeping the room cheap', () => {
     expect([host.writes, host.out.deadline]).toEqual([0, null]);
   });
 
+  it('closes a silent socket however often the unmade room sleeps in between', () => {
+    const host = new Host();
+    host.connect('x');
+    for (let i = 0; i < 20 && !host.closed.has('x'); i++) {
+      host.room = new Room({ random: random(2), attached: [['x', host.room.attachment('x')!]] });
+      host.wait(9000);
+    }
+    expect(host.error('x')).toBe('idle');
+  });
+
   /** A minute of a client doing its worst: what it costs in stored rows. */
   function abuse(act: (host: Host, i: number) => void) {
     const host = new Host();

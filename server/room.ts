@@ -90,6 +90,7 @@ export interface RoomRecord {
 
 export interface Attachment extends Usage {
   slot: number | null;
+  /** On the host's clock: a room that nobody has made has no other that lasts. */
   opened: number;
   tokens: number;
   at: number;
@@ -185,7 +186,7 @@ export class Room {
 
   connect(id: string, now: number): Output {
     return this.handle(now, (t) => {
-      const peer: Attachment = { slot: null, opened: t, tokens: ROOM.burst, at: t, check: null, messages: 0, connections: 1 };
+      const peer: Attachment = { slot: null, opened: now, tokens: ROOM.burst, at: t, check: null, messages: 0, connections: 1 };
       this.peers.set(id, peer);
       if (this.closed) this.refuse(id, 'closed');
       else if (this.peers.size > ROOM.connections) this.refuse(id, 'full');
@@ -240,7 +241,7 @@ export class Room {
 
   /** Everything that is due by now. */
   private advance(t: number): void {
-    for (const [id, peer] of this.peers) if (peer.slot === null && t >= peer.opened + ROOM.join) this.refuse(id, 'idle');
+    for (const [id, peer] of this.peers) if (peer.slot === null && this.epoch! + t >= peer.opened + ROOM.join) this.refuse(id, 'idle');
     const room = this.record;
     if (!room) return;
     if (this.restored) {
@@ -268,7 +269,7 @@ export class Room {
     if (!room) {
       let first = Infinity;
       for (const peer of this.peers.values()) first = Math.min(first, peer.opened);
-      return first === Infinity ? null : Math.ceil((this.epoch! + first + ROOM.join) / ROOM.tick) * ROOM.tick;
+      return first === Infinity ? null : Math.ceil((first + ROOM.join) / ROOM.tick) * ROOM.tick;
     }
     let next: number = Math.min(ROOM.lifetime, room.phase === 'race' ? this.raceEnd(room) : room.activity + ROOM.idle);
     if (room.emptySince !== null) next = Math.min(next, room.emptySince + ROOM.empty);
