@@ -10,7 +10,7 @@ import { heading, item, type MenuHost, type Screen } from './screens';
 import { TrackMap } from './trackMap';
 
 const WEATHER_NAMES: Readonly<Record<Weather, string>> = { clear: 'Clear', drizzle: 'Drizzle', rain: 'Rain', storm: 'Storm' };
-const TIME_NAMES: Readonly<Record<TimeOfDay, string>> = { dusk: 'Dusk', night: 'Night', dawn: 'Dawn' };
+const TIME_NAMES: Readonly<Record<TimeOfDay, string>> = { dusk: 'Dusk', night: 'Night', dawn: 'Dawn', day: 'Day' };
 
 const facts = (rows: readonly (readonly [string, string])[]) =>
   h('dl', { class: 'facts' }, ...rows.map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, value))));

@@ -25,15 +25,17 @@ import type { Stage } from '../core/stages';
 import type { SurfaceKind, SurfaceSample } from '../core/track';
 import type { FrameInfo, GameContext, RenderModule, SharedUniforms } from '../core/types';
 import type { WetnessField } from '../core/wetness';
+import { CityConditions } from './conditions';
 import type { GroundSampler } from './ground';
 import { selectFaded, type PooledLight } from './lightPool';
-import { STAGE_LOOKS, type StageLook } from './looks';
+import { STAGE_LOOKS } from './looks';
 import { MapShadows } from './mapShadows';
 import { Particles } from './particles';
 import { Pipeline } from './pipeline';
 import { BASE_SCALE, QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
-import { createSky } from './sky';
+import { createSky, type CitySky } from './sky';
+import { createSnowfall } from './snowfall';
 import { StreetProbe } from './streetProbe';
 import { StageManager } from './stageManager';
 import { ResolutionGovernor } from './resolution';
@@ -158,11 +160,15 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   }
   let environment: MapEnvironment | null = null;
   let shadows: MapShadows | null = null;
-  let setSky: (look: StageLook) => void = () => {};
+  let sky: CitySky | null = null;
+  let moveSnow: (frame: FrameInfo, amount: number) => void = () => {};
+  /** Only for the city; the other maps bring their own light. */
+  let conditions: CityConditions | null = null;
 
   function applyStage(target: Stage): void {
-    const look = STAGE_LOOKS[target];
-    setSky(look);
+    const look = conditions?.look(target) ?? STAGE_LOOKS[target];
+    sky?.set(look);
+    sky?.aim(ctx!.space.heading, environment?.sun ?? null);
     fog.color.set(look.fogColor);
     fog.density = look.fogDensity;
     hemi.intensity = look.hemi;
@@ -183,7 +189,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     ctx!.stageMaterials.apply(target);
   }
 
-  /** A map's own light and air, over the looks of the city. Snowfall follows. */
+  /** A map's own light and air, over the looks of the city. */
   function applyEnvironment(env: MapEnvironment): void {
     const { scene } = ctx!;
     const dome = scene.getObjectByName('sky');
@@ -199,7 +205,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     // Without haze of its own, the volumetric pass draws the map's fog.
     fog.density = env.haze ? env.fog.density : 0;
     uniforms.uNight.value = env.night;
-    uniforms.uEmissiveScale.value = env.night;
+    // Never quite off: a lit sign can still be told from a dead one at noon.
+    uniforms.uEmissiveScale.value = Math.max(env.night, 0.08);
     uniforms.uWetness.value = env.wetness;
     uniforms.uRain.value = env.precipitation.kind === 'rain' ? env.precipitation.amount : 0;
     uniforms.uRipple.value = uniforms.uRain.value > 0 ? 1 : 0;
@@ -210,6 +217,20 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     pool.forEach((light, i) => {
       if (selected[i]?.emitter.kind !== 'vehicle') light.intensity *= env.night;
     });
+  }
+
+  /** Null is the city at night. Its shaders are built again when the first sun with shadows appears, so do that in a menu. */
+  function useEnvironment(next: MapEnvironment | null): void {
+    environment = next;
+    pipeline!.environment = next;
+    if (shadows) shadows.map = next;
+    if (!next?.shadows || shadows) return;
+    // The sun with shadows replaces the plain one.
+    ctx!.scene.remove(sun);
+    // A map with light from its sky needs no hemisphere light.
+    if (next.light) ctx!.scene.remove(hemi);
+    shadows = new MapShadows(renderer, ctx!, next);
+    pipeline!.setShadows(shadows);
   }
 
   /** Builds the shaders of the look on screen, including those of objects that are still out of sight. */
@@ -240,20 +261,14 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveSpray = createSpray(ctx, particles, boxes, road, ground);
       moveSmoke = createTyreSmoke(ctx, particles, boxes, road, ground);
       tracks = new TyreTracks(ctx, ground);
-      setSky = createSky(ctx);
+      moveSnow = createSnowfall(ctx, particles, road);
+      sky = createSky(ctx);
     },
 
     setEnvironment(next) {
-      environment = next;
-      if (!next || !ctx || !pipeline) return;
-      pipeline.environment = next;
-      if (!next.shadows) return;
-      // The sun with shadows replaces the plain one, before the first frame, so that no shader is built twice.
-      ctx.scene.remove(sun);
-      // A map with light from its sky needs no hemisphere light.
-      if (next.light) ctx.scene.remove(hemi);
-      shadows = new MapShadows(renderer, ctx, next);
-      pipeline.setShadows(shadows);
+      if (!ctx) throw new Error('attach() has to come before setEnvironment()');
+      if (next) useEnvironment(next);
+      else if (ctx.track.map === 'city') conditions = new CityConditions();
     },
 
     resize(width, height) {
@@ -276,6 +291,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       uniforms.uPathZ.value = ctx.space.pathZ;
       uniforms.uBend.value = ctx.space.curvature / 2;
       uniforms.uBendZ.value = ctx.space.pivotZ;
+      if (conditions?.update(ctx.settings, ctx.space.heading)) useEnvironment(conditions.environment);
       // Wheels need to know how wet it is, in the very first frame too.
       applyStage(stage.current);
       boxes.update(frame, ctx.space);
@@ -284,6 +300,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveSplashes(frame);
       moveSpray(frame);
       moveSmoke(frame);
+      const falling = environment?.precipitation;
+      moveSnow(frame, falling?.kind === 'snow' ? falling.amount : 0);
       ctx.camera.updateMatrixWorld();
       shadows?.update();
       ctx.scene.updateMatrixWorld();
@@ -312,7 +330,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       }
       if (split > 0) {
         applyStage(stage.current);
-        pipeline.render(stage.current, { x: 0, width: split }, stage.wiping ? split : -1, frame, environment?.exposure ?? STAGE_LOOKS[stage.current].exposure);
+        pipeline.looks = (s) => conditions?.look(s) ?? STAGE_LOOKS[s];
+        pipeline.render(stage.current, { x: 0, width: split }, stage.wiping ? split : -1, frame, environment?.exposure ?? (conditions?.look(stage.current) ?? STAGE_LOOKS[stage.current]).exposure);
       }
       if (split < width) {
         applyStage(stage.previous);

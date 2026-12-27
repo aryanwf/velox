@@ -36,10 +36,12 @@ export class MapShadows {
   constructor(
     private readonly renderer: WebGLRenderer,
     private readonly ctx: GameContext,
-    private readonly map: MapEnvironment,
+    /** Null while there is no sun, as in the city at night. */
+    public map: MapEnvironment | null,
   ) {
-    const { reach, softness } = map.shadows!;
-    const mapSize = map.shadows!.mapSize * { low: 0.5, medium: 0.5, high: 1, ultra: 1 }[ctx.quality.name];
+    if (!map?.shadows) throw new Error('MapShadows needs a map with shadows');
+    const { reach, softness } = map.shadows;
+    const mapSize = map.shadows.mapSize * { low: 0.5, medium: 0.5, high: 1, ultra: 1 }[ctx.quality.name];
     const far = reach.at(-1)!;
     this.sun = new SunLight(map.sun.color, map.sun.intensity);
     this.sun.castShadow = true;
@@ -61,6 +63,10 @@ export class MapShadows {
   }
 
   update(): void {
+    if (!this.map) {
+      this.sun.intensity = 0;
+      return;
+    }
     this.sun.position.copy(this.map.sun.direction);
     this.sun.color.copy(this.map.sun.color);
     this.sun.intensity = this.map.sun.intensity;
@@ -75,6 +81,7 @@ export class MapShadows {
    * for the mirror and for every face of the street cube. Call before any other pass.
    */
   render(): void {
+    if (!this.map || this.map.sun.intensity <= 0) return;
     const { renderer, uniforms } = this;
     const { scene, camera } = this.ctx;
     const { shadow } = this.sun;

@@ -27,8 +27,8 @@ export const MAP_OFFERS: readonly MapOffer[] = [
       ['copperyard', 'Street corners and a chicane between warehouses, with hardly a straight.'],
       ['ringway', 'Long fast bends on the elevated road, and back through the tunnel.'],
     ],
-    weathers: ['rain'],
-    times: ['night'],
+    weathers: ['rain', 'clear', 'drizzle', 'storm'],
+    times: ['night', 'dawn', 'day', 'dusk'],
   },
   {
     id: 'snow',
