@@ -28,4 +28,15 @@ A profile of `high` put about 5.5 ms per frame on the processor and most of the 
 
 ## Correction for #100
 
-Its log calls 470 and 601 draw calls and 3.12 M triangles over budget. Those were read from a frozen still, which draws all six faces of the reflection cube; driving draws one per frame. The count in motion on the snow map is still to be done.
+Its log calls 470 and 601 draw calls and 3.12 M triangles over budget. Those were read from a frozen still, which draws all six faces of the reflection cube; driving draws one per frame. Counted while driving with `passes.mjs`, the snow map at s = 1500 needs 170 draw calls and 0.93 M triangles, well within 450 and 1.5 M:
+
+| Pass | Draw calls | Triangles |
+|---|---|---|
+| Scene and post effects | 53 | 0.39 M |
+| Shadow maps | 51 | 0.25 M |
+| One face of the reflection cube | 17 | 0.17 M |
+| Mirror | 40 | 0.12 M |
+
+## Seen
+
+`low` and `ultra` in a bend in Copperyard. `low` keeps the look with less haze, rain and distant detail. Its few puffs of tyre smoke looked like discs, so puffs are now thinner at the rim; that change has not been seen yet.
