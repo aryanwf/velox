@@ -11,6 +11,8 @@ export interface DownloadListener {
   progress(received: number, total: number): void;
   /** The connection dropped; the file is asked for again in a moment. */
   retrying(): void;
+  /** A file that had to be downloaded cannot be kept here, so a later visit downloads it again. */
+  notKept(): void;
 }
 
 export class OfflineError extends Error {
@@ -92,6 +94,7 @@ export async function downloadFiles(files: readonly GameFile[], listener: Downlo
     listener.progress(shown, total);
   };
   if (total > 0) report();
+  if (total > 0 && !cache) listener.notKept();
 
   const stop = new AbortController();
   let next = 0;
@@ -107,6 +110,7 @@ export async function downloadFiles(files: readonly GameFile[], listener: Downlo
         await cache?.put(keyOf(file), new Response(blob, { headers: { 'Content-Type': blob.type } }));
       } catch {
         // No room on the device: the file is downloaded again next time.
+        listener.notKept();
       }
     }
   };

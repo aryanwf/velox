@@ -56,7 +56,7 @@ async function open(files: Record<string, string>, cache: Map<string, Blob>, fai
 }
 
 const list = (files: Record<string, string>): GameFile[] => Object.entries(files).map(([url, text]) => [url, text.length, `${text}`]);
-const quiet = { progress() {}, retrying() {} };
+const quiet = { progress() {}, retrying() {}, notKept() {} };
 
 it('downloads once, then only what has changed, and throws old files away', async () => {
   const cache = new Map<string, Blob>();
@@ -132,8 +132,10 @@ it('says after several tries that a file did not arrive', async () => {
 it.each(['full', 'none'] as const)('starts all the same when the files cannot be kept (%s)', async (trouble) => {
   const files = { 'a.glb': 'aaaa' };
   const page = await open(files, new Map(), {}, true, trouble);
-  await page.downloadFiles(list(files), quiet);
+  const notKept = vi.fn();
+  await page.downloadFiles(list(files), { ...quiet, notKept });
   expect(page.fileUrl('a.glb')).toMatch(/^blob:/);
+  expect(notKept).toHaveBeenCalled();
 });
 
 it('clears out old files before it needs their room', async () => {

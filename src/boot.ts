@@ -44,6 +44,7 @@ try {
   await downloadFiles(files, {
     progress: (received, total) => loading.download(received, total, everything),
     retrying: () => loading.note('The connection dropped. Trying again.'),
+    notKept: () => loading.warn('This browser cannot keep the graphics, so the next visit downloads them again.'),
   });
   await loading.step('unpacking', 0, 0.14);
   await import('./main');

@@ -21,6 +21,7 @@ class LoadProgress {
   private listener: Listener | null = null;
   private shown = 0;
   private label = '';
+  private warning = '';
   /** Where the bar stands when everything has arrived. */
   private from = 0;
   private creeping: ReturnType<typeof setInterval> | undefined;
@@ -75,13 +76,19 @@ class LoadProgress {
     this.show(this.shown, label);
   }
 
+  /** Adds a sentence to everything said from now on. */
+  warn(text: string): void {
+    this.warning = text;
+  }
+
   /** The bar never goes back: news that comes late is left out. */
   private show(share: number, label: string): void {
     const next = Math.max(share, this.shown);
-    if (next === this.shown && label === this.label) return;
+    const text = this.warning ? `${label}. ${this.warning}` : label;
+    if (next === this.shown && text === this.label) return;
     this.shown = next;
-    this.label = label;
-    this.listener?.(next, label);
+    this.label = text;
+    this.listener?.(next, text);
   }
 
   /** A share of the work after the download as a share of the whole bar. */
