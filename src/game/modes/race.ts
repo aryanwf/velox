@@ -24,6 +24,8 @@ export interface RaceFormat {
   readonly traffic: number;
   /** What the opponents' cars have fitted. */
   readonly kit?: Fitted;
+  /** The same for single models, in place of `kit`. */
+  readonly kits?: Partial<Record<VehicleModelId, Fitted>>;
   /** Added to the share of the grip they use, where their cars are better than the player's first one. */
   readonly ease?: number;
   /** Their cars, from the front of the grid, starting over when there are more drivers. The H7 by default. */
@@ -197,7 +199,7 @@ export function race(format: RaceFormat): Rules {
         const form = rng.range(-0.015, 0.015);
         const style: PilotStyle = { pace: boldnessOf(level, format.traffic > 0), caution: driver.caution * (format.traffic > 0 ? careOf(level) : 1), skill: paceOf(level) + (format.ease ?? 0) + driver.talent * TALENT + form, slips: driver.slips * slipsOf(level), seed: seed * 31 + i };
         const { model, name: car, spec: stock } = carOf(models[i % models.length]!);
-        const { spec } = fit(stock, format.kit ?? {});
+        const { spec } = fit(stock, format.kits?.[model] ?? format.kit ?? {});
         const { pilot } = sim.addRival({ name: driver.name, kind: 'racer', style, spec, config: look(driver, model, i) }, slot.s, slot.x, 0).racer;
         pilot.reaction = rng.range(0.1, 0.6);
         pilot.finish = parking(i + 1);
