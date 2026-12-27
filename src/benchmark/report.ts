@@ -1,6 +1,6 @@
 /** The results of a run, and the text that the player copies. */
 import { isStandard, SCENES, type Options } from './plan';
-import { refreshCapped, type Spread } from './stats';
+import { refreshSteps, type Spread } from './stats';
 
 /** What a run was made on. */
 export interface Machine {
@@ -72,13 +72,16 @@ export function remarks(result: SceneResult, refresh: number | null): string[] {
   const out: string[] = [];
   if (result.problem) out.push(result.problem);
   if (result.restarted) out.push('driven again because the tab was hidden');
-  if (result.measured && refreshCapped(result.measured.frame.median, refresh)) {
-    out.push(`held back by the ${refresh} Hz screen: compare processor and card time`);
-  }
+  const m = result.measured;
+  if (!m) return out;
+  if (m.card && m.card.frames < m.frames / 2) out.push(`card time from only ${m.card.frames} of ${m.frames} frames`);
+  const steps = refreshSteps(m.frame.median, refresh);
+  if (steps === 1) out.push(`held back by the ${refresh} Hz screen: compare processor and card time`);
+  else if (steps) out.push(`frames are tied to the refreshes of the ${refresh} Hz screen, one every ${steps}: compare processor and card time`);
   return out;
 }
 
-export function reportText(machine: Machine, options: Options, results: readonly SceneResult[]): string {
+export function reportText(machine: Machine, options: Options, results: readonly SceneResult[], startedOver = false): string {
   const { window: [width, height], scene: [sceneWidth, sceneHeight] } = machine;
   const lines = [
     `Velox benchmark, version ${machine.version}`,
@@ -89,6 +92,7 @@ export function reportText(machine: Machine, options: Options, results: readonly
   if (!isStandard(options)) {
     lines.push(`NOT A STANDARD RUN (${options.width}x${options.height}, ${options.seconds} s measured after ${options.warmup} s): do not compare`);
   }
+  if (startedOver) lines.push('The run was started over: what an earlier page of it had left was too old.');
   for (const result of results) {
     const scene = SCENES.find((s) => s.id === result.id);
     const name = scene ? `${scene.name} (${scene.shows})` : result.id;

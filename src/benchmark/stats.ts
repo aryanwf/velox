@@ -29,9 +29,21 @@ export const averageFps = (intervals: readonly number[]): number => perSecond(in
 /** The same 1 % low as the frame rate display shows, over all of the intervals. */
 export const lowFps = (intervals: readonly number[]): number => lowOf(ascending(intervals));
 
-/** Whether the screen's refresh rate is what holds the frame rate back: the frames come just as fast as it shows them. */
-export function refreshCapped(medianFrame: number, refresh: number | null): boolean {
-  if (refresh === null || refresh <= 0) return false;
+/**
+ * How many refreshes of the screen a typical frame takes, 1 to 3, when the frames are tied to them: 1 is the full rate,
+ * 2 such as 30 frames a second on a 60 Hz screen. Null when they are not.
+ */
+export function refreshSteps(medianFrame: number, refresh: number | null): 1 | 2 | 3 | null {
+  if (refresh === null || refresh <= 0) return null;
   const interval = 1000 / refresh;
-  return Math.abs(medianFrame - interval) <= interval * 0.05;
+  return ([1, 2, 3] as const).find((steps) => Math.abs(medianFrame - steps * interval) <= interval * 0.05) ?? null;
+}
+
+/**
+ * Whether a quarter of the frames or more come clearly faster than the screen was found to refresh while nothing was
+ * drawn. It then has no fixed rate, as with a variable refresh rate.
+ */
+export function fasterThanRefresh(intervals: readonly number[], refresh: number | null): boolean {
+  if (refresh === null || refresh <= 0 || intervals.length === 0) return false;
+  return percentile(ascending(intervals), 0.25) < (1000 / refresh) * 0.9;
 }
