@@ -22,9 +22,9 @@ Branch `feat/volumetric-light`, on top of `feat/bloom`, for #6.
 
 The mist overflowed on rays that leave the water more than 160 m away and turned the road white. The integration length can no longer be negative.
 
-## Compared with the reference
+## Compared with the art bible
 
-Matches: cream focus at the vanishing point, two rows of cones in a V, mist hiding the end of the road. Differs: too orange and too bright on walls until the grading PR; the haze is even, the reel's has patches.
+Matches: cream focus at the vanishing point, two rows of cones in a V, mist hiding the end of the road. Differs: too orange and too bright on walls until the grading PR; the haze is even and should have patches.
 
 ## Not tested
 

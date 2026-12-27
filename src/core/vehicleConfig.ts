@@ -23,7 +23,7 @@ export interface Paint {
   finish: PaintFinish;
 }
 
-/** Option ids per socket. The first is the reel's part and the default. Labels are for the garage UI. */
+/** Option ids per socket. The first is the default. Labels are for the garage UI. */
 export const PART_CATALOG = {
   frontBumper: [
     { id: 'stock', label: 'Stock nose' },
