@@ -1,14 +1,16 @@
 import { speedCameras } from '../../core/speedCameras';
 import type { Rules } from './rules';
 
-/** Metres from the start line, on tracks without cameras of their own. */
-const SPREAD = [1800, 3400, 5000, 6600, 8200];
+const TRAPS = 5;
+/** Metres to the first trap, and between two of them, on a track without cameras of its own. */
+const RUN_UP = 1800;
+const APART = 1600;
 
 /** As fast as possible past five speed cameras, spread over the route. */
 export function speedTrap(): Rules {
   let speeds: number[] = [];
-  let cameras: readonly number[] = SPREAD;
-  const next = () => cameras[Math.min(speeds.length, cameras.length - 1)]!;
+  let places: readonly number[] = [];
+  const next = () => places[speeds.length] ?? RUN_UP + speeds.length * APART;
   const mean = () => (speeds.length ? speeds.reduce((a, b) => a + b, 0) / speeds.length : 0);
 
   return {
@@ -16,22 +18,21 @@ export function speedTrap(): Rules {
     get finish() {
       return next();
     },
-    start(sim, { seed, track }) {
+    start(sim, { track, seed }) {
       speeds = [];
-      const own = speedCameras(track.id);
-      cameras = own.length > 0 ? own : SPREAD;
+      places = speedCameras(track.id);
       sim.reset(seed);
     },
     step(sim) {
       if (sim.player.s >= next()) speeds.push(Math.max(0, sim.player.speed));
-      return speeds.length === cameras.length ? this.stop(sim) : null;
+      return speeds.length === TRAPS ? this.stop(sim) : null;
     },
     stop: () => ({
-      title: speeds.length === cameras.length ? 'All five cameras' : 'Run ended',
-      won: speeds.length === cameras.length,
+      title: speeds.length === TRAPS ? 'All five cameras' : 'Run ended',
+      won: speeds.length === TRAPS,
       place: null,
       headline: { label: 'Average at the cameras', value: mean(), unit: 'speed' },
-      counts: speeds.length === cameras.length,
+      counts: speeds.length === TRAPS,
       figures: speeds.map((value, i) => ({ label: `Camera ${i + 1}`, value, unit: 'speed' })),
     }),
     show(sim, view) {
