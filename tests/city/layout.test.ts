@@ -4,7 +4,7 @@ import { Rng } from '../../src/core/rng';
 import { loadTrack } from '../../src/core/tracks';
 import { CYCLE_CHUNKS, districtAt, findStretch } from '../../src/world/districts';
 import { straightWall, wallFitter } from '../../src/world/wall';
-import { ChunkPlan, planChunk } from '../../src/world/layout';
+import { ChunkPlan, planChunk, planSteps } from '../../src/world/layout';
 
 const plan = (index: number, density = 1) => planChunk(new ChunkPlan(), index, new Rng(1).fork('chunk', index), density);
 const rows = (list: { data: Float32Array; count: number; stride: number }) =>
@@ -18,6 +18,19 @@ describe('planChunk', () => {
     expect(rows(reused.facades)).toEqual(rows(fresh.facades));
     expect(rows(reused.signs)).toEqual(rows(fresh.signs));
     expect(rows(fresh.facades)).not.toEqual(rows(plan(8).facades));
+  });
+
+  it('gives the same street when it is planned in steps between other chunks', () => {
+    const [a, b] = [new ChunkPlan(), new ChunkPlan()];
+    const steps = [planSteps(a, 4, new Rng(1).fork('chunk', 4), 1), planSteps(b, 5, new Rng(1).fork('chunk', 5), 1)];
+    let count = 0;
+    while (steps.map((s) => s.next().done).includes(false) || count === 0) count++;
+    expect(count).toBeGreaterThan(5);
+    for (const [stepped, index] of [[a, 4], [b, 5]] as const) {
+      expect(rows(stepped.facades)).toEqual(rows(plan(index).facades));
+      expect(rows(stepped.signs)).toEqual(rows(plan(index).signs));
+      expect([...stepped.parts].map(([k, l]) => [k, rows(l)])).toEqual([...plan(index).parts].map(([k, l]) => [k, rows(l)]));
+    }
   });
 
   it('keeps the same buildings at every density, and only leaves things out', () => {

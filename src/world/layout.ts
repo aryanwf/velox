@@ -187,6 +187,13 @@ const walkYaw = (side: number) => (side < 0 ? Math.PI : 0);
  * Every roll happens at every density, so the quality presets show the same city.
  */
 export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: number, track?: Track): ChunkPlan {
+  const steps = planSteps(plan, index, rng, density, track);
+  while (!steps.next().done);
+  return plan;
+}
+
+/** The same in steps, so that the work can be spread over several frames. */
+export function* planSteps(plan: ChunkPlan, index: number, rng: Rng, density: number, track?: Track): Generator<void, void> {
   plan.index = index;
   plan.clear();
   plan.fit = wallFitter(track, index);
@@ -195,6 +202,7 @@ export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: num
   const zones = raceZones(track, index);
   planRace(plan, track, index, rng.fork('race'), zones, (own, x, z, yaw) => person(plan, own, x, z, 0, yaw));
   if (district.kind === 'tunnel') tunnel(plan, district, rng.fork('tunnel'));
+  yield;
   for (const side of [-1, 1]) {
     const name = side < 0 ? 'left' : 'right';
     if (district.kind === 'tunnel') continue;
@@ -218,13 +226,15 @@ export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: num
       industry(plan, side, rng.fork(name), density, room);
     } else {
       streetWall(plan, side, rng.fork(name), density, room, zones.stands(side) ? 9 : 0);
+      yield;
       towers(plan, side, rng.fork(`towers-${name}`), room);
     }
+    yield;
     if (zones.stands(side)) streetLampPosts(plan, side);
     else pavement(plan, side, rng.fork(`walk-${name}`), density, industrial, zones === NO_RACE && isRoadworks(index, district), zones);
+    yield;
   }
   if (district.kind !== 'tunnel') overhead(plan, index, district, rng.fork('overhead'), density, zones);
-  return plan;
 }
 
 function streetLampPosts(plan: ChunkPlan, side: number): void {

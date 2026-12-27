@@ -103,13 +103,16 @@ void hwHead(vec3 d, vec3 n, vec3 v, float shine, vec3 color, inout vec3 light, i
 vec3 hwLamps(vec3 p, vec3 n, vec3 v, float shine, inout vec3 gloss) {
   vec3 light = vec3(0.0);
   float phase = hwLap(p.z) / ${f(c.lampSpacing)};
-  for (int i = -1; i <= 1; i++) {
+  // Only the post before and the one after each point, and of the twin arms the one over this carriageway:
+  // everything further away adds less than can be seen.
+  float arm = p.x > ${f(c.median)} ? ${f(c.median + LAMP.medianArm)} : ${f(c.median - LAMP.medianArm)};
+  float side = p.x > ${f(c.median)} ? ${f(c.vergeLamp)} : ${f(c.farLamp)};
+  for (int i = 0; i <= 1; i++) {
     // The lap grows towards -z.
-    float median = (floor(phase + 0.5) + float(i) - phase) * ${f(-c.lampSpacing)};
-    float verge = (floor(phase) + 0.5 + float(i) - phase) * ${f(-c.lampSpacing)};
-    hwHead(vec3(${f(c.median + LAMP.medianArm)} - p.x, ${f(LAMP.height)} - p.y, median), n, v, shine, HW_WARM, light, gloss);
-    hwHead(vec3(${f(c.median - LAMP.medianArm)} - p.x, ${f(LAMP.height)} - p.y, median), n, v, shine, HW_WARM, light, gloss);
-    hwHead(vec3((p.x > ${f(c.median)} ? ${f(c.vergeLamp)} : ${f(c.farLamp)}) - p.x, ${f(LAMP.height)} - p.y, verge), n, v, shine, HW_COOL, light, gloss);
+    float median = (floor(phase) + float(i) - phase) * ${f(-c.lampSpacing)};
+    float verge = (floor(phase - 0.5) + 0.5 + float(i) - phase) * ${f(-c.lampSpacing)};
+    hwHead(vec3(arm - p.x, ${f(LAMP.height)} - p.y, median), n, v, shine, HW_WARM, light, gloss);
+    hwHead(vec3(side - p.x, ${f(LAMP.height)} - p.y, verge), n, v, shine, HW_COOL, light, gloss);
   }
   gloss *= uHwLamps;
   return light * uHwLamps * 260.0;
@@ -122,6 +125,7 @@ vec3 hwCars(vec3 p) {
     vec4 car = uHwCars[i];
     float ahead = (car.y - p.z) * car.w - 2.2;
     float side = p.x - car.x;
+    if (abs(ahead) > 90.0 || abs(side) > 24.0) continue;
     if (ahead > 0.0) {
       float spread = 1.0 + 0.14 * ahead;
       light += vec3(1.0, 0.95, 0.86) * smoothstep(0.0, 5.0, ahead) * exp(-ahead / 26.0 - side * side / (spread * spread)) * 2.1;

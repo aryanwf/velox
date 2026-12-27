@@ -2,7 +2,11 @@ import { loadTrack, TRACKS } from '../core/tracks';
 import type { Difficulty, TrackInfo } from '../core/ui';
 import { freeRun } from './modes/freeRun';
 import { race } from './modes/race';
+import { pursuit } from './modes/pursuit';
 import type { Rules } from './modes/rules';
+import { scoreAttack } from './modes/scoreAttack';
+import { speedTrap } from './modes/speedTrap';
+import { timeTrial, type GhostStore } from './modes/timeTrial';
 
 export interface EventDef {
   readonly id: string;
@@ -12,13 +16,19 @@ export interface EventDef {
   readonly trackId: string;
   readonly laps: number | null;
   readonly opponents: number;
-  readonly rules: () => Rules;
+  readonly rules: (ghosts: GhostStore) => Rules;
 }
 
 /** Modes that can be started without an event. */
 export const MODES = [
   { id: 'free', name: 'Free run', summary: 'No finish line. Near misses build a combo.', rules: freeRun },
 ] as const;
+
+/** The same on every circuit. */
+const trial = (trackId: string, name: string): EventDef => ({
+  id: `${trackId}-trial`, name, summary: 'Three flying laps alone, against the ghost of your best one.',
+  modeId: 'trial', trackId, laps: 3, opponents: 0, rules: timeTrial,
+});
 
 const ALL: readonly EventDef[] = [
   {
@@ -42,8 +52,35 @@ const ALL: readonly EventDef[] = [
     modeId: 'race', trackId: 'whitepine', laps: null, opponents: 3, rules: () => race({ metres: Infinity, opponents: 3, traffic: 0 }),
   },
   {
+    id: 'whitepine-stage', name: 'Whitepine stage', summary: 'The whole road alone, against the clock.',
+    modeId: 'stage', trackId: 'whitepine', laps: null, opponents: 0, rules: () => race({ metres: Infinity, opponents: 0, traffic: 0 }),
+  },
+  trial('lantern-mile', 'Lantern Mile time trial'),
+  trial('copperyard', 'Copperyard time trial'),
+  trial('ringway', 'Ringway time trial'),
+  {
+    id: 'boulevard-weave', name: 'Rush hour weave', summary: 'Ninety seconds in traffic. Near misses score, and buy a little time.',
+    modeId: 'score', trackId: 'boulevard', laps: null, opponents: 0, rules: scoreAttack,
+  },
+  {
+    id: 'boulevard-pursuit', name: 'Boulevard pursuit', summary: 'Shake off the police. The longer it takes, the more come, and the more it is worth.',
+    modeId: 'pursuit', trackId: 'boulevard', laps: null, opponents: 0, rules: pursuit,
+  },
+  {
     id: 'varnmoor-sprint', name: 'Ring road sprint', summary: 'Ten kilometres of motorway in the rush hour, as fast as the car goes.',
     modeId: 'race', trackId: 'varnmoor', laps: null, opponents: 5, rules: () => race({ metres: 10_000, opponents: 5, traffic: 26 }),
+  },
+  {
+    id: 'varnmoor-weave', name: 'Motorway weave', summary: 'Ninety seconds between lorries and commuters at full speed.',
+    modeId: 'score', trackId: 'varnmoor', laps: null, opponents: 0, rules: scoreAttack,
+  },
+  {
+    id: 'varnmoor-trap', name: 'Speed cameras', summary: 'Five cameras on the ring road. Only your speed as you pass them counts.',
+    modeId: 'trap', trackId: 'varnmoor', laps: null, opponents: 0, rules: speedTrap,
+  },
+  {
+    id: 'varnmoor-pursuit', name: 'Motorway pursuit', summary: 'Four lanes, five patrol cars, no exits.',
+    modeId: 'pursuit', trackId: 'varnmoor', laps: null, opponents: 0, rules: pursuit,
   },
 ];
 
@@ -52,7 +89,7 @@ export const EVENTS = ALL.filter((e) => TRACKS[e.trackId]);
 
 export const DIFFICULTIES: readonly (Difficulty & { readonly level: number })[] = [
   { id: 'relaxed', name: 'Relaxed', summary: 'Opponents brake early and make mistakes.', level: 0.15 },
-  { id: 'steady', name: 'Steady', summary: 'A fair fight for a clean lap.', level: 0.5 },
+  { id: 'steady', name: 'Steady', standard: true, summary: 'A fair fight for a clean lap.', level: 0.5 },
   { id: 'sharp', name: 'Sharp', summary: 'They use most of the grip and leave little room.', level: 0.8 },
   { id: 'works', name: 'Works drivers', summary: 'Close to the limit, lap after lap.', level: 1 },
 ];
