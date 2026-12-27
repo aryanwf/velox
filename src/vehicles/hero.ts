@@ -4,6 +4,7 @@ import type { AttachPoint, GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
 import { PLAYER_ATTACH } from '../core/vehicleSpecs';
 import { builtModel, fitCar, perModel, snowAfter, tailOf, type BuiltModel, type FittedCar } from './carModels';
+import { createCockpit } from './cockpit';
 import { createContactShadow } from './contactShadow';
 import { createDecalAtlas } from './heroDecals';
 import { createHeroMaterials } from './heroMaterial';
@@ -19,8 +20,8 @@ export interface Hero {
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
   /** Overrides the snow on the car, 0..1, for screenshots. Null lets it build up with the distance driven on snow. */
   setSnow(amount: number | null): void;
-  /** `s` is the distance along the road. */
-  update(player: PlayerState, x: number, z: number, yaw: number, s: number, time: number): void;
+  /** `s` is the distance along the road, `seconds` the time of the simulation. */
+  update(player: PlayerState, x: number, z: number, yaw: number, s: number, time: number, seconds: number): void;
 }
 
 /** The player's car. All models share one set of materials; only the chosen one is visible. */
@@ -29,6 +30,7 @@ export function createHero(ctx: GameContext): Hero {
   group.name = 'hero';
   const atlas = createDecalAtlas();
   const materials = createHeroMaterials(ctx, atlas.texture);
+  const cockpit = createCockpit(ctx, materials.uniforms);
   const road = trackPoint();
   const cars: Record<BuiltModel, FittedCar> = perModel((id) => fitCar(id, materials));
   for (const car of Object.values(cars)) group.add(car.group);
@@ -53,6 +55,7 @@ export function createHero(ctx: GameContext): Hero {
     for (const [key, { group: body }] of Object.entries(cars)) body.visible = key === id;
     materials.apply(config);
     materials.uniforms.uTail.value.set(...tailOf(attach));
+    cockpit.choose(id, attach.cockpit);
     atlas.draw(config);
     wash.color.set(config.lights);
     car.choose(config);
@@ -77,7 +80,7 @@ export function createHero(ctx: GameContext): Hero {
     setSnow(amount) {
       snowFixed = amount;
     },
-    update(player, x, z, yaw, s, time) {
+    update(player, x, z, yaw, s, time, seconds) {
       const { grade, bank } = ctx.track.sample(s, road);
       standOnRoad(group, x, z, grade, bank, { yaw, pitch: player.pitch, roll: player.roll, bob: player.bob });
       const { uStudio, uCarInverse, uZoneLight, uDamage, uBrakeHeat, uSnow } = materials.uniforms;
@@ -88,6 +91,7 @@ export function createHero(ctx: GameContext): Hero {
       }
       group.updateMatrixWorld();
       uCarInverse.value.copy(group.matrixWorld).invert();
+      cockpit.update(player, uCarInverse.value, s, seconds);
       uBrakeHeat.value = car.move(player, s, time);
       uZoneLight.value[0] = 2.6 + 5 * player.brake;
       uZoneLight.value[5] = player.reversing ? 5 : 0;
