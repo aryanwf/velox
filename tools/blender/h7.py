@@ -308,6 +308,8 @@ def build_tail(part):
             return None  # open grille
         if i >= 11:
             return "lower"
+        if i <= 2 and j == 5:
+            return "tip"  # runs into a sharp corner, where a deep fold would stick out
         return "lid" if i <= 2 else "shell"
     panels, _ = cage(grid, ids, level=3,
                      crease_rows={1: .45, 2: lambda j: .3 if j < 2 else .9, 3: lambda j: .95 if j < 2 else .55, 4: .55, 5: lambda j: .7 if j < 3 else .2, 6: lambda j: .7 if j < 3 else .2, 7: .45, 8: .5, 9: .85, 10: .85, 11: .8},
@@ -317,9 +319,9 @@ def build_tail(part):
     c.flip_to(lens, (0, 0, 1))
     bmesh.ops.inset_region(lens, faces=lens.faces[:], thickness=.0015, use_boundary=True)
     c.new_object("taillens", lens, "mirror", part="glass")
-    for key, zone, where in (("lid", "primary", "body"), ("shell", "primary", part), ("lower", "trim", part)):
+    for key, zone, where, gap, deep in (("lid", "primary", "body", .0018, .055), ("tip", "primary", "body", 0, .004), ("shell", "primary", part, .0010, .055), ("lower", "trim", part, .0010, .055)):
         c.flip_to(panels[key], (0, 0, 1))
-        panel("tail" + key, panels[key], zone, where, gap=.0018 if key == "lid" else .0010, thick=.055, edge=.003)
+        panel("tail" + key, panels[key], zone, where, gap=gap, thick=deep, edge=.003 if deep > .01 else .001)
 
     wide = [k * .84 / 14 for k in range(-14, 15)]
     strip("grillebed", [(x, .428, tail_z(x) - .045) for x in wide], (0, 1, 0), .22, "rubber", part, depth=.010, depth_dir=(0, 0, 1))
