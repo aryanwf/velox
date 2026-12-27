@@ -1,6 +1,6 @@
 import { CanvasTexture, LinearMipmapLinearFilter, SRGBColorSpace } from 'three';
 
-/** All places and road numbers are invented. */
+/** Plain words instead of place names. The road numbers are invented. */
 interface SignText {
   readonly route: string;
   readonly place: string;
@@ -11,14 +11,14 @@ interface SignText {
 }
 
 export const SIGNS: readonly SignText[] = [
-  { route: 'N14', place: 'Varnmoor', via: 'Centre', arrow: 'up' },
-  { route: 'N14', place: 'Port Aldren', via: 'Harbour', arrow: 'up' },
-  { route: 'N14', place: 'Eskholt', via: 'Skarrow', arrow: 'up' },
-  { route: 'N14', place: 'Tarnwick', via: 'North', arrow: 'up' },
-  { route: 'R27', place: 'Vessam Cross', via: 'Mill Lane', arrow: 'right', exit: '11' },
-  { route: 'R9', place: 'Skarrow', via: 'Airfield', arrow: 'right', exit: '12' },
-  { route: 'R31', place: 'Orrin Dale', via: 'Valley Road', arrow: 'right', exit: '14' },
-  { route: 'N14', place: 'Skarn', via: 'Services', arrow: 'right', exit: '15' },
+  { route: 'N14', place: 'City Centre', via: 'Old Town', arrow: 'up' },
+  { route: 'N14', place: 'Harbour', via: 'Docks', arrow: 'up' },
+  { route: 'N14', place: 'Moorland', via: 'Airfield', arrow: 'up' },
+  { route: 'N14', place: 'North', via: 'Lakes', arrow: 'up' },
+  { route: 'R27', place: 'Old Mill', via: 'Mill Lane', arrow: 'right', exit: '11' },
+  { route: 'R9', place: 'Airfield', via: 'Freight', arrow: 'right', exit: '12' },
+  { route: 'R31', place: 'Valley', via: 'Valley Road', arrow: 'right', exit: '14' },
+  { route: 'N14', place: 'Services', via: 'Fuel, food', arrow: 'right', exit: '15' },
 ];
 
 /** The atlas has two columns and four rows. */

@@ -107,7 +107,7 @@ export function parkAtServices(at: Services, rng: Rng): ParkedVehicle[] {
   return parked;
 }
 
-/** Face of the pylon. The brand is invented. */
+/** Face of the pylon: the road and what there is, no brand. */
 export function pylonFace(): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -121,9 +121,9 @@ export function pylonFace(): CanvasTexture {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.font = 'bold 84px Arial, sans-serif';
-  g.fillText('VARN', 128, 95, 220);
+  g.fillText('N14', 128, 95, 220);
   g.font = 'bold 46px Arial, sans-serif';
-  g.fillText('SKARN', 128, 180, 220);
+  g.fillText('SERVICES', 128, 180, 220);
   g.font = 'bold 44px Arial, sans-serif';
   ['Fuel', 'Food', 'Rest', 'Charge', '24 h'].forEach((word, i) => {
     g.fillStyle = i % 2 ? '#1a3a5a' : '#16304b';

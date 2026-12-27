@@ -37,9 +37,9 @@ Everything can be changed in the settings. The car shifts gears itself unless yo
 
 | Map | Tracks | Conditions |
 |---|---|---|
-| Neon city | Boulevard (9.7 km), Lantern Mile (2.3 km), Copperyard (1.6 km), Ringway Nine (6.6 km) | rain, drizzle, storm or clear; night, dawn, day or dusk |
-| Snow rally | Whitepine (3.5 km, from start to finish) | evening sun or clear night |
-| Winter highway | Varnmoor Ring (21 km) | several, by night and day |
+| Neon city | Boulevard (9.7 km), Market Loop (2.3 km), Copperyard (1.6 km), Ringway Nine (6.6 km) | rain, drizzle, storm or clear; night, dawn, day or dusk |
+| Snow rally | Frozen Lake Stage (3.5 km, from start to finish) | evening sun or clear night |
+| Winter highway | Moorland Motorway (21 km) | several, by night and day |
 
 Choose map, track and event in the menu. A race has three to seven rivals in four difficulties. The free run has no finish line: it gives points for speed and for passing cars closely.
 
