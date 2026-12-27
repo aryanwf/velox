@@ -22,12 +22,20 @@ export const MODES = [
 
 const ALL: readonly EventDef[] = [
   {
-    id: 'boulevard-sprint', name: 'Boulevard sprint', summary: 'Five kilometres through evening traffic, first to the line.',
-    modeId: 'race', trackId: 'boulevard', laps: null, opponents: 5, rules: () => race({ metres: 5000, opponents: 5, traffic: 10 }),
+    id: 'lantern-cup', name: 'Lantern Cup', summary: 'Three laps of flowing bends and one hard stop, on closed roads.',
+    modeId: 'race', trackId: 'lantern-mile', laps: 3, opponents: 5, rules: () => race({ laps: 3, opponents: 5, traffic: 0 }),
   },
   {
-    id: 'backstreet-race', name: 'Backstreet race', summary: 'Three laps of tight corners on closed roads.',
-    modeId: 'race', trackId: 'proving', laps: 3, opponents: 5, rules: () => race({ laps: 3, opponents: 5, traffic: 0 }),
+    id: 'copperyard-dash', name: 'Copperyard Dash', summary: 'Four laps between warehouses. Hardly a straight to pass on.',
+    modeId: 'race', trackId: 'copperyard', laps: 4, opponents: 5, rules: () => race({ laps: 4, opponents: 5, traffic: 0 }),
+  },
+  {
+    id: 'ringway-grand', name: 'Ringway Grand', summary: 'Two long laps over the elevated road and through the tunnel, flat out for most of it.',
+    modeId: 'race', trackId: 'ringway', laps: 2, opponents: 5, rules: () => race({ laps: 2, opponents: 5, traffic: 0 }),
+  },
+  {
+    id: 'boulevard-sprint', name: 'Boulevard Sprint', summary: 'Five kilometres through evening traffic, first to the line.',
+    modeId: 'race', trackId: 'boulevard', laps: null, opponents: 5, rules: () => race({ metres: 5000, opponents: 5, traffic: 10 }),
   },
   {
     id: 'whitepine-rally', name: 'Whitepine rally', summary: 'Four cars, one narrow road of packed snow and ice. Start last, finish first.',
@@ -51,7 +59,9 @@ export const DIFFICULTIES: readonly (Difficulty & { readonly level: number })[] 
 
 const SUMMARIES: Readonly<Record<string, string>> = {
   boulevard: 'A long circuit of wide avenues. Hardly a reason to brake, except the traffic.',
-  proving: 'Short straights and street corners from wide to very tight.',
+  'lantern-mile': 'Medium bends that run into each other, and one hard stop.',
+  copperyard: 'Street corners and a chicane between warehouses.',
+  ringway: 'Long, fast bends on the elevated road and in the tunnel.',
   whitepine: 'Through the forest, down to the frozen lake and up the other side.',
   varnmoor: 'A motorway ring for top speed.',
 };

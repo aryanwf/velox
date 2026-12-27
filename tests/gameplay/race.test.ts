@@ -34,7 +34,7 @@ export function runRace(trackId: string, format: RaceFormat, level: number, seco
 
 describe('Race', () => {
   it('waits on the grid, counts down, is driven to the end and classifies everybody', () => {
-    const { sim, rules, view, tick, go } = runRace('proving', { laps: 1, opponents: 3, traffic: 0 }, 0.5, 140);
+    const { sim, rules, view, tick, go } = runRace('lantern-mile', { laps: 1, opponents: 3, traffic: 0 }, 0.5, 140);
     expect(rules.entrants!()).toHaveLength(4);
     const { s } = sim.player;
     for (let i = 0; i < 60; i++) tick();
@@ -42,7 +42,7 @@ describe('Race', () => {
     expect(view.place).toEqual({ now: 4, of: 4 });
     const outcome = go();
     expect(outcome?.counts).toBe(true);
-    expect(sim.player.s).toBeGreaterThan(loadTrack('proving').length - 1);
+    expect(sim.player.s).toBeGreaterThan(loadTrack('lantern-mile').length - 1);
     expect(outcome!.standings).toHaveLength(4);
     expect(outcome!.standings!.map((e) => e.place)).toEqual([1, 2, 3, 4]);
     const times = outcome!.standings!.map((e) => e.seconds ?? Infinity);

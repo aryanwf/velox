@@ -121,6 +121,11 @@ export class Pilot {
     }
 
     let wanted = Math.min(this.speed, pace);
+    // Running wide in or after a bend: wait with the throttle until the car is back on its line.
+    if (route.closed && Math.abs(line!.curvature(self.s - 8)) > 0.004) {
+      const wide = (this.lanesAt(self.s)[this.goal]! - self.x) * Math.sign(line!.curvature(self.s - 8));
+      wanted *= 1 - clamp((wide - 0.4) * 0.09, 0, 0.2);
+    }
     // Last resort: something is right in front and the plan did not see it coming.
     for (const o of others) {
       const gap = o.s - self.s - o.halfLength - self.halfLength;
@@ -136,7 +141,7 @@ export class Pilot {
     const off = (alone ? line!.offset(ahead) : this.lanesAt(ahead)[this.goal]!) - self.x;
     // Sideways speed from which it can still stop in the lane.
     const sure = Math.sqrt(this.grip / 11.5);
-    c.across = Math.sign(off) * Math.min((route.closed ? 3 : 6) * sure, Math.abs(off) * (route.closed ? 1 : 1.7) * sure * sure, Math.sqrt(0.5 * this.grip * sure * Math.abs(off)));
+    c.across = Math.sign(off) * Math.min((route.closed ? 3 : 6) * sure, Math.abs(off) * (route.closed ? 1.4 : 1.7) * sure * sure, Math.sqrt(0.5 * this.grip * sure * Math.abs(off)));
     c.curve = 0;
     if (line && (alone || route.closed)) {
       // Along the line: its own movement across the road, and its own bend.

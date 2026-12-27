@@ -204,3 +204,4 @@ export function race(format: RaceFormat): Rules {
     },
   };
 }
+
