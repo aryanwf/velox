@@ -47,7 +47,7 @@ export function eyeOf(model: VehicleModelId, view: Mounted): Vec3 {
   const { length, height } = PLAYER_SPECS[model];
   if (view === 'hood') return [0, height + 0.04, -0.35];
   if (view === 'bumper') return [0, 0.44, -length / 2 - 0.05];
-  return (model === 'hatch' ? PLAYER_ATTACH.hatch : PLAYER_ATTACH.h7).cockpit;
+  return (model in PLAYER_ATTACH ? PLAYER_ATTACH[model as keyof typeof PLAYER_ATTACH] : PLAYER_ATTACH.h7).cockpit;
 }
 const NEAR = 0.3;
 /** Close enough for the dashboard. */

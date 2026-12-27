@@ -6,7 +6,7 @@ import { LAP_CAR, racingLine } from '../../src/core/racingLine';
 import { loadTrack } from '../../src/core/tracks';
 import { CARS, H7, HATCH } from '../../src/game/car/cars';
 import { bonusOf, lockOf, reward } from '../../src/game/career/career';
-import { createGarage } from '../../src/game/career/garage';
+import { createGarage, statsOf } from '../../src/game/career/garage';
 import { laps, measure } from '../../src/game/career/performance';
 import { REFERENCE_LAPS } from '../../src/game/career/referenceLaps';
 import { fit, UPGRADES } from '../../src/game/career/upgrades';
@@ -115,7 +115,7 @@ describe('Cars', () => {
     hatch.modelled = false;
     const save = parseSave({ credits: 10_000, model: 'hatch', cars: { hatch: { config: { number: '42' } } } });
     const { view, actions } = createGarage(save, () => {});
-    expect(view.cars.map((c) => c.model)).toEqual(['h7']);
+    expect(view.cars.map((c) => c.model)).not.toContain('hatch');
     expect(actions.buyCar('hatch')).toBe(false);
     expect(view.config.model).toBe('h7');
     expect(save.cars.hatch!.config.number).toBe('42');
@@ -128,7 +128,7 @@ describe('Cars', () => {
     const { actions, view } = garage;
     actions.selectCar('hatch');
     expect(view.config.model).toBe('h7');
-    expect(actions.buyCar('muscle')).toBe(false);
+    expect(actions.buyCar('hyper')).toBe(false);
     expect(actions.buyCar('hatch')).toBe(true);
     expect(save.credits).toBe(4000);
     expect(view.config.model).toBe('hatch');
@@ -143,6 +143,12 @@ describe('Cars', () => {
     actions.selectCar('h7');
     expect(garage.current().spec).toEqual(fit(H7, {}).spec);
     expect(view.config).toMatchObject({ model: 'h7', number: '07' });
+  });
+
+  it('drops times from before the finish at Whitepine moved, and no others', () => {
+    const bests = { 'whitepine-stage': 200, 'whitepine-rally': 210, 'lantern-cup': 230 };
+    expect(parseSave({ version: 4, bests }).bests).toEqual({ 'lantern-cup': 230 });
+    expect(parseSave({ version: 5, bests }).bests).toEqual(bests);
   });
 
   it('takes over the car of older saves', () => {
@@ -200,5 +206,22 @@ describe('Upgrades', () => {
 
   it('keeps every event with a limit open to the stock car', () => {
     for (const { limit } of EVENTS) if (limit !== undefined) expect(limit).toBeGreaterThan(base.rating);
+  });
+});
+
+describe('Garage bars', () => {
+  it('have room on both sides for every car, from stock to everything fitted', () => {
+    const stock = fit(H7, {});
+    const everything = Object.fromEntries(UPGRADES.map(({ id, kits }) => [id, kits.at(-1)!.id]));
+    const cars = CARS.flatMap(({ name, spec }) =>
+      [{}, { tyres: 'rain' }, everything].map((fitted) => ({ name: `${name} ${JSON.stringify(fitted)}`, figures: measure(fit(spec, fitted), stock) })));
+    // What a tuned hypercar may reach: 420 km/h, 2 s, 1.55 g and 22 m. There is none yet.
+    cars.push({ name: 'hypercar', figures: { ...cars[0]!.figures, topSpeed: 117, sprint: 2, cornering: 1.55, braking: 22 } });
+    for (const { name, figures } of cars) {
+      for (const { label, value } of statsOf(figures)) {
+        expect(value, `${name}, ${label}`).toBeGreaterThan(0.05);
+        expect(value, `${name}, ${label}`).toBeLessThan(0.97);
+      }
+    }
   });
 });

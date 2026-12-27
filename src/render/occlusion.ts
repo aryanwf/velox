@@ -66,10 +66,11 @@ void main() {
     }
     open_ = 1.0 - clamp(sum / float(DIRECTIONS) * 1.5, 0.0, 0.85) * smoothstep(70.0, 35.0, dist);
   }
+  float under = 1.0;
   // The road only: a tyre shaded as well would vanish into its own shadow.
   {
     // Water keeps mirroring in the shade; only the light on the asphalt is lost.
-    float shade = mix(1.0, 0.4, uWetness);
+    float shade = mix(1.0, 0.55, uWetness);
     for (int i = 0; i < ${MAX_VEHICLES}; i++) {
       if (i >= uCount) break;
       // Snow is not flat: anything below the floor of the car counts as ground.
@@ -82,12 +83,12 @@ void main() {
       if (edge > 1.0) continue;
       // The lower the car, the darker and sharper its shade.
       float gap = uWheels[i].w;
-      open_ *= 1.0 - shade * mix(0.78, 0.62, smoothstep(0.1, 0.35, gap)) * smoothstep(0.25 + gap, -0.5, edge);
+      under *= 1.0 - shade * mix(0.78, 0.62, smoothstep(0.1, 0.35, gap)) * smoothstep(0.25 + gap, -0.5, edge);
       // Where a tyre meets the road there is no light at all.
       vec2 tyre = vec2(local.x - uWheels[i].x, 0.0);
       float along = d.x * uPlace[i].z + d.y * uPlace[i].w;
       tyre.y = min(abs(along - uWheels[i].y), abs(along - uWheels[i].z));
-      open_ *= 1.0 - mix(0.8, 0.6, uWetness) * exp(-dot(tyre * vec2(5.5, 4.0), tyre * vec2(5.5, 4.0)));
+      under *= 1.0 - mix(0.8, 0.6, uWetness) * exp(-dot(tyre * vec2(5.5, 4.0), tyre * vec2(5.5, 4.0)));
     }
   }
   float shaft = 0.0;
@@ -107,7 +108,7 @@ void main() {
     // Air scatters mostly forwards: shafts show against the sun.
     shaft *= uShafts * (0.06 + 0.94 * pow(max(dot(dir, uSunDirection), 0.0), 6.0)) * 0.012;
   }` : ''}
-  gl_FragColor = vec4(open_, dist, shaft, 1.0);
+  gl_FragColor = vec4(open_, dist, shaft, under);
 }
 `;
 
@@ -117,18 +118,18 @@ uniform sampler2D tOcclusion;
 uniform vec2 uSize;
 void main() {
   float here = texture2D(tOcclusion, vUv).g;
-  vec2 sum = vec2(0.0);
+  vec3 sum = vec3(0.0);
   float total = 0.0;
   for (int y = -2; y < 2; y++) {
     for (int x = -2; x < 2; x++) {
-      vec3 s = texture2D(tOcclusion, vUv + (vec2(float(x), float(y)) + 0.5) / uSize).rgb;
+      vec4 s = texture2D(tOcclusion, vUv + (vec2(float(x), float(y)) + 0.5) / uSize);
       float w = max(0.0, 1.0 - abs(s.g - here) / (0.03 * here + 0.05)) + 0.0001;
-      sum += s.rb * w;
+      sum += s.rba * w;
       total += w;
     }
   }
   sum /= total;
-  gl_FragColor = vec4(sum.x, here, sum.y, 1.0);
+  gl_FragColor = vec4(sum.x, here, sum.y, sum.z);
 }
 `;
 

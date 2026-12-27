@@ -92,12 +92,15 @@ type Look = Pick<VehicleConfig, 'wear' | 'livery' | 'number'> & { readonly paint
 /** How each car leaves the factory, where it differs from the #07. */
 const FACTORY: Record<VehicleModelId, Look> = {
   h7: { paint: {}, wear: 0.6, livery: 'works', number: '07' },
-  hatch: { paint: { primary: { color: '#c8ccd0', finish: 'pearl' }, secondary: { color: '#16181b', finish: 'gloss' }, accent: { color: '#c01818', finish: 'gloss' } }, wear: 0, livery: 'none', number: '' },
-  muscle: { paint: { primary: { color: '#5c0f14', finish: 'metallic' }, secondary: { color: '#111315', finish: 'satin' }, accent: { color: '#e8e4da', finish: 'gloss' } }, wear: 0, livery: 'stripes', number: '' },
+  hatch: { paint: { primary: { color: '#e0641a', finish: 'gloss' }, secondary: { color: '#e9e6de', finish: 'matte' }, accent: { color: '#121416', finish: 'matte' } }, wear: 0.3, livery: 'works', number: '83' },
+  muscle: { paint: { primary: { color: '#6d111a', finish: 'metallic' }, secondary: { color: '#111315', finish: 'satin' }, accent: { color: '#e8e4da', finish: 'gloss' } }, wear: 0, livery: 'stripes', number: '71' },
   rally: { paint: { primary: { color: '#1d4fa8', finish: 'pearl' }, secondary: { color: '#e9ecef', finish: 'gloss' }, accent: { color: '#ff7a1a', finish: 'gloss' } }, wear: 0.25, livery: 'splinter', number: '24' },
   gt: { paint: { primary: { color: '#31443a', finish: 'metallic' }, secondary: { color: '#1a1d1f', finish: 'gloss' }, accent: { color: '#b9a77a', finish: 'satin' } }, wear: 0, livery: 'none', number: '' },
   hyper: { paint: { primary: { color: '#23262b', finish: 'metallic' }, secondary: { color: '#0d0f11', finish: 'gloss' }, accent: { color: '#ff5a1f', finish: 'gloss' } }, wear: 0, livery: 'none', number: '' },
 };
+
+/** Paint for rivals in the rally hatch. */
+export const RALLY_RIVALS: readonly HexColor[] = ['#1f56b5', '#e4e6e8', '#1c6b45'];
 
 /** The car as it is sold: the weathered yellow #07, or one of the others in factory paint. A fresh copy each time. */
 export function defaultVehicleConfig(model: VehicleModelId = 'h7'): VehicleConfig {
@@ -123,7 +126,7 @@ export function defaultVehicleConfig(model: VehicleModelId = 'h7'): VehicleConfi
       spoiler: 'stock',
       rearBumper: 'stock',
       rims: 'stock',
-      tyres: 'stock',
+      tyres: model === 'hatch' ? 'rally' : 'stock',
     },
   };
 }

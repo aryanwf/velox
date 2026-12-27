@@ -15,14 +15,16 @@ function patchGround(shader: Patchable, c: CrossSection, uniforms: HighwayUnifor
     /* glsl */ `
     vec3 hwGloss = vec3(0.0);
     vec3 hwV = normalize(nsrStraighten(cameraPosition - vNsrWorld));
-    vec3 hwFall = hwLamps(hwP, hwN, hwV, 14.0, hwGloss) + hwCars(hwP) * 0.6;
+    vec3 hwFall = vec3(0.0);
+    if (vRoad.x < 60.0) hwFall += hwLamps(hwP, hwN, hwV, 14.0, hwGloss) * smoothstep(60.0, 40.0, vRoad.x);
+    if (vRoad.x < 14.0) hwFall += hwCars(hwP) * 0.6 * smoothstep(14.0, 9.0, vRoad.x);
     totalEmissiveRadiance += diffuseColor.rgb * hwFall * 0.3183;
     ${glow}`,
   );
   shader.fragmentShader = `varying vec2 vRoad;\nvarying vec3 vFlat;\n${NOISE}\n${lightCode(c)}\n${fragment}`;
 }
 
-/** Snow beside the road. aRoad.x is the distance from the paved edge, aRoad.y how much the plough has thrown there. */
+/** Snow beside the road. aRoad.x is the distance from the paved edge, aRoad.y 0 snow .. 1 river ice. */
 const VERGE = /* glsl */ `
 vec3 hwP = vNsrStraight;
 float s = hwLap(hwP.z);
@@ -41,12 +43,26 @@ color = mix(color, vec3(0.13, 0.12, 0.11), clamp(dirt, 0.0, 1.0) * 0.8);
 float bare = smoothstep(0.66, 0.82, hwFbm(at * 0.09 + 40.0) + 0.12 * (grit - 0.5)) * smoothstep(5.0, 14.0, off);
 color = mix(color, vec3(0.09, 0.075, 0.05), bare * 0.7);
 float rough = 0.9;
-float e = 0.12;
-vec2 dh = vec2(hwFbm((at + vec2(e, 0.0)) * 0.55), hwFbm((at + vec2(0.0, e)) * 0.55)) - lumps;
-dh += 0.12 * (vec2(hwNoise((at + vec2(e, 0.0)) * 4.0), hwNoise((at + vec2(0.0, e)) * 4.0)) - hwNoise(at * 4.0)) * near;
-vec3 hwN = normalize(normalize(vFlat) + vec3(-dh.x, 0.0, dh.y) * 1.6 * mix(0.35, 1.0, near) + vec3(0.12 * (ripples - 0.5), 0.0, 0.0) * near);
+vec2 dh = vec2(0.0);
+if (near > 0.0) {
+  float e = 0.12;
+  dh = vec2(hwFbm((at + vec2(e, 0.0)) * 0.55), hwFbm((at + vec2(0.0, e)) * 0.55)) - lumps;
+  dh += 0.12 * (vec2(hwNoise((at + vec2(e, 0.0)) * 4.0), hwNoise((at + vec2(0.0, e)) * 4.0)) - hwNoise(at * 4.0)) * near;
+  dh *= near;
+}
+vec3 hwN = normalize(normalize(vFlat) + vec3(-dh.x, 0.0, dh.y) * 1.6 + vec3(0.12 * (ripples - 0.5), 0.0, 0.0) * near);
 // Snow crystals catch the lamps close by.
 color *= 1.0 + 0.8 * step(0.985, hwHash(floor(at * 90.0))) * near;
+// The river: dark ice, with snow lying on it in long drifts.
+float ice = vRoad.y;
+if (ice > 0.0) {
+  float drift = smoothstep(0.46, 0.62, hwFbm(vec2(at.x * 0.012, at.y * 0.05)) + 0.12 * (hwNoise(at * 0.3) - 0.5));
+  float split = smoothstep(0.02, 0.0, abs(hwNoise(at * 0.06 + 11.0) - 0.5)) * near;
+  vec3 frozen = mix(vec3(0.035, 0.06, 0.08) + 0.12 * split, vec3(0.6, 0.65, 0.73), drift);
+  color = mix(color, frozen, ice);
+  rough = mix(rough, mix(0.2, 0.9, drift), ice);
+  hwN = normalize(mix(hwN, vec3(0.0, 1.0, 0.0), ice * (1.0 - drift)));
+}
 diffuseColor.rgb = color;
 `;
 
@@ -87,10 +103,12 @@ totalEmissiveRadiance += vec3(1.0, 0.42, 0.04) * stud * uHwLamps * 3.2 * exp(-st
 
 export const vergeExtension = (c: CrossSection, uniforms: HighwayUniforms): SurfaceExtension => ({
   key: 'highway-verge',
+  ownLights: true,
   patch: (shader) => patchGround(shader, c, uniforms, VERGE),
 });
 
 export const barrierExtension = (c: CrossSection, uniforms: HighwayUniforms): SurfaceExtension => ({
   key: 'highway-barrier',
+  ownLights: true,
   patch: (shader) => patchGround(shader, c, uniforms, barrier(c), BARRIER_GLOW),
 });

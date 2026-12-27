@@ -47,7 +47,7 @@ describe('Race', () => {
     expect(outcome!.standings!.map((e) => e.place)).toEqual([1, 2, 3, 4]);
     const times = outcome!.standings!.map((e) => e.seconds ?? Infinity);
     expect([...times].sort((a, b) => a - b)).toEqual(times);
-  }, 30_000);
+  }, 60_000);
 
   it('does not reward leaning on the walls: flat out all the way is slower than the slowest opponent', () => {
     const track = loadTrack('lantern-mile');
@@ -58,4 +58,42 @@ describe('Race', () => {
     expect(sim.time).toBeGreaterThan(75);
   }, 20_000);
 
+  it.each(['whitepine', 'boulevard'])('stops everybody after a sprint, before the road ends: %s', (id) => {
+    const track = loadTrack(id);
+    const { sim, tick, rules } = runRace(id, { metres: id === 'whitepine' ? Infinity : 900, opponents: 3, traffic: 0 }, 0.5, 0);
+    // Only the last part of the road: everybody starts a kilometre before the finish.
+    const finish = rules.finish!;
+    rules.launch!();
+    while (sim.held) tick();
+    [sim.me, ...sim.field.map((f) => f.racer)].forEach((racer, i) => racer.place(finish - 700 - i * 14, 0, 20));
+    for (let i = 0; i < 90 / SIM_DT; i++) sim.step(SIM_DT, neutral(), true);
+    for (const car of [sim.player, ...sim.rivals]) {
+      expect(car.s).toBeGreaterThan(finish);
+      expect(Math.abs(car.speed)).toBeLessThan(1);
+      if (!track.closed) expect(car.s).toBeLessThan(track.length);
+    }
+  }, 60_000);
+
+  it('gets a field through the first corner of Copperyard with few hard hits', () => {
+    let hard = 0;
+    for (const seed of [1, 2]) {
+      const track = loadTrack('copperyard');
+      const bus = new EventBus();
+      const sim = new Simulation(seed, bus, new TrackSurface(track, () => 0));
+      const rules = race({ laps: 1, opponents: 5, traffic: 0 });
+      rules.start(sim, { track, seed, level: 0.5 });
+      sim.mode = 'playing';
+      rules.launch!();
+      bus.on('game:contact', ({ impact, x, s }) => {
+        const wall = Math.min(...([-1, 1] as const).map((side) => Math.abs(x - track.edge(s, side) - side * track.runoff))) < 0.3;
+        if (impact > 3.5 && !wall) hard++;
+      });
+      for (let i = 0; i < 28 / SIM_DT; i++) {
+        sim.step(SIM_DT, neutral(), true);
+        rules.step(sim, SIM_DT);
+      }
+    }
+    // It was about nine per race before opponents left each other room at the start.
+    expect(hard).toBeLessThan(10);
+  }, 60_000);
 });

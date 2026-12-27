@@ -24,7 +24,7 @@ export function planTrees(ctx: GameContext, field: SnowField): Tree[] {
         const out = p.half + p.shore + track.runoff + 0.8 + d + a * cell;
         const x = side * out;
         const here = s + b * cell;
-        if (out > room - 2 || x * curve > 0.8) continue;
+        if (out > room - 2 || x * curve > 0.8 || (p.apron > 0.05 && out < p.half + 21)) continue;
         const thick = field.forest(here, x);
         // Open at the edge in places, closed further in.
         const chance = Math.min(1, thick * (d < 8 ? 0.62 : 0.86)) * (d > 45 ? 0.75 : 1);

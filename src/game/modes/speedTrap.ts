@@ -1,14 +1,16 @@
+import { speedCameras } from '../../core/speedCameras';
 import type { Rules } from './rules';
 
 const TRAPS = 5;
-/** Metres to the first trap, and between two of them. */
+/** Metres to the first trap, and between two of them, on a track without cameras of its own. */
 const RUN_UP = 1800;
 const APART = 1600;
 
 /** As fast as possible past five speed cameras, spread over the route. */
 export function speedTrap(): Rules {
   let speeds: number[] = [];
-  const next = () => RUN_UP + speeds.length * APART;
+  let places: readonly number[] = [];
+  const next = () => places[speeds.length] ?? RUN_UP + speeds.length * APART;
   const mean = () => (speeds.length ? speeds.reduce((a, b) => a + b, 0) / speeds.length : 0);
 
   return {
@@ -17,8 +19,9 @@ export function speedTrap(): Rules {
       return next();
     },
     memory: { save: () => [...speeds], load: (memory) => void (speeds = [...(memory as number[])]) },
-    start(sim, { seed }) {
+    start(sim, { track, seed }) {
       speeds = [];
+      places = speedCameras(track.id);
       sim.reset(seed);
     },
     step(sim) {

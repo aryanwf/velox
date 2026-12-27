@@ -1,5 +1,8 @@
+import { isWet, roadCondition, type RoadCondition } from '../core/roadCondition';
+import type { MapId } from '../core/track';
 import type { GameContext } from '../core/types';
 import type { Assists } from '../core/preferences';
+import { TRACKS } from '../core/tracks';
 import type { EventInfo, Figure, GameUi, MapMarker, RaceSetup, ResultsView, SessionView, UiView } from '../core/ui';
 import { bonusOf, lockOf, mostHelp, reward } from './career/career';
 import { createGarage } from './career/garage';
@@ -33,37 +36,47 @@ interface Run {
   readonly rules: Rules;
 }
 
+const DRY = '@dry';
+/** Results in the dry are saved under a name of their own; without it they are from the wet, as all of them were once. Snow is snow. */
+const surfaceOf = (map: MapId, road: RoadCondition): string => (map === 'snow' || isWet(road) ? '' : DRY);
+
 /** Runs the modes and events and keeps the view for UI: what is on, what it tracks, how it ended. */
-export function createSession(ctx: GameContext, sim: Simulation): Session {
+/** `prepareRoad` puts the chosen weather on the road, before each run. */
+export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: () => RoadCondition): Session {
   const save = loadSave();
   const { track } = ctx;
+  let surface = surfaceOf(track.map, prepareRoad());
 
-  const bestOf = (id: string, { best }: Rules): Figure | null => {
-    const value = save.bests[id];
+  /** On another map the standard weather is assumed. */
+  const bestOf = (id: string, { best }: Rules, map: MapId = track.map): Figure | null => {
+    const value = save.bests[id + (map === track.map ? surface : surfaceOf(map, roadCondition(map, 'rain')))];
     return value === undefined ? null : { label: best.label, value, unit: best.unit };
   };
   const modes = MODES.map(({ id, name, summary, rules }) => ({ id: id as string, name: name as string, summary: summary as string, best: bestOf(id, rules()) }));
   const ghosts: GhostStore = {
-    load: (id) => validGhost(save.ghosts[id], track),
+    load: (id) => validGhost(save.ghosts[id + surface], track),
     store(id, ghost) {
-      save.ghosts[id] = ghost;
+      save.ghosts[id + surface] = ghost;
       storeSave(save);
     },
   };
   // Earlier versions could save laps that nobody drove. The best lap of a trial is always that of its ghost.
   for (const { id, modeId, trackId, rules } of EVENTS) {
-    if (modeId === 'trial') {
-      const ghost = validGhost(save.ghosts[trackId]);
-      if (ghost) save.bests[id] = ghost.seconds;
-      else {
-        delete save.ghosts[trackId];
-        delete save.bests[id];
-      }
-    } else if (trackId === track.id && save.bests[id]! < (rules(ghosts).least?.(track) ?? 0)) delete save.bests[id];
+    for (const on of ['', DRY]) {
+      if (modeId === 'trial') {
+        const ghost = validGhost(save.ghosts[trackId + on]);
+        if (ghost) save.bests[id + on] = ghost.seconds;
+        else {
+          delete save.ghosts[trackId + on];
+          delete save.bests[id + on];
+        }
+      } else if (trackId === track.id && save.bests[id + on]! < (rules(ghosts).least?.(track) ?? 0)) delete save.bests[id + on];
+    }
   }
+  const mapOf = (trackId: string) => TRACKS[trackId]!.map;
   const events = EVENTS.map((event): Mutable<EventInfo> => ({
     id: event.id, name: event.name, summary: event.summary, modeId: event.modeId, trackId: event.trackId, laps: event.laps, opponents: event.opponents,
-    ratingLimit: event.limit ?? null, reward: event.reward, locked: lockOf(event, save), best: bestOf(event.id, event.rules(ghosts)),
+    ratingLimit: event.limit ?? null, reward: event.reward, reputation: event.reputation, locked: lockOf(event, save), best: bestOf(event.id, event.rules(ghosts), mapOf(event.trackId)),
   }));
   const garage = createGarage(save, (car) => sim.fit(car));
   sim.fit(garage.current());
@@ -72,6 +85,9 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     session: null as Mutable<SessionView> | null,
     results: null as ResultsView | null,
     garage: garage.view,
+    get reputation() {
+      return save.reputation;
+    },
   } satisfies UiView;
 
   const dashboard = createDashboard(() => sim.dynamics);
@@ -117,6 +133,8 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     rewind.clear();
     rewind.rules = ctx.preferences.assists.rewind === 'on' ? (next.rules.memory ?? null) : null;
     troubled = -Infinity;
+    // First the road: the grid and the opponents' speeds are worked out for its grip.
+    surface = surfaceOf(track.map, prepareRoad());
     next.rules.start(sim, { track, seed: ctx.params.seed, level: next.level });
     sim.mode = 'playing';
     help = null;
@@ -148,10 +166,10 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
   const end = (outcome: Outcome) => {
     const { id, modeId, rules } = run!;
     const { value } = outcome.headline;
-    const old = save.bests[id];
+    const old = save.bests[id + surface];
     const record = outcome.counts && value > 0 && (old === undefined || (rules.best.better === 'higher' ? value > old : value < old));
     if (record) {
-      save.bests[id] = value;
+      save.bests[id + surface] = value;
       const info = [...modes, ...events].find((m) => m.id === id);
       if (info) info.best = bestOf(id, rules);
       storeSave(save);

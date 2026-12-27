@@ -13,11 +13,19 @@ export class LookAround {
   private last = 0;
   private dragged = { x: 0, y: 0 };
 
-  constructor(surface: HTMLElement) {
+  /** Listens on the window, because the instruments lie over the picture. Menus keep the mouse for themselves. */
+  constructor(surface: Window) {
     let from: { x: number; y: number } | null = null;
+    const inMenu = (e: Event) => Boolean((e.target as Element | null)?.closest?.('.menu, input, select, button'));
     surface.addEventListener('pointerdown', (e) => {
+      if (inMenu(e)) return;
       from = { x: e.clientX, y: e.clientY };
-      surface.setPointerCapture(e.pointerId);
+      // The drag goes on outside the window.
+      (e.target as Element | null)?.setPointerCapture?.(e.pointerId);
+    });
+    // Otherwise a drag selects the text of the instruments.
+    surface.addEventListener('mousedown', (e) => {
+      if (!inMenu(e)) e.preventDefault();
     });
     surface.addEventListener('pointermove', (e) => {
       if (!from) return;

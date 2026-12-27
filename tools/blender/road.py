@@ -108,6 +108,11 @@ def tyre(part, radius, width, rim, style):
             bm.faces.new((a[k], b[k], b[n], a[n]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     c.new_object("tyre", bm, "rubber", part, 28)
+    if style == "rally":
+        for k in range(72):
+            a = TAU * k / 72
+            x = h * (-.78, -.30, .36, .70)[k % 4]
+            box(f"stud{k}", (.007, .006, .007), (x, -(radius + .001) * math.cos(a), (radius + .001) * math.sin(a)), "steel", part, rot=(-a, 0, 0), edge=0)
     # Moulded lettering band and rim protector.
     for start in (0.2, 0.2 + TAU / 2):
         for k in range(9):
@@ -162,11 +167,16 @@ def hub(part, hub_x, lugs=5, zone="rim"):
         lathe_x(f"lug{k}", [(.0085, -.004), (.0085, .010), (.006, .013), (0, .013)], (hub_x, -.050 * math.cos(a), .050 * math.sin(a)), "steel", part, segments=6, smooth=20)
 
 
-def rims(option, end, radius, width, rim):
-    """The three rim options for one axle ('F' or 'R')."""
+def rims(option, end, radius, width, rim, stock="paired"):
+    """The three rim options for one axle ('F' or 'R'). `stock` is the design the car leaves the factory with."""
     part = f"rims_{option}_{end}"
     h = width / 2
-    if option == "stock":  # ten thin spokes in five pairs
+    if option == "stock" and stock == "classic":  # five broad cast spokes behind a bright, stepped lip
+        rim_blank(part, rim, width, lip=.016)
+        lathe_x("dish", [(rim - .004, h * .80), (rim - .010, h * .77), (rim - .016, h * .56), (rim - .030, h * .53), (rim - .033, h * .40)], (0, 0, 0), "steel", part, segments=72)
+        spokes(part, rim - .018, width * .62, 5, h * .40, w0=.070, w1=.052, thick=.032)
+        hub(part, h * .40, zone="steel")
+    elif option == "stock":  # ten thin spokes in five pairs
         rim_blank(part, rim, width)
         spokes(part, rim, width, 5, h * .42, twin=.040, w0=.030, w1=.022)
         hub(part, h * .42)
@@ -219,11 +229,11 @@ def brakes(end, rim, width, disc):
     tube("damper", [(x - .10, -.03, .04), (x - .24, .28, .05)], .022, "caliper", part, sides=10, smooth_curve=False)
 
 
-def wheel_set(spec_front, spec_rear):
+def wheel_set(spec_front, spec_rear, stock="paired"):
     """spec: (tyre radius, tyre width, rim radius, disc radius)."""
     for end, (radius, width, rim, disc) in (("F", spec_front), ("R", spec_rear)):
         for option in ("stock", "mesh", "dish"):
-            rims(option, end, radius, width, rim)
+            rims(option, end, radius, width, rim, stock)
         for option in ("stock", "slick", "rally"):
             tyre(f"tyres_{option}_{end}", radius, width, rim, option)
         brakes(end, rim, width, disc)

@@ -1,7 +1,8 @@
+import { finishLine } from '../../core/finishLine';
 import { Rng } from '../../core/rng';
 import type { Track } from '../../core/track';
 import type { Entrant } from '../../core/ui';
-import { defaultVehicleConfig, type HexColor, type VehicleConfig, type VehicleModelId } from '../../core/vehicleConfig';
+import { defaultVehicleConfig, RALLY_RIVALS, type HexColor, type VehicleConfig, type VehicleModelId } from '../../core/vehicleConfig';
 import { carOf } from '../car/cars';
 import { fit, type Fitted } from '../career/upgrades';
 import type { PilotStyle } from '../pilot';
@@ -12,6 +13,8 @@ import type { Outcome, Rules } from './rules';
 const COUNTDOWN = 3;
 /** Whoever is still driving this long after the winner is not classified, seconds. */
 const TIME_LIMIT = 120;
+/** Metres between two cars that have stopped after the finish. */
+const PARKING = 9;
 
 export interface RaceFormat {
   /** Laps of a circuit, or metres of a sprint. */
@@ -48,13 +51,18 @@ const DRIVERS: readonly Driver[] = [
   { name: 'Pike Moreau', number: '52', color: '#5a3b7a', glow: '#c79bff', talent: -0.06, caution: 1, slips: 0.9 },
 ];
 
-function look({ number, color, glow }: Driver, model: VehicleModelId): VehicleConfig {
+function look({ number, color, glow }: Driver, model: VehicleModelId, place: number): VehicleConfig {
   const config = defaultVehicleConfig(model);
+  config.number = number;
+  if (model === 'hatch') {
+    // Works cars: the lettering and black parts of the player's hatch, in another colour.
+    config.paint.primary.color = RALLY_RIVALS[place % RALLY_RIVALS.length]!;
+    return config;
+  }
   config.paint.primary = { color, finish: 'gloss' };
   config.paint.secondary = { color, finish: 'gloss' };
   config.livery = 'stripes';
   config.glow = glow;
-  config.number = number;
   config.wear = 0.2;
   return config;
 }
@@ -85,6 +93,8 @@ export function race(format: RaceFormat): Rules {
   let green = 0;
 
   const circuit = format.laps !== undefined;
+  /** After a sprint everybody stops one behind the other, before the road ends. A circuit goes on. */
+  const parking = (place: number) => (circuit ? null : { line: distance, stop: Math.min(distance + 400, track.closed ? Infinity : track.length - 20) - place * PARKING });
   const models = format.cars ?? ['h7'];
   const order = () => [...entries].sort((a, b) => (a.finished ?? Infinity) - (b.finished ?? Infinity) || b.s - a.s);
   const table = (): Entrant[] => order().map((e, i) => ({ place: i + 1, name: e.name, car: e.car, rating: null, player: e.player }));
@@ -140,7 +150,7 @@ export function race(format: RaceFormat): Rules {
   };
 
   return {
-    least: (on) => (circuit ? format.laps! * on.length : Math.min(format.metres!, on.length - 150)) / TOP_PACE,
+    least: (on) => (circuit ? format.laps! * on.length : Math.min(format.metres!, finishLine(on))) / TOP_PACE,
     best: { label: 'Best race time', unit: 'seconds', better: 'lower' },
     get finish() {
       // Circuits have a gantry of their own.
@@ -148,7 +158,7 @@ export function race(format: RaceFormat): Rules {
     },
     start(sim, { track: on, seed, level }) {
       track = on;
-      distance = circuit ? format.laps! * track.length : Math.min(format.metres!, track.closed ? Infinity : track.length - 150);
+      distance = circuit ? format.laps! * track.length : Math.min(format.metres!, track.closed ? Infinity : finishLine(track));
       countdown = null;
       green = 0;
       sector = null;
@@ -160,6 +170,7 @@ export function race(format: RaceFormat): Rules {
       const last = track.gridSlot(field.length);
       sim.reset(seed, { ...last, speed: 0, traffic: format.traffic });
       sim.held = true;
+      sim.me.pilot.finish = parking(0);
       entries = [{ name: 'You', car: sim.dynamics.spec.name, player: true, s: last.s, counter: new LapCounter(track), lapStart: 0, bestLap: null, lastLap: null, finished: null }];
       field.forEach((driver, i) => {
         const slot = track.gridSlot(i);
@@ -167,7 +178,9 @@ export function race(format: RaceFormat): Rules {
         const style: PilotStyle = { pace: 95, caution: driver.caution, skill: 0.6 + 0.2 * level + driver.talent + form, slips: driver.slips * (1.5 - level), seed: seed * 31 + i };
         const { model, name: car, spec: stock } = carOf(models[i % models.length]!);
         const { spec } = fit(stock, format.kit ?? {});
-        sim.addRival({ name: driver.name, kind: 'racer', style, spec, config: look(driver, model) }, slot.s, slot.x, 0);
+        const { pilot } = sim.addRival({ name: driver.name, kind: 'racer', style, spec, config: look(driver, model, i) }, slot.s, slot.x, 0).racer;
+        pilot.reaction = rng.range(0.1, 0.6);
+        pilot.finish = parking(i + 1);
         entries.push({ name: driver.name, car, player: false, s: slot.s, counter: new LapCounter(track), lapStart: 0, bestLap: null, lastLap: null, finished: null });
       });
     },

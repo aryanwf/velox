@@ -1,6 +1,6 @@
 """High-roof panel van. Light signature from the art bible: two vertical bars and a strip under the roof."""
 from common import Vehicle, above, back, back_line, both, nose, nose_line, side_line, sides, top_line
-from kit import curve, loft, prism, rect, ribbon, rounded, symmetric
+from kit import curve, prism, rect, ribbon, rounded, symmetric
 
 STATIONS = [-2.7, -2.58, -2.25, -1.9, -1.2, -0.4, 0.4, 0.95, 1.22, 1.55, 1.88, 2.1, 2.38, 2.6, 2.7]
 
@@ -33,9 +33,9 @@ LINES = [
 def build(spec, lod):
     v = Vehicle(spec, lod)
     low, high = v.bounds
-    s = v.shell(*loft(STATIONS, LINES, rear_shape, front_shape,
+    s = v.body(STATIONS, LINES, rear_shape, front_shape,
                       creases={'sill': 0.6, 'floorE': 0.6, 'mid': [(-2.7, 0.55), (1.2, 0.55), (2.1, 0.5)], 'belt': [(1.0, 0.0), (1.9, 0.3), (2.4, 0.5)], 'rail': [(-2.7, 0.35), (0.9, 0.3), (1.6, 0.1)]},
-                      ring_creases={0: 0.62}, level=v.level, bounds=(low, (high[0], high[1], 2.5))))
+                      ring_creases={0: 0.62}, bounds=(low, (high[0], high[1], 2.5)))
     # Pressed panels in the load area, with a swage line below them.
     if v.near:
         for y0, y1 in ((-2.22, -1.30), (-1.20, -0.28)):
