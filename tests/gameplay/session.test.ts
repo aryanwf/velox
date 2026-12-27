@@ -29,6 +29,46 @@ describe('Session', () => {
     expect(view.session).toBeNull();
   }, 60_000);
 
+  it('preselects the easiest level for a new player, and the next one after a win', () => {
+    let kept = '{}';
+    vi.stubGlobal('localStorage', { getItem: () => kept, setItem: (_: string, value: string) => void (kept = value) });
+    const standard = (view: { difficulties?: readonly { id: string; standard?: boolean }[] }) => view.difficulties!.filter((d) => d.standard).map((d) => d.id);
+    const { sim, session, drive } = openSession('boulevard');
+    const race = (difficultyId: string, win: boolean) => {
+      session.actions.enter!({ modeId: 'race', eventId: 'boulevard-sprint', difficultyId } as Parameters<NonNullable<typeof session.actions.enter>>[0]);
+      session.actions.launch!();
+      drive(4);
+      // Straight to the line, alone or behind everybody else.
+      if (!win) sim.field.forEach(({ racer }) => racer.place(4990, 0, 40));
+      drive(win ? 0 : 2);
+      sim.me.place(4999, 3, 40);
+      drive(1);
+      expect(session.view.results?.place?.now === 1).toBe(win);
+    };
+    expect(standard(session.view)).toEqual(['relaxed']);
+    race('relaxed', false);
+    expect(standard(session.view)).toEqual(['relaxed']);
+    race('relaxed', true);
+    expect(session.view.results!.nextDifficulty).toBe('steady');
+    expect(standard(openSession('boulevard').session.view)).toEqual(['steady']);
+    // Winning again below that changes nothing.
+    race('relaxed', true);
+    expect(session.view.results!.nextDifficulty).toBeNull();
+    kept = JSON.stringify({ version: 5, bests: { 'lantern-cup': 230 } });
+    expect(standard(openSession('boulevard').session.view)).toEqual(['steady']);
+  });
+
+  it('pays no new best for a run that the player ended', () => {
+    let kept = JSON.stringify({ version: 5 });
+    vi.stubGlobal('localStorage', { getItem: () => kept, setItem: (_: string, value: string) => void (kept = value) });
+    const { session, drive } = openSession('boulevard');
+    session.actions.enter!({ modeId: 'score', eventId: 'boulevard-weave', difficultyId: null } as Parameters<NonNullable<typeof session.actions.enter>>[0]);
+    drive(30);
+    session.actions.finish();
+    expect(session.view.results!.headline.value).toBeGreaterThan(0);
+    expect(session.view.results!.rewards).toEqual([]);
+  });
+
   it('counts rewinds, allows fewer on harder levels, pays a little less and keeps no best result', () => {
     let kept = '{}';
     vi.stubGlobal('localStorage', { getItem: () => kept, setItem: (_: string, value: string) => void (kept = value) });
@@ -77,4 +117,39 @@ describe('Session', () => {
     expect(late).toBe(helped);
     expect(bare).toBeGreaterThan(helped);
   }, 60_000);
-});
+
+  it('takes over a save from before the balance: cars, kits, credits and open events stay, old times are marked until beaten', () => {
+    const old = {
+      version: 5, model: 'hatch', credits: 123, reputation: 350, parts: ['rims:mesh'],
+      bests: { 'boulevard-sprint': 500, 'copperyard-dash': 260, 'boulevard-weave': 9000 },
+      cars: { h7: { owned: ['engine:sport', 'gearbox:sport', 'tyres:wide'], fitted: { engine: 'sport', gearbox: 'sport', tyres: 'wide' } }, hatch: { owned: ['engine:street'], fitted: { engine: 'street' } } },
+    };
+    let kept = JSON.stringify(old);
+    vi.stubGlobal('localStorage', { getItem: () => kept, setItem: (_: string, value: string) => void (kept = value) });
+    const { sim, session, drive } = openSession('boulevard');
+    const { view, actions } = session;
+    const best = (id: string) => view.events!.find((e) => e.id === id)!.best!.label;
+    expect(view.garage.credits).toBe(123);
+    expect(view.garage.config.model).toBe('hatch');
+    expect(view.garage.cars.filter((c) => c.price === null).map((c) => c.model)).toEqual(['h7', 'hatch']);
+    // Reputation that each event needed before.
+    const needed = { 'boulevard-sprint': 50, 'varnmoor-weave': 100, 'ringway-grand': 150, 'whitepine-rally': 200, 'varnmoor-pursuit': 300, 'varnmoor-sprint': 350, 'lantern-masters': 600, 'ringway-finals': 900 };
+    for (const [id, reputation] of Object.entries(needed)) expect(EVENTS.find((e) => e.id === id)!.reputation, id).toBeLessThanOrEqual(reputation);
+    // What is owned is fitted without paying again.
+    actions.selectCar!('h7');
+    expect(actions.fitUpgrade!('engine', 'stock') && actions.fitUpgrade!('engine', 'sport')).toBe(true);
+    expect(view.garage.credits).toBe(123);
+    // The motorway race let in cars up to 680.
+    expect(EVENTS.find((e) => e.id === 'varnmoor-sprint')!.limit).toBeGreaterThanOrEqual(680);
+
+    expect([best('boulevard-sprint'), best('copperyard-dash'), best('boulevard-weave')]).toEqual(['Best race time, on the old tyres', 'Best race time, on the old tyres', 'Best score']);
+    actions.enter!({ modeId: 'race', eventId: 'boulevard-sprint', difficultyId: 'relaxed' } as Parameters<NonNullable<typeof actions.enter>>[0]);
+    actions.launch!();
+    drive(4);
+    sim.time += 100;
+    sim.me.place(4999, 3, 40);
+    drive(1);
+    expect(view.results!.headline.record).toBe(true);
+    expect([best('boulevard-sprint'), best('copperyard-dash')]).toEqual(['Best race time', 'Best race time, on the old tyres']);
+    expect((JSON.parse(kept) as { older: string[] }).older).not.toContain('boulevard-sprint');
+  }, 60_000);});

@@ -4,6 +4,7 @@ import { EventBus } from '../../src/core/events';
 import { DEFAULT_ASSISTS, type AssistLevels } from '../../src/game/car/aids';
 import { Car, type Surface } from '../../src/game/car/car';
 import { H7 } from '../../src/game/car/cars';
+import { WORKING_HEAT } from '../../src/game/car/tyre';
 import { withDrive, type CarSpec } from '../../src/game/car/spec';
 import { neutral, type Controls } from '../../src/game/controls';
 import { Simulation } from '../../src/game/simulation';
@@ -108,7 +109,7 @@ describe('Car on dry asphalt', () => {
     drive(20, { throttle: 0.3 });
     expect(car.tyres[0]!.temperature).toBeLessThan(hot);
     car.tyres[0]!.temperature = 160;
-    expect(car.tyres[0]!.condition).toBeLessThan(0.93);
+    expect(car.tyres[0]!.condition(WORKING_HEAT.street)).toBeLessThan(0.93);
   });
 
   it('holds still after braking, and backs up only when the brake is pressed again', () => {

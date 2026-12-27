@@ -202,6 +202,8 @@ export interface ResultsView {
   readonly figures: readonly Figure[];
   /** Credits earned, by reason. Empty until there is an economy. */
   readonly rewards: readonly Figure[];
+  /** After a win: the difficulty to try next. It is preselected from now on. */
+  readonly nextDifficulty?: string | null;
 }
 
 /** 0..1 for the bar, `text` for the reading beside it. */
