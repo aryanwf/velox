@@ -7,7 +7,7 @@ const STORE = 'nsr-preferences';
 
 /** Held or pressed while driving. Steering on a gamepad is always the left stick or the d-pad. */
 export const KEY_ACTIONS = [
-  'throttle', 'brake', 'left', 'right', 'handbrake', 'shiftUp', 'shiftDown', 'clutch', 'camera', 'lookBack', 'rewind', 'recover', 'pause', 'boost',
+  'throttle', 'brake', 'left', 'right', 'handbrake', 'shiftUp', 'shiftDown', 'clutch', 'camera', 'lookBack', 'rewind', 'recover', 'pause', 'boost', 'frameRate',
 ] as const;
 export type KeyAction = (typeof KEY_ACTIONS)[number];
 export const PAD_ACTIONS = [
@@ -35,6 +35,7 @@ export const defaultKeys = (): KeyBindings => ({
   recover: ['KeyR'],
   pause: ['Escape', 'KeyP'],
   boost: ['ShiftLeft', 'ShiftRight'],
+  frameRate: ['KeyI'],
 });
 
 export const defaultPad = (): PadBindings => ({

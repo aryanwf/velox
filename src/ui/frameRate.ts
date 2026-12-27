@@ -1,7 +1,18 @@
-import type { Preferences, FrameRateShown } from '../core/preferences';
+import { FRAME_RATES, savePreferences, type FrameRateShown, type Preferences } from '../core/preferences';
 import { Flag, h } from './dom';
 import { FrameMeter } from './frameMeter';
 import './frameRate.css';
+
+/** Sent on the document when the key has changed the setting. */
+export const FRAME_RATE_CHANGED = 'frame-rate-changed';
+
+type KeyPress = Pick<KeyboardEvent, 'code' | 'repeat' | 'ctrlKey' | 'metaKey' | 'altKey'>;
+
+/** What a key press changes the setting to, or null when it is not meant for it. */
+export function frameRateAfter(shown: FrameRateShown, press: KeyPress, keys: readonly string[]): FrameRateShown | null {
+  if (press.repeat || press.ctrlKey || press.metaKey || press.altKey || !keys.includes(press.code)) return null;
+  return FRAME_RATES[(FRAME_RATES.indexOf(shown) + 1) % FRAME_RATES.length]!;
+}
 
 export interface FrameRateIndicator {
   /** After each picture of the running game, with the time it was asked for. */
@@ -47,6 +58,14 @@ export function createFrameRate(
   let mode: FrameRateShown = 'off';
   let known = false;
   document.addEventListener('visibilitychange', () => meter.skip());
+  // Not in the capture phase: a key that is being bound in the settings never gets here.
+  window.addEventListener('keydown', (e) => {
+    const next = frameRateAfter(preferences.frameRate, e, preferences.keys.frameRate);
+    if (next === null || away() || (e.target as Element | null)?.closest?.('input, select, textarea')) return;
+    preferences.frameRate = next;
+    savePreferences(preferences);
+    document.dispatchEvent(new Event(FRAME_RATE_CHANGED));
+  });
 
   return {
     drawn(now) {

@@ -7,11 +7,12 @@ import { h } from './dom';
 import { keyLabel, padLabel, VIEW_NAMES } from './labels';
 import { savePage } from './saves';
 import { heading, item, type MenuHost, type Press, type Screen } from './screens';
+import { FRAME_RATE_CHANGED } from './frameRate';
 
 const ACTION_NAMES: Readonly<Record<KeyAction, string>> = {
   throttle: 'Accelerate', brake: 'Brake and reverse', left: 'Steer left', right: 'Steer right', handbrake: 'Handbrake',
   shiftUp: 'Shift up', shiftDown: 'Shift down', clutch: 'Clutch', camera: 'Change camera', lookBack: 'Look back', rewind: 'Rewind',
-  recover: 'Reset the car', pause: 'Pause', boost: 'Boost',
+  recover: 'Reset the car', pause: 'Pause', boost: 'Boost', frameRate: 'Show frame rate',
 };
 const VOLUME_NAMES = { master: 'Everything', engine: 'Engine', effects: 'Tyres and crashes', ambience: 'Rain and city', music: 'Music' } as const;
 
@@ -54,9 +55,12 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
     shipped.lensDrops && toggle('Raindrops on the lens', () => p.lensDrops, save((v) => (p.lensDrops = v))),
     shipped.dynamicResolution
       && toggle('Adjust resolution', () => p.dynamicResolution, save((v) => (p.dynamicResolution = v)), 'Lowers it while the game runs slowly, and tries the full picture again later.'),
+    choice('Frame rate', [['off', 'Off'], ['short', 'Short'], ['long', 'Long']], () => p.frameRate, save((v) => (p.frameRate = v)), 'Long adds the resolution and the graphics chip.', undefined,
+      () => (p.keys.frameRate[0] ? `${keyLabel(p.keys.frameRate[0])} changes it at any time` : 'Has no key yet: choose one under Controls')),
     host.has('chip') && item('How to fix slow graphics', () => host.show('chip')),
   ));
-  document.addEventListener('fullscreenchange', () => controls.forEach((c) => c.refresh()));
+  // Both can change while this screen is open.
+  for (const changed of ['fullscreenchange', FRAME_RATE_CHANGED]) document.addEventListener(changed, () => controls.forEach((c) => c.refresh()));
 
   tabs.add('View', page(
     shipped.cameraViews && choice('Camera', CAMERA_VIEWS.map((v) => [v, VIEW_NAMES[v]] as const), () => p.cameraView, save((v) => (p.cameraView = v)), '', undefined,
@@ -127,7 +131,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
             bindButton(p.pad, action as PadAction, press.button);
             return true;
           })
-        : h('span', { class: 'key fixed' }, action === 'left' ? 'Left stick ←' : 'Left stick →');
+        : h('span', { class: 'key fixed' }, action === 'left' ? 'Left stick ←' : action === 'right' ? 'Left stick →' : '–');
       return h('div', { class: 'binding' }, h('span', { class: 'name' }, name), key(0), key(1), button);
     });
     bindings.replaceChildren(
