@@ -20,7 +20,7 @@ type Rgb = readonly [number, number, number];
 
 /** The city with a sun. Colours are linear light. */
 interface Daylight {
-  /** Where the sun stands on the map: heading and height in degrees. */
+  /** Where the sun stands on the map: heading and height in degrees. Near the line of the street, or no light would reach it. */
   readonly at: readonly [heading: number, height: number];
   readonly sun: Rgb;
   readonly power: number;
@@ -36,15 +36,15 @@ interface Daylight {
 
 const DAYLIGHT: Readonly<Record<Exclude<TimeOfDay, 'night'>, Daylight>> = {
   dawn: {
-    at: [28, 9], sun: [1, 0.7, 0.46], power: 3.4, ambient: 0.95, fog: [0.42, 0.4, 0.45], density: 0.0032,
+    at: [4, 12], sun: [1, 0.7, 0.46], power: 7, ambient: 2.6, fog: [0.42, 0.4, 0.45], density: 0.0032,
     top: 0x3d5878, horizon: 0xc9a994, exposure: 0.75, night: 0.35, grade: 'goldenHour',
   },
   day: {
-    at: [38, 44], sun: [1, 0.95, 0.86], power: 3.6, ambient: 1.5, fog: [0.5, 0.6, 0.72], density: 0.0016,
+    at: [12, 48], sun: [1, 0.95, 0.86], power: 9, ambient: 6, fog: [0.5, 0.6, 0.72], density: 0.0016,
     top: 0x3f74b4, horizon: 0xb4c8da, exposure: 0.72, night: 0, grade: 'day',
   },
   dusk: {
-    at: [-24, 6], sun: [1, 0.5, 0.26], power: 2.6, ambient: 0.55, fog: [0.22, 0.17, 0.19], density: 0.0036,
+    at: [-3, 8], sun: [1, 0.5, 0.26], power: 4.5, ambient: 1.2, fog: [0.22, 0.17, 0.19], density: 0.0036,
     top: 0x1f3152, horizon: 0xb0694f, exposure: 0.8, night: 0.8, grade: 'dusk',
   },
 };
@@ -111,7 +111,7 @@ export class CityConditions {
       // Dry streets mirror nothing, which saves drawing the city twice.
       mirrorY: wetness > 0 ? 0 : null,
       precipitation: { kind: rain > 0 ? 'rain' : 'none', amount: rain },
-      haze: { haze: d.density * (1 + 1.2 * grey), mist: 0.003 * rain, scatter: 0.0016 },
+      haze: { haze: d.density * (1 + 1.2 * grey), mist: 0.003 * rain, scatter: 0.0016 * night },
       shadows: { reach: [50, 190], mapSize: 2048, softness: 0.14 },
     });
     environment.sun.color.setRGB(...d.sun);
