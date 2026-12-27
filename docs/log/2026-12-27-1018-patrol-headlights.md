@@ -12,7 +12,7 @@
 
 **Seen.** One pursuit at night with one patrol car, about 14 m behind the player: lamps, their reflection on the wet road, and the front of the car.
 
-![Patrol car with headlights](images/2026-12-27-patrol-headlights.webp)
+The picture was removed: it showed lettering that has been replaced since.
 
 **Not seen.** The light pool by itself: street lamps and the player's own beams light the same stretch. A new test shows that a patrol car 20 m behind gets a pool from its own nose, and that seven of them never take more than the five places.
 

@@ -1,4 +1,4 @@
-"""Patrol saloon of the invented City Warden service: wide fastback with a push bar and a roof light bar.
+"""Patrol saloon of no particular force: wide fastback with a push bar and a roof light bar.
 Light signature: two thin stacked lines on each side, closed by an upright blade at the corner."""
 import math
 
@@ -77,7 +77,7 @@ def build(spec, lod):
                       creases={'shoulder': 0.8, 'belt': [(-2.52, 0.6), (-1.4, 0.4), (0.8, 0.3), (1.2, 0.6)], 'sill': 0.55, 'floorE': 0.6,
                                'low': [(-1.4, 0.2), (-1.0, 0.65), (1.0, 0.65), (1.4, 0.2)], 'rail': [(-2.52, 0.2), (-1.0, 0.3), (0.2, 0.3), (0.9, 0.1)]},
                       ring_creases={2: 0.3, 11: 0.2}, bounds=((-1.0, -2.55, 0.30), (1.0, 2.42, 1.55)))
-    # ----- livery: white doors and roof on dark paint, with a chequered band along the flank -----
+    # ----- livery: white doors and roof on dark paint, with a plain stripe along the flank -----
     s.carve(sides(rounded([(0.91, 0.46), (0.95, 0.80), (0.90, 1.00), (-1.26, 1.075), (-1.33, 0.96), (-1.10, 0.70), (-1.03, 0.46)], 0.05), 0.6), 0.0015, 'police_white', 'police_white')
     s.carve([above(rounded(symmetric([(0.60, -1.00), (0.60, 0.12)]), 0.08), 1.3)], 0.0015, 'police_white', 'police_white')
     # ----- glass house -----
@@ -102,13 +102,7 @@ def build(spec, lod):
         s.carve([top_line(rounded([(-0.68, 2.05), (-0.77, 1.13), (0.77, 1.13), (0.68, 2.05)], [0, 0.06, 0.06, 0]), z=0.7)], 0.018)
         s.carve([nose_line([(-1.2, 0.77), (1.2, 0.77)], depth=2.0)], 0.018)
         s.carve([ribbon('x', rect(-1.80, 0.985, -1.64, 1.045, 0.025), 0.006, 0.5, 9, True)], 0.012)
-        for k in range(9):
-            y = 0.80 - k * 0.20
-            for row in (0, 1):
-                a = y - (0.10 if row else 0.0)
-                s.slab(sides(rect(a - 0.10, 0.60 + row * 0.055, a, 0.655 + row * 0.055), 0.6), -0.0025, 0.01, 'police_blue')
-    else:
-        s.slab(sides(rect(-1.00, 0.62, 0.80, 0.69), 0.6), -0.0025, 0.01, 'police_blue')
+    s.slab(sides(rect(-1.00, 0.61, 0.80, 0.68), 0.6), -0.0025, 0.01, 'police_stripe')
     s.slab(sides(rounded([(-1.07, 0.33), (1.12, 0.33), (1.10, 0.40), (-1.06, 0.41)], 0.02), 0.4), -0.02, 0.02, 'plastic')
     v.handle(s, -0.14, 0.90, 0.2, 'plastic')
     v.handle(s, -1.08, 0.92, 0.2, 'plastic')
@@ -132,10 +126,10 @@ def build(spec, lod):
         for x in (-0.45, -0.15, 0.15, 0.45):
             s.slab([back(rect(x - 0.008, 0.32, x + 0.008, 0.50), -2.0)], -0.004, 0.08, 'gloss')
         co, _ = s.hit('y', 0, 0.955, -1)
-        v.d.text('CITY WARDEN', 0.085, (0, co.y - 0.010, 0.945), 'decal')
+        v.d.text('PATROL', 0.085, (0, co.y - 0.010, 0.945), 'decal')
         for sign in (1, -1):
             turn = (math.pi / 2, 0, sign * math.pi / 2)
-            for text, y, z, size in (('WARDEN', 0.28, 0.80, 0.17), ('17', -0.72, 0.80, 0.20)):
+            for text, y, z, size in (('PATROL', 0.28, 0.80, 0.17), ('17', -0.72, 0.80, 0.20)):
                 co, _ = s.hit('x', y, z, sign)
                 v.d.text(text, size, (co.x + sign * 0.007, y, z), 'ink', turn, 0.02)
         v.d.text('17', 0.50, (0, -0.72, s.hit('z', 0, -0.72)[0].z + 0.012), 'ink', (0, 0, 0), 0.02)

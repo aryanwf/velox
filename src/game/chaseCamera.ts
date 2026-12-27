@@ -1,4 +1,5 @@
 import type { CameraView } from '../core/preferences';
+import type { Track } from '../core/track';
 import type { VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
 import { lerpState, type FrameInfo, type GameContext, type Vec3 } from '../core/types';
@@ -62,6 +63,9 @@ export interface Looking {
   readonly lift: number;
   readonly back: boolean;
 }
+
+/** Metres between a car at `x` and the farthest place for a camera on one side of it, before the houses. */
+export const sideRoom = (track: Track, x: number, s: number, side: -1 | 1): number => side * (track.edge(s, side) - x) + track.runoff + OVER_BARRIER;
 
 /** Smallest distance to the tail at which the whole rear of the car and some road below it are in the frame. */
 export function closestGap(fov: number, height: number): number {
@@ -129,8 +133,7 @@ function chase(ctx: GameContext, frame: FrameInfo, motion: CameraMotion, comfort
   let arm = PLAYER_SPECS[looking.model].length / 2 + gap;
   // Between the houses there is less room beside the car than behind it.
   const side = Math.sin(yaw) < 0 ? -1 : 1;
-  const at = s - Math.cos(yaw) * arm;
-  const room = side * (ctx.track.edge(at, side) - midX) + ctx.track.runoff + OVER_BARRIER;
+  const room = sideRoom(ctx.track, midX, s - Math.cos(yaw) * arm, side);
   const across = Math.abs(Math.sin(yaw)) * arm;
   if (across > room) arm = Math.max(Math.min(CLOSEST, arm), (arm * room) / across);
   // On a slope the camera climbs and tilts with the road.
