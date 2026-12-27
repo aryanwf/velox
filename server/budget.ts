@@ -52,8 +52,9 @@ function call(ledger: Ledger, now: number): void {
 /** Whether the room `code` may be made. */
 export function grant(ledger: Ledger, limits: Limits, code: string, now: number): boolean {
   call(ledger, now);
-  if (code in ledger.open) return true;
-  if (ledger.units >= limits.newRoomUnits || ledger.rooms >= limits.roomsADay || Object.keys(ledger.open).length >= limits.openRooms) {
+  // A code that is still listed (its room never said it closed) holds a place already, but is held to the rest.
+  const others = Object.keys(ledger.open).filter((open) => open !== code).length;
+  if (ledger.units >= limits.newRoomUnits || ledger.rooms >= limits.roomsADay || others >= limits.openRooms) {
     // A room that was refused never reports its connection.
     ledger.units += 2;
     return false;

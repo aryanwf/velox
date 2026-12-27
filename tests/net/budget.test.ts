@@ -59,14 +59,22 @@ describe('The daily budget', () => {
     expect(Object.keys(ledger.open)).toEqual(['DDDDDD', 'EEEEEE']);
   });
 
-  it('opens only so many rooms a day, and counts a room that asks twice once', () => {
+  it('opens only so many rooms a day', () => {
     const ledger = newLedger();
     const few = limits({ roomsADay: 2 });
-    expect(grant(ledger, few, 'AAAAAA', NOON)).toBe(true);
-    expect(grant(ledger, few, 'AAAAAA', NOON)).toBe(true);
-    report(ledger, few, 'AAAAAA', nothing, true, NOON);
-    expect(grant(ledger, few, 'BBBBBB', NOON)).toBe(true);
-    report(ledger, few, 'BBBBBB', nothing, true, NOON);
+    for (const code of ['AAAAAA', 'BBBBBB']) {
+      expect(grant(ledger, few, code, NOON)).toBe(true);
+      report(ledger, few, code, nothing, true, NOON);
+    }
     expect(grant(ledger, few, 'CCCCCC', NOON)).toBe(false);
+  });
+
+  it('holds a code that is still listed to the limits and the day’s count, though it has its place', () => {
+    const ledger = newLedger();
+    expect(grant(ledger, limits({ openRooms: 1 }), 'AAAAAA', NOON)).toBe(true);
+    expect(grant(ledger, limits({ openRooms: 1 }), 'AAAAAA', NOON)).toBe(true);
+    expect(ledger.rooms).toBe(2);
+    expect(grant(ledger, limits({ roomsADay: 2 }), 'AAAAAA', NOON)).toBe(false);
+    expect(grant(ledger, limits({ newRoomUnits: ledger.units }), 'AAAAAA', NOON)).toBe(false);
   });
 });
