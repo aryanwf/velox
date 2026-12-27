@@ -98,7 +98,7 @@ def build_body():
         solid[name + "_R"] = panel(name + "_R", right, "primary", thick=.022, dents=.0008, seed=2)
     for side in (-1, 1):
         for y, z, r in ARCHES:
-            road.arch_liner(f"liner{side}{z}", side, y, z, r - .003, .50, .95)
+            road.arch_liner(f"liner{side}{z}", side, y, z, r - .003, .50, .895 if z < 0 else .95)
     return solid
 
 
@@ -173,8 +173,8 @@ def build_cabin():
     for side in (-1, 1):
         for k in range(6):
             z = 1.00 + k * .115
-            w = .285 - .022 * k
-            box(f"slat{side}{k}", (w, .007, .060), (side * (.055 + w / 2), roof_y(z) + .016, z), "trim", rot=(-slope - .10, 0, side * .08), edge=.003, segments=1)
+            w = .300 - .180 * (z - .80)
+            box(f"slat{side}{k}", (w, .007, .060), (side * (.055 + w / 2), roof_y(z) + .008, z), "trim", rot=(-slope - .10, 0, side * .03), edge=.003, segments=1)
         # Intake on the shoulder of the roof, feeding the engine.
         rows = [[(side * (.375 + dx * s_), 1.052 + dy * s_ - .10 * (z - .56), z) for dx, dy in ((-.080, -.030), (-.060, .026), (0, .040), (.070, .012), (.095, -.040))] for z, s_ in ((.56, 1), (.62, 1.04), (.86, .85), (1.16, .30))]
         panels, _ = cage(rows, lambda i, j: "scoop", crease_rows={0: 1}, level=2, mirror=False)
@@ -215,15 +215,20 @@ def face(end, rows, shares, wide, keep):
 
 def build_front(part):
     rows = ((.500, 0), (.490, .012), (.452, .030), (.412, .052), (.392, .070), (.235, .096), (.212, .094), (.150, .080), (.105, .020))
-    grid = face(-1, rows, (0, .26, .46, .74, .94, 1), .820, .392)
+    grid = face(-1, rows, (0, .26, .46, .65, .95, 1), .820, .392)
 
     def ids(i, j):
         if i in (1, 2) and j == 3:
-            return None  # lamps
+            return "lens"
         if i == 4 and 1 <= j <= 3:
             return None  # intakes
         return "lip" if i >= 6 else "shell"
     panels, _ = cage(grid, ids, crease_rows={1: .5, 3: .5, 4: .85, 5: .85, 6: .8}, crease_cols={1: .8, 2: .3, 3: .7, 4: .7}, level=2)
+    # A clear lens, flush with the metal around it.
+    lens = panels["lens"]
+    c.flip_to(lens, (0, 0, -1))
+    bmesh.ops.inset_region(lens, faces=lens.faces[:], thickness=.0015, use_boundary=True)
+    c.new_object("lens", lens, CHROME, part="glass")
     for key, zone in (("shell", "primary"), ("lip", "trim")):
         c.flip_to(panels[key], (0, 0, -1))
         panel("nose" + key, panels[key], zone, part, gap=.0006, thick=.045, edge=.003)
@@ -233,8 +238,8 @@ def build_front(part):
         def at(x, t):
             low, high = (.392 + (y - .392) * (SHELL.end_height(-1, x) - .392) / .108 for y in (.412, .490))
             return low + (high - low) * t, nose(x)
-        spots = [.600 + k * .034 for k in range(6)]
-        strip(f"lampbed{side}", [(side * x, at(x, .5)[0], at(x, .5)[1] + .024) for x in spots], (0, 1, 0), .085, "rubber", depth=.010, depth_dir=(0, 0, 1))
+        spots = [.545 + k * .044 for k in range(6)]
+        strip(f"lampbed{side}", [(side * x, at(x, .5)[0], at(x, .5)[1] + .022) for x in spots], (0, 1, 0), .085, CHROME, depth=.010, depth_dir=(0, 0, 1))
         # Four stacked slits, each a little shorter than the one above.
         for k in range(3):
             strip(f"slit{side}{k}", [(side * x, at(x, .80 - k * .27)[0], at(x, .5)[1] + .000 + k * .003) for x in spots[k // 2:6 - k]], (0, 1, 0), .0075, "head", depth=.018, depth_dir=(0, 0, 1))
@@ -270,7 +275,7 @@ def build_tail(part):
 
     def spot(x, y):
         return .640 + (y - .640) * (SHELL.end_height(1, x) - .640) / .195, SHELL.end_z(1, x)
-    wide = [k * .84 / 12 for k in range(-12, 13)]
+    wide = [k * .80 / 12 for k in range(-12, 13)]
     strip("lightbed", [(x, spot(x, .720)[0], spot(x, .720)[1] - .012) for x in wide], (0, 1, 0), .095, "rubber", depth=.010, depth_dir=(0, 0, 1))
     strip("grillebed", [(x, .455, SHELL.end_z(1, x) - .050) for x in wide], (0, 1, 0), .20, "rubber", part, depth=.010, depth_dir=(0, 0, 1))
     for k in range(9):
@@ -319,6 +324,29 @@ def build_wing(part):
 
 # ---------- hood, sides, underbody ----------
 
+def drape(name, target, side, across, along, lift, zone, part, lean=0.0, rise=0.0):
+    """A thin patch laid on a panel, seen from above. `rise` lifts its rear edge, `lean` moves it outwards towards the rear."""
+    bm = bmesh.new()
+    nx, nz = 8, 4
+    grid = []
+    for i in range(nx + 1):
+        line = []
+        for k in range(nz + 1):
+            z = along[0] + (along[1] - along[0]) * k / nz
+            x = across[0] + (across[1] - across[0]) * i / nx + lean * (z - along[0])
+            hit = c.surface_hit(target, side * x, z)
+            line.append(bm.verts.new(hit[0] + hit[1] * (lift + rise * k / nz)) if hit else None)
+        grid.append(line)
+    for i in range(nx):
+        for k in range(nz):
+            quad = (grid[i][k], grid[i + 1][k], grid[i + 1][k + 1], grid[i][k + 1])
+            if None not in quad:
+                bm.faces.new(quad)
+    c.flip_to(bm, (0, 1, 0))
+    c.thicken(bm, .003)
+    return c.new_object(name, bm, zone, part, 40)
+
+
 def build_details(solid):
     hood = solid["hood"]
 
@@ -330,20 +358,17 @@ def build_details(solid):
         hit = c.surface_hit(solid[name + ("_L" if side < 0 else "_R")], 0, z, down=(-side, 0, 0), start=(side * 1.5, y, 0))
         return abs(hit[0].x) if hit else SHELL.side_x(y, z)
     for side in (-1, 1):
-        # Large outlet in the hood behind the radiator.
-        for k in range(4):
-            z = -1.60 + k * .085
-            x = side * (.30 + k * .012)
-            box(f"outlet{side}{k}", (.300, .006, .066), (x, on_hood(x, z) + .003, z), "trim", "hood_stock", rot=(-.10, side * .16, side * .04), edge=.002, segments=1)
-        box(f"outletbed{side}", (.330, .003, .36), (side * .318, on_hood(side * .318, -1.47) + .0005, -1.470), "rubber", "hood_stock", rot=(-.16, side * .16, side * .04), edge=0)
-        # Louvres on top of the front wing let the air out of the arch.
+        # Large outlet in the hood behind the radiator, and slots on top of the front wing. All lie on the real surface.
+        drape(f"outletbed{side}", hood, side, (.170, .470), (-1.65, -1.27), .0010, "rubber", "hood_stock", lean=.05)
         for k in range(5):
-            z = -1.54 + k * .050
-            hit = c.surface_hit(solid["fender_L" if side < 0 else "fender_R"], side * .800, z)
-            if hit:
-                box(f"wingslot{side}{k}", (.110, .005, .022), (side * .800, hit[0].z + .0005, z), "rubber", rot=(-.12 + k * .05, 0, side * .10), edge=0)
+            z = -1.625 + k * .076
+            drape(f"outlet{side}{k}", hood, side, (.180, .460), (z, z + .050), .0065, "trim", "hood_stock", lean=.05, rise=.010)
+        fender = solid["fender_L" if side < 0 else "fender_R"]
+        for k in range(5):
+            z = -1.55 + k * .052
+            drape(f"wingslot{side}{k}", fender, side, (.755, .860), (z, z + .022), .0010, "rubber", "body")
         # Mirror on a long blade.
-        at = (side * .935, .885, -.480)
+        at = (side * .930, .862, -.480)
         rows = [[(at[0] + side * dx * s_, at[1] + dy * s_, at[2] + dz) for dx, dy in ((-.085, .004), (-.068, .034), (0, .042), (.072, .030), (.088, 0), (.068, -.028), (0, -.034), (-.068, -.026), (-.085, .004))] for dz, s_ in ((-.120, .20), (-.090, .64), (-.025, 1), (.035, 1.02), (.045, .95))]
         panels, _ = cage(rows, lambda i, j: "cap", level=2, crease_rows={3: .5, 4: 1}, mirror=False)
         bm = panels["cap"]
@@ -352,7 +377,7 @@ def build_details(solid):
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         c.new_object(f"mirror{side}", bm, "trim")
         box(f"mirrorface{side}", (.140, .058, .004), (at[0], at[1] + .003, at[2] + .047), CHROME, rot=(0, side * -.10, 0), edge=.001, segments=1)
-        strip(f"mirrorarm{side}", [(side * .720, .745, -.440), (side * .790, .800, -.448), (side * .880, .866, -.470)], (0, 0, 1), .045, "trim", depth=.010, depth_dir=(0, 1, 0))
+        strip(f"mirrorarm{side}", [(side * .720, .745, -.440), (side * .790, .800, -.448), (side * .880, .846, -.470)], (0, 0, 1), .045, "trim", depth=.010, depth_dir=(0, 1, 0))
         # Side intake: a dark duct with a blade standing in front of it.
         box(f"duct{side}", (.03, .42, .56), (side * .735, .410, .50), "rubber", rot=(0, side * .16, 0), edge=0)
         box(f"radiator{side}", (.012, .30, .36), (side * .775, .410, .52), "metal", rot=(0, side * .22, 0), edge=0)
@@ -369,7 +394,7 @@ def build_details(solid):
         for k in range(3):
             y = .340 + k * .085
             x = on_side("fender", side, y, -.965)
-            box(f"gill{side}{k}", (.014, .050, .120), (side * (x + .0005), y, -.970 + k * .014), "rubber", rot=(0, side * .22, side * .10), edge=.006)
+            box(f"gill{side}{k}", (.014, .050, .120), (side * (x - .0045), y, -.970 + k * .014), "rubber", rot=(0, side * .22, side * .10), edge=.006)
         # Side blade.
         rows = [[(side * (SHELL.side_x(.20, z) + a), y, z) for a, y in ((-.040, .150), (.004, .138), (.052, .112), (.048, .098), (-.10, .088))] for z in (-1.02, -.5, 0, .5, .88)]
         panels, _ = cage(rows, lambda i, j: "sill", crease_cols={1: .6, 2: .8, 3: .85}, level=2, mirror=False)
