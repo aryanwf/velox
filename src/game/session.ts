@@ -39,10 +39,6 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
     return value === undefined ? null : { label: best.label, value, unit: best.unit };
   };
   const modes = MODES.map(({ id, name, summary, rules }) => ({ id: id as string, name: name as string, summary: summary as string, best: bestOf(id, rules()) }));
-  const events = EVENTS.map((event): Mutable<EventInfo> => ({
-    id: event.id, name: event.name, summary: event.summary, modeId: event.modeId, trackId: event.trackId, laps: event.laps, opponents: event.opponents,
-    ratingLimit: event.limit ?? null, reward: event.reward, locked: lockOf(event, save), best: bestOf(event.id, event.rules(ghosts)),
-  }));
   const ghosts: GhostStore = {
     load: (id) => validGhost(save.ghosts[id], track),
     store(id, ghost) {
@@ -50,6 +46,10 @@ export function createSession(ctx: GameContext, sim: Simulation): Session {
       storeSave(save);
     },
   };
+  const events = EVENTS.map((event): Mutable<EventInfo> => ({
+    id: event.id, name: event.name, summary: event.summary, modeId: event.modeId, trackId: event.trackId, laps: event.laps, opponents: event.opponents,
+    ratingLimit: event.limit ?? null, reward: event.reward, locked: lockOf(event, save), best: bestOf(event.id, event.rules(ghosts)),
+  }));
   const garage = createGarage(save, (car) => sim.fit(car));
   sim.fit(garage.current());
   const view = {
