@@ -6,7 +6,7 @@ import { request } from 'node:http';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { loadTrack } from '../../src/core/tracks';
-import { PROTOCOL_VERSION } from '../../src/net/protocol';
+import { PROTOCOL_VERSION, roomCode } from '../../src/net/protocol';
 import { LENGTH, SETTINGS, SITE, Table, car, line, sleep, until, withOrigin, type Player } from './players';
 import { remove, start, temporary, type Running } from './wrangler';
 
@@ -18,6 +18,7 @@ interface Counts {
   alarmsSet: number;
   deletes: number;
   alarmReads: number;
+  ledgerPuts: number;
   grants: number;
   reports: number;
   units: number;
@@ -25,7 +26,7 @@ interface Counts {
 }
 
 const counts = async () => (await (await fetch(`http://127.0.0.1:${PORT}/test/counts`)).json()) as Counts;
-/** Rows a room wrote: the ledger's are one per grant and report. */
+/** Rows a room wrote; the ledger's are in ledgerPuts. */
 const written = (c: Counts) => c.puts + c.alarmsSet + c.deletes;
 
 /** One server with a ledger of its own for the tests around it. */
@@ -271,6 +272,17 @@ describe('Rooms', () => {
     expect(host!.session.error).toBeNull();
   });
 
+  it('ask no ledger for a room that is asked for too late', async () => {
+    const before = await counts();
+    const late = await raw('CDEFGH');
+    await sleep(10_500);
+    late.socket.send(JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'late', car: car(), settings: SETTINGS }));
+    await late.closed;
+    expect(late.error()).toBe('idle');
+    const after = await counts();
+    expect([after.grants, after.ledgerPuts, written(after)]).toEqual([before.grants, before.ledgerPuts, written(before)]);
+  });
+
   it('refuse new rooms while the ledger cannot be asked', async () => {
     await fetch(`http://127.0.0.1:${PORT}/test/ledger?broken`);
     try {
@@ -360,6 +372,26 @@ describe('Rooms with short timeouts and room for two', () => {
     const late = table.join(code, 'late');
     await until('nothing there', () => late.link.problem !== null);
     expect(late.link.problem).toBe('no-room');
+  });
+});
+
+describe('Rooms past the day’s count', () => {
+  server({ ROOMS_A_DAY: 1 });
+
+  it('write no row for any room that is refused', async () => {
+    const host = table.create();
+    await until('the room is made', () => host.session.room !== null);
+    const before = await counts();
+    expect(before.ledgerPuts).toBe(1);
+    for (let i = 0; i < 50; i++) {
+      const stranger = await raw(roomCode(() => crypto.getRandomValues(new Uint32Array(1))[0]!));
+      stranger.socket.send(JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'x', car: car(), settings: SETTINGS }));
+      await stranger.closed;
+      expect(stranger.error()).toBe('limit');
+    }
+    const after = await counts();
+    expect(after.grants - before.grants).toBe(50);
+    expect([after.ledgerPuts, written(after)]).toEqual([before.ledgerPuts, written(before)]);
   });
 });
 
