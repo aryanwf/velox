@@ -135,6 +135,29 @@ function state(): DebugState {
   };
 }
 
+/**
+ * Draws behind the loading screen until frames come regularly. The browser and the driver go on preparing shaders and
+ * textures for a while after the first frame, and stop the picture for up to half a second when they do.
+ */
+async function settle(): Promise<void> {
+  const begin = performance.now();
+  let last = begin;
+  for (let steady = 0; steady < SETTLED && last - begin < SETTLE_LIMIT; ) {
+    drawFrame();
+    // A page in the background gets no animation frames, but should go on loading.
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve());
+      setTimeout(resolve, 1000);
+    });
+    const now = performance.now();
+    steady = now - last < 50 ? steady + 1 : 0;
+    last = now;
+  }
+}
+/** Frames in a row without a pause, and the longest wait for them in ms. */
+const SETTLED = 60;
+const SETTLE_LIMIT = 5000;
+
 function resize(): void {
   render.resize(window.innerWidth, window.innerHeight);
   dirty = true;
@@ -192,14 +215,7 @@ window.__game = {
 resize();
 await loading.step('Compiling shaders', 0.76);
 if (params.t !== null) stepTo(params.t);
-else {
-  // The driver goes on building shaders and textures after the first frame returns. Let it finish behind the loading screen.
-  for (let i = 1; i <= 3; i++) {
-    drawFrame();
-    finishFrame();
-    await loading.step('Compiling shaders', 0.76 + 0.07 * i);
-  }
-}
+else await settle();
 await loading.step('Ready', 1);
 lastReal = performance.now();
 ready = true;
