@@ -42,6 +42,20 @@ describe('the text a player copies', () => {
     expect(text).toContain('Motorway (day): not measured\n  note: the race varnmoor-sprint could not be started');
   });
 
+  it('says when the frames go in step with the screen, or few of them gave a card time', () => {
+    const half: Measured = { ...measured, frame: { median: 33.3, p95: 34 }, card: { ...measured.card!, frames: 500 } };
+    const tied = reportText(machine, readOptions('?benchmark'), [scene('city', { measured: half })]);
+    expect(tied).toContain('note: card time from only 500 of 1200 frames; frames are tied to the refreshes of the 60 Hz screen, one every 2: compare processor and card time');
+    const enough = reportText(machine, readOptions('?benchmark'), [scene('city', { measured: { ...half, card: { ...half.card!, frames: 600 } } })]);
+    expect(enough).not.toContain('card time from only');
+    expect(reportText({ ...machine, refresh: null }, readOptions('?benchmark'), [scene('city')])).not.toContain('note:');
+  });
+
+  it('says that a run was started over', () => {
+    expect(text).not.toContain('started over');
+    expect(reportText(machine, readOptions('?benchmark'), [scene('city')], true)).toContain('The run was started over');
+  });
+
   it('marks a run that cannot be compared', () => {
     const other = reportText(machine, readOptions('?benchmark&size=320x180&seconds=3&quality=low'), [scene('city')]);
     expect(other).toContain('NOT A STANDARD RUN (320x180, 3 s measured after 6 s)');

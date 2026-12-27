@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { averageFps, lowFps, percentile, refreshCapped, spread } from '../../src/benchmark/stats';
+import { averageFps, fasterThanRefresh, lowFps, percentile, refreshSteps, spread } from '../../src/benchmark/stats';
 
 describe('the arithmetic of the benchmark', () => {
   it('takes the median and the 95 % of values in any order', () => {
@@ -22,13 +22,26 @@ describe('the arithmetic of the benchmark', () => {
     expect(lowFps([])).toBe(0);
   });
 
-  it('notices frames that come exactly as fast as the screen shows them', () => {
-    expect(refreshCapped(16.7, 60)).toBe(true);
-    expect(refreshCapped(6.94, 144)).toBe(true);
-    expect(refreshCapped(17.4, 60)).toBe(true);
-    expect(refreshCapped(20, 60)).toBe(false);
-    expect(refreshCapped(33.3, 60)).toBe(false);
-    expect(refreshCapped(5, 60)).toBe(false);
-    expect(refreshCapped(16.7, null)).toBe(false);
+  it('notices frames that are tied to the refreshes of the screen', () => {
+    expect(refreshSteps(16.7, 60)).toBe(1);
+    expect(refreshSteps(6.94, 144)).toBe(1);
+    expect(refreshSteps(17.4, 60)).toBe(1);
+    expect(refreshSteps(33.3, 60)).toBe(2);
+    expect(refreshSteps(50, 60)).toBe(3);
+    expect(refreshSteps(20.8, 144)).toBe(3);
+    for (const free of [5, 20, 28, 40, 66.7, 560]) expect(refreshSteps(free, 60)).toBeNull();
+    expect(refreshSteps(16.7, null)).toBeNull();
+  });
+
+  it('knows a screen without a fixed rate by frames that outrun it', () => {
+    const frames = (fast: number, ms: number) => Array.from({ length: 100 }, (_, i) => (i < fast ? ms : 16.7));
+    expect(fasterThanRefresh(frames(100, 8), 60)).toBe(true);
+    expect(fasterThanRefresh(frames(30, 10), 60)).toBe(true);
+    // A few uneven frames, or slow ones, say nothing.
+    expect(fasterThanRefresh(frames(10, 8), 60)).toBe(false);
+    expect(fasterThanRefresh(frames(100, 16.2), 60)).toBe(false);
+    expect(fasterThanRefresh(frames(100, 33.3), 60)).toBe(false);
+    expect(fasterThanRefresh(frames(100, 8), null)).toBe(false);
+    expect(fasterThanRefresh([], 60)).toBe(false);
   });
 });

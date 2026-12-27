@@ -7,7 +7,7 @@ import { DIFFICULTIES, EVENTS } from '../../src/game/events';
 
 const options = readOptions('?benchmark');
 const machine = { version: 'abc', chip: 'a chip', browser: 'a browser', refresh: 60, window: [800, 600], pixelRatio: 1, scene: [1920, 1080] } as const;
-const after = (ids: string[]): Carry => ({ results: ids.map((id) => ({ id, problem: null, restarted: false, measured: null })), machine, restarted: false });
+const after = (ids: string[]): Carry => ({ results: ids.map((id) => ({ id, problem: null, restarted: false, measured: null })), machine, restarted: false, startedOver: false });
 
 describe('the route of the benchmark', () => {
   it('drives events that exist, on maps in conditions they can show', () => {
@@ -30,6 +30,12 @@ describe('the route of the benchmark', () => {
     expect(isStandard(readOptions('?benchmark&warmup=1'))).toBe(false);
   });
 
+  it('keeps a size for testing within what can be drawn', () => {
+    expect(readOptions('?benchmark&size=1x1')).toMatchObject({ width: 64, height: 36 });
+    expect(readOptions('?benchmark&size=99999x99999')).toMatchObject({ width: 3840, height: 2160 });
+    expect(readOptions('?benchmark&size=320x180')).toMatchObject({ width: 320, height: 180 });
+  });
+
   it('writes addresses that read back the same', () => {
     expect(startAddress('/', options)).toBe('/?benchmark');
     expect(sceneAddress('/', options, SCENES[0]!)).toBe('/?benchmark&track=boulevard&weather=rain&time=night');
@@ -50,8 +56,19 @@ describe('what goes from one scene to the next', () => {
     expect(take()).toEqual(fresh());
   });
 
-  it('is not used when old, of another version or for another kind of run', () => {
-    for (const read of [() => take('def'), () => take('abc', 1000 + 6 * 60_000), () => take('abc', 2000, readOptions('?benchmark&quality=low'))]) {
+  it('lasts through a slow load, and says so when it was too old after all', () => {
+    keepCarry(storage, after(['city']), options, 'abc', 1000);
+    expect(take('abc', 1000 + 29 * 60_000)).toEqual(after(['city']));
+    keepCarry(storage, after(['city']), options, 'abc', 1000);
+    const over = take('abc', 1000 + 31 * 60_000);
+    expect(over).toEqual({ ...fresh(), startedOver: true });
+    // And goes on saying so to the end of the run.
+    keepCarry(storage, { ...after(['city']), startedOver: true }, options, 'abc', 1000);
+    expect(take().startedOver).toBe(true);
+  });
+
+  it('is not used when of another version or for another kind of run', () => {
+    for (const read of [() => take('def'), () => take('abc', 2000, readOptions('?benchmark&quality=low'))]) {
       keepCarry(storage, after(['city']), options, 'abc', 1000);
       expect(read()).toEqual(fresh());
       expect(store.length).toBe(0);
