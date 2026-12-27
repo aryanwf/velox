@@ -10,6 +10,7 @@ import { scoreAttack } from '../../src/game/modes/scoreAttack';
 import { Rewind } from '../../src/game/rewind';
 import { Simulation } from '../../src/game/simulation';
 import { TrackSurface } from '../../src/game/surface';
+import { openSession } from './openSession';
 
 /** Drives, goes back a few seconds, lets go, and drives the same stretch again. */
 function goBack(trackId: string, rules: Rules, before: number) {
@@ -66,5 +67,28 @@ describe('Rewind', () => {
     const rules = race({ laps: 2, opponents: 1, traffic: 0 });
     const { back } = goBack('copperyard', rules, 90);
     expect(back).toBeGreaterThan(2);
+  }, 60_000);
+
+  it('is suggested after a crash, and no longer once the crash has been taken back', () => {
+    const { sim, session } = openSession('copperyard');
+    session.actions.enter!({ modeId: 'race', eventId: 'copperyard-dash', difficultyId: 'steady' } as Parameters<NonNullable<typeof session.actions.enter>>[0]);
+    session.actions.launch!();
+    const drive = (seconds: number, wanted: boolean) => {
+      for (let i = 0; i < seconds / SIM_DT; i++) {
+        if (session.rewinding(wanted)) continue;
+        sim.step(SIM_DT, neutral(), true);
+        session.step(SIM_DT);
+      }
+    };
+    const suggested = () => session.view.session!.rewind!.suggested;
+    drive(12, false);
+    expect(suggested()).toBe(false);
+    sim.player.damageFlash = 1;
+    drive(0.1, false);
+    expect(suggested()).toBe(true);
+    drive(1.5, true);
+    drive(0.5, false);
+    expect(session.view.session!.rewind!.active).toBe(false);
+    expect(suggested()).toBe(false);
   }, 60_000);
 });

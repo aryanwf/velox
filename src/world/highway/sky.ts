@@ -3,7 +3,7 @@ import { LAYER } from '../../core/stages';
 import type { GameContext } from '../../core/types';
 import { NOISE } from './glsl';
 
-/** The skyline of Varnmoor: direction on the map and half its width, radians. The start straight points a little to its left. */
+/** The skyline of the city: direction on the map and half its width, radians. The start straight points a little to its left. */
 const TOWN = { bearing: 0.1, width: 0.17 } as const;
 
 export interface HighwaySky {

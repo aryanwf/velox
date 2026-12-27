@@ -319,7 +319,7 @@ float nsrWet = uWetness * mix(0.3, 1.0, nsrPuddle);
 diffuseColor.rgb *= mix(1.0, 0.35, nsrWet);
 roughnessFactor = mix(roughnessFactor * uRoadRoughness, 0.1, uWetness * nsrPuddle);
 // Rubber is darker and smoother than asphalt, and shows its grain.
-diffuseColor.rgb *= 1.0 - nsrTyres.b * (0.5 + 0.3 * nsrNoise(vNsrStraight.xz * 24.0));
+diffuseColor.rgb *= 1.0 - nsrTyres.b * (0.74 + 0.2 * nsrNoise(vNsrStraight.xz * 24.0));
 roughnessFactor = mix(roughnessFactor, 0.55, 0.5 * nsrTyres.b * (1.0 - uWetness));
 `;
 
