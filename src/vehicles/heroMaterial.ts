@@ -1,6 +1,7 @@
 import { COCKPIT_HEAD, COCKPIT_MIRRORS, COCKPIT_VERTEX_HEAD, cockpitPaint, cockpitUniforms, cockpitVertex, type CockpitUniforms } from './cockpit';
 import { Color, DoubleSide, Matrix4, Vector4, type IUniform, type MeshStandardMaterial, type Texture } from 'three';
 import type { GameContext, SurfaceExtension } from '../core/types';
+import { paintNoiseTexture, withBakedNoise } from './paintNoise';
 import { LIVERIES, type PaintFinish, type VehicleConfig } from '../core/vehicleConfig';
 
 /** Same order as ZONES in tools/blender/carlib.py: the second UV set holds the index. */
@@ -672,7 +673,7 @@ export interface RivalMaterials {
 }
 
 export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Texture, tiles: readonly [columns: number, rows: number]): RivalMaterials {
-  const uniforms = { uFleet: { value: fleet }, uDecals: { value: atlas }, uStudio: { value: 0 } };
+  const uniforms = { uFleet: { value: fleet }, uDecals: { value: atlas }, uStudio: { value: 0 }, uPaintNoise: { value: paintNoiseTexture(ctx.rng.fork('paint-noise')) } };
   const paint = (decal: boolean, light = false, ghost = false): SurfaceExtension => ({
     key: decal ? 'rival-decal' : ghost ? 'rival-ghost' : light ? 'rival-light' : 'rival-body',
     ownLights: true,
@@ -683,7 +684,7 @@ export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Te
       if (light) own.fragmentShader = lighter(own.fragmentShader);
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = rivalVertex(shader.vertexShader, decal ? tiles : null);
-      const code = fromFleet(own.fragmentShader);
+      const code = withBakedNoise(fromFleet(own.fragmentShader));
       shader.fragmentShader = FLEET_READ + (ghost ? code.replace('#include <emissivemap_fragment>', GHOST) : code);
     },
   });
