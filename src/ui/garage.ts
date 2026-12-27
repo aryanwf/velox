@@ -1,9 +1,10 @@
 import type { PerspectiveCamera } from 'three';
 import type { VehiclesModule } from '../core/types';
-import type { CarStat, SHIPPED, TuningItem, UpgradeOption } from '../core/ui';
+import type { CarOffer, CarStat, SHIPPED, TuningItem, UpgradeOption } from '../core/ui';
+import { PLAYER_SPECS } from '../core/vehicleSpecs';
 import {
   defaultVehicleConfig, LIVERIES, PAINT_FINISHES, PART_CATALOG, PART_SLOTS,
-  type HexColor, type PaintZone, type PartSlot, type VehicleConfig,
+  type HexColor, type PaintZone, type PartSlot, type VehicleConfig, type VehicleModelId,
 } from '../core/vehicleConfig';
 import { choice, slider, stepper, Tabs, type Control } from './controls';
 import { h, Ticks } from './dom';
@@ -59,6 +60,13 @@ function swatches(label: string, colors: readonly (readonly [HexColor, string])[
   return { el: h('div', { class: 'color-row' }, h('div', { class: 'color-name' }, h('span', { class: 'name' }, label), chosen), el), refresh };
 }
 
+/** How far away the camera has to be for the car to fit at this angle. `room` is half the width it may take up, at a distance of one metre. */
+export function reach(model: VehicleModelId, yaw: number, room: number): number {
+  const { length, width } = PLAYER_SPECS[model];
+  const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+  return Math.max(...[-0.5, 0.5].flatMap((x) => [-0.5, 0.5].map((z) => Math.abs(x * width * cos - z * length * sin) / room + x * width * sin + z * length * cos)));
+}
+
 const COUNT = 24;
 
 /** Old value, arrow, new value. */
@@ -70,7 +78,7 @@ class Stats {
 
   constructor(private readonly units: () => Units) {}
 
-  show(rating: number | null, stats: readonly CarStat[], next: UpgradeOption | null): void {
+  show(rating: number | null, stats: readonly CarStat[], next: UpgradeOption | null, about = ''): void {
     const read = ({ speed, text }: CarStat) => (speed === undefined ? text : `${speedValue(speed, this.units())} ${speedUnit(this.units())}`);
     const rows = stats.map((stat, i) => {
       const after = next?.stats[i] ?? stat;
@@ -90,7 +98,7 @@ class Stats {
       return h('div', {}, h('span', {}, stat.label), ticks.el, h('span', {}, ...(changed ? step(read(stat), read(after), change > 0) : [read(stat)])));
     });
     const title = rating === null ? [] : [h('h3', {}, ...(next && next.rating !== rating ? step(ratingText(rating), ratingText(next.rating), next.rating > rating) : [ratingText(rating)]))];
-    this.el.replaceChildren(...title, ...rows);
+    this.el.replaceChildren(...title, ...(about ? [h('p', {}, about)] : []), ...rows);
   }
 }
 
@@ -106,8 +114,9 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   let controls: Control[] = [];
   let draft: VehicleConfig = structuredClone(view.garage.config);
   let purchase: (() => boolean) | null = null;
-  /** The car on screen is only being looked at. */
-  let previewing = false;
+  /** The car on screen, when it is only being looked at. */
+  let previewing: VehicleModelId | null = null;
+  let current: HTMLElement | null = null;
   let settled = 0;
   /** Buys what is on offer. True when something was on offer, bought or not. */
   const buyNow = (): boolean => {
@@ -120,7 +129,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   /* The car turns slowly until the player takes hold of it. */
   let yaw = 2.5;
   let pitch = 0.16;
-  let distance = 8.2;
+  let zoom = 1;
   let heldUntil = 0;
   const hold = (now: number) => (heldUntil = now + 6000);
 
@@ -177,21 +186,30 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   function carPage(): Control[] {
     const { cars } = view.garage;
     if (!shipped.models || cars.length < 2) return [];
+    const about = (car: CarOffer, missing: number) => (missing > 0 ? `${car.summary} You need ${thousands(missing)} cr more.` : car.summary);
     return cars.map((car) => {
       const el = item(car.name, () => {
         if (car.price === null) actions.selectCar?.(car.model);
         else if (!actions.buyCar(car.model)) return;
         build();
-      }, car.summary);
+      }, car.strength);
       const missing = car.price === null || view.garage.credits === null ? 0 : car.price - view.garage.credits;
-      const cost = car.price === null ? 'yours' : `${thousands(car.price)} cr${missing > 0 ? `, ${thousands(missing)} more than you have` : ''}`;
-      el.append(h('small', {}, [car.rating == null ? '' : ratingText(car.rating), cost].filter(Boolean).join(', ')));
+      const driven = car.model === view.garage.config.model;
+      el.classList.add('car');
+      el.append(
+        h('span', { class: 'rating' }, car.rating == null ? '' : ratingText(car.rating)),
+        h('small', { class: 'cost' }, driven ? 'On the road' : car.price === null ? 'Yours' : `${thousands(car.price)} cr`),
+      );
+      if (driven) {
+        current = el;
+        el.setAttribute('aria-current', 'true');
+      }
       if (missing > 0) el.setAttribute('aria-disabled', 'true');
       el.setAttribute('data-enter', car.price === null ? 'Select' : missing > 0 ? '' : 'Buy');
       el.addEventListener('focus', () => {
-        previewing = car.model !== draft.model;
-        vehicles.applyConfig(previewing ? defaultVehicleConfig(car.model) : draft);
-        stats.show(car.rating ?? null, car.stats, null);
+        previewing = car.model === draft.model ? null : car.model;
+        vehicles.applyConfig(previewing ? defaultVehicleConfig(previewing) : draft);
+        stats.show(car.rating ?? null, car.stats, null, about(car, missing));
       });
       return { el, refresh() {} };
     });
@@ -315,10 +333,9 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       // Colours do not change what the car can do, and the car should be easy to see.
       el.toggleAttribute('data-bare', name === 'Paint' || name === 'Livery');
       stats.el.hidden = name === 'Paint' || name === 'Livery' || (view.garage.rating == null && !view.garage.stats?.length);
-      frame();
       showStats();
       if (previewing) vehicles.applyConfig(draft);
-      previewing = false;
+      previewing = null;
       if (unpaid()) apply();
     });
     page('Cars', carPage());
@@ -340,10 +357,14 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   /** Moves the car out from behind the panel: right in landscape, up in portrait. */
   const frame = () => {
     const { innerWidth: w, innerHeight: tall } = window;
+    const panel = body.offsetLeft + body.offsetWidth;
     // Higher still while the figures stand below it.
     const figures = stats.el.hidden ? 0 : 1;
-    if (w > tall) camera.setViewOffset(w, tall, -w * 0.19, tall * (0.09 + 0.09 * figures), w, tall);
+    if (w > tall) camera.setViewOffset(w, tall, -panel / 2, tall * (0.09 + 0.09 * figures), w, tall);
     else camera.setViewOffset(w, tall, 0, tall * (0.23 + 0.03 * figures), w, tall);
+    // The room beside the panel, less a margin, at the lens the showroom uses.
+    const room = Math.tan((17 * Math.PI) / 180) * ((w - panel) / tall - 0.06);
+    vehicles.garage?.orbit(yaw, pitch, zoom * (w > tall ? Math.max(8.2, reach(previewing ?? draft.model, yaw, room)) : 10.2));
   };
 
   const el = h('section', { class: 'screen garage', 'aria-label': 'Garage' }, header, body, aside);
@@ -359,21 +380,18 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   });
   el.addEventListener('wheel', (e) => {
     if (e.target !== el && e.target !== body) return;
-    distance = Math.min(9.5, Math.max(4.5, distance + Math.sign(e.deltaY) * 0.4));
+    zoom = Math.min(1.16, Math.max(0.55, zoom + Math.sign(e.deltaY) * 0.05));
   }, { passive: true });
 
   return {
     el,
     open() {
       vehicles.garage?.enter();
-      frame();
-      window.addEventListener('resize', frame);
       build();
     },
-    focus: () => tabs.focus(),
+    focus: () => (current && !current.closest('[hidden]') ? current.focus() : tabs.focus()),
     close() {
       clearTimeout(settled);
-      window.removeEventListener('resize', frame);
       camera.clearViewOffset();
       vehicles.garage?.exit();
       vehicles.applyConfig(view.garage.config);
@@ -385,7 +403,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
         yaw += stick.x * seconds * 2.2;
         pitch = Math.min(0.8, Math.max(0.02, pitch + stick.y * seconds));
       } else if (now > heldUntil && !calm()) yaw += seconds * 0.12;
-      vehicles.garage?.orbit(yaw, pitch, window.innerWidth > window.innerHeight ? distance : distance * 1.24);
+      frame();
     },
   };
 }

@@ -74,6 +74,9 @@
 
 .note { margin: 0 0 var(--s2); color: var(--text-soft); }
 
+.note:empty { display: none; }
+.note[data-next] { color: #fff; font-size: calc(21 * var(--u)); font-weight: 600; }
+
 .results h2 { font-size: calc(26 * var(--u)); font-weight: 600; letter-spacing: 0; }
 .headline { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: baseline; gap: var(--s2) var(--s3); margin: var(--s4) 0; }
 .headline span { font-size: calc(112 * var(--u)); font-weight: 700; line-height: 0.75; letter-spacing: -0.02em; margin-left: -0.04em; font-variant-numeric: proportional-nums; }
@@ -243,6 +246,12 @@ kbd {
 .garage .page .item { font-size: calc(21 * var(--u)); margin-top: calc(20 * var(--u)); }
 .garage .page .item small { font-size: calc(18 * var(--u)); }
 .garage .page:has(> .item ~ .item) .item { margin-top: 0; font-size: var(--t-item); }
+/* One car, two short lines: what it is called and good at, what it is worth and costs. */
+.garage .page .car { display: grid; grid-template-columns: 1fr auto; box-sizing: border-box; width: calc(100% + var(--edge)); column-gap: var(--s3); }
+.car small:not(.cost) { grid-row: 2; }
+.car .rating { grid-area: 1 / 2; font-size: calc(21 * var(--u)); align-self: end; }
+.car .rating, .car .cost { text-align: right; }
+.car .cost { grid-area: 2 / 2; }
 .garage .page .page { width: 100%; }
 .garage .slider output { width: 5.4em; white-space: nowrap; }
 .garage .slider .ticks { --pitch: round(9 * var(--u), 1px); --tick: round(up, 3 * var(--u), 1px); }
@@ -268,6 +277,7 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
 .better { color: var(--yellow); }
 .worse { color: var(--ember); }
 .stats h3 { margin: 0 0 var(--s2); font-size: calc(30 * var(--u)); line-height: 1.2; }
+.stats p { margin: 0 0 var(--s2); color: rgb(255 255 255 / 0.84); }
 .stats > div { display: grid; white-space: nowrap; grid-template-columns: 7.6em 1fr auto; align-items: center; gap: var(--s2); padding: calc(5 * var(--u)) 0; font-weight: 600; }
 .stats .ticks { --kept: 24; --pitch: round(7 * var(--u), 1px); --tick: round(up, 3 * var(--u), 1px); height: calc(14 * var(--u)); }
 /* What a kit adds or takes away, at the end of the bar. */

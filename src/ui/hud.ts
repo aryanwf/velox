@@ -357,7 +357,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     const wanted = rewind?.active === true || rewind?.suggested === true;
     hidden.prompt.set(!wanted);
     if (!rewind || !wanted) return;
-    const text = rewind.active ? 'Let go to drive on from here' : rewind.left === null ? 'Rewind' : `Rewind, ${rewind.left} left`;
+    const text = `${rewind.active ? 'Let go to drive on from here' : 'Hold to rewind'}${rewind.left === null ? '' : `, ${rewind.left} left`}`;
     const id = onPad ? `${text} pad` : text;
     if (id === shownPrompt) return;
     shownPrompt = id;

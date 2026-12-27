@@ -183,7 +183,6 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       storeSave(save);
     }
     const every: Figure[] = [
-      ...(rewinds > 0 ? [{ label: 'Rewinds, so not a best result', value: rewinds, unit: 'count' } as const] : []),
       { label: 'Distance', value: Math.max(0, sim.player.s), unit: 'metres' },
       { label: 'Time', value: sim.time, unit: 'seconds' },
       { label: 'Top speed', value: topSpeed, unit: 'speed' },
@@ -207,6 +206,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       title: outcome.title,
       place: outcome.place,
       headline: { ...outcome.headline, record },
+      rewinds,
       figures: [...outcome.figures, ...every.filter((f) => !known.has(f.label))],
       rewards: paid,
       ...(outcome.standings ? { standings: outcome.standings } : {}),

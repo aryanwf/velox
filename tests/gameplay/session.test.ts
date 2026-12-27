@@ -49,8 +49,8 @@ describe('Session', () => {
       const left = view.session!.rewind?.left;
       sim.me.place(4999, 3, 40);
       drive(1);
-      const { rewards, figures, headline } = view.results!;
-      return { used, left, record: headline.record, bonus: rewards.find((r) => r.label === 'Difficulty and assists')!.value, prize: rewards[0]!.value, said: figures.some((f) => f.label.startsWith('Rewinds')), bests: Object.keys((JSON.parse(kept) as { bests: object }).bests) };
+      const { rewards, rewinds, headline } = view.results!;
+      return { used, left, record: headline.record, bonus: rewards.find((r) => r.label === 'Difficulty and assists')!.value, prize: rewards[0]!.value, said: rewinds! > 0, bests: Object.keys((JSON.parse(kept) as { bests: object }).bests) };
     };
     const clean = race('steady', 0);
     expect(clean).toMatchObject({ used: 0, record: true, said: false, bests: ['boulevard-sprint'] });

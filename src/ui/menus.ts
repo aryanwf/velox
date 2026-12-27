@@ -264,6 +264,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
       const wanted = view.results ? 'results' : view.session?.grid ? 'grid' : mode === 'paused' ? 'pause' : mode === 'menu' ? 'title' : null;
       if (wanted !== base) {
         if (wanted === null) queueHints();
+        plan.difficultyId = view.results?.nextDifficulty ?? plan.difficultyId;
         base = wanted;
         stack.length = 0;
         present();
