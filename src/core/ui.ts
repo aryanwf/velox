@@ -155,6 +155,24 @@ export interface ModeInfo {
   readonly best: Figure | null;
 }
 
+/** The slides of a drift run. The banked points are SimState.score. */
+export interface DriftView {
+  /** Points of the open combo, before the multiplier. */
+  readonly points: number;
+  readonly times: number;
+  /** 0..1, how much of the clean driving that banks the combo is still to come; 1 while sliding. */
+  readonly left: number;
+  /** How good the slide under way is: 0 none or too short, 1..3. */
+  readonly grade: number;
+  /** Sliding right beside a wall. */
+  readonly close: boolean;
+  /** How often a combo has been banked and lost in this run; UI shows a sign when one of them grows. */
+  readonly banked: number;
+  readonly lost: number;
+  /** Points of the combo banked or lost last, multiplier included. */
+  readonly last: number;
+}
+
 /** What the running mode tracks. Speed, boost and combo come from SimState. */
 export interface SessionView {
   readonly modeId: string;
@@ -190,6 +208,7 @@ export interface SessionView {
   readonly delta?: number | null;
   /** 0..1, how close the police are to an arrest. */
   readonly bust?: number | null;
+  readonly drift?: DriftView | null;
 }
 
 export interface ResultsView {

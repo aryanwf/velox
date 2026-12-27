@@ -284,7 +284,8 @@ export class Soundscape {
     for (const f of [392, 494]) this.synth.ping(muffle, now, 0.55, level, f * doppler, f * doppler * 0.97, 'sawtooth', 0.02);
   }
 
-  nearMiss({ combo }: GameEvents['game:nearMiss']): void {
+  /** A rising pair of notes, higher the longer the combo. */
+  chime(combo: number): void {
     const now = this.synth.ctx.currentTime;
     const root = 660 * 2 ** (Math.min(combo, 9) / 12);
     this.synth.ping(this.buses.effects, now, 0.18, 0.07, root, root, 'triangle');
