@@ -1,5 +1,5 @@
 import files from 'virtual:game-files';
-import { DownloadError, downloadFiles, OfflineError, releaseFiles } from './core/download';
+import { DownloadError, downloadFiles, forgetFiles, OfflineError, releaseFiles } from './core/download';
 import { journey, routeAddress } from './core/journey';
 import { loading } from './core/progress';
 import './ui/ui.css';
@@ -70,6 +70,7 @@ try {
       : error instanceof DownloadError
         ? `The graphics could not all be downloaded. Check the connection and try again.${error.kept ? ' What has arrived is kept.' : ''}`
         : `${journey ? journey.route : 'The game'} could not be loaded. Check the connection and try again.`;
+  if (!offline && !(error instanceof DownloadError) && !/webgl/i.test(String(error))) await forgetFiles();
   const retry = offer('Try again', location.href);
   label.after(retry, ...(new URLSearchParams(location.search).has('track') ? [offer('Back to the first route', routeAddress(null))] : []));
   retry.focus();

@@ -61,6 +61,15 @@ async function openCache(): Promise<Cache | null> {
   }
 }
 
+/** For a start that failed: a kept file may be the reason, so the next try downloads all of them again. */
+export async function forgetFiles(): Promise<void> {
+  try {
+    await caches.delete(CACHE);
+  } catch {
+    // Nothing is kept here.
+  }
+}
+
 export async function downloadFiles(files: readonly GameFile[], listener: DownloadListener): Promise<void> {
   const cache = await openCache();
   const keyOf = ([url, , hash]: GameFile) => new URL(`${url}${url.includes('?') ? '&' : '?'}v=${hash}`, location.href).href;
