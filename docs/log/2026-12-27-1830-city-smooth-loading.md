@@ -30,5 +30,7 @@ Every 64 m a new chunk of street replaces the one left behind. All of that used 
 ## Checks
 
 - Typecheck and the city tests. One compares a street planned in steps with one planned in one go.
-- That test covers the plan, not the pools that are filled from it. **A picture of a street after driving through it, next to the same place loaded at once, is still pending.**
+- Ringway after 360 frames of driving at 200 km/h, next to the same moment loaded at once: the same street. Above the car (the top 380 of 900 rows) the pictures differ by 0.012 of 255 on average. All differences above 32 lie in the area of the car and its spray. The pictures were taken with the two other city branches and Graphics' weather branch merged in.
 - Not run: `npm run play`, the full test suite, other quality presets.
+
+![Left: driven there. Right: loaded at once.](images/2026-12-27-city-smooth-loading.webp)
