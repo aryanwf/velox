@@ -10,7 +10,11 @@
 
 ## Checks
 
-Typecheck and 26 UI and session tests pass. Not seen in a browser when this was written; one session is queued.
+Typecheck, 298 tests and the production build pass.
+
+In the browser, in both window shapes: bought and fitted an engine kit, changed the final drive (kept after a reload), bought the hatch, raced it and the H7, retired. No console errors. Two runs, because the first script tried a setting that needs a kit. Fixed afterwards and looked at again: garage tabs were unreadable in portrait, and figures wrapped.
+
+Not seen: rewards after a finished race, 'Now open', the ghost gap, the arrest meter. Frame times were not measured.
 
 ## Open
 
