@@ -18,7 +18,7 @@ import type { FrameInfo, GameContext } from '../core/types';
 import { ANTIALIAS_FRAGMENT } from './antialias';
 import { Bloom, BLOOM_TIGHT, BLOOM_WIDE } from './bloom';
 import type { RoadUniforms } from './surfaces';
-import { GRADES } from './grades';
+import { GRADES, withLook } from './grades';
 import { STAGE_LOOKS, type StageLook } from './looks';
 import type { MapShadows } from './mapShadows';
 import { LENS_DROPS, LensDrops } from './lensDrops';
@@ -202,7 +202,7 @@ export class Pipeline {
     o['uExposure']!.value = exposure;
     o['uGrade']!.value = features.grade ? 1 : 0;
     (o['uLift']!.value as Vector3).fromArray(map ? NO_LIFT : this.looks(stage).lift);
-    const grade = GRADES[map?.grade ?? this.looks(stage).grade];
+    const grade = withLook(GRADES[map?.grade ?? this.looks(stage).grade], ctx.settings.look);
     (o['uShadows']!.value as Vector3).fromArray(grade.shadows);
     (o['uHighlights']!.value as Vector3).fromArray(grade.highlights);
     (o['uSplit']!.value as Vector2).fromArray(grade.split);
