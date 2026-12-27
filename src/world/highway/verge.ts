@@ -15,7 +15,9 @@ function patchGround(shader: Patchable, c: CrossSection, uniforms: HighwayUnifor
     /* glsl */ `
     vec3 hwGloss = vec3(0.0);
     vec3 hwV = normalize(nsrStraighten(cameraPosition - vNsrWorld));
-    vec3 hwFall = hwLamps(hwP, hwN, hwV, 14.0, hwGloss) + hwCars(hwP) * 0.6;
+    vec3 hwFall = vec3(0.0);
+    if (vRoad.x < 60.0) hwFall += hwLamps(hwP, hwN, hwV, 14.0, hwGloss) * smoothstep(60.0, 40.0, vRoad.x);
+    if (vRoad.x < 14.0) hwFall += hwCars(hwP) * 0.6 * smoothstep(14.0, 9.0, vRoad.x);
     totalEmissiveRadiance += diffuseColor.rgb * hwFall * 0.3183;
     ${glow}`,
   );
@@ -41,10 +43,14 @@ color = mix(color, vec3(0.13, 0.12, 0.11), clamp(dirt, 0.0, 1.0) * 0.8);
 float bare = smoothstep(0.66, 0.82, hwFbm(at * 0.09 + 40.0) + 0.12 * (grit - 0.5)) * smoothstep(5.0, 14.0, off);
 color = mix(color, vec3(0.09, 0.075, 0.05), bare * 0.7);
 float rough = 0.9;
-float e = 0.12;
-vec2 dh = vec2(hwFbm((at + vec2(e, 0.0)) * 0.55), hwFbm((at + vec2(0.0, e)) * 0.55)) - lumps;
-dh += 0.12 * (vec2(hwNoise((at + vec2(e, 0.0)) * 4.0), hwNoise((at + vec2(0.0, e)) * 4.0)) - hwNoise(at * 4.0)) * near;
-vec3 hwN = normalize(normalize(vFlat) + vec3(-dh.x, 0.0, dh.y) * 1.6 * mix(0.35, 1.0, near) + vec3(0.12 * (ripples - 0.5), 0.0, 0.0) * near);
+vec2 dh = vec2(0.0);
+if (near > 0.0) {
+  float e = 0.12;
+  dh = vec2(hwFbm((at + vec2(e, 0.0)) * 0.55), hwFbm((at + vec2(0.0, e)) * 0.55)) - lumps;
+  dh += 0.12 * (vec2(hwNoise((at + vec2(e, 0.0)) * 4.0), hwNoise((at + vec2(0.0, e)) * 4.0)) - hwNoise(at * 4.0)) * near;
+  dh *= near;
+}
+vec3 hwN = normalize(normalize(vFlat) + vec3(-dh.x, 0.0, dh.y) * 1.6 + vec3(0.12 * (ripples - 0.5), 0.0, 0.0) * near);
 // Snow crystals catch the lamps close by.
 color *= 1.0 + 0.8 * step(0.985, hwHash(floor(at * 90.0))) * near;
 diffuseColor.rgb = color;
