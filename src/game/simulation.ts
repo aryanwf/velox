@@ -17,6 +17,9 @@ import type { TrafficCar } from './trafficCar';
 import { TUNING } from './tuning';
 
 const CRUISE = 56;
+/** Metres ahead at which the grip of the road is read. */
+const HERE = [0] as const;
+const ICE_AHEAD = [0, 12, 25, 40] as const;
 const NEAR_MISS_GAP = 1.1;
 /** Time to extend a combo. */
 export const COMBO_SECONDS = 4;
@@ -133,7 +136,7 @@ export class Simulation implements SimState {
     this.time += dt;
     if (this.ticks++ % 24 === 0) this.measureGrip();
     const auto = autodrive || this.mode === 'menu';
-    if (auto) this.pilot.style.pace = Math.min(CRUISE, this.cornerSpeed(this.player.s, this.road.track?.map === 'snow' ? 0.45 : 0.62));
+    if (auto) this.pilot.style.pace = Math.min(CRUISE, this.cornerSpeed(this.player.s, this.road.track?.map === 'snow' ? 0.38 : 0.62));
     this.movePlayer(dt, auto ? this.pilot.drive(this.dynamics, this.traffic) : input, auto ? DEFAULT_ASSISTS : this.assists);
     this.street.step(dt, [this.dynamics]);
     this.interact(dt);
@@ -152,9 +155,14 @@ export class Simulation implements SimState {
 
   /** Sideways acceleration that the tyres can hold on this road, m/s². */
   private measureGrip(): void {
-    this.road.under(0, this.player.s, 30, this.patch);
-    mixGround(this.patch, this.dynamics.compound, this.ground);
-    this.roadGrip = this.pilot.grip = this.ground.friction * 11.5;
+    // On snow the worst of what comes next counts, because ice is seen before it is reached.
+    let friction = Infinity;
+    for (const ahead of this.road.track?.map === 'snow' ? ICE_AHEAD : HERE) {
+      this.road.under(ahead === 0 ? 0 : this.player.x, this.player.s + ahead, 30, this.patch);
+      mixGround(this.patch, this.dynamics.compound, this.ground);
+      friction = Math.min(friction, this.ground.friction);
+    }
+    this.roadGrip = this.pilot.grip = friction * 11.5;
   }
 
   private remember(v: VehicleState): void {
