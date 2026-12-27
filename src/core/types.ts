@@ -394,8 +394,8 @@ export interface GameModule {
   readonly sim: SimState;
   /** What UI shows and may ask for. */
   readonly ui: GameUi;
-  /** One fixed step. Must not touch the DOM, three.js objects or the wall clock. */
-  step(dt: number): void;
+  /** One fixed step. Must not touch the DOM, three.js objects or the wall clock. `still` holds the run, as while the garage is open. */
+  step(dt: number, still?: boolean): void;
   /** Camera and audio; once per rendered frame, after vehicles. */
   update(frame: FrameInfo): void;
   reset(seed: number): void;
