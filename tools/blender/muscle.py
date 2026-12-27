@@ -84,6 +84,15 @@ def body_x(y, z):
     return line[-1][1]
 
 
+def swell(y, z):
+    """How far road.cut_arches pushes the metal out next to an arch."""
+    out = 0
+    for y0, z0, r in ARCHES:
+        t = 1 - max(0, math.hypot(y - y0, z - z0) - r) / .13
+        out = max(out, .008 * t * t * (3 - 2 * t) if t > 0 else 0)
+    return out
+
+
 def body_rows():
     bow = {0: .09, 1: .065, 2: .02, 12: -.02, 13: -.07}
     return [[(xs[i], ys[i], z + bow.get(i, 0) * (xs[i] / .9) ** 2) for xs, ys in COLS] for i, z in enumerate(Z)]
@@ -379,7 +388,7 @@ def build_details(solid):
         for n, (z0, z1) in enumerate(((-2.18, -.703), (-.697, .457), (.463, 2.20))):
             line = [z0 + (z1 - z0) * k / 14 for k in range(15)]
             for dy, wide, deep, zone in ((.004, .013, .0065, "primary"), (-.012, .006, .0035, "accent")):
-                strip(f"shoulder{side}{n}{zone}", [(side * (body_x(at_z(COLS[5][1], z) + dy, z) - .002), at_z(COLS[5][1], z) + dy, z) for z in line], (0, 1, 0), wide, zone, depth=deep, depth_dir=(side, 0, 0))
+                strip(f"shoulder{side}{n}{zone}", [(side * (body_x(at_z(COLS[5][1], z) + dy, z) - .002 + swell(at_z(COLS[5][1], z) + dy, z)), at_z(COLS[5][1], z) + dy, z) for z in line], (0, 1, 0), wide, zone, depth=deep, depth_dir=(side, 0, 0))
         # Three slots behind the front wheel.
         for k in range(3):
             box(f"slot{side}{k}", (.012, .080, .016), (side * .9395, .640, -.940 + k * .040), "rubber", rot=(.35, 0, 0), edge=.004)
