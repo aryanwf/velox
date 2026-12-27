@@ -1,4 +1,5 @@
 import {
+  MeshDepthMaterial,
   MeshLambertMaterial,
   MeshStandardMaterial,
   type Color,
@@ -142,6 +143,13 @@ const VERTEX_NORMAL = /* glsl */ `
 #endif
 `;
 
+const VERTEX_SHADOW = /* glsl */ `
+#ifdef USE_SHADOWMAP
+  worldPosition = nsrWorld;
+#endif
+#include <shadowmap_vertex>
+`;
+
 const FRAGMENT_HEAD = /* glsl */ `
 varying vec3 vNsrStraight;
 varying vec3 vNsrWorld;
@@ -275,7 +283,7 @@ roughnessFactor = mix(roughnessFactor * uRoadRoughness, 0.1, uWetness * nsrPuddl
 
 /** Headlight pools ahead of each car and red light behind it, on everything outdoors. */
 const VEHICLE_LIGHT = /* glsl */ `
-if (uCarNight > 0.0) {
+{
   vec3 nsrSum = vec3(0.0);
   for (int i = 0; i < ${LIT_VEHICLES}; i++) {
     vec4 place = uCarPlace[i];
@@ -284,7 +292,7 @@ if (uCarNight > 0.0) {
     if (shine.z + shine.w <= 0.0 || abs(d.x) > 40.0) continue;
     vec2 local = vec2(d.x * place.w - d.y * place.z, d.x * place.z + d.y * place.w);
     float ahead = -local.y - shine.y;
-    if (ahead > 0.0 && ahead < 75.0) {
+    if (uCarNight > 0.0 && ahead > 0.0 && ahead < 75.0) {
       for (int side = -1; side < 2; side += 2) {
         vec3 to = vec3(float(side) * shine.x * 0.72 - local.x, 0.66 - vNsrWorld.y, ahead);
         float spread = to.x / (ahead + 0.4);
@@ -295,7 +303,7 @@ if (uCarNight > 0.0) {
         float facing = max(dot(normal, normalize(mat3(viewMatrix) * l)), 0.0);
         // The road is lit at a very flat angle. Its grain catches more of that than a perfectly smooth plane would.
         float light = shine.z * beam * pow(facing, 0.55) * mix(20000.0, 3000.0, smoothstep(0.05, 0.6, facing)) / (dot(to, to) + 6.0);
-        nsrSum += vec3(1.0, 0.95, 0.86) * light / (1.0 + 0.045 * light) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
+        nsrSum += vec3(1.0, 0.95, 0.86) * uCarNight * light / (1.0 + 0.045 * light) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
       }
     }
     float behind = local.y - shine.y;
@@ -307,7 +315,7 @@ if (uCarNight > 0.0) {
       nsrSum += vec3(1.0, 0.09, 0.03) * shine.w * facing * 26.0 / (dot(l, l) + 0.6) * smoothstep(14.0, 5.0, behind) * smoothstep(-0.4, 0.3, behind);
     }
   }
-  reflectedLight.directDiffuse += nsrSum * uCarNight * BRDF_Lambert(diffuseColor.rgb);
+  reflectedLight.directDiffuse += nsrSum * BRDF_Lambert(diffuseColor.rgb);
 }
 `;
 /**
@@ -375,20 +383,35 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms & St
     Object.assign(shader.uniforms, uniforms);
     const lit = shader.vertexShader.includes('#include <normal_vertex>');
     const code = lit ? VERTEX_BEND + VERTEX_NORMAL : VERTEX_BEND;
-    shader.vertexShader = DEFINES[placement] + VERTEX_HEAD + replaceOnce(shader.vertexShader, 'project_vertex', code);
+    let vertex = replaceOnce(shader.vertexShader, 'project_vertex', code);
+    // Shadows are looked up where the surface is drawn, not where it stands on the straight street.
+    vertex = vertex.replace('#include <shadowmap_vertex>', () => VERTEX_SHADOW);
+    shader.vertexShader = DEFINES[placement] + VERTEX_HEAD + vertex;
   }
 
   function bend<T extends Material>(material: T, placement: Placement = 'road'): T {
     material.onBeforeCompile = (shader) => placeVertex(shader, placement);
     material.customProgramCacheKey = () => `nsr-bend-${placement}`;
+    material.userData['placement'] = placement;
     return material;
   }
 
   return {
     bend,
 
+    depth(extension, placement = 'road', params = {}) {
+      const material = new MeshDepthMaterial(params);
+      material.onBeforeCompile = (shader) => {
+        extension?.patch(shader);
+        placeVertex(shader, placement);
+      };
+      material.customProgramCacheKey = () => `nsr-depth-${placement}-${extension?.key ?? ''}`;
+      return material;
+    },
+
     standard(params, wet: WetKind = 'surface', extension, placement = 'road') {
       const material = new MeshStandardMaterial(params);
+      material.userData['placement'] = placement;
       material.onBeforeCompile = (shader) => {
         extension?.patch(shader);
         placeVertex(shader, placement);
@@ -405,13 +428,13 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms & St
           #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
             totalEmissiveRadiance *= vColor.rgb;
           #endif
-          totalEmissiveRadiance *= uEmissiveScale;`,
+          ${extension?.ownLights ? '' : 'totalEmissiveRadiance *= uEmissiveScale;'}`,
         );
         if (lit) fragment = replaceOnce(fragment, 'lights_fragment_end', `$CHUNK\n${VEHICLE_LIGHT}`);
         if (wet === 'road') fragment = replaceOnce(fragment, 'opaque_fragment', `${ROAD_REFLECTION}\n$CHUNK`);
         shader.fragmentShader = fragment;
       };
-      material.customProgramCacheKey = () => `nsr-${wet}-${placement}-${extension?.key ?? ''}`;
+      material.customProgramCacheKey = () => `nsr-${wet}-${placement}-${extension?.key ?? ''}${extension?.ownLights ? '-own' : ''}`;
       return material;
     },
 
