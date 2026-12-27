@@ -134,7 +134,7 @@ A track names its map: `city`, `snow` or `highway` (`MapId` in `src/core/track.t
 
 ## Downloads
 
-`src/core/download.ts` downloads every `.glb`, `.webp`, `.ktx2` and `.bin` file under `src/` before the game is loaded, and keeps them in Cache Storage under their content hash. The list is made at build time (`virtual:game-files` in `vite.config.ts`), so a new file needs nothing but its usual import. Later visits download only what has changed. Sounds are synthesised, so there are none to download.
+`src/core/download.ts` downloads every `.glb`, `.webp`, `.ktx2` and `.bin` file under `src/` before the game is loaded, and keeps them in Cache Storage under their content hash. The list is made at build time (`virtual:game-files` in `vite.config.ts`), so a new file needs nothing but its usual import. Later visits download only what has changed. Sounds are synthesised, so there are none to download. The music too: its tracks are written down as chords and patterns in `src/game/audio/tracks/`, and `sequencer.ts` puts their notes on the audio clock a second ahead.
 
 Read such a file through a three.js loader, or through `fetch(fileUrl(url))`, and have it read before `main.ts` has finished loading: afterwards `releaseFiles()` lets go of the copies in memory.
 
