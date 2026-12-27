@@ -24,7 +24,6 @@ export const hitsOn = (part: LoosePart, hits: readonly number[]): readonly [left
 
 const PIVOT = new Vector3();
 const TURN = new Matrix4();
-const BACK = new Matrix4();
 
 /**
  * Where a damaged part hangs: a turn about the mount that still holds, on the side that was hit less. Writes `out` and
@@ -38,15 +37,14 @@ export function hang(part: LoosePart, rest: Box3, left: number, right: number, s
   const width = Math.max(0.5, rest.max.x - rest.min.x);
   const front = part === 'frontBumper';
   const wing = part === 'spoiler';
-  // Both mounts hurt: it hangs from what is left in the middle, so each end moves less.
-  const other = Math.min(share(left), share(right));
-  const reach = width * (1 - 0.5 * other);
-  const travel = wing ? LIFT : -Math.min(DROP, Math.max(0, rest.min.y - ROAD));
-  const roll = (side * worse * travel * (0.9 + 0.1 * shake)) / reach;
+  const travel = (wing ? LIFT : -Math.min(DROP, Math.max(0, rest.min.y - ROAD))) * (0.9 + 0.1 * shake);
+  // With both mounts hurt the whole part gives way, and the worse end only a little more.
+  const whole = 0.7 * Math.min(share(left), share(right));
+  const roll = (side * (worse - whole) * travel) / width;
   // The loose end also swings away from the body, never into it.
-  const yaw = (side * worse * (front ? 1 : -1) * (0.035 + 0.008 * shake)) / reach;
-  PIVOT.set(-side * (width / 2) * (1 - other), wing ? rest.min.y : rest.max.y, front ? rest.max.z : rest.min.z);
-  out.makeTranslation(PIVOT).multiply(TURN.makeRotationZ(roll)).multiply(BACK.makeRotationY(yaw)).multiply(TURN.makeTranslation(-PIVOT.x, -PIVOT.y, -PIVOT.z));
+  const yaw = (side * worse * (front ? 1 : -1) * (0.035 + 0.008 * shake)) / width;
+  PIVOT.set((-side * width) / 2, wing ? rest.min.y : rest.max.y, front ? rest.max.z : rest.min.z);
+  out.makeTranslation(PIVOT.x, PIVOT.y + whole * travel, PIVOT.z).multiply(TURN.makeRotationZ(roll)).multiply(TURN.makeRotationY(yaw)).multiply(TURN.makeTranslation(-PIVOT.x, -PIVOT.y, -PIVOT.z));
   return true;
 }
 

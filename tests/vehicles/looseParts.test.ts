@@ -32,6 +32,13 @@ describe.each(LOOSE_PARTS)('a loose %s', (part) => {
     }
   });
 
+  it('gives way as a whole when both mounts are hurt', () => {
+    const [box] = BOXES[part];
+    hang(part, box!, 1, 1, 0, matrix);
+    const heights = [box!.min.x, box!.max.x].map((x) => new Vector3(x, box!.min.y, box!.min.z).applyMatrix4(matrix).y - box!.min.y);
+    for (const height of heights) expect(part === 'spoiler' ? height : -height).toBeGreaterThan(0.02);
+  });
+
   it('comes off at the side that was hit', () => {
     const [box] = BOXES[part];
     hang(part, box!, 0, 1, 0, matrix);
