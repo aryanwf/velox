@@ -16,7 +16,7 @@ export interface NavTarget {
 }
 
 const ARROWS: Readonly<Record<string, Direction>> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
-const FOCUSABLE = 'button:not([disabled]), [tabindex="0"], input:not([disabled])';
+const FOCUSABLE = 'button:not([disabled]), [tabindex="0"], input:not([disabled]), a[href]';
 const REPEAT_FIRST = 380;
 const REPEAT_NEXT = 110;
 
