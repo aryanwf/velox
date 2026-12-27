@@ -158,6 +158,8 @@ const whitepine: TrackDefinition = {
   surface: 'packedSnow',
   shoulder: 'deepSnow',
   runoff: 7,
+  // Cars cross the line at up to 210 km/h, and need about 290 m to stop on snow.
+  runOut: 380,
   segments: [
     straight(180),
     bend(35, 140, { ease: 40, bank: RIGHT, climb: 2 }),

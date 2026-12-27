@@ -42,4 +42,9 @@ describe('snow beside the road', () => {
     expect(all).toBeGreaterThan(50);
     expect(ice / all).toBeGreaterThan(0.4);
   });
+
+  it('has level ground beside the road where cars stop after the finish', () => {
+    expect(track.finish).toBe(track.length - 380);
+    for (let d = 1; d < 14; d += 0.5) expect(Math.abs(field.height(track.length - 80, field.profile(track.length - 80).half + d))).toBeLessThan(0.1);
+  });
 });

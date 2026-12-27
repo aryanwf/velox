@@ -33,7 +33,9 @@ export function createFinishLine(ctx: GameContext): (s: number | null) => void {
   group.visible = false;
   scene.add(group);
   return (s) => {
-    const near = s !== null && Math.abs(s - ctx.space.toS(space.pivotZ)) < 900;
+    // The snow stage has a painted arch of its own there.
+    const painted = track.map === 'snow' && s === track.finish;
+    const near = s !== null && !painted && Math.abs(s - ctx.space.toS(space.pivotZ)) < 900;
     group.visible = near;
     if (near) group.position.z = space.toZ(s);
   };

@@ -71,6 +71,8 @@ export interface TrackDefinition {
   readonly shoulder?: SurfaceKind;
   /** Metres past the kerb that a car can drive on before something solid stops it. */
   readonly runoff?: number;
+  /** Metres of road behind the finish of a point-to-point route, to stop on. Left out: 150. */
+  readonly runOut?: number;
   /** Metres from the start line. Left out: four, evenly spaced. */
   readonly checkpoints?: readonly number[];
 }
@@ -312,6 +314,8 @@ export class Track {
   readonly length: number;
   readonly corners: readonly Corner[];
   readonly checkpoints: readonly number[];
+  /** Where a race over the whole route ends, metres. The road goes on behind it. On a circuit: one lap. */
+  readonly finish: number;
   /** Metres past the kerb to the barrier, or to the trees. */
   readonly runoff: number;
   private readonly plan: { lanes: number; laneWidth: number; shoulderWidth: number; innerShoulder: number } | null;
@@ -336,6 +340,7 @@ export class Track {
     this.segments = def.segments;
     const layout = fit(def);
     this.length = layout.total;
+    this.finish = def.closed ? this.length : this.length - (def.runOut ?? 150);
     let s = 0;
     this.starts = layout.lengths.map((l) => (s += l) - l);
     this.plan = def.lanes ? { lanes: def.lanes, laneWidth: def.laneWidth ?? 3.6, shoulderWidth: def.shoulderWidth ?? 2.5, innerShoulder: def.innerShoulder ?? def.shoulderWidth ?? 2.5 } : null;
