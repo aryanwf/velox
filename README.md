@@ -1,6 +1,6 @@
 # Neon Street Racer
 
-A racing game that runs in the browser: road cars with tyre physics, on wet city streets at night and on a winter motorway, with traffic. A snow stage is on its way. Built with Three.js, Vite and TypeScript. Everything it needs is bundled, so it runs without a network.
+A racing game that runs in the browser: road cars with tyre physics, on wet city streets at night, a winter motorway and a snow stage, against rivals and through traffic. Built with Three.js, Vite and TypeScript. Everything it needs is bundled, so it runs without a network.
 
 ## Run it
 
@@ -26,11 +26,11 @@ Then open the address it prints and press Enter. For the finished build: `npm ru
 
 The game shifts gears itself unless you choose otherwise.
 
-There is one mode so far, the free run: no finish line, points for speed and for passing cars closely.
+Every track has a race against three to five rivals, in four difficulties. The free run has no finish line: it gives points for speed and for passing cars closely. Choose map, route and event in the menu.
 
 ## Tracks
 
-Choose one with `?track=` in the address, for example `http://127.0.0.1:5173/?track=copperyard`.
+Choose one in the menu, or go straight to it with `?track=` in the address, for example `http://127.0.0.1:5173/?track=copperyard`.
 
 | `track=` | Name | Map | |
 |---|---|---|---|
@@ -39,7 +39,7 @@ Choose one with `?track=` in the address, for example `http://127.0.0.1:5173/?tr
 | `copperyard` | Copperyard | city | 1.6 km, tight street corners |
 | `ringway` | Ringway Nine | city | 6.6 km, fast, elevated road and tunnel |
 | `varnmoor` | Varnmoor Ring | highway | 21 km of winter motorway |
-| `whitepine` | Whitepine | snow | 3.9 km stage. The snow map is still in review, so for now it runs through the city. |
+| `whitepine` | Whitepine | snow | 3.9 km rally stage through the forest and over a frozen lake |
 
 ## Work on it
 

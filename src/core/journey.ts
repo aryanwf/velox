@@ -29,12 +29,14 @@ function read(): Journey | null {
 /** The trip that led to this page, or null. */
 export const journey = read();
 
-/** The address of a route. Everything else in the address stays, such as the quality. */
-export function routeAddress(trackId: string | null): string {
+/** The address of a route, and the conditions to load it in. Everything else in the address stays, such as the quality. */
+export function routeAddress(trackId: string | null, condition: string | null = null): string {
   const query = new URLSearchParams(location.search);
   query.delete('start');
   if (trackId === null) query.delete('track');
   else query.set('track', trackId);
+  if (condition === null) query.delete('weather');
+  else query.set('weather', condition);
   const text = query.toString();
   return location.pathname + (text ? `?${text}` : '');
 }
@@ -46,5 +48,5 @@ export function depart(next: Journey): void {
     // Without storage the route still loads, and the player starts from its title screen.
   }
   // Not a step in the browser's history: Back should leave the game, not go to the last route.
-  location.replace(routeAddress(next.setup.trackId));
+  location.replace(routeAddress(next.setup.trackId, next.setup.condition));
 }
