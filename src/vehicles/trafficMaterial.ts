@@ -561,6 +561,7 @@ export class Fleet {
   }
 
   end(): void {
+    this.mesh.visible = this.mesh.count > 0;
     if (this.mesh.count === 0) return;
     this.mesh.instanceMatrix.needsUpdate = this.paint.needsUpdate = this.state.needsUpdate = this.more.needsUpdate = true;
   }
