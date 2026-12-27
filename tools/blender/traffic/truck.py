@@ -1,4 +1,4 @@
-"""Box truck: rounded cab, corrugated cargo box, chassis. Light signature from the art bible: a thin red line up both
+"""Box truck: rounded cab, corrugated cargo box, chassis. Light signature: a thin red line up both
 rear posts, a bar at the top, lamp blocks at the feet and a dotted line along the lower side."""
 import math
 
@@ -85,11 +85,9 @@ def build(spec, lod):
             y = y0 + 0.2 + i * (y1 - y0 - 0.4) / (n - 1)
             for z in (z1 - 0.03, z0 + 0.105):
                 d.box((0.008, 0.016, 0.016), (h + 0.002, y, z), 'metal', mirror=True)
-        d.text('NORDHAUL', 0.20, (-0.56, y0 + 0.020, dz1 - 0.24), 'ink')
-        d.text('24H  /  CITY FREIGHT', 0.062, (-0.56, y0 + 0.020, dz1 - 0.40), 'ink')
         d.text('MAX 7500', 0.05, (0.92, y0 + 0.020, dz0 + 0.12), 'ink')
         for sign in (1, -1):
-            d.text('NORDHAUL', 0.62, (sign * (h - 0.004), -1.0, 2.55), 'ink', (math.pi / 2, 0, sign * math.pi / 2))
+            d.text('FREIGHT', 0.62, (sign * (h - 0.004), -1.0, 2.55), 'ink', (math.pi / 2, 0, sign * math.pi / 2))
     # Refrigeration unit above the cab.
     d.box((1.5, 0.30, 0.50), (0, y1 + 0.10, z1 - 0.34), 'panel', 0.04 if near else 0, 2)
 
@@ -148,8 +146,6 @@ def build(spec, lod):
             faces += [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2], [2 * i + 2, 2 * i + 3, 2 * i + 1, 2 * i]]
         d.add(verts, faces, 'plastic')
         d.box((0.56, 0.014, 0.42), (sign * 0.92, -2.60, 0.40), 'rubber')
-        if near:
-            d.text('NH', 0.14, (sign * 0.92, -2.61, 0.38), 'panel')
     # Behind the rear axle: toolbox, spare wheel cradle.
     d.box((0.42, 0.75, 0.36), (0.92, -3.15, 0.80), 'plastic', 0.03 if near else 0, 2, mirror=True)
     # Drive line and leaf springs, in road space.

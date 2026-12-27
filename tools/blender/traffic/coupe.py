@@ -85,8 +85,6 @@ def build(spec, lod):
                 s.slab([back([(sign * a, b) for a, b in d][::sign], -1.7)], 0.012, 0.03, 'gloss')
         v.cover(s, [back(band, -1.7)])
         s.slab([back(rounded(symmetric([(0.70, 1.012), (0.70, 1.03)]), 0.004), -2.0)], -0.022, 0.01, 'plastic')
-        co, _ = s.hit('y', 0, 0.80, -1)
-        v.d.text('O R I S E N', 0.036, (0, co.y - 0.004, 0.805), 'chrome')
     # High brake light under the rear glass edge.
     s.slab([above(rect(-0.16, -0.835, 0.16, -0.818), 1.1)], 0.001, 0.01, 'brake')
     v.plate(s, 0.665)

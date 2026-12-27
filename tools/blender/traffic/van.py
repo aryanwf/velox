@@ -1,4 +1,4 @@
-"""High-roof panel van. Light signature from the art bible: two vertical bars and a strip under the roof."""
+"""High-roof panel van. Light signature: two vertical bars and a strip under the roof."""
 from common import Vehicle, above, back, back_line, both, nose, nose_line, side_line, sides, top_line
 from kit import curve, prism, rect, ribbon, rounded, symmetric
 
@@ -103,7 +103,6 @@ def build(spec, lod):
     if v.near:
         for x in (-0.6, -0.3, 0.0, 0.3, 0.6):
             s.slab([back(rect(x - 0.10, 0.742, x + 0.10, 0.75), -2.3)], -0.036, 0.0, 'metal')
-        v.d.text('MULE 35', 0.075, (0.52, s.hit('y', 0.52, 0.93, -1)[0].y - 0.012, 0.93), 'chrome')
         v.wiper(s, (0.12, 1.50), (0.62, 1.58), 'y', -1)
         v.wiper(s, (-0.12, 1.50), (-0.62, 1.58), 'y', -1)
         for sign in (1, -1):

@@ -80,8 +80,6 @@ def build(spec, lod):
     if near:
         s.carve([back_line(rounded([(-0.745, 1.4), (-0.745, 0.76), (0.745, 0.76), (0.745, 1.4)], [0, 0.03, 0.03, 0]), 0.010, -2.66)], 0.02)
         s.carve([back(rounded(symmetric([(0.60, 0.86), (0.60, 1.02)]), 0.03), -2.66)], 0.010, 'paint', 'paint2')
-        co, _ = s.hit('y', 0, 0.94, -1)
-        d.text('DRAY  4', 0.12, (0, co.y - 0.004, 0.935), 'chrome')
     s.carve([back(rounded(symmetric([(0.12, 1.08), (0.12, 1.14)]), 0.02), -2.66)], 0.02, 'plastic', 'plastic')
     for sign in (1, -1):
         cell = [(0.775, 0.79), (0.99, 0.79), (0.99, 1.17), (0.775, 1.17)]
