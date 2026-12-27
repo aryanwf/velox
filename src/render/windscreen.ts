@@ -10,9 +10,9 @@ interface Glass {
   readonly top: readonly [y: number, z: number, half: number];
 }
 
-const H7: Glass = { foot: [0.842, -1.01, 0.519], top: [1.112, -0.28, 0.406] };
+/** A car that is missing here gets no rain on the glass. */
 const GLASS: Partial<Record<VehicleModelId, Glass>> = {
-  h7: H7,
+  h7: { foot: [0.842, -1.01, 0.519], top: [1.112, -0.28, 0.406] },
   hatch: { foot: [0.958, -0.68, 0.6], top: [1.348, -0.13, 0.51] },
   muscle: { foot: [0.962, -0.6, 0.63], top: [1.28, -0.03, 0.514] },
 };
@@ -218,10 +218,11 @@ export class Windscreen {
   /** Whether the camera sits behind the glass. Also places the glass for apply(). */
   inside(): boolean {
     const hero = this.ctx.scene.getObjectByName('hero');
-    if (!hero) return false;
+    const glass = GLASS[this.playerModel()];
+    if (!hero || !glass) return false;
     this.toCar.copy(hero.matrixWorld).invert();
     const { x, y, z } = this.eye.setFromMatrixPosition(this.ctx.camera.matrixWorld).applyMatrix4(this.toCar);
-    const { foot, top } = GLASS[this.playerModel()] ?? H7;
+    const { foot, top } = glass;
     // Under the roof, and behind the line of the glass.
     const line = foot[1] + ((y - foot[0]) * (top[1] - foot[1])) / (top[0] - foot[0]);
     return Math.abs(x) < foot[2] && y > foot[0] - 0.3 && y < top[0] + 0.15 && z > line && z < top[1] + 1.2;
@@ -229,7 +230,7 @@ export class Windscreen {
 
   /** Call after inside(). Returns the picture with rain on the glass. */
   apply(color: Texture, depth: Texture | null, uvToWorld: Matrix4, frame: FrameInfo, rain: number): WebGLRenderTarget {
-    const { foot, top } = GLASS[this.playerModel()] ?? H7;
+    const { foot, top } = GLASS[this.playerModel()]!;
     const u = this.material.uniforms as Record<string, { value: any }>;
     const { player } = frame.sim;
     const every = pauseFor(rain);
