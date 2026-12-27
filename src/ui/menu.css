@@ -83,8 +83,10 @@
 .headline small { grid-column: 1 / 3; font-size: var(--t-body); line-height: 1; }
 .headline b { font-size: calc(31 * var(--u)); line-height: 0.75; color: var(--yellow); }
 .headline em { font-size: var(--t-body); font-style: normal; line-height: 1; }
-/* The line about the next level needs the room of two more rows. */
-.screen:has(.note[data-next]:not(:empty)) .results[data-race] :is(td, dl div) { padding-block: calc(2 * var(--u)); }
+/* The line about the next level and the replay need the room of two more rows. */
+.screen:has(.results[data-race]):has(.watch:not([hidden])) { padding-bottom: 7vh; }
+.screen:has(.watch:not([hidden])) .results[data-race] ~ div .item { padding-block: calc(5 * var(--u)); }
+.screen:has(.note[data-next]:not(:empty), .watch:not([hidden])) .results[data-race] :is(td, dl div) { padding-block: calc(2 * var(--u)); }
 .results dl { margin: 0; width: calc(430 * var(--u)); max-width: 100%; }
 .results dl div { display: flex; justify-content: space-between; padding: calc(9 * var(--u)) 0; border-top: 1px solid rgb(255 255 255 / 0.25); }
 .results dt { color: rgb(255 255 255 / 0.84); }
@@ -290,6 +292,38 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
   background: linear-gradient(90deg, #fff calc(var(--kept) * var(--pitch)), var(--change) 0);
   mask: repeating-linear-gradient(90deg, #000 0 var(--tick), transparent var(--tick) var(--pitch));
 }
+
+/* Photo mode and the replay: the picture, and a slim bar under it. Drags beside the bar reach the camera. */
+.menu[data-picture] { pointer-events: none; }
+.menu[data-picture]::before, .menu[data-picture]::after, .menu[data-picture] .hints { display: none; }
+.with-bar { justify-content: flex-end; align-items: center; padding-block: 0 3.5vh; }
+.photo { --columns: repeat(4, calc(196 * var(--u))) auto; }
+.replay { --columns: calc(340 * var(--u)) calc(230 * var(--u)) auto; }
+.bar { position: relative; display: grid; grid-template-columns: var(--columns); align-items: center; gap: calc(4 * var(--u)); padding: calc(6 * var(--u)); background: var(--panel); pointer-events: auto; transition: opacity var(--quick); }
+.with-bar[data-hidden] .bar { opacity: 0; pointer-events: none; }
+.bar .line { display: block; width: auto; max-width: none; min-height: 0; margin: 0; padding: calc(6 * var(--u)) calc(10 * var(--u)); font-size: calc(18 * var(--u)); }
+.bar :is(.slider, .choice) { position: relative; width: 100%; height: calc(26 * var(--u)); gap: 0; }
+.bar .slider .ticks { --pitch: round(8 * var(--u), 1px); --tick: round(up, 3 * var(--u), 1px); height: calc(16 * var(--u)); }
+.bar .slider output { position: absolute; right: 0; bottom: 100%; width: auto; }
+.bar .choice .value { min-width: 0; white-space: nowrap; }
+.bar .arrow { padding: 0; }
+.bar-buttons { display: flex; gap: calc(4 * var(--u)); }
+.bar-button { padding: calc(12 * var(--u)) calc(10 * var(--u)); border: 0; background: none; color: var(--text); font: inherit; font-size: calc(18 * var(--u)); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.bar-button kbd { margin-right: 0.4em; }
+.bar-button:focus { outline: none; background: var(--yellow); color: var(--ink); }
+.bar-button:focus kbd { background: rgb(8 9 11 / 0.16); color: var(--ink); }
+.bar .replay-time { display: grid; grid-template-columns: 1fr auto; row-gap: calc(5 * var(--u)); cursor: default; }
+.replay-time .ticks { grid-column: 1 / 3; --pitch: round(8 * var(--u), 1px); --tick: round(up, 3 * var(--u), 1px); height: calc(16 * var(--u)); }
+/* The bar keeps its width whatever the camera is called. */
+.replay-camera { min-width: calc(230 * var(--u)); text-align: left; }
+.photo-flash { position: fixed; inset: 0; background: #fff; opacity: 0; }
+@media (forced-colors: active) { .bar-button:focus { outline: 3px solid; } }
+@media (orientation: portrait) {
+  .bar { grid-template-columns: repeat(2, calc(360 * var(--u))); }
+  .bar-buttons { grid-column: 1 / 3; justify-content: center; }
+  .bar .slider .ticks { --pitch: round(16 * var(--u), 1px); --tick: round(up, 5 * var(--u), 1px); }
+}
+@media (pointer: coarse) { .bar-button kbd { display: none; } }
 
 /* The loading screen is the title screen with the lights still off. */
 #boot, .departure { position: fixed; inset: 0; background: var(--ink); color: var(--text); font: 500 var(--t-body) / 1.35 'Space Grotesk', system-ui, sans-serif; transition: opacity 600ms; }

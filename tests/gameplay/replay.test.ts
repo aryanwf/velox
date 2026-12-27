@@ -44,6 +44,13 @@ describe('Replay', () => {
         expect(Math.abs(speed! - dspeed)).toBeLessThan(1);
       });
     }
+    const { now } = view.replay!;
+    actions.setReplay!({ paused: true });
+    session.replaying(0.1);
+    expect(view.replay!.now).toBe(now);
+    actions.setReplay!({ paused: false, speed: 0.5 });
+    session.replaying(0.1);
+    expect(view.replay!.now).toBeCloseTo(now + 0.05);
     actions.replay!(false);
     expect(view.replay).toBeNull();
     expect(JSON.stringify([cars(), sim.time, sim.player.wheels, sim.player.rpm])).toBe(present);

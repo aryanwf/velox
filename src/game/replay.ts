@@ -103,6 +103,9 @@ export class Recording {
 /** Shows a recording and puts the simulation back as it was afterwards. */
 export class Replay {
   now = 0;
+  paused = false;
+  /** 1 is as it was driven. */
+  speed = 1;
   private before: Snapshot | null = null;
 
   constructor(
@@ -118,6 +121,8 @@ export class Replay {
     if (this.active || this.recording.seconds === 0) return;
     this.before = new Snapshot(this.sim);
     this.now = 0;
+    this.paused = false;
+    this.speed = 1;
     this.recording.show(0);
     this.recording.show(0);
   }
@@ -128,7 +133,8 @@ export class Replay {
   }
 
   /** Instead of a simulation step. Starts over at the end. */
-  step(dt: number): void {
+  step(real: number): void {
+    const dt = this.paused ? 0 : real * this.speed;
     this.now = (this.now + dt) % this.recording.seconds;
     this.recording.show(this.now);
     const { camera, player } = this.sim;

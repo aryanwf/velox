@@ -171,6 +171,7 @@ export const STRENGTHS: Readonly<Partial<Record<VehicleModelId, string>>> = {
   muscle: 'Straight lines',
   rally: 'Every kind of road',
   gt: 'Long roads',
+  hyper: 'Highest top speed',
 };
 
 export const carOf = (model: VehicleModelId): PlayableCar => CARS.find((c) => c.model === model && c.modelled) ?? CARS[0]!;
