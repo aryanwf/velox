@@ -6,7 +6,7 @@ import { LAP_CAR, racingLine } from '../../src/core/racingLine';
 import { loadTrack } from '../../src/core/tracks';
 import { CARS, H7, HATCH } from '../../src/game/car/cars';
 import { bonusOf, lockOf, reward } from '../../src/game/career/career';
-import { createGarage } from '../../src/game/career/garage';
+import { createGarage, statsOf } from '../../src/game/career/garage';
 import { laps, measure } from '../../src/game/career/performance';
 import { REFERENCE_LAPS } from '../../src/game/career/referenceLaps';
 import { fit, UPGRADES } from '../../src/game/career/upgrades';
@@ -206,5 +206,22 @@ describe('Upgrades', () => {
 
   it('keeps every event with a limit open to the stock car', () => {
     for (const { limit } of EVENTS) if (limit !== undefined) expect(limit).toBeGreaterThan(base.rating);
+  });
+});
+
+describe('Garage bars', () => {
+  it('have room on both sides for every car, from stock to everything fitted', () => {
+    const stock = fit(H7, {});
+    const everything = Object.fromEntries(UPGRADES.map(({ id, kits }) => [id, kits.at(-1)!.id]));
+    const cars = CARS.flatMap(({ name, spec }) =>
+      [{}, { tyres: 'rain' }, everything].map((fitted) => ({ name: `${name} ${JSON.stringify(fitted)}`, figures: measure(fit(spec, fitted), stock) })));
+    // What a tuned hypercar may reach: 420 km/h, 2 s, 1.55 g and 22 m. There is none yet.
+    cars.push({ name: 'hypercar', figures: { ...cars[0]!.figures, topSpeed: 117, sprint: 2, cornering: 1.55, braking: 22 } });
+    for (const { name, figures } of cars) {
+      for (const { label, value } of statsOf(figures)) {
+        expect(value, `${name}, ${label}`).toBeGreaterThan(0.05);
+        expect(value, `${name}, ${label}`).toBeLessThan(0.97);
+      }
+    }
   });
 });
