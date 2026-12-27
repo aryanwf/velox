@@ -17,6 +17,9 @@ const SOON = 13;
 const REPLAN = 10;
 /** Metres between the quick line and the lines beside it. */
 const BESIDE = 2.9;
+/** Speeds it can settle for below the pace, m/s. In traffic with too few it swings between braking and pushing and never gets past. */
+const SLOW = [30, 22, 14];
+const SLOW_IN_TRAFFIC = [34, 30, 26, 22, 18, 14];
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -226,7 +229,8 @@ export class Pilot {
     let best: Plan | null = null;
     let bestSpeed = 0;
     let bestScore = -Infinity;
-    for (const speed of [pace, pace * 0.9, pace * 0.8, pace * 0.7, pace * 0.6, 30, 22, 14]) {
+    const slow = this.route.closed ? SLOW : SLOW_IN_TRAFFIC;
+    for (const speed of [pace, pace * 0.9, pace * 0.8, pace * 0.7, pace * 0.6, ...slow]) {
       if (speed > pace) continue;
       const plan = this.plan(self, others, speed);
       // Four free seconds are enough to go on: the road ahead changes by then. Below that, whatever gains time.
@@ -300,6 +304,9 @@ export class Pilot {
     const { taken } = this;
     const caution = this.style.caution * (1 + PACKED_ROOM * this.crowd);
     const lanes = this.lanesAt(self.s + 20);
+    // Staying in its lane, whoever is behind has to look out for itself: braking for it, two cars would crawl on together.
+    const here = nearestLane(lanes, self.x);
+    const leading = !this.route.closed && this.goal === here;
     taken.fill(0);
     let s = self.s;
     let v = self.speed;
@@ -317,6 +324,7 @@ export class Pilot {
         const x = o.x + o.vx * Math.min(time, 0.8);
         const drift = (o.indicator ?? 0) * laneWidth(lanes);
         for (let lane = 0; lane < lanes.length; lane++) {
+          if (leading && lane === here && o.s < self.s) continue;
           if (Math.abs(x - lanes[lane]!) < wide + 0.25 || (drift !== 0 && Math.abs(o.x + drift - lanes[lane]!) < wide)) taken[step]! |= 1 << lane;
         }
       }
