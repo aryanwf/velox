@@ -4,6 +4,7 @@ import { FixedClock } from '../src/core/loop';
 import { parseParams } from '../src/core/params';
 import { Rng } from '../src/core/rng';
 import { RoadSpace } from '../src/core/space';
+import { loadTrack } from '../src/core/tracks';
 import { LAYER, layerMask } from '../src/core/stages';
 import { PUDDLE_TILE, WetnessField } from '../src/core/wetness';
 
@@ -32,13 +33,33 @@ describe('FixedClock', () => {
 
 describe('RoadSpace', () => {
   it('keeps the player near the origin and positions continuous', () => {
-    const space = new RoadSpace();
+    const space = new RoadSpace(loadTrack('proving'));
     const s = 1_000_000.25;
     const before = space.toZ(s);
     const dz = space.recentre(s);
     expect(space.toZ(s)).toBeCloseTo(before + dz, 6);
     expect(Math.abs(space.toZ(s))).toBeLessThanOrEqual(ORIGIN_STEP);
     expect(space.recentre(s + 1)).toBe(0);
+  });
+
+  it('draws the player where it is, and the rest where the track says', () => {
+    const track = loadTrack('proving');
+    const space = new RoadSpace(track);
+    for (const s of [3, 271.3, 900, track.length + 280]) {
+      space.recentre(s);
+      space.follow(s);
+      const car = { x: 2, y: 1, z: space.toZ(s) };
+      expect(space.place(car)).toBeCloseTo(0, 5);
+      expect(car.x).toBeCloseTo(2, 3);
+      expect(car.z).toBeCloseTo(space.toZ(s), 3);
+      const here = track.sample(s);
+      const there = track.sample(s + 75.5);
+      const point = { x: 0, y: 0, z: space.toZ(s + 75.5) };
+      space.place(point);
+      const metres = Math.hypot(there.x - here.x, there.z - here.z);
+      // Compared as distances: the laps of a circuit share their coordinates.
+      expect(Math.hypot(point.x, point.z - space.toZ(s))).toBeCloseTo(metres, 2);
+    }
   });
 
   it('shifts by whole chunks and texture tiles', () => {

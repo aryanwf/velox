@@ -131,6 +131,8 @@ export function createHero(ctx: GameContext): Hero {
       group.rotation.set(player.pitch, yaw, -player.roll, 'YXZ');
       // Stays flat on the ground whatever the body does.
       shadow.position.y = 0.012 - player.bob;
+      // On the street, render draws the shade under every car.
+      shadow.visible = materials.uniforms.uStudio.value > 0.5;
       shadow.rotation.set(-player.pitch, 0, player.roll);
       group.updateMatrixWorld();
       materials.uniforms.uCarInverse.value.copy(group.matrixWorld).invert();

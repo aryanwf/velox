@@ -4,7 +4,7 @@ import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type ParkedVehicle, type TrafficCarState, type VehicleSpec } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { TRAFFIC_MODELS } from './assets/traffic';
-import { createTrafficMaterials, Fleet, type Look } from './trafficMaterial';
+import { createTrafficMaterials, Fleet, WheelFleet, type Look } from './trafficMaterial';
 
 /** Metres from the player's car. */
 const NEAR = 20;
@@ -46,7 +46,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
   const max = maxDriving + MAX_PARKED;
   const { scene, space } = ctx;
   const materials = createTrafficMaterials(ctx);
-  const wheels = createWheels(ctx, materials.body, max);
+  const wheels = createWheels(ctx, materials.wheel, max);
 
   const types = TRAFFIC_SPECS.map((spec) => {
     const { name } = spec;
@@ -116,7 +116,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
 
       const distance = distanceFrom(player, s);
       show(type, distance, NEAR);
-      if (distance < NEAR + BLEND) wheels.add(type.spec, position.setY(0), yaw, s, steerOf(car, type.spec), look, inside(distance, NEAR));
+      if (distance < NEAR + BLEND) wheels.add(type.spec, position.setY(0), yaw, s, steerOf(car, type.spec, ctx.track.curvature(s)), look, inside(distance, NEAR));
     }
     let standing = 0;
     for (const { s, x, y, yaw, type: index, variant } of parked) {
@@ -158,8 +158,9 @@ const DESIGNS: Readonly<Record<string, readonly [radius: number, width: number]>
 const MAX_STEER = 0.55;
 
 /** The wheel angle that turns this wheelbase as fast as the car does; a spinning car would ask for silly ones. */
-function steerOf(car: TrafficCarState, spec: VehicleSpec): number {
-  const yawRate = (car.yaw - car.prevYaw) / SIM_DT;
+function steerOf(car: TrafficCarState, spec: VehicleSpec, curvature: number): number {
+  // Yaw is measured against the road, which turns too; + curvature is to the right.
+  const yawRate = (car.yaw - car.prevYaw) / SIM_DT - curvature * car.speed;
   return Math.max(-MAX_STEER, Math.min(MAX_STEER, Math.atan((spec.wheelbase * yawRate) / Math.max(4, car.speed))));
 }
 
@@ -168,7 +169,7 @@ function createWheels({ scene }: GameContext, material: Material, max: number) {
   const { parts, scale } = TRAFFIC_MODELS['wheels']!;
   const fleets = new Map(
     Object.entries(DESIGNS).map(([name, [radius]]) => {
-      const fleet = new Fleet(parts.get(`wheel_${name}`)!, material, max * 4, scale, radius);
+      const fleet = new WheelFleet(parts.get(`wheel_${name}`)!, material, max * 4, scale, radius);
       fleet.mesh.name = `traffic-wheel-${name}`;
       fleet.mesh.layers.set(LAYER.DETAIL_NO_REFLECT);
       scene.add(fleet.mesh);
@@ -176,9 +177,6 @@ function createWheels({ scene }: GameContext, material: Material, max: number) {
     }),
   );
   const car = new Matrix4();
-  const matrix = new Matrix4();
-  const turn = new Matrix4();
-  const size = new Vector3();
 
   return {
     begin(): void {
@@ -191,16 +189,14 @@ function createWheels({ scene }: GameContext, material: Material, max: number) {
     add(spec: VehicleSpec, at: Vector3, yaw: number, s: number, steer: number, look: Look, fade: number): void {
       car.makeRotationY(yaw).setPosition(at);
       for (const wheel of spec.wheels) {
-        const [x, y, z] = wheel.position;
+        const [x, , z] = wheel.position;
         const name = WHEELS[spec.name]![z < 0 ? 0 : 1];
         const [radius, width] = DESIGNS[name]!;
         // Outer faces look along +x in the model; the left ones are turned round, which also reverses their spin.
         const left = x < 0;
         const angle = (s % (2 * Math.PI * wheel.radius)) / wheel.radius;
-        matrix.makeRotationY((wheel.steered ? steer : 0) + (left ? Math.PI : 0)).setPosition(x, y, z).premultiply(car);
-        matrix.multiply(turn.makeRotationX(left ? angle : -angle));
-        matrix.scale(size.set((scale * wheel.width) / width, (scale * wheel.radius) / radius, (scale * wheel.radius) / radius));
-        fleets.get(name)!.add(matrix, look, fade);
+        const aim = (wheel.steered ? steer : 0) + (left ? Math.PI : 0);
+        fleets.get(name)!.addWheel(car, look, fade, wheel.position, aim, left ? angle : -angle, wheel.width / width, wheel.radius / radius);
       }
     },
   };

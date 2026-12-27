@@ -14,6 +14,7 @@ import type {
   WebGLProgramParametersWithUniforms,
 } from 'three';
 import type { QualitySettings } from './config';
+import type { MapEnvironment } from './environment';
 import type { EventBus } from './events';
 import type { LightRegistry } from './lights';
 import type { UrlParams } from './params';
@@ -22,6 +23,7 @@ import type { Rng } from './rng';
 import type { GraphicsSettings } from './settings';
 import type { RoadSpace } from './space';
 import type { Stage, StageMaterials } from './stages';
+import type { Track } from './track';
 import type { GameUi } from './ui';
 import type { VehicleConfig } from './vehicleConfig';
 import type { WetnessField } from './wetness';
@@ -82,6 +84,12 @@ export interface PodState {
 }
 
 export interface PlayerState extends VehicleState {
+  /** In the order of VehicleSpec.wheels. */
+  readonly wheels: readonly WheelState[];
+  rpm: number;
+  redline: number;
+  /** -1 reverse, 0 neutral or changing, 1 and up. */
+  gear: number;
   /** 0..1, how hard the boost is firing. */
   boost: number;
   /** 0..1, boost left. */
@@ -97,8 +105,6 @@ export interface PlayerState extends VehicleState {
   /** 0..1, decays after a crash. */
   damageFlash: number;
   /* Optional until Gameplay writes them; Vehicles then stops deriving its own. */
-  /** In the order of VehicleSpec.wheels. While absent, wheels follow `podSteer`, `pods` and the distance driven. */
-  readonly wheels?: readonly WheelState[];
   /** In reverse gear: white lights at the back. */
   reversing?: boolean;
   /** 0..1, flame at the exhausts: overrun pops, gear changes, boost. */
@@ -226,7 +232,10 @@ export interface GarageShowroom {
 /** Uniforms shared by reference. Written by render, readable from any shader. */
 export interface SharedUniforms {
   readonly uTime: IUniform<number>;
-  /** Road bend in 1/m, and the render z it pivots on. See RoadSpace.bendX. */
+  /** The curve of the track around the player, and the z of its first sample. See RoadSpace. */
+  readonly uPath: IUniform<Texture | null>;
+  readonly uPathZ: IUniform<number>;
+  /** The curve near the player as a parabola, x += uBend * (z - uBendZ)^2. For effects within about 20 m. */
   readonly uBend: IUniform<number>;
   readonly uBendZ: IUniform<number>;
   /** 0 dusk .. 1 night. */
@@ -273,14 +282,25 @@ export interface SurfaceExtension {
   patch(shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms' | 'vertexShader' | 'fragmentShader'>): void;
 }
 
+/** How the shared vertex shader lays something along the track. */
+export type Placement =
+  /** Every vertex follows the curve: ground, walls, rails. Needs a vertex at least every 2 to 4 m along the road. */
+  | 'road'
+  /** Moved and turned as a whole around the origin of the mesh or instance, and kept upright: posts, trees, signs. */
+  | 'rigid'
+  /** Like rigid, but tilted with the slope and banking of the road. */
+  | 'vehicle'
+  /** Not moved. For the player's car, whose own place is where the curve starts, and for scenes away from the road. */
+  | 'fixed';
+
 /** Implemented by render, so world and vehicles never import from it. */
 export interface SurfaceFactory {
   /** Stages 1-6. Handles wetness, reflections and emissive scaling. */
-  standard(params: MeshStandardMaterialParameters, wet?: WetKind, extension?: SurfaceExtension): MeshStandardMaterial;
+  standard(params: MeshStandardMaterialParameters, wet?: WetKind, extension?: SurfaceExtension, placement?: Placement): MeshStandardMaterial;
   /** Stage 0: plain diffuse colour, no textures. */
-  flat(color: number | Color, options?: { map?: Texture; vertexColors?: boolean }): Material;
+  flat(color: number | Color, options?: { map?: Texture; vertexColors?: boolean }, placement?: Placement): Material;
   /** Adds the road bend to any other built-in three.js material. Required for everything placed along the street. */
-  bend<T extends Material>(material: T): T;
+  bend<T extends Material>(material: T, placement?: Placement): T;
 }
 
 export interface GameContext {
@@ -295,6 +315,7 @@ export interface GameContext {
   readonly rng: Rng;
   readonly bus: EventBus;
   readonly space: RoadSpace;
+  readonly track: Track;
   readonly lights: LightRegistry;
   readonly stageMaterials: StageMaterials;
   readonly wetness: WetnessField;
@@ -331,6 +352,12 @@ export interface WorldModule {
   readonly parked: readonly ParkedVehicle[];
   update(frame: FrameInfo): void;
   readonly stats: { readonly chunks: number };
+  /** Metres ahead at which the map ends, when that is not quality.drawDistance. */
+  readonly drawDistance?: number;
+  /** Light and air of the map. Left out: render uses the looks of the city. */
+  readonly environment?: MapEnvironment | null;
+  /** Frees everything the map made. Needed once maps change without a page reload. */
+  dispose?(): void;
 }
 
 /** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero, ground traffic and the flyers in the sky. */
@@ -367,6 +394,8 @@ export interface RenderModule {
   readonly stage: StageController;
   readonly gpu: string;
   attach(ctx: GameContext): void;
+  /** The map's light and air. Call once, before the first frame; null is the city. */
+  setEnvironment(environment: MapEnvironment | null): void;
   resize(width: number, height: number): void;
   render(frame: FrameInfo): void;
   readonly stats: { drawCalls: number; triangles: number; textures: number; programs: number };

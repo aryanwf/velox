@@ -1,5 +1,5 @@
 // npm run shot -- --stage 0,6 --t 12 --size portrait [--seed 1] [--quality high] [--hud speed|1|0]
-//                 [--wipe 0.5 --wipeFrom 0] [--speed 200] [--name label] [--bench 1] [--live 5] [--headed 1]
+//                 [--wipe 0.5 --wipeFrom 0] [--speed 200] [--track proving --start 240] [--name label] [--bench 1] [--live 5] [--headed 1]
 import { mkdir } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { openGame, withGame } from './browser.mjs';
@@ -14,6 +14,8 @@ const { values: opt } = parseArgs({
     quality: text('high'),
     hud: text('speed'),
     speed: { type: 'string' },
+    track: { type: 'string' },
+    start: { type: 'string' },
     wipe: { type: 'string' },
     wipeFrom: { type: 'string' },
     name: { type: 'string' },
@@ -35,6 +37,8 @@ let gpu = '';
 async function capture(context, base, stage, t) {
   const params = { seed: opt.seed, stage, t, hud: opt.hud, quality: opt.quality, autodrive: '1' };
   if (opt.speed !== undefined) params.speed = opt.speed;
+  if (opt.track !== undefined) params.track = opt.track;
+  if (opt.start !== undefined) params.start = opt.start;
   if (opt.wipe !== undefined) params.wipe = opt.wipe;
   if (opt.wipeFrom !== undefined) params.wipeFrom = opt.wipeFrom;
   const { page, errors } = await openGame(context, base, params);
