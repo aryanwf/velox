@@ -143,6 +143,39 @@ describe("Another player's car", () => {
     for (const { s } of shown.slice(-120)) expect(s).toBeCloseTo(250, 1);
   });
 
+  /** A car at 50 m/s that sends again from 60 s on, after whatever arrived before. Returns the last picture. */
+  function back(car: RemoteCar) {
+    const out = carState();
+    let sent = 60_000;
+    for (let now = 60_000; now < 62_000; now += 1000 / 60) {
+      if (now >= sent + 40) {
+        car.push({ ...carState(), time: sent, s: sent / 20, speed: 50 }, now);
+        sent += 50;
+      }
+      if (car.sample(now, out)) expect(out.s).toBeLessThanOrEqual(62_000 / 20);
+    }
+    return { out, behind: 62_000 - car.at };
+  }
+
+  it('shows a car replayed from long ago where it was, and is not slowed by it', () => {
+    const car = new RemoteCar(() => 1);
+    const out = carState();
+    car.push({ ...carState(), time: 1000, s: 50, speed: 50 }, 60_000);
+    expect(car.sample(60_000, out)).toBe(true);
+    expect(out.s).toBe(50);
+    const { out: now, behind } = back(car);
+    expect(behind).toBeLessThan(200);
+    expect(now.s).toBeCloseTo(car.at / 20, 0);
+    expect(car.delay).toBeLessThan(100);
+  });
+
+  it('does not stay behind after a first state that was late', () => {
+    const car = new RemoteCar(() => 1);
+    car.push({ ...carState(), time: 58_500, s: 2925, speed: 50 }, 60_000);
+    car.sample(60_000, carState());
+    expect(back(car).behind).toBeLessThan(400);
+  });
+
   it('takes nothing old or twice, and forgets on reset', () => {
     const car = new RemoteCar(() => 1);
     const out = carState();

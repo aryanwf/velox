@@ -13,6 +13,12 @@ const MARGIN = 10;
 export const EXTRAPOLATE = 250;
 /** Arrival times are judged over this long, twice over, ms. */
 const WINDOW = 5000;
+/** A state this old on arrival, ms, was held up or replayed, and says nothing about the line. */
+const OLD = 2000;
+/** A delay this far from where it should be is set, not slid. */
+const LAG_SNAP = 500;
+/** States further apart than this are not joined, ms. */
+const GAP = 1500;
 /** A correction fades with this time constant, ms, but no faster than CATCH_UP m/s. Beyond SNAP metres it is not hidden. */
 const BLEND = 150;
 const CATCH_UP = 60;
@@ -65,7 +71,7 @@ export class RemoteCar {
   /** A state has arrived at room time `now`. False if it is not newer than the newest one. */
   push(state: CarState, now: number): boolean {
     if (this.count > 0 && state.time <= this.ring[this.head]!.time) return false;
-    this.judge(now - state.time, now);
+    if (now - state.time <= OLD) this.judge(now - state.time, now);
     const shown = this.count > 0 && Number.isFinite(this.at);
     if (shown) this.raw(this.at, this.old);
     this.head = (this.head + 1) % CAPACITY;
@@ -87,11 +93,18 @@ export class RemoteCar {
     const dt = Number.isNaN(this.clock) ? 0 : Math.max(0, now - this.clock);
     this.clock = now;
     const transit = Math.min(this.least, this.leastBefore);
+    // Nothing fresh yet: the car is where it was last heard of.
+    if (transit === Infinity) {
+      this.at = Math.max(this.at, this.ring[this.head]!.time);
+      this.raw(this.at, out);
+      return true;
+    }
     const jitter = Math.max(this.most, this.mostBefore) - transit;
     this.delay = clamp(1000 / this.rate + jitter + MARGIN, DELAY.min, DELAY.max);
     const wanted = transit + this.delay;
     // Falls back quickly when arrivals get uneven, and catches up slowly.
-    this.lag = Number.isNaN(this.lag) ? wanted : this.lag + clamp(wanted - this.lag, -0.05 * dt, 0.25 * dt);
+    const off = wanted - this.lag;
+    this.lag = Number.isNaN(off) || Math.abs(off) > LAG_SNAP ? wanted : this.lag + clamp(off, -0.05 * dt, 0.25 * dt);
     this.at = Math.max(this.at, now - this.lag);
     this.raw(this.at, out);
     const share = 1 - Math.exp(-dt / BLEND);
@@ -133,6 +146,7 @@ export class RemoteCar {
         b = a;
         continue;
       }
+      if (b.time - a.time > GAP) break;
       const t = (time - a.time) / (b.time - a.time);
       const seconds = (b.time - a.time) / 1000;
       copyState(t < 0.5 ? a : b, out);
