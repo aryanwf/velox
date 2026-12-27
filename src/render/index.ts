@@ -46,6 +46,7 @@ import { createTyreSmoke } from './tyreSmoke';
 import { TyreTracks } from './tyreTracks';
 import { VehicleBoxes } from './vehicleBoxes';
 import { VehicleLights } from './vehicleLights';
+import { STREET_GLOW } from './volumetrics';
 import { createWaveTexture } from './waves';
 
 export { QUALITY_PRESETS };
@@ -195,7 +196,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uniforms.uRain.value = look.rain;
     uniforms.uRipple.value = look.ripple;
     uniforms.uRoadRoughness.value = look.roadRoughness;
-    road.uStreetGlow.value.setRGB(0.66, 0.54, 0.41).multiplyScalar(Math.min(1, look.haze * 90));
+    road.uStreetGlow.value.copy(STREET_GLOW).multiplyScalar(Math.min(1, look.haze * 130));
     pool.forEach((light, i) => {
       const e = selected[i];
       light.intensity = e ? e.emitter.intensity * e.weight * look.lamps : 0;
