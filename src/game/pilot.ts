@@ -1,9 +1,10 @@
+import { SIM_DT } from '../core/config';
+import type { RacingLine } from '../core/racingLine';
+import { Rng } from '../core/rng';
 import type { Body } from './contact';
 import { neutral, type Controls } from './controls';
 import { laneWidth, nearestLane, type Lanes } from './lanes';
-import type { RacingLine } from './racingLine';
-import { SIM_DT } from '../core/config';
-import { Rng } from '../core/rng';
+
 
 /** The plan looks this many steps of this many seconds ahead. */
 const STEPS = 20;
@@ -14,6 +15,8 @@ const CHANGE = 4;
 const SOON = 13;
 /** Simulation steps between two plans. */
 const REPLAN = 10;
+/** Metres between the quick line and the lines beside it. */
+const BESIDE = 2.9;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -34,8 +37,22 @@ export interface Route {
   readonly lanes: Lanes;
   /** Fastest speed for a sideways acceleration in the middle of the road, all bends ahead included. */
   speed(s: number, grip: number): number;
-  /** Racers follow it when nobody is near. */
+  /** The quick line for this driver's car and courage. Racers follow it when nobody is near. */
   readonly line?: RacingLine;
+  /** The lanes are the quick line and the room on both sides of it, so it is followed in company too. */
+  readonly closed?: boolean;
+}
+
+/** On a road closed to traffic a racer thinks in the quick line and one car's width to either side. */
+export function linesBeside(line: RacingLine, clearance: number): Lanes {
+  const beside = [0, 0, 0];
+  return (s) => {
+    const at = line.offset(s);
+    beside[0] = Math.max(line.track.edge(s, -1) + clearance, at - BESIDE);
+    beside[1] = at;
+    beside[2] = Math.min(line.track.edge(s, 1) - clearance, at + BESIDE);
+    return beside;
+  };
 }
 
 /** Something on the road. Traffic also shows where it is about to go. */
@@ -90,9 +107,13 @@ export class Pilot {
     this.dreaming = Math.max(0, this.dreaming - SIM_DT);
     const { line } = route;
     // Alone on the road, a racer takes the quick line; in company it thinks in lanes.
-    const alone = line !== undefined && !others.some((o) => o !== self && o.s - self.s > -9 && o.s - self.s < Math.max(24, self.speed * 1.1));
-    const slack = this.dreaming > 0 ? 1.12 : 1;
-    const pace = (this.pace = Math.min(style.pace, slack * (alone ? line.speed(self.s, this.grip * style.skill) : route.speed(self.s, this.grip * style.skill))));
+    const nobody = line !== undefined && !others.some((o) => o !== self && o.s - self.s > -9 && o.s - self.s < Math.max(24, self.speed * 1.1));
+    const alone = nobody && !route.closed;
+    if (nobody && route.closed) this.goal = 1;
+    const onLine = alone || (route.closed === true && this.goal === 1);
+    const slack = this.dreaming > 0 ? 1.1 : 1;
+    const limit = onLine ? line!.speed(self.s) : route.closed ? line!.speed(self.s) * 0.92 : route.speed(self.s, this.grip * style.skill);
+    const pace = (this.pace = Math.min(style.pace, slack * limit));
     if (this.wait-- <= 0) {
       this.wait = REPLAN;
       if (this.rng.chance(((style.slips ?? 0) * REPLAN * SIM_DT) / 60)) this.dreaming = this.rng.range(0.6, 1.5);
@@ -111,16 +132,17 @@ export class Pilot {
     }
 
     const c = this.controls;
-    const ahead = self.s + self.speed * 0.12;
-    const off = (alone ? line.offset(ahead) : lanes[this.goal]!) - self.x;
+    const ahead = self.s + self.speed * (route.closed ? 0.2 : 0.12);
+    const off = (alone ? line!.offset(ahead) : this.lanesAt(ahead)[this.goal]!) - self.x;
     // Sideways speed from which it can still stop in the lane.
     const sure = Math.sqrt(this.grip / 11.5);
-    c.across = Math.sign(off) * Math.min(6 * sure, Math.abs(off) * 1.7 * sure * sure, Math.sqrt(0.5 * this.grip * sure * Math.abs(off)));
+    c.across = Math.sign(off) * Math.min((route.closed ? 3 : 6) * sure, Math.abs(off) * (route.closed ? 1 : 1.7) * sure * sure, Math.sqrt(0.5 * this.grip * sure * Math.abs(off)));
     c.curve = 0;
-    if (alone) {
-      c.across += line.drift(ahead) * self.speed;
-      c.curve = line.extra(ahead);
-      this.goal = nearestLane(lanes, self.x);
+    if (line && (alone || route.closed)) {
+      // Along the line: its own movement across the road, and its own bend.
+      c.across += ((line.offset(ahead + 4) - line.offset(ahead - 4)) / 8) * self.speed;
+      c.curve = line.curvature(ahead) - line.track.curvature(ahead);
+      if (alone) this.goal = nearestLane(lanes, self.x);
     }
     c.throttle = clamp((wanted - self.speed) * 0.4 + 0.5, 0, 1);
     c.brake = clamp((self.speed - wanted - 1) * 0.3, 0, 1);

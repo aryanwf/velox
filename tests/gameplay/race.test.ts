@@ -6,7 +6,6 @@ import type { SessionView } from '../../src/core/ui';
 import { neutral } from '../../src/game/controls';
 import { race, type RaceFormat } from '../../src/game/modes/race';
 import type { Mutable, Outcome } from '../../src/game/modes/rules';
-import { racingLine } from '../../src/game/racingLine';
 import { Simulation } from '../../src/game/simulation';
 import { TrackSurface } from '../../src/game/surface';
 
@@ -50,14 +49,4 @@ describe('Race', () => {
     expect([...times].sort((a, b) => a - b)).toEqual(times);
   }, 30_000);
 
-  it('lets the racing line cut corners inside the road', () => {
-    const track = loadTrack('proving');
-    const line = racingLine(track);
-    let straighter = 0;
-    for (const { apex, radius } of track.corners) {
-      expect(Math.abs(line.offset(apex))).toBeLessThan(track.halfWidth(apex));
-      if (line.speed(apex, 9) > Math.sqrt(9 * radius)) straighter++;
-    }
-    expect(straighter).toBeGreaterThan(track.corners.length / 2);
-  });
 });

@@ -1,17 +1,18 @@
 import type { EventBus } from '../core/events';
+import { LAP_CAR, RacingLine } from '../core/racingLine';
 import { Rng } from '../core/rng';
 import type { Track } from '../core/track';
 import type { GameMode, PlayerState, RivalState, SimState, SpeedFeel } from '../core/types';
 import { DEFAULT_ASSISTS, type AssistLevels } from './car/aids';
 import { FEWER_SUBSTEPS, type Car, type Surface } from './car/car';
 import { mixGround, type Patch } from './car/ground';
+import { enginePower, H7 } from './car/spec';
 import { collide, type Body, type Contact } from './contact';
 import type { Controls } from './controls';
 import { cornerSpeeds } from './cornerSpeeds';
 import { lanesOf, type Lanes } from './lanes';
-import { Pilot, type Route } from './pilot';
+import { linesBeside, Pilot, type Route } from './pilot';
 import { createPlayerState, createRivalState, Racer, type RivalOptions } from './racer';
-import { racingLine, type RacingLine } from './racingLine';
 import { FLAT } from './surface';
 import { Traffic } from './traffic';
 import type { TrafficCar } from './trafficCar';
@@ -19,6 +20,8 @@ import { TUNING } from './tuning';
 
 const CRUISE = 56;
 const NEAR_MISS_GAP = 1.1;
+/** Metres between the edge of the road and the middle of an opponent's car on its line. */
+const RACE_CLEARANCE = 2.2;
 /** Time to extend a combo. */
 export const COMBO_SECONDS = 4;
 
@@ -81,12 +84,12 @@ export class Simulation implements SimState {
 
   private readonly lanes: Lanes;
   private readonly corners: (s: number, grip: number) => number;
-  private quickLine: RacingLine | null = null;
   private readonly patch: Patch = { kind: 'asphalt', other: 'asphalt', share: 0 };
   private readonly ground = { friction: 1, peak: 1, shape: 1.42, drag: 0 };
   private roadGrip = 11.5;
   private ticks = 0;
   private jolt = 0;
+  private raceLine: RacingLine | null = null;
   private bodies: Body[] = [];
   private racers: Racer[] = [];
 
@@ -135,8 +138,7 @@ export class Simulation implements SimState {
   /** Puts another driver on the road. */
   addRival(options: RivalOptions, s: number, x: number, speed: number): Rival {
     const state = createRivalState(this.field.length, options);
-    if (this.road.track) this.quickLine ??= racingLine(this.road.track);
-    const route: Route = { lanes: this.lanes, speed: this.corners, ...(this.quickLine ? { line: this.quickLine } : {}) };
+    const route = this.routeFor(options);
     const racer = new Racer(state, new Pilot(options.style, route), this.lanes, options.spec);
     racer.car.compound = this.compound;
     racer.car.substeps = FEWER_SUBSTEPS;
@@ -171,6 +173,25 @@ export class Simulation implements SimState {
     this.street.contacts();
     this.updateFeel(dt);
     this.moveCamera(dt);
+  }
+
+  /** What a racer knows about the road: the shared racing line, driven with this car, these tyres and this courage. */
+  private routeFor({ style, spec = H7 }: RivalOptions): Route {
+    const { track } = this.road;
+    if (!track) return { lanes: this.lanes, speed: this.corners };
+    const lift = spec.aero.frontLift + spec.aero.rearLift;
+    // Opponents keep further from the walls than the line drawn for the player, because nobody follows it exactly.
+    this.raceLine ??= new RacingLine(track, { ...LAP_CAR, clearance: RACE_CLEARANCE });
+    const line = this.raceLine.for({
+      grip: (this.roadGrip / 9.81) * style.skill,
+      power: (enginePower(spec) * 0.85) / spec.mass,
+      brakes: this.roadGrip * style.skill * 0.85,
+      drag: spec.aero.drag / spec.mass,
+      downforce: lift / (spec.mass * 9.81),
+      clearance: RACE_CLEARANCE,
+    });
+    const closed = this.traffic.length === 0;
+    return { lanes: closed ? linesBeside(line, 1.6) : this.lanes, speed: this.corners, line, closed };
   }
 
   private get compound(): 'studded' | 'street' {
