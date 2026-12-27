@@ -95,7 +95,7 @@ const wheelPoints = (model: VehicleModelId) => {
 };
 
 /** Named points of every car that has a model. */
-export const PLAYER_ATTACH: Readonly<Record<'h7' | 'hatch', Readonly<Record<AttachPoint, Vec3>>>> = {
+export const PLAYER_ATTACH: Readonly<Record<'h7' | 'hatch' | 'muscle', Readonly<Record<AttachPoint, Vec3>>>> = {
   h7: HERO_ATTACH,
   hatch: {
     ...wheelPoints('hatch'),
@@ -114,6 +114,24 @@ export const PLAYER_ATTACH: Readonly<Record<'h7' | 'hatch', Readonly<Record<Atta
     spark_RR: [0.74, 0.45, 2],
     spark_L: [-0.9, 0.35, 0],
     spark_R: [0.9, 0.35, 0],
+  },
+  muscle: {
+    ...wheelPoints('muscle'),
+    exhaust_L: [-0.5, 0.318, 2.41],
+    exhaust_R: [0.5, 0.318, 2.41],
+    thruster_L: [-0.5, 0.318, 2.41],
+    thruster_R: [0.5, 0.318, 2.41],
+    cockpit: [-0.36, 1.1, 0.32],
+    head_L: [-0.67, 0.69, -2.33],
+    head_R: [0.67, 0.69, -2.33],
+    tail_L: [-0.67, 0.78, 2.31],
+    tail_R: [0.67, 0.78, 2.31],
+    spark_FL: [-0.85, 0.32, -2.2],
+    spark_FR: [0.85, 0.32, -2.2],
+    spark_RL: [-0.87, 0.42, 2.25],
+    spark_RR: [0.87, 0.42, 2.25],
+    spark_L: [-0.93, 0.3, 0],
+    spark_R: [0.93, 0.3, 0],
   },
 };
 

@@ -23,7 +23,7 @@ import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type RivalState } from '../core/types';
 import type { VehicleConfig } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
-import { builtModel, flapSwing, flapPlace, snowAfter, tailOf, type BuiltModel } from './carModels';
+import { builtModel, flapSwing, flapPlace, perModel, snowAfter, tailOf, type BuiltModel } from './carModels';
 import { drawDecals } from './heroDecals';
 import { createRivalMaterials, FLEET, liveryIndex, paintZones, type RivalMaterials } from './heroMaterial';
 
@@ -39,7 +39,7 @@ const NEAR = 20;
 /** Meshes of the model that move with a wheel; the rest is one piece. */
 const WHEEL = /^(rims|tyres|disc|caliper|flap)_(?:[a-z]+_)?([FR])$/;
 /** Tyres each car comes with; every other slot is stock. */
-const TYRES: Readonly<Record<BuiltModel, string>> = { h7: 'stock', hatch: 'rally' };
+const TYRES: Readonly<Record<BuiltModel, string>> = { h7: 'stock', hatch: 'rally', muscle: 'stock' };
 type Level = 'mid' | 'far';
 
 /** One geometry as plain floats, with exactly the attributes the paint reads. Compressed files store them packed. */
@@ -158,7 +158,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     }
     return batches;
   };
-  const fleets: Record<BuiltModel, ReturnType<typeof fleetOf>> = { h7: fleetOf('h7'), hatch: fleetOf('hatch') };
+  const fleets = perModel(fleetOf);
   const all = Object.values(fleets).flatMap((batches) => Object.values(batches).flatMap((group) => Object.values(group)));
 
   const shown: (VehicleConfig | null)[] = Array.from({ length: MAX_RIVALS }, () => null);

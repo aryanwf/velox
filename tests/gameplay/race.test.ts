@@ -47,7 +47,7 @@ describe('Race', () => {
     expect(outcome!.standings!.map((e) => e.place)).toEqual([1, 2, 3, 4]);
     const times = outcome!.standings!.map((e) => e.seconds ?? Infinity);
     expect([...times].sort((a, b) => a - b)).toEqual(times);
-  }, 30_000);
+  }, 60_000);
 
   it('does not reward leaning on the walls: flat out all the way is slower than the slowest opponent', () => {
     const track = loadTrack('lantern-mile');

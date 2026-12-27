@@ -29,6 +29,8 @@ export interface Profile {
   slope: readonly [left: number, right: number];
   /** 0 land .. 1 frozen lake. */
   lake: number;
+  /** 0..1 level, trodden ground beside the road, where cars stop after the finish. */
+  apron: number;
 }
 
 /**
@@ -125,7 +127,8 @@ export class SnowField {
       const slope = (row: number) => mix(-0.1, 0.3, this.noiseAt(s / 1400, row, 2)) * mix(0.25, 1, calm);
       table.set([half, Math.max(0, shore), bank(0.13), bank(0.61)], i * 4);
       table.set([room[0], room[1], slope(0.27), slope(0.79)], (count + i) * 4);
-      table.set([lake, this.noiseAt(s / 700, 0.4, 3), 0, 0], (2 * count + i) * 4);
+      const apron = track.closed ? 0 : smooth(track.length - 176, track.length - 160, s) * (1 - smooth(track.length - 12, track.length + 4, s));
+      table.set([lake, this.noiseAt(s / 700, 0.4, 3), apron, 0], (2 * count + i) * 4);
     }
   }
 
@@ -148,7 +151,7 @@ export class SnowField {
 
   profile(s: number): Profile {
     const t = (row: number, channel: number) => this.tableAt(s, row, channel);
-    return { half: t(0, 0), shore: t(0, 1), bank: [t(0, 2), t(0, 3)], room: [t(1, 0), t(1, 1)], slope: [t(1, 2), t(1, 3)], lake: t(2, 0) };
+    return { half: t(0, 0), shore: t(0, 1), bank: [t(0, 2), t(0, 3)], room: [t(1, 0), t(1, 1)], slope: [t(1, 2), t(1, 3)], lake: t(2, 0), apron: t(2, 2) };
   }
 
   /** Metres of snow, as drawn, above the road at the same s. snowHeight() in the shader repeats this. */
@@ -162,7 +165,8 @@ export class SnowField {
     const floor = 0.35 * edge + 0.9 * lumps * smooth(1, 6, d);
     let h = mix(bank, floor, smooth(1.6, 8, d));
     h += smooth(6, 50, d) * (this.noiseAt(x / 120, s / 120, 0) - 0.5) * 9;
-    return h + this.tableAt(s, 1, 2 + side) * Math.min(90, Math.max(0, d - 7));
+    h += this.tableAt(s, 1, 2 + side) * Math.min(90, Math.max(0, d - 7));
+    return mix(h, 0.06 * edge, this.tableAt(s, 2, 2) * (1 - smooth(15, 26, d)));
   }
 
   /**
@@ -180,7 +184,7 @@ export class SnowField {
       const out = Math.abs(x) - this.tableAt(s, 0, 0);
       const shore = this.tableAt(s, 0, 1);
       if (this.tableAt(s, 2, 0) > 0.5 && out < shore) return this.drift(s, x, out - shore) > 0.5 ? 'packedSnow' : 'ice';
-      if (out > 0) return 'deepSnow';
+      if (out > 0) return this.tableAt(s, 2, 2) > 0.5 ? 'packedSnow' : 'deepSnow';
       return this.ice(s, x) > 0.5 ? 'ice' : null;
     },
   };
@@ -230,6 +234,7 @@ float snowHeight(float s, float x) {
   float ground = 0.35 * edge + 0.9 * lumps * smoothstep(1.0, 6.0, d);
   float h = mix(bank, ground, smoothstep(1.6, 8.0, d));
   h += smoothstep(6.0, 50.0, d) * (textureLod(uSnowNoise, vec2(x, s) / 120.0, 0.0).r - 0.5) * 9.0;
-  return h + mix(q.z, q.w, side) * clamp(d - 7.0, 0.0, 90.0);
+  h += mix(q.z, q.w, side) * clamp(d - 7.0, 0.0, 90.0);
+  return mix(h, 0.06 * edge, snowTable(s, 2.0).z * (1.0 - smoothstep(15.0, 26.0, d)));
 }
 `;
