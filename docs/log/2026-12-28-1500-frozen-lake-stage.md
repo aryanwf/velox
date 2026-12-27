@@ -2,7 +2,7 @@
 
 ![The lighthouse in the frozen lake](images/2026-12-28-frozen-lake.webp)
 
-![Start, forest, a sharp bend at night, the beam over the ice](images/2026-12-28-frozen-lake-stage.webp)
+![Forest, start, a sharp bend at night, the beam over the ice](images/2026-12-28-frozen-lake-stage.webp)
 
 Original work only. Everything new is modelled in `tools/blender/snow/identity.py`: plain Python, no outside sources, no rendering.
 
@@ -19,6 +19,8 @@ Original work only. Everything new is modelled in `tools/blender/snow/identity.p
 | Colours | timber, cream, teal, mustard |
 
 **Boards and markers throw headlights back**, as real ones do, and stand out a little by themselves in falling snow. The low beams end below them, so before this they were dark at night. All boards have the same bright ground; the frame tells how sharp the bend is.
+
+**The evening** is by Graphics: a copper sun low to the right, teal sky and shade, snow that stays neutral white. The cloud is pale copper now instead of pink. (The picture of the start still has the earlier light.)
 
 **Unchanged:** the road, the shape of the snow that tyres feel, and so the lap times. `tests/snow` drives the whole stage without a crash.
 
