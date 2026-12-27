@@ -9,7 +9,7 @@ export interface UrlParams {
   readonly autodrive: boolean;
   /** Step to this simulation time and freeze. Null runs live. */
   readonly t: number | null;
-  /** 'speed' is the reel's HUD: the km/h readout alone. */
+  /** 'speed' shows the km/h readout alone. */
   readonly hud: HudMode;
   readonly quality: QualityName;
   /** Frozen wipe: line position 0..1, with `stage` on the left and `wipeFrom` on the right. */

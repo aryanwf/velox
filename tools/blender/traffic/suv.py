@@ -93,7 +93,7 @@ def build(spec, lod):
         s.slab([back(o, -1.75)], -0.002, 0.02, 'reflector')
     if v.near:
         co, _ = s.hit('y', 0.50, 1.195, -1)
-        v.d.text('ATLIN  X4', 0.04, (0.52, co.y - 0.004, 1.19), 'chrome')
+        v.d.text('ALL WHEEL DRIVE', 0.034, (0.52, co.y - 0.004, 1.19), 'chrome')
         co, _ = s.hit('y', 0, 1.70, -1)
         v.wiper(s, (0.0, 1.315), (0.42, 1.36), 'y', -1)
         v.d.box((0.10, 0.03, 0.03), (0, s.hit('y', 0, 1.29, -1)[0].y - 0.012, 1.285), 'plastic', 0.01, 2)

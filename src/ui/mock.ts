@@ -74,8 +74,8 @@ function race(real: SessionView, state: SimState): SessionView {
 }
 
 const field: readonly (readonly [string, string, number])[] = [
-  ['Ines Varga', 'Corsair GT', 398], ['Tomas Brandt', 'Halden R', 391], ['You', 'Seven', 372], ['Aiko Moreau', 'Halden R', 388],
-  ['Sam Okafor', 'Meridian', 365], ['Lena Fischer', 'Corsair GT', 379], ['Nuno Reis', 'Meridian', 351], ['Petra Lind', 'Atlas 4', 340],
+  ['Ines Varga', 'GT', 398], ['Tomas Brandt', 'Rally saloon', 391], ['You', 'Street car', 372], ['Aiko Moreau', 'Rally saloon', 388],
+  ['Sam Okafor', 'Rally hatch', 365], ['Lena Fischer', 'GT', 379], ['Nuno Reis', 'Rally hatch', 351], ['Petra Lind', 'Muscle coupe', 340],
 ];
 const entrants = field.map(([name, car, rating], i) => ({ place: i + 1, name, car, rating, player: name === 'You' }));
 
@@ -160,6 +160,10 @@ export function mockView(real: UiView): UiView {
         more('pursuit', 'Pursuit', 'Stay ahead of the police for as long as you can.'),
       ];
     },
+    get photo() {
+      return real.photo ?? false;
+    },
+    ...(real.photoCamera ? { photoCamera: real.photoCamera } : {}),
     events,
     tracks,
     difficulties: [
@@ -184,8 +188,8 @@ export function mockView(real: UiView): UiView {
         tuning,
         cars: [
           ...real.garage.cars.map((c) => ({ ...c, rating: 372, strength: 'Fast bends' })),
-          { model: 'rally' as const, name: 'Halden R', summary: 'Light and nervous.', strength: 'Best on snow', stats: base, rating: 388, price: 9800 },
-          { model: 'muscle' as const, name: 'Atlas 4', summary: 'Heavy, loud and very fast in a straight line.', strength: 'Straight lines', stats: base, rating: 410, price: 14500 },
+          { model: 'rally' as const, name: 'Rally saloon', summary: 'Light and nervous.', strength: 'Best on snow', stats: base, rating: 388, price: 9800 },
+          { model: 'muscle' as const, name: 'Muscle coupe', summary: 'Heavy, loud and very fast in a straight line.', strength: 'Straight lines', stats: base, rating: 410, price: 14500 },
         ],
       };
     },

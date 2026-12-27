@@ -1,4 +1,4 @@
-"""The rally hatch: a boxy 1980s-style three-door with four driven wheels. An original design.
+"""The rally hatch: a boxy 1980s-style three-door with four driven wheels.
 blender --background --factory-startup --python tools/blender/hatch.py -- [--views chase,front34] [--export]
 """
 import math
