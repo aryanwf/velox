@@ -4,7 +4,7 @@ import math
 from common import Vehicle, above, back, back_line, both, nose, nose_line, side_line, sides
 from kit import curve, prism, rect, rounded, symmetric
 
-STATIONS = [-6.0, -5.88, -5.5, -4.6, -3.2, -1.6, 0.0, 1.6, 3.2, 4.5, 5.2, 5.7, 6.0]
+STATIONS = [-6.0, -5.70, -5.30, -4.6, -3.2, -1.6, 0.0, 1.6, 2.9, 3.9, 4.6, 5.3, 6.0]
 
 
 def rear_shape(x, z):

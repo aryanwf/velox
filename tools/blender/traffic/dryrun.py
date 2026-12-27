@@ -187,7 +187,25 @@ kit.subdivide = fake_subdivide
 kit.Parts.box, kit.Parts.text = box, text
 kit.Parts.ball = lambda self, size, at, mat, seg=12, mirror=False, rot=None: box(self, size, at, mat, rot=rot, mirror=mirror)
 kit.Parts.object = lambda self: Item(self.verts, self.faces, list(self.mats))
+
+
+def checked_loft(stations, lines, rear, front, *args, real=kit.loft, **options):
+    """A sloping end moves its stations towards the middle. Where one overtakes the next the body folds, and booleans fail.
+    A few centimetres survive, because subdivision smooths them away: truck and van have such places."""
+    count = len(stations)
+    for name, keys in lines:
+        def moved(k):
+            x, z = (kit.curve([(key[0], key[i]) for key in keys], stations[k]) for i in (1, 2))
+            ends = ((k, rear, -1), (count - 1 - k, front, 1))
+            return stations[k] + sum(sign * (1.0, 0.55, 0.12)[far] * shape(x, z) for far, shape, sign in ends if far < 3)
+        for k in range(count - 1):
+            if moved(k + 1) - moved(k) < -0.02:
+                print(f'   FOLDED at {name}, stations {stations[k]} and {stations[k + 1]}: {moved(k + 1) - moved(k):.3f}')
+    return real(stations, lines, rear, front, *args, **options)
+
+
 for module in (kit, common):
+    module.loft = checked_loft
     module.Shell = Shell
     module.drop_faces = lambda ob, material='DEL': ob
     module.fit = lambda objects, budget, name='': objects[0]

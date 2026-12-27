@@ -7,7 +7,7 @@ from freight import mudguard
 from kit import curve, prism, rect, rounded, symmetric
 
 PIVOT = 3.15
-STATIONS = [5.55, 5.66, 6.05, 6.55, 7.05, 7.42, 7.70, 7.88, 8.0]
+STATIONS = [5.55, 5.66, 6.05, 6.50, 6.90, 7.22, 7.60, 8.0]
 
 
 def front(x, z):
