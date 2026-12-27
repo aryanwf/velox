@@ -1,4 +1,4 @@
-# Review of the snow map closer to the reel, with snowfall (PR #161)
+# Review of the softer snow light and snowfall (PR #161)
 
 Independent agent review, by reading, merged with main after #159: typecheck and the snow, graphics, UI, race and weather tests pass. Snow has seen the rally up to the first bend, the evening at three more places, and snowfall.
 

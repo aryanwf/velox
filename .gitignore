@@ -2,7 +2,6 @@ node_modules/
 dist/
 dist-release/
 shots/
-reference/
 *.log
 .vite/
 __pycache__/

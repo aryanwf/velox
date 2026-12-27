@@ -7,7 +7,7 @@ Follow-up to the track contract, for the snow and highway maps. No game code use
 - `SURFACES`, from dry asphalt to deep snow, and the kind of surface under each wheel. Grip belongs to Gameplay's tyre model and was taken out again after review.
 - Lanes that open and close on the right, a narrower inner shoulder, a second carriageway behind a median, and `runoff` beside the road.
 - A `map` per track, `WorldModule.dispose`, and the rules for map folders.
-- `whitepine`: a 3.9 km snow stage with 12 corners and 420 m of ice. It was first named after another game's title and has been renamed.
+- `whitepine`: a 3.9 km snow stage with 12 corners and 420 m of ice. It had another name at first.
 
 **Decided against:** ramps that branch off. A route has one centre line; a branch would need collisions, traffic and AI on two routes at once. Ramps can stand beside the road as scenery.
 

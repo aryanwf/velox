@@ -17,7 +17,7 @@ export interface District {
 /** Inner outline of the tunnel, right half, from the walkway to the crown. */
 export const TUNNEL = { section: 8, wall: 7.7, spring: 4.7, crown: 6.7, crownHalf: 6.65, lampX: 3.3, lampY: 6.5 } as const;
 
-/** About 85 s at 200 km/h. The first stretch is the reel's canyon and takes 30 s. */
+/** About 85 s at 200 km/h. The first stretch is the downtown canyon and takes 30 s. */
 const CYCLE: readonly (readonly [DistrictKind, number])[] = [
   ['downtown', 26],
   ['tunnel', 5],
