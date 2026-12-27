@@ -30,6 +30,8 @@ export interface Save {
   ghosts: Record<string, unknown>;
   credits: number;
   reputation: number;
+  /** Difficulty to suggest, or null as long as it follows from the results. */
+  level: string | null;
   /** Bought body parts, as 'slot:part'. */
   parts: string[];
   /** The cars that have been bought, by model. */
@@ -67,7 +69,7 @@ export function parseSave(input: unknown): Save {
   for (const { model, price } of CARS) if (price === 0 || model in garage) cars[model] = parseCar(model, garage[model]);
   const model = CARS.find((c) => c.model === raw['model'] && c.modelled && cars[c.model])?.model ?? CARS[0]!.model;
   return {
-    version: SAVE_VERSION, model, bests, ghosts: { ...record(raw['ghosts']) },
+    version: SAVE_VERSION, model, level: typeof raw['level'] === 'string' ? raw['level'] : null, bests, ghosts: { ...record(raw['ghosts']) },
     credits: count(raw['credits'], STARTING_CREDITS), reputation: count(raw['reputation'], 0), parts: words(raw['parts']),
     cars,
   };
