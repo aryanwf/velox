@@ -12,7 +12,6 @@ import { timeTrial, type GhostStore } from './modes/timeTrial';
 /** Highest ratings for the events of each step: a little above what the opponents have. */
 const LIMIT_STOCK = 540;
 const LIMIT_CLUB = 600;
-const LIMIT_SPORT = 680;
 
 export interface EventDef {
   readonly id: string;
@@ -47,7 +46,6 @@ export const MODES = [
 
 /** What opponents have fitted, by step of the career. */
 const CLUB: Fitted = { engine: 'street', tyres: 'wide', weight: 'light' };
-const SPORT: Fitted = { engine: 'sport', gearbox: 'sport', tyres: 'wide', brakes: 'sport', suspension: 'sport', weight: 'light', aero: 'street' };
 const WORKS: Fitted = { engine: 'race', gearbox: 'race', differential: 'sport', tyres: 'wide', brakes: 'race', suspension: 'race', weight: 'lighter', aero: 'race' };
 
 /** The same on every circuit; `par` is a good lap in the stock car. */
@@ -101,7 +99,7 @@ const ALL: readonly EventDef[] = [
   {
     id: 'whitepine-rally', name: 'Whitepine rally', summary: 'Four cars, one narrow road of packed snow and ice. Start last, finish first.',
     modeId: 'race', trackId: 'whitepine', laps: null, opponents: 3, ...pay(2.9, 1), reputation: 60, limit: LIMIT_CLUB,
-    rules: () => race({ metres: Infinity, opponents: 3, traffic: 0, kit: CLUB, cars: ['hatch', 'h7', 'hatch'] }),
+    rules: () => race({ metres: Infinity, opponents: 3, traffic: 0, cars: ['hatch', 'h7', 'hatch'] }),
   },
   {
     id: 'whitepine-stage', name: 'Whitepine stage', summary: 'The whole road alone, against the clock.',
@@ -110,8 +108,8 @@ const ALL: readonly EventDef[] = [
   },
   {
     id: 'varnmoor-sprint', name: 'Ring road sprint', summary: 'Ten kilometres of motorway in the rush hour, as fast as the car goes.',
-    modeId: 'race', trackId: 'varnmoor', laps: null, opponents: 5, ...pay(4, 2), reputation: 100, limit: LIMIT_SPORT,
-    rules: () => race({ metres: 10_000, opponents: 5, traffic: 26, kit: SPORT }),
+    modeId: 'race', trackId: 'varnmoor', laps: null, opponents: 5, ...pay(4, 2), reputation: 100, limit: LIMIT_CLUB,
+    rules: () => race({ metres: 10_000, opponents: 5, traffic: 26 }),
   },
   {
     id: 'varnmoor-weave', name: 'Motorway weave', summary: 'Ninety seconds between lorries and commuters at full speed.',

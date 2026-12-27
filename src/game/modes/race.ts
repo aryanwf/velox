@@ -40,6 +40,14 @@ interface Driver {
   readonly slips: number;
 }
 
+/**
+ * Share of the grip that opponents use at a level from 0 to 1, before talent and form. An average player uses about 0.63:
+ * that is among the first three on the easiest level and mid-field on the standard one. Only the top level is near the limit.
+ */
+const paceOf = (level: number) => 0.45 + 0.2 * level + 0.15 * level * level;
+/** How much more often they lose their attention on the lower levels. */
+const slipsOf = (level: number) => 2.2 - 1.7 * level;
+
 /** Everyone has a character. Nobody is adjusted to the player: a good start or a crash stays worth what it is. */
 const DRIVERS: readonly Driver[] = [
   { name: 'Sable Anand', number: '11', color: '#1c1f26', glow: '#ff4fd8', talent: 0.05, caution: 0.7, slips: 0.4 },
@@ -170,7 +178,7 @@ export function race(format: RaceFormat): Rules {
       field.forEach((driver, i) => {
         const slot = track.gridSlot(i);
         const form = rng.range(-0.015, 0.015);
-        const style: PilotStyle = { pace: 95, caution: driver.caution, skill: 0.6 + 0.2 * level + driver.talent + form, slips: driver.slips * (1.5 - level), seed: seed * 31 + i };
+        const style: PilotStyle = { pace: 95, caution: driver.caution, skill: paceOf(level) + driver.talent + form, slips: driver.slips * slipsOf(level), seed: seed * 31 + i };
         const { model, name: car, spec: stock } = carOf(models[i % models.length]!);
         const { spec } = fit(stock, format.kit ?? {});
         const { pilot } = sim.addRival({ name: driver.name, kind: 'racer', style, spec, config: look(driver, model) }, slot.s, slot.x, 0).racer;
