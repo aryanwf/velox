@@ -16,13 +16,13 @@ interface Cabin {
   readonly glass: readonly [number, number, number, number];
 }
 
-const CABINS: Readonly<Record<VehicleModelId, Cabin>> = {
+export const CABINS: Readonly<Record<VehicleModelId, Cabin>> = {
   h7: { dash: [-0.3, 0.8, -0.5], inside: [1.033, -0.158], outside: [0.936, 0.895, -0.65], glass: [0.842, -1.01, 1.112, -0.28] },
   hatch: { dash: [-0.33, 0.925, -0.3], inside: [1.253, -0.038], outside: [0.868, 0.988, -0.431], glass: [0.958, -0.68, 1.348, -0.13] },
   muscle: { dash: [-0.36, 0.915, -0.2], inside: [1.193, 0.027], outside: [0.93, 1, -0.41], glass: [0.962, -0.6, 1.28, -0.03] },
   rally: { dash: [-0.35, 0.925, -0.32], inside: [1.256, -0.022], outside: [0.905, 0.988, -0.453], glass: [0.952, -0.72, 1.35, -0.08] },
   gt: { dash: [-0.36, 0.85, -0.16], inside: [1.136, 0.117], outside: [0.945, 0.948, -0.313], glass: [0.9, -0.58, 1.218, 0.06] },
-  hyper: { dash: [-0.31, 0.725, -0.46], inside: [0.978, -0.038], outside: [0.93, 0.865, -0.433], glass: [0.775, -0.84, 1.052, -0.12] },
+  hyper: { dash: [-0.31, 0.725, -0.46], inside: [0.978, -0.038], outside: [0.93, 0.865, -0.593], glass: [0.775, -0.84, 1.052, -0.12] },
 };
 
 export interface CockpitUniforms {

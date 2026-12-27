@@ -373,8 +373,8 @@ def build_details(solid):
         for k in range(5):
             z = -1.55 + k * .052
             drape(f"wingslot{side}{k}", fender, side, (.755, .860), (z, z + .022), .0010, "rubber", "body")
-        # Mirror on a long blade.
-        at = (side * .930, .862, -.480)
+        # Mirror on a long blade. Further back the driver's one is past the edge of the picture, further forward behind the pillar.
+        at = (side * .930, .862, -.640)
         rows = [[(at[0] + side * dx * s_, at[1] + dy * s_, at[2] + dz) for dx, dy in ((-.085, .004), (-.068, .034), (0, .042), (.072, .030), (.088, 0), (.068, -.028), (0, -.034), (-.068, -.026), (-.085, .004))] for dz, s_ in ((-.120, .20), (-.090, .64), (-.025, 1), (.035, 1.02), (.045, .95))]
         panels, _ = cage(rows, lambda i, j: "cap", level=2, crease_rows={3: .5, 4: 1}, mirror=False)
         bm = panels["cap"]
@@ -383,7 +383,7 @@ def build_details(solid):
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         c.new_object(f"mirror{side}", bm, "trim")
         box(f"mirrorface{side}", (.140, .058, .004), (at[0], at[1] + .003, at[2] + .047), CHROME, rot=(0, side * -.10, 0), edge=.001, segments=1)
-        strip(f"mirrorarm{side}", [(side * .720, .745, -.440), (side * .790, .800, -.448), (side * .880, .846, -.470)], (0, 0, 1), .045, "trim", depth=.010, depth_dir=(0, 1, 0))
+        strip(f"mirrorarm{side}", [(side * .720, .745, -.600), (side * .790, .800, -.608), (side * .880, .846, -.630)], (0, 0, 1), .045, "trim", depth=.010, depth_dir=(0, 1, 0))
         # Side intake: a dark duct with a blade standing in front of it.
         box(f"duct{side}", (.03, .42, .56), (side * .735, .410, .50), "rubber", rot=(0, side * .16, 0), edge=0)
         box(f"radiator{side}", (.012, .30, .36), (side * .775, .410, .52), "metal", rot=(0, side * .22, 0), edge=0)
