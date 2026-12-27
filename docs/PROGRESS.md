@@ -4,7 +4,7 @@ Pictures from the game, newest first. Times are Indian time.
 
 ## Many more credits
 
-27 December 2026, 21:45, in review
+27 December 2026, 21:45
 
 ![Garage with a white sports car, a list of cars with their prices and 50,000 cr in the top corner](images/progress/generous-credits.webp)
 
