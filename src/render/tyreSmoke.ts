@@ -5,10 +5,10 @@ import { quadGeometry, type Particles } from './particles';
 import { ROAD_GLSL, type StreetUniforms } from './surfaces';
 import type { VehicleBoxes } from './vehicleBoxes';
 
-const COUNTS = { low: 60, medium: 140, high: 280, ultra: 420 } as const;
+const COUNTS = { low: 110, medium: 240, high: 480, ultra: 700 } as const;
 const LIFE = 1.9;
 /** Puffs per second from one wheel in a full slide. */
-const RATE = 34;
+const RATE = 60;
 
 /**
  * Smoke from sliding tyres. It hangs in the air where it was made, so unlike the spray it is remembered: each puff is
@@ -130,9 +130,9 @@ export function createTyreSmoke(
       while (owed[w]! >= 1) {
         owed[w]!--;
         made++;
-        // Dragged along a little by the tyre.
+        // Dragged along in the wake of the car for a while.
         born.set([x + spread(0.618) * 0.3, 0.12, z + spread(0.755) * player.speed * frame.dt, frame.time], next * 4);
-        drift.set([spread(0.57) * 1.6, 0.5 + spread(0.33) * 0.5, -player.speed * 0.22 + spread(0.29), Math.min(1, 0.35 + heat) * (1 - 0.8 * ground.water)], next * 4);
+        drift.set([spread(0.57) * 1.6, 0.5 + spread(0.33) * 0.5, -player.speed * 0.62 + spread(0.29), Math.min(1, 0.5 + heat) * (1 - 0.8 * ground.water)], next * 4);
         next = (next + 1) % count;
         latest = frame.time;
         wrote = true;

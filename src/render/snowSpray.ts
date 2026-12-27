@@ -8,7 +8,7 @@ import type { StreetUniforms } from './surfaces';
 import { MAX_VEHICLES, type VehicleBoxes } from './vehicleBoxes';
 
 /** Per vehicle: clumps, then puffs of the plume. */
-const COUNTS = { low: [18, 10], medium: [40, 20], high: [84, 36], ultra: [130, 56] } as const;
+const COUNTS = { low: [26, 24], medium: [64, 50], high: [130, 96], ultra: [200, 140] } as const;
 
 const HEAD = /* glsl */ `
 attribute vec4 grain;
@@ -106,7 +106,7 @@ export class SnowSpray {
           float force = 0.55 + 0.45 * min(strength, 1.3);
           float pace = 0.35 + 0.65 * clamp(speed / 30.0, 0.0, 1.3);
           // Few are big. The big ones fly lower.
-          float size = 0.014 + 0.1 * other * other * other;
+          float size = 0.018 + 0.1 * pow(other, 2.6);
           float up = (1.0 + 3.0 * seed) * pace * force * (1.0 - 3.5 * size);
           float from = 0.08 + 0.22 * third;
           float lands = (up + sqrt(up * up + 19.62 * from)) / 9.81;
@@ -161,8 +161,9 @@ export class SnowSpray {
           float lit = max(dot(n, sun) * 0.75 + 0.25, 0.0);
           // Light comes through the thin rim when the sun stands behind it.
           float through = pow(max(-sun.z, 0.0), 2.0) * smoothstep(0.35, 1.0, r) * 0.9;
-          float up = 0.88 + 0.22 * dot(n, mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));
-          vec3 color = 0.9 * (vSky * up + vSun * sunlit() * (lit * 0.318 + through * 0.3 + 0.06));
+          // Brighter than the road, which is pressed and dirty, and dark below, so that it reads as a lump.
+          float up = 0.98 + 0.42 * dot(n, mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));
+          vec3 color = 0.9 * (vSky * up + vSun * sunlit() * (lit * 0.318 + through * 0.12 + 0.08));
           gl_FragColor = vec4(color, vAlpha * smoothstep(1.0, 0.85, r) * softness(0.03));
         }
       `,
@@ -199,15 +200,11 @@ export class SnowSpray {
             (other < 0.8 ? wheels.z : wheels.y) + 0.3 + speed * (0.1 * t + 0.4 * t * t)
           );
           vec3 p = vec3(place.x, uGroundY[id], place.y) + turned(local, place);
-          float radius = (0.14 + (0.4 + 0.55 * seed) * sqrt(age)) * (0.7 + 0.4 * strength);
+          float radius = (0.12 + (0.3 + 0.5 * seed) * sqrt(age)) * (0.7 + 0.4 * strength);
           vec4 view = viewMatrix * vec4(p, 1.0);
           float far = -view.z;
           if (far < 0.8 || far > 130.0) return;
-          // Drawn out along the way the car went.
-          vec3 trail = mat3(viewMatrix) * turned(vec3(0.0, 0.0, 1.0), place);
-          view.xy += vCorner * radius * vec2(1.15, 0.85);
-          view.xyz += trail * vCorner.y * radius * (0.4 + pace);
-          if (view.z > -0.5) return;
+          view.xy += vCorner * radius * vec2(1.1, 0.95);
           gl_Position = projectionMatrix * view;
           vAlpha = min(strength, 1.2) * (0.25 + 0.75 * min(pace, 1.0)) * smoothstep(0.0, 0.08, age) * pow(1.0 - age, 1.4) * smoothstep(1.5, 4.5, far) * smoothstep(130.0, 70.0, far);
           vSky = max(uAir, 0.5 * (textureLod(uStreetB, vec3(0.0, 1.0, -0.2), 6.0).rgb + textureLod(uStreetB, vec3(side, 0.35, 0.2), 6.0).rgb));
@@ -215,7 +212,7 @@ export class SnowSpray {
           // Fine snow scatters mostly forwards, so it lights up in front of the sun.
           float forward = pow(max(dot(sight, normalize(uSunDirection)), 0.0), 5.0);
           vAt = p;
-          vSun = uSunColor * (0.2 + 0.9 * forward);
+          vSun = uSunColor * (0.14 + 0.36 * forward);
           vLook = vec4(seed * 7.0, other * 5.0 - age * 0.1, 0.0, 0.0);
         }
       `,
@@ -231,7 +228,7 @@ export class SnowSpray {
           float wisp = texture2D(uPuddleMap, vCorner * 0.13 + vLook.xy).r * 0.6 + texture2D(uPuddleMap, vCorner * 0.37 - vLook.yx).r * 0.4;
           float shape = rim * rim * smoothstep(0.18, 0.7, wisp + 0.35 * rim);
           // The thin edge of a cloud passes more light than its middle.
-          gl_FragColor = vec4(0.9 * (vSky * 0.9 + vSun * sunlit() * (1.25 - 0.5 * rim)), min(1.5 * shape * vAlpha, 0.85) * softness(0.4));
+          gl_FragColor = vec4(0.9 * (vSky * 0.9 + vSun * sunlit() * (1.25 - 0.5 * rim)), min(0.8 * shape * vAlpha, 0.7) * softness(0.4));
         }
       `,
     });
