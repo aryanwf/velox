@@ -53,6 +53,8 @@ export type KitName =
   | 'tunnelSection'
   | 'tunnelPortal'
   | 'laneSignal'
+  | 'exitDoor'
+  | 'sosPoint'
   | 'jetFan'
   | 'parapet'
   | 'noiseWall'
@@ -1010,6 +1012,34 @@ function laneSignal(b: Builder): void {
   }
 }
 
+/** Way out of the tunnel, on a wall facing +X: a green door in a pale surround under a lit sign. */
+function exitDoor(b: Builder): void {
+  const surround = paint(LAYER_OF.panels, 0.34, 0.36, 0.33);
+  const green = paint(METAL, 0.02, 0.16, 0.09);
+  const mint = light(0.25, 1, 0.68, 3);
+  for (const s of [-1, 1]) b.box(0, 0.12, s * 1.5 - 0.45, 0.14, 3, s * 1.5 + 0.45, surround, 'XYzZ');
+  b.box(0, 2.45, -1.05, 0.14, 3, 1.05, surround, 'XYy');
+  b.box(0, 0.12, -1.05, 0.05, 2.45, 1.05, green, 'X');
+  b.box(0.05, 1.05, -0.9, 0.11, 1.13, 0.9, STEEL, 'XYy');
+  b.box(0.14, 2.52, -1.05, 0.17, 2.6, 1.05, mint, 'XYyzZ');
+  // Sticks out from the wall, so that drivers can read it.
+  b.box(0.1, 3.02, -0.07, 1, 3.78, 0.07, green, 'XYyzZ');
+  b.border('Z', 0.08, [0.1, 3.02, 1, 3.78], [0.15, 3.07, 0.95, 3.73], mint);
+  walker(b, 0.55, 3.4, 0.085, 0.62);
+}
+
+/** Emergency telephone and extinguisher in an orange cabinet, on a wall facing +X. */
+function sosPoint(b: Builder): void {
+  const orange = paint(METAL, 0.42, 0.13, 0.015);
+  const amber = light(1, 0.5, 0.12, 4);
+  b.box(0, 0.12, -0.75, 0.3, 2.2, 0.75, orange, 'XYzZ');
+  b.border('X', 0.312, [-0.68, 0.3, 0.68, 2.1], [-0.6, 0.38, 0.6, 2.02], PALE);
+  b.box(0.3, 0.45, 0.12, 0.33, 1.95, 0.55, BLACK, 'XYyzZ');
+  b.tube([0.36, 0.5, -0.3], [0.36, 1.15, -0.3], 0.09, 0.09, 8, paint(METAL, 0.4, 0.02, 0.015), 'b');
+  b.box(0.1, 2.5, -0.06, 0.72, 3.1, 0.06, amber, 'XYyzZ');
+  b.border('Z', 0.07, [0.1, 2.5, 0.72, 3.1], [0.15, 2.55, 0.67, 3.05], BLACK);
+}
+
 function jetFan(b: Builder): void {
   for (const x of [-0.55, 0.55]) {
     b.tube([x, 6.15, 1.5], [x, 6.15, -1.5], 0.36, 0.36, 12, STEEL);
@@ -1334,6 +1364,8 @@ export function createKit(): Kit {
     tunnelSection: make(tunnelSection),
     tunnelPortal: make(tunnelPortal),
     laneSignal: make(laneSignal),
+    exitDoor: make(exitDoor),
+    sosPoint: make(sosPoint),
     jetFan: make(jetFan),
     parapet: make(parapet),
     noiseWall: make(noiseWall),

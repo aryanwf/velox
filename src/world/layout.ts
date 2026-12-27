@@ -208,6 +208,8 @@ export function planChunk(plan: ChunkPlan, index: number, rng: Rng, density: num
     if (district.kind === 'elevated') {
       skyline(plan, side, rng.fork(name), rng.fork(`towers-${name}`), density, room);
       deckEdge(plan, side, district, rng.fork(`walk-${name}`));
+      if (district.since === 0) abutment(plan, side, 0, room);
+      if (district.left === 0) abutment(plan, side, -CHUNK_LENGTH, room);
       continue;
     }
     // Industry thins out over its last five chunks, so downtown begins without a border.
@@ -779,11 +781,29 @@ function overhead(plan: ChunkPlan, index: number, { kind }: District, rng: Rng, 
 
 /* ---------- Tunnel ---------- */
 
+const LININGS: readonly Rgb[] = [[1, 1, 1], [1.05, 0.98, 0.86], [0.86, 0.98, 1.02], [0.95, 1.02, 0.9]];
+
 function tunnel(plan: ChunkPlan, { since, left }: District, rng: Rng): void {
   const sections = CHUNK_LENGTH / TUNNEL.section;
-  for (let i = 0; i < sections; i++) plan.part('tunnelSection', 0, 0, -(i + 0.5) * TUNNEL.section);
-  plan.part('laneSignal', 0, 0, -CHUNK_LENGTH / 2 - 0.5);
-  if (since > 0) plan.part('jetFan', 0, 0, -12);
+  // Linings are renewed a stretch at a time, so no two stretches have quite the same shade.
+  const lining = rng.fork('lining');
+  const hue = lining.pick(LININGS);
+  for (let i = 0; i < sections; i++) {
+    const worn = lining.chance(0.12) ? 0.72 : lining.range(0.9, 1.08);
+    plan.part('tunnelSection', 0, 0, -(i + 0.5) * TUNNEL.section, 1, 1, 1, 0, [hue[0] * worn, hue[1] * worn, hue[2] * worn]);
+  }
+  const wall = (part: KitName, side: number, y: number, section: number) =>
+    plan.part(part, side * TUNNEL.wall, y, -(section + 0.5) * TUNNEL.section, 1, 1, 1, wallYaw(side));
+  const near = since % 2 === 0 ? 1 : -1;
+  wall('exitDoor', near, 0, 2);
+  wall('sosPoint', -near, 0, 5);
+  for (const side of [-1, 1]) wall('louvre', side, 2.1, side === near ? 6 : 1);
+  if (since % 2 === 0) plan.part('laneSignal', 0, 0, -CHUNK_LENGTH / 2 - 0.5);
+  else {
+    addSign(plan, 0, 6, -CHUNK_LENGTH / 2 - 0.5, 5.6, 0.8, 0.16, SIGN.outline, lining.pick([0, 2, 3]), lining.int(4096), 0.8);
+    addLight(plan, 0, 5.7, -CHUNK_LENGTH / 2 + 1, 2, 30);
+  }
+  if (since > 0) for (const z of since % 2 === 0 ? [-12, -52] : [-12]) plan.part('jetFan', 0, 0, z);
   plan.lampIntensity = 90;
   plan.lamps.forEach((lamp, i) => {
     lamp[0] = i % 2 === 0 ? -TUNNEL.lampX : TUNNEL.lampX;
@@ -864,7 +884,34 @@ function skyline(plan: ChunkPlan, side: number, rng: Rng, towerRng: Rng, density
     plan.part('box', x, (y - h / 2 - DROP) / 2, z - 0.4, 0.5, y - h / 2 + DROP, 0.5, 0, METAL, 4);
     addLight(plan, x, y, z + 1, build === SIGN.picture ? 3 : color, 80);
   }
-  plan.part('box', side * 40, -DROP - 0.5, -CHUNK_LENGTH / 2, 66, 1, CHUNK_LENGTH, 0, [0.05, 0.05, 0.05], 0);
+  const far = Math.min(190, room(-CHUNK_LENGTH / 2, CHUNK_LENGTH) - 2);
+  plan.part('box', side * (far + 7) / 2, -DROP - 0.5, -CHUNK_LENGTH / 2, far - 7, 1, CHUNK_LENGTH, 0, [0.05, 0.05, 0.05], 0);
+  // The deck is high enough to look over the first rows, so the city goes on behind them.
+  const behind = towerRng.fork('far');
+  for (let i = 0; i < 2; i++) {
+    const width = behind.range(20, 30);
+    const front = behind.range(84, 140);
+    const kind = behind.pick([FACADE.tower, FACADE.tower, FACADE.ribbon, FACADE.grid]);
+    const s = style(kind, behind);
+    const [skin, layer] = behind.pick(SKINS);
+    const height = behind.range(48, 150);
+    const b: Building = { side, front, depth: 24, z: -(i + 0.5) * (CHUNK_LENGTH / 2), width, height, ground: 5, kind, style: s, skin, layer, lit: behind.range(0.14, 0.34), seed: behind.int(4096) };
+    if (front + b.depth > far) continue;
+    const from = mark(plan);
+    addFacade(plan, b, NO_GLOW);
+    plan.part('antenna', side * (front + 12), height, b.z, 1.4, 2.6, 1.4);
+    shiftSince(plan, from, 0, -DROP);
+  }
+}
+
+/** Where the elevated road meets the ground: a retaining wall across the drop, with a parapet on top. */
+function abutment(plan: ChunkPlan, side: number, z: number, room: Room): void {
+  const [from, to] = [ROAD.halfWidth + 1.1, Math.min(60, room(z, 8) - 1)];
+  const tint: Rgb = [0.2, 0.195, 0.18];
+  const wall = (x: number, y: number, dz: number, sx: number, sy: number, sz: number) => plan.part('box', side * x, y, z + dz, sx, sy, sz, 0, tint, 0);
+  wall((from + to) / 2, -DROP / 2, 0, to - from, DROP, 0.8);
+  for (let x = from + 1; x < to; x += 6) wall(x, -DROP / 2, 0, 0.8, DROP, 1.4);
+  wall((from + ROAD.buildingLine) / 2, 0.6, 0, ROAD.buildingLine - from + 0.4, 1.2, 0.35);
 }
 
 function deckEdge(plan: ChunkPlan, side: number, { since, left }: District, rng: Rng): void {
