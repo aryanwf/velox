@@ -128,6 +128,11 @@ export interface TrafficCarState extends VehicleState {
   damage: number;
   /** Police light bar, 0 off .. 1 full brightness. Any value above 0 strobes; Vehicles does the flashing from frame.time. */
   siren?: number;
+  /**
+   * Angle of a trailer against its tractor, radians, right-handed about +Y like `yaw`: + swings the tail to the right.
+   * While it is missing, Vehicles derives it from the turn rate.
+   */
+  hinge?: number;
   /** Out of control for good: lights fail, hazards flash, pods sag. */
   wrecked: boolean;
 }
