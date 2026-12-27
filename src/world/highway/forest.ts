@@ -6,20 +6,26 @@ import type { GameContext } from '../../core/types';
 import { Batch } from '../shared/batch';
 import { TREE_NAMES, TREES, type ConiferModels, type Tree, type TreeName } from '../shared/conifers';
 import { impostorMaterials, treeMaterials } from '../shared/conifers/materials';
+import { inTunnel, onRiver } from './landmarks';
 import { levelled, type Junction } from './ramps';
 import { VIEW, type CrossSection } from './section';
-import { groundHeight } from './terrain';
+import { groundHeight, type GroundAt } from './terrain';
 
 /** Metres from the paved edge to the nearest and the furthest tree. */
 const FIRST = 9.5;
 const LAST = 170;
 const CELL = 5.5;
 const BLOCK = 256;
+/** Beyond this many metres only the trees nearest to the road are drawn. The others stand behind them. */
+const FRONT_ONLY = 850;
+const FRONT_ROWS = 62;
 /** Metres at which a tree drops to the next model. Beyond the last it is a flat picture. */
-const LEVELS = { low: [0, 14, 45], medium: [10, 28, 65], high: [16, 42, 85], ultra: [30, 80, 170] } as const;
+const LEVELS = { low: [0, 14, 45], medium: [10, 28, 65], high: [14, 34, 72], ultra: [30, 80, 170] } as const;
 const ROOM = [50, 200, 520] as const;
 /** The models near the player are chosen again after this many metres. */
 const REFILL = 6;
+/** Metres ahead that show in the paint and glass of the car. */
+const PROBE_REACH = 170;
 const SHADE_REACH = 130;
 
 const KINDS: readonly (readonly [TreeName, number])[] = [
@@ -31,12 +37,17 @@ const smooth = (from: number, to: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Where trees stand on the whole lap, sorted by s. `clear` keeps them off bridges and noise walls. */
+/** `off` is the distance from the paved edge. */
+export interface PlantedTree extends Tree {
+  readonly off: number;
+}
+
+/** Where trees stand on the whole lap, sorted by s. `clear` keeps them off bridges; `extra` are places away from the road. */
 export function plantForest(
   track: Track, c: CrossSection, junctions: readonly Junction[], rng: Rng, density: number,
-  clear: (s: number, side: -1 | 1, off: number) => boolean,
-): Tree[] {
-  const trees: Tree[] = [];
+  groundAt: GroundAt, clear: (s: number, side: -1 | 1, off: number) => boolean, extra: readonly { s: number; x: number; y: number }[] = [],
+): PlantedTree[] {
+  const trees: PlantedTree[] = [];
   const turn = (Math.PI * 2) / c.lap;
   for (let row = 0; row < Math.floor(c.lap / CELL); row++) {
     const s = row * CELL;
@@ -55,7 +66,9 @@ export function plantForest(
         const thick = smooth(0.12, 0.85, cover + smooth(40, 150, off) * 0.45);
         const chance = thick * (off < 16 ? 0.5 : 0.78);
         if (keep > chance || off > room || (off > 45 && keep > density * chance)) continue;
-        if ((level > 0 && off < 108) || !clear(at, side, off)) continue;
+        if ((level > 0 && off < 108) || onRiver(at, 12) || !clear(at, side, off)) continue;
+        // On the hill over the tunnel they begin beyond the mouth, and stand closer.
+        if (inTunnel(at, 40) && off < 15) continue;
         let left = kind;
         let type = KINDS[0]![0];
         for (const [name, share] of KINDS) {
@@ -65,11 +78,17 @@ export function plantForest(
         if (off < 18 && shade < 0.25) type = 'young';
         const tone = 0.8 + 0.3 * shade;
         trees.push({
-          type, s: at, x: edge + side * off, y: groundHeight(c.lap, at, side, off, level) - 0.25, yaw: yaw * Math.PI * 2,
+          off, type, s: at, x: edge + side * off, y: groundHeight(groundAt, at, side, off) - 0.25, yaw: yaw * Math.PI * 2,
           scale: 0.75 + 0.5 * size * size + 0.12 * smooth(20, 60, off), tint: new Color(tone * (0.96 + 0.08 * u), tone, tone * (0.98 + 0.06 * v)),
         });
       }
     }
+  }
+  for (const place of extra) {
+    const [kind, size, yaw, shade] = [rng.next(), rng.next(), rng.next(), rng.next()] as const;
+    const tone = 0.8 + 0.3 * shade;
+    // Counted as near the road, so that they are drawn from any distance: nothing stands in front of them.
+    trees.push({ ...place, off: 0, type: KINDS[Math.floor(kind * 4)]![0], yaw: yaw * Math.PI * 2, scale: 0.9 + 0.5 * size, tint: new Color(tone, tone, tone) });
   }
   return trees.sort((p, q) => p.s - q.s);
 }
@@ -77,6 +96,8 @@ export function plantForest(
 interface Block {
   readonly mesh: InstancedMesh;
   readonly start: number;
+  /** How many of its pictures, which come first, stand near the road. */
+  readonly front: number;
 }
 
 /**
@@ -98,7 +119,7 @@ export class Forest {
   constructor(
     private readonly ctx: GameContext,
     private readonly lap: number,
-    private readonly trees: readonly Tree[],
+    private readonly trees: readonly PlantedTree[],
     models: ConiferModels,
     /** Towards the sun, on a map with shadows. */
     sun: IUniform<Vector3> | null,
@@ -126,8 +147,12 @@ export class Forest {
         const card = new PlaneGeometry(1, 1);
         const kinds = new Float32Array(count * 2);
         const mesh = new InstancedMesh(card, flat, count);
+        const inFront = (tree: PlantedTree) => tree.off < FRONT_ROWS;
+        const own = trees.slice(from, to);
+        const pictures = [...own.filter(inFront), ...own.filter((tree) => !inFront(tree))];
+        const front = own.filter(inFront).length;
         for (let i = 0; i < count; i++) {
-          const tree = trees[from + i]!;
+          const tree = pictures[i]!;
           matrix.makeScale(tree.scale, tree.scale, tree.scale).setPosition(tree.x, tree.y, start - tree.s);
           mesh.setMatrixAt(i, matrix);
           mesh.setColorAt(i, tree.tint);
@@ -141,7 +166,7 @@ export class Forest {
         mesh.receiveShadow = true;
         mesh.layers.set(LAYER.DETAIL);
         ctx.scene.add(mesh);
-        this.blocks.push({ mesh, start });
+        this.blocks.push({ mesh, start, front });
       }
       from = to;
     }
@@ -153,13 +178,15 @@ export class Forest {
     const lapStart = Math.floor(from / lap) * lap;
     const first = !this.sent;
     this.sent = true;
-    for (const { mesh, start } of this.blocks) {
+    for (const { mesh, start, front } of this.blocks) {
       const s = start + BLOCK < from - lapStart ? lapStart + start + lap : lapStart + start;
       const inView = s <= from + VIEW.ahead;
       mesh.visible = inView || first;
       // In the first frame every block goes to the GPU, those out of sight without being drawn.
-      mesh.count = inView ? mesh.instanceMatrix.count : 0;
+      mesh.count = !inView ? 0 : s > playerS + FRONT_ONLY ? front : mesh.instanceMatrix.count;
       mesh.position.z = ctx.space.toZ(s);
+      // The reflections on the car see 160 m. Further blocks stay out of them, as they are drawn once more for each.
+      mesh.layers.set(s < playerS + PROBE_REACH ? LAYER.DETAIL : LAYER.DETAIL_NO_REFLECT);
     }
     const at = Math.floor(playerS / REFILL) * REFILL;
     if (at === this.filledAt && ctx.space.originS === this.filledOrigin) return;
