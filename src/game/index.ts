@@ -66,6 +66,7 @@ export function createGame(ctx: GameContext): GameModule {
     ui: session,
     step(dt, still) {
       sim.assists = assistLevels(ctx.preferences.assists);
+      if (!still && !scripted && session.rewinding(input.holds('rewind'))) return input.read();
       sim.step(dt, input.controls, params.autodrive, still);
       input.read();
       if (!still) session.step(dt);

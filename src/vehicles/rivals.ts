@@ -39,7 +39,7 @@ const NEAR = 20;
 /** Meshes of the model that move with a wheel; the rest is one piece. */
 const WHEEL = /^(rims|tyres|disc|caliper|flap)_(?:[a-z]+_)?([FR])$/;
 /** Tyres each car comes with; every other slot is stock. */
-const TYRES: Readonly<Record<BuiltModel, string>> = { h7: 'stock', hatch: 'rally', muscle: 'stock' };
+const TYRES: Readonly<Record<BuiltModel, string>> = { h7: 'stock', hatch: 'rally', muscle: 'stock', rally: 'rally' };
 type Level = 'mid' | 'far';
 
 /** One geometry as plain floats, with exactly the attributes the paint reads. Compressed files store them packed. */

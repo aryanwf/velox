@@ -69,6 +69,7 @@ if (world.drawDistance !== undefined) ctx.camera.far = world.drawDistance + 200;
 await loading.step('Fuelling the car', 0.68);
 const vehicles = createVehicles(ctx);
 vehicles.setParked(world.parked);
+if (world.oncoming) vehicles.setOncoming(world.oncoming);
 render.setParked(world.parked);
 render.setPlayerModel(() => vehicles.config.model);
 const game = createGame(ctx);
