@@ -307,6 +307,8 @@ export interface UiView {
   /** Set from the end of a run until the next one starts or the player quits. */
   readonly results: ResultsView | null;
   readonly garage: GarageView;
+  /** True while the player takes pictures of the paused run: UI hides everything but its hints. */
+  readonly photo?: boolean;
   /** What the player has earned so far. It opens events; null or absent without a career. */
   readonly reputation?: number | null;
 }
@@ -326,6 +328,10 @@ export interface UiActions {
   /** Held down to go back in time. */
   rewind?(on: boolean): void;
   pause(): void;
+  /** From the pause into photo mode and back. The game moves the camera: drag, wheel, arrows, Q and E. */
+  photo?(on: boolean): void;
+  /** Saves the picture on screen as a file, without the interface. */
+  takePhoto?(): void;
   resume(): void;
   /** Starts the current or the last mode again. */
   restart(): void;
