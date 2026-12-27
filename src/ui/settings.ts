@@ -9,6 +9,7 @@ import { keyLabel, padLabel, VIEW_NAMES } from './labels';
 import { savePage } from './saves';
 import { heading, item, type MenuHost, type Press, type Screen } from './screens';
 import { FRAME_RATE_CHANGED } from './frameRate';
+import { TRACK_SKIPPED } from './nowPlaying';
 
 const ACTION_NAMES: Readonly<Record<KeyAction, string>> = {
   throttle: 'Accelerate', brake: 'Brake and reverse', left: 'Steer left', right: 'Steer right', handbrake: 'Handbrake',
@@ -61,7 +62,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
     host.has('chip') && item('How to fix slow graphics', () => host.show('chip')),
   ));
   // Both can change while this screen is open.
-  for (const changed of ['fullscreenchange', FRAME_RATE_CHANGED]) document.addEventListener(changed, () => controls.forEach((c) => c.refresh()));
+  for (const changed of ['fullscreenchange', FRAME_RATE_CHANGED, TRACK_SKIPPED]) document.addEventListener(changed, () => controls.forEach((c) => c.refresh()));
 
   tabs.add('View', page(
     shipped.cameraViews && choice('Camera', CAMERA_VIEWS.map((v) => [v, VIEW_NAMES[v]] as const), () => p.cameraView, save((v) => (p.cameraView = v)), '', undefined,
@@ -80,6 +81,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
   const usable = KEY_ACTIONS.filter((action) => {
     if (action === 'shiftUp' || action === 'shiftDown') return shipped.gearbox;
     if (action === 'camera') return shipped.cameraViews;
+    if (action === 'nextTrack') return shipped.audio;
     if (action === 'clutch' || action === 'lookBack' || action === 'rewind' || action === 'boost') return shipped[action];
     return true;
   });
@@ -166,7 +168,8 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
     tabs.add('Sound', page(
       ...VOLUMES.map((v) => slider(VOLUME_NAMES[v], () => p.volume[v], save((value) => (p.volume[v] = value)))),
       choice('Music track', [['drive', 'To fit the drive'], ['shuffle', 'Shuffle'], ...MUSIC_TRACKS.map((t) => [t.id, t.name] as const)],
-        () => p.music, save((v) => (p.music = v)), 'To fit the drive changes with the map and in a chase.'),
+        () => p.music, save((v) => (p.music = v)), 'To fit the drive changes with the map and in a chase.', undefined,
+        () => (p.keys.nextTrack[0] ? `${keyLabel(p.keys.nextTrack[0])} skips to the next track` : 'Skipping has no key yet: choose one under Controls')),
     ));
   }
 

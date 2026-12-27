@@ -130,16 +130,26 @@ export function modesScreen(host: MenuHost): Screen {
 export function pauseScreen(host: MenuHost): Screen {
   const { actions } = host;
   const end = item('End run', () => actions.finish());
+  const skip = actions.nextTrack ? item('Next track', () => actions.nextTrack!(), ' ') : null;
+  const playing = () => {
+    const { music } = host.view;
+    const text = music?.on ? `Playing ${music.track}` : 'Music is off';
+    const line = skip?.lastElementChild;
+    if (line && line.textContent !== text) line.textContent = text;
+  };
   const list = h('nav', { class: 'list' },
     item('Resume', () => actions.resume()),
     item('Restart', () => actions.restart()),
     ...(host.has('photo') ? [item('Photo', () => actions.photo!(true))] : []),
     ...(host.has('settings') ? [item('Settings', () => host.show('settings'))] : []),
+    ...(skip ? [skip] : []),
     end,
   );
   const left = h('p', { class: 'note' });
   return { el: h('section', { class: 'screen', 'aria-label': 'Paused' }, heading('Paused'), h('div', {}, left, list)),
+    update: playing,
     open() {
+      playing();
       const { session } = host.view;
       left.textContent = session?.rewind ? `${rewindsText(session.rewind.left)}${session.rewind.left === null ? '' : ' left'}` : '';
       // In a race this gives up the place.
