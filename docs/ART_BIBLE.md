@@ -127,8 +127,9 @@ The balance between cool and warm changes from place to place with nearby signs.
 
 ## 11. HUD
 
-- White, bold digits in Space Grotesk with a soft dark shadow and no box. The unit is about half that size, on the same baseline.
-- The speed sits at the lower left. With `hud=speed` it is alone, 9 % from the side, with digits 3.1 % of the height.
+- White, bold digits in Space Grotesk. The driving display is a near-black plate that enters from the right edge: gear, speed and unit, with the engine speed as a line along its top. Map, tyres and damage are at the lower left.
+- A light green accent marks the one thing that matters now, such as the moment to change gear. Red-orange is danger.
+- With `hud=speed` only the plate with the speed is left.
 - Everything else is in `src/ui/ui.css`.
 
 ## 12. The six stages

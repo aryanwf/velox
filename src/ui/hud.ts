@@ -8,7 +8,8 @@ import { keyLabel, padLabel, VIEW_NAMES } from './labels';
 import { TrackMap } from './trackMap';
 import './hud.css';
 
-const TACH_TICKS = 40;
+/** Steps of the line that shows the engine speed. */
+const REV_STEPS = 100;
 /** How long a split stays up. */
 const SPLIT_SECONDS = 4;
 
@@ -56,19 +57,19 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   const hud = h('div', { class: 'hud', 'aria-hidden': 'true' });
   if (mode === 'speed') hud.toggleAttribute('data-only-speed', true);
 
-  /* Lower left: engine speed, road speed, gear, aids */
-  const tach = h('div', { class: 'tach' }, h('i'));
+  /* Lower right: engine speed, gear, road speed, aids, on one plate */
+  const revLine = h('div', { class: 'revs' }, h('i'));
   const speed = new Digits(3);
   const unit = h('div', { class: 'unit' });
   const gear = new Reading((n) => (n < 0 ? 'R' : n === 0 ? 'N' : String(n)));
   const gearBox = h('div', { class: 'gear' }, gear.node);
-  const shift = new Flag(gearBox, 'data-shift');
   const abs = lamp('ABS');
   const traction = lamp('TC');
   const stability = lamp('SC');
   const lampRow = h('div', { class: 'lamps' }, abs.el, traction.el, stability.el);
-  const speedRow = h('div', { class: 'row' }, h('div', { class: 'value' }, speed.el), unit, gearBox);
-  const speedBlock = h('div', { class: 'hud-speed' }, tach, speedRow, lampRow);
+  const speedRow = h('div', { class: 'row' }, gearBox, h('div', { class: 'value' }, speed.el), unit);
+  const speedBlock = h('div', { class: 'hud-speed' }, revLine, speedRow, lampRow);
+  const shift = new Flag(speedBlock, 'data-shift');
   let revs = -1;
   let redline = -1;
 
@@ -114,7 +115,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   const scoreBlock = h('div', { class: 'hud-score' }, pointsRow, bestRow, lastRow, distanceRow, cameraRow, comboRow);
   const noCombo = new Flag(comboRow, 'data-off');
 
-  /* Lower right: police, map, tyres, damage */
+  /* Lower left: police, map, tyres, damage */
   const heatTicks = new Ticks(5);
   const heatRow = h('div', { class: 'meter hud-heat' }, 'Police', heatTicks.el);
   const bustTicks = new Ticks(12);
@@ -142,7 +143,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   root.append(hud);
 
   const hidden = {
-    tach: hide(tach), gear: hide(gearBox), lamps: hide(lampRow),
+    revs: hide(revLine), gear: hide(gearBox), lamps: hide(lampRow),
     place: hide(placeBlock), placeRow: hide(placeRow), lapRow: hide(lapRow), ahead: hide(aheadRow), behind: hide(behindRow),
     clock: hide(clockBlock), split: hide(split), ghost: hide(ghostRow), distance: hide(distanceRow), camera: hide(cameraRow),
     score: hide(pointsRow), combo: hide(comboRow), best: hide(bestRow), last: hide(lastRow),
@@ -210,19 +211,19 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
 
   function engine(session: SessionView | null): void {
     const dash = session?.dashboard;
-    hidden.tach.set(!dash);
+    hidden.revs.set(!dash);
     hidden.gear.set(!dash);
     hidden.lamps.set(!dash);
     if (!dash) return;
-    const lit = Math.round((Math.min(dash.rpm, dash.maxRpm) / dash.maxRpm) * TACH_TICKS);
+    const lit = Math.round((Math.min(dash.rpm, dash.maxRpm) / dash.maxRpm) * REV_STEPS);
     if (lit !== revs) {
       revs = lit;
-      tach.style.setProperty('--lit', String(lit));
+      revLine.style.setProperty('--revs', String(lit / REV_STEPS));
     }
-    const red = Math.round((dash.redline / dash.maxRpm) * TACH_TICKS);
+    const red = Math.round((dash.redline / dash.maxRpm) * REV_STEPS);
     if (red !== redline) {
       redline = red;
-      tach.style.setProperty('--red', String(red));
+      revLine.style.setProperty('--red', String(red / REV_STEPS));
     }
     gear.set(dash.gear);
     shift.set(dash.gear > 0 && dash.rpm >= dash.shiftAt);

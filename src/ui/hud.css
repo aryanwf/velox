@@ -11,7 +11,7 @@
   height: 26vh;
   background: linear-gradient(rgb(4 6 8 / 0.72), rgb(4 6 8 / 0.5) 45%, rgb(4 6 8 / 0.18) 75%, transparent);
 }
-.hud-speed::before, .hud-state::before {
+.hud-state::before {
   content: '';
   position: absolute;
   z-index: -1;
@@ -19,50 +19,42 @@
   background: radial-gradient(closest-side, rgb(4 6 8 / 0.62), rgb(4 6 8 / 0.4) 50%, rgb(4 6 8 / 0.12) 80%, transparent);
 }
 
-/* Lower left */
-.hud-speed { left: var(--edge); bottom: 14%; --width: calc(39 * var(--pitch) + var(--tick)); }
-.hud-speed .row { display: flex; align-items: flex-end; width: var(--width); }
-.hud-speed:has(.tach[hidden]) .row { width: auto; }
+/* Lower right: a plate that enters from the edge of the screen, as the lines of the menus do from the other side.
+   It reaches past the edge, so that no gap opens when a crash shakes it. */
+.hud-speed {
+  --past: calc(24 * var(--u));
+  right: calc(-1 * var(--past));
+  bottom: 12%;
+  padding: calc(24 * var(--u)) calc(var(--edge) + var(--past)) calc(14 * var(--u)) calc(22 * var(--u));
+  background: var(--panel);
+}
+.hud-speed .row { display: flex; align-items: flex-end; gap: calc(16 * var(--u)); }
 /* At this line height the baseline of Space Grotesk is the bottom edge of the box. */
-.hud-speed .value { font-size: calc(94 * var(--u)); font-weight: 700; line-height: 0.692; margin-left: -0.05em; }
-.hud-speed .unit { font-size: calc(27 * var(--u)); line-height: 0.692; margin-left: 0.3em; color: rgb(255 255 255 / 0.82); }
+.hud-speed .value { min-width: 1.95em; font-size: calc(84 * var(--u)); font-weight: 700; line-height: 0.692; text-align: right; }
+.hud-speed .unit { min-width: 2.3em; font-size: calc(21 * var(--u)); line-height: 0.692; color: rgb(255 255 255 / 0.82); }
 
-/* Engine speed is the car's own bank of ticks, rising to the red zone. */
-.tach {
-  --lit: 0;
-  --red: 36;
-  position: relative;
-  width: var(--width);
-  height: calc(34 * var(--u));
-  margin-bottom: calc(20 * var(--u));
-  clip-path: polygon(0 58%, 100% 0, 100% 100%, 0 100%);
-}
-.tach::before, .tach i {
-  content: '';
-  position: absolute;
-  inset: 0;
-  mask: repeating-linear-gradient(90deg, #000 0 var(--tick), transparent var(--tick) var(--pitch));
-  background: linear-gradient(90deg, #fff calc(var(--red) * var(--pitch)), var(--ember) 0);
-}
-.tach::before { opacity: 0.32; }
-.tach i { clip-path: inset(0 calc(100% - var(--lit) * var(--pitch) + var(--pitch) - var(--tick)) 0 0); }
+/* Engine speed: a line that grows inwards from the edge along the top of the plate. The red zone is at its end. */
+.revs { --revs: 0; --red: 0.9; position: absolute; inset: 0 var(--past) auto 0; height: calc(9 * var(--u)); background: linear-gradient(270deg, rgb(255 255 255 / 0.22) calc(var(--red) * 100%), rgb(255 90 46 / 0.75) 0); }
+.revs i { position: absolute; inset: 0; background: #fff; transform: scaleX(var(--revs)); transform-origin: 100% 50%; }
 
 .gear {
   box-sizing: border-box;
-  margin: 0 0 -0.13em auto;
-  min-width: 1.05em;
-  padding: 0.17em 0.2em 0.13em;
-  font-size: calc(68 * var(--u));
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: calc(58 * var(--u));
+  border: max(2px, calc(2 * var(--u))) solid rgb(255 255 255 / 0.4);
+  font-size: calc(42 * var(--u));
   font-weight: 700;
-  line-height: 0.692;
-  text-align: center;
+  line-height: 1;
 }
 /* Shift now. */
-.gear[data-shift] { background: var(--yellow); color: var(--ink); text-shadow: none; }
+.hud-speed[data-shift] .gear { border-color: var(--accent); background: var(--accent); color: var(--ink); text-shadow: none; }
+.hud-speed[data-shift] .revs i { background: var(--accent); }
 
-.lamps { position: absolute; top: calc(100% + 20 * var(--u)); display: flex; gap: var(--s3); font-size: calc(17 * var(--u)); font-weight: 700; line-height: 1; }
-.lamp { opacity: 0.68; }
-.lamp[data-on] { opacity: 1; color: var(--yellow); }
+.lamps { display: flex; gap: var(--s3); margin-top: calc(14 * var(--u)); font-size: calc(17 * var(--u)); font-weight: 700; line-height: 1; }
+.lamp { opacity: 0.6; }
+.lamp[data-on] { opacity: 1; color: var(--accent); }
 
 /* Upper left */
 .hud-place { left: var(--edge); top: 6vh; }
@@ -89,15 +81,15 @@
 .lap-time { font-size: calc(22 * var(--u)); line-height: 1.45; }
 .hud-score .combo { display: flex; justify-content: flex-end; align-items: center; gap: var(--s2); margin-top: var(--s2); transition: opacity var(--quick); }
 .hud-score .combo[data-off] { opacity: 0; }
-.hud-score .times { font-size: calc(26 * var(--u)); font-weight: 700; color: var(--yellow); line-height: 1; }
+.hud-score .times { font-size: calc(26 * var(--u)); font-weight: 700; color: var(--accent); line-height: 1; }
 
-/* Lower right */
-.hud-state { right: var(--edge); bottom: 14%; display: grid; gap: var(--s4); justify-items: end; }
-.meter { display: grid; gap: calc(9 * var(--u)); justify-items: end; font-size: calc(20 * var(--u)); line-height: 1; }
+/* Lower left */
+.hud-state { left: var(--edge); bottom: 14%; display: grid; gap: var(--s4); justify-items: start; }
+.meter { display: grid; gap: calc(9 * var(--u)); justify-items: start; font-size: calc(20 * var(--u)); line-height: 1; }
 .meter .ticks { height: calc(17 * var(--u)); }
 .damage[data-bad] .ticks { color: var(--ember); }
 .hud-heat .ticks { --pitch: round(28 * var(--u), 1px); --tick: round(22 * var(--u), 1px); color: var(--ember); }
-.hud-state .body { display: flex; align-items: flex-end; gap: var(--s4); }
+.hud-state .body { display: flex; flex-direction: row-reverse; align-items: flex-end; gap: var(--s4); }
 .map .track-map { display: block; width: calc(210 * var(--u)); height: calc(210 * var(--u)); margin: calc(-16 * var(--u)); }
 
 .track-map { overflow: visible; }
@@ -110,11 +102,11 @@
 .track-map .rival { fill: #fff; }
 .track-map .ghost { fill: var(--ice); }
 .track-map .police { fill: #5b8cff; }
-.track-map .player { fill: var(--yellow); }
+.track-map .player { fill: var(--accent); }
 
 /* The car from above. */
-.tyres { display: grid; grid-template-columns: auto auto; justify-content: end; gap: calc(9 * var(--u)) calc(22 * var(--u)); }
-.tyre-state[data-sliding] { color: var(--yellow); }
+.tyres { display: grid; grid-template-columns: auto auto; justify-content: start; gap: calc(9 * var(--u)) calc(22 * var(--u)); }
+.tyre-state[data-sliding] { color: var(--accent); }
 .tyre { --left: 1; position: relative; width: calc(18 * var(--u)); height: calc(38 * var(--u)); background: rgb(255 255 255 / 0.26); color: #fff; }
 .tyre::after { content: ''; position: absolute; inset: 0; background: currentColor; transform: scaleY(var(--left)); transform-origin: 50% 100%; }
 .tyre[data-cold] { color: var(--ice); }
@@ -128,14 +120,8 @@
 .hud-bust { left: 50%; top: 21vh; translate: -50% 0; display: grid; gap: 0.5em; justify-items: center; padding: 0.55em 0.8em; background: var(--panel); font-size: calc(24 * var(--u)); font-weight: 600; white-space: nowrap; }
 .hud-bust .ticks { color: var(--ember); }
 
-/* hud=speed: 9 % from the side, digits 3.1 % of the height, and nothing else. */
-.hud[data-only-speed] .hud-speed { left: 9vw; bottom: 15%; }
-.hud[data-only-speed]::before { display: none; }
-.hud[data-only-speed] > :not(.hud-speed), .hud[data-only-speed] .hud-speed > :not(.row), .hud[data-only-speed] .gear { display: none; }
-.hud[data-only-speed] .row { width: auto; }
-.hud[data-only-speed] .value { font-size: 4.4vh; min-width: 0; }
-.hud[data-only-speed] .digits > span { width: auto; }
-.hud[data-only-speed] .unit { font-size: 2.2vh; }
+/* hud=speed: the plate with the speed, and nothing else. */
+.hud[data-only-speed]::before, .hud[data-only-speed] > :not(.hud-speed), .hud[data-only-speed] .hud-speed > :not(.row), .hud[data-only-speed] .gear { display: none; }
 
 @media (orientation: portrait) {
   /* The deep band of the wide picture would cover half the sky here. A light one stays, and the figures bring a shadow of their own. */

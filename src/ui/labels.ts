@@ -51,7 +51,7 @@ export function drivingHints(keys: KeyBindings, pad: PadBindings, onPad: boolean
 export function gearHints(keys: KeyBindings, pad: PadBindings, onPad: boolean): readonly (readonly [readonly string[], string])[] {
   const label = (action: 'shiftUp' | 'shiftDown') => (onPad ? padLabel(pad[action]) : keyLabel(keys[action][0]!));
   return [
-    [[label('shiftUp')], 'Shift up when the gear turns yellow'],
+    [[label('shiftUp')], 'Shift up when the gear lights up'],
     [[label('shiftDown')], 'Shift down'],
   ];
 }
