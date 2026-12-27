@@ -4,6 +4,8 @@ START
   Double-click "Start game.cmd". A small window opens, and the game appears in your browser.
   Keep the window open while you play. Close it to stop the game.
 
+  The first start takes up to half a minute or so, because your graphics card has to prepare. Later starts are faster.
+
   Windows may warn about a file from the internet. Choose "More info", then "Run anyway".
 
 YOU NEED
