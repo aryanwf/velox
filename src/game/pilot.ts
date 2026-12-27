@@ -74,6 +74,8 @@ export class Pilot {
   goal = 1;
   /** Sideways acceleration the road allows, m/s²: on snow everything has to happen more gently. */
   grip = 11.5;
+  /** The car to chase: it closes up, nudges it and gets in its way. */
+  quarry: Body | null = null;
   private speed = 0;
   private wait = 0;
   private rng = new Rng(1);
@@ -100,7 +102,9 @@ export class Pilot {
     Object.assign(this.controls, neutral());
   }
 
-  drive(self: Body, others: readonly Obstacle[]): Controls {
+  drive(self: Body, all: readonly Obstacle[]): Controls {
+    const { quarry } = this;
+    const others = quarry ? all.filter((o) => o !== quarry) : all;
     const { style, route } = this;
     const lanes = this.lanesAt(self.s);
     this.goal = Math.min(this.goal, lanes.length - 1);
@@ -123,7 +127,7 @@ export class Pilot {
     let wanted = Math.min(this.speed, pace);
     // Running wide in or after a bend: wait with the throttle until the car is back on its line.
     if (route.closed && Math.abs(line!.curvature(self.s - 8)) > 0.004) {
-      const wide = (this.lanesAt(self.s)[this.goal]! - self.x) * Math.sign(line!.curvature(self.s - 8));
+      const wide = (this.goalAt(self.s) - self.x) * Math.sign(line!.curvature(self.s - 8));
       wanted *= 1 - clamp((wide - 0.4) * 0.09, 0, 0.2);
     }
     // Last resort: something is right in front and the plan did not see it coming.
@@ -136,9 +140,20 @@ export class Pilot {
       else if (gap < 5) wanted = Math.min(wanted, o.speed);
     }
 
+    const lead = quarry ? quarry.s - self.s : 0;
+    const closing = quarry ? Math.max(0, self.speed - quarry.speed) : 0;
+    const contact = quarry !== null && lead > -60 && lead < 45 + (closing * closing) / 11;
+    if (contact) {
+      // Behind it: a little faster, for a push, but slow enough to stop beside a car that stands. Level or in front:
+      // let it run into the brake lights.
+      const room = Math.max(0, lead - 5);
+      const chase = lead > 0 ? quarry.speed + Math.min(14, 1.5 + room * 0.4, Math.sqrt(2 + 2 * 5.5 * room)) : quarry.speed * 0.75 - 1;
+      wanted = Math.max(0, Math.min(chase, Math.max(wanted, Math.min(chase, pace))));
+    }
+
     const c = this.controls;
     const ahead = self.s + self.speed * (route.closed ? 0.2 : 0.12);
-    const off = (alone ? line!.offset(ahead) : this.lanesAt(ahead)[this.goal]!) - self.x;
+    const off = (contact && Math.abs(lead) < 28 && lead !== 0 ? quarry.x : alone ? line!.offset(ahead) : this.goalAt(ahead)) - self.x;
     // Sideways speed from which it can still stop in the lane.
     const sure = Math.sqrt(this.grip / 11.5);
     c.across = Math.sign(off) * Math.min((route.closed ? 3 : 6) * sure, Math.abs(off) * (route.closed ? 1.4 : 1.7) * sure * sure, Math.sqrt(0.5 * this.grip * sure * Math.abs(off)));
@@ -152,6 +167,12 @@ export class Pilot {
     c.throttle = clamp((wanted - self.speed) * 0.4 + 0.5, 0, 1);
     c.brake = clamp((self.speed - wanted - 1) * 0.3, 0, 1);
     return c;
+  }
+
+  /** Where the lane it is heading for lies at `s`. The plan may count on one that opens further on, or that ends before there. */
+  private goalAt(s: number): number {
+    const lanes = this.lanesAt(s);
+    return lanes[Math.min(this.goal, lanes.length - 1)]!;
   }
 
   private decide(self: Body, others: readonly Obstacle[]): void {
@@ -178,6 +199,8 @@ export class Pilot {
   /** Fewest lane changes that keep the car clear for the longest time at a given speed. */
   private plan(self: Body, others: readonly Obstacle[], speed: number): Plan {
     const lanes = this.lanesAt(self.s + 20);
+    // The lane it is heading for may end before there.
+    this.goal = Math.min(this.goal, lanes.length - 1);
     this.predict(self, others, speed);
     const { taken } = this;
     const here = nearestLane(lanes, self.x);

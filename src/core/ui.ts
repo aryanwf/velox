@@ -351,7 +351,7 @@ export const SHIPPED = {
   livery: true,
   number: true,
   parts: false,
-  models: false,
+  models: true,
   /** Gameplay: driving aids and controls that do something. UI hides the switch and the key until then. */
   abs: true,
   traction: true,
