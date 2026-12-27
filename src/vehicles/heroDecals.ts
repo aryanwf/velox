@@ -61,6 +61,7 @@ export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, s
     const ink = plated ? '#101214' : config.paint.accent.color;
     g.fillStyle = ink;
     const works = config.livery !== 'none';
+    const team = config.model === 'h7' ? 'TESSARK' : config.model === 'hatch' || config.model === 'rally' ? 'RALLY TEAM' : 'WORKS';
 
     inCell('number', (w, h) => {
       if (!config.number) return;
@@ -91,24 +92,13 @@ export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, s
       return;
     }
     g.fillStyle = ink;
-    inCell('replaced', (w, h) => text('L/R 2', '600 84px "Bahnschrift", "Arial Narrow", sans-serif', 8, h / 2 + 4, w - 16));
     inCell('service', (w) => {
       g.fillRect(4, 10, 40, 24);
       smallPrint(54, 12, w - 80, 3);
       g.fillRect(4, 58, w - 40, 3);
     });
-    inCell('arrow', (w, h) => {
-      g.strokeStyle = '#d8dad6';
-      g.lineWidth = 7;
-      g.beginPath();
-      g.moveTo(10, h - 18);
-      g.quadraticCurveTo(w * 0.5, h - 20, w - 30, 24);
-      g.moveTo(w - 62, 20);
-      g.lineTo(w - 28, 22);
-      g.lineTo(w - 38, 52);
-      g.stroke();
-    });
     inCell('hazard', (w, h) => {
+      if (config.model === 'h7') return;
       for (let x = 0; x < w; x += 34) {
         g.beginPath();
         g.moveTo(x + 14, 6);
@@ -126,7 +116,7 @@ export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, s
     });
     inCell('bumperRight', (w, h) => {
       g.letterSpacing = '14px';
-      text('WORKS', 'bold 50px "Bahnschrift", sans-serif', 6, h / 2 + 3, w - 12);
+      text(team, 'bold 50px "Bahnschrift", sans-serif', 6, h / 2 + 3, w - 12);
     });
     inCell('warning', (w) => {
       g.fillRect(6, 8, w - 60, 8);
@@ -140,7 +130,7 @@ export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, s
     });
     inCell('nostep', (w, h) => text('NO STEP', '600 44px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
     inCell('side', (_, h) => {
-      text('WORKS', 'bold 74px "Bahnschrift", sans-serif', 6, 46, 330);
+      text(team, 'bold 74px "Bahnschrift", sans-serif', 6, 46, 330);
       smallPrint(8, 92, 260, 2);
       g.fillRect(360, 14, 14, h - 28);
       g.fillRect(384, 14, 34, h - 28);
@@ -164,8 +154,8 @@ export function drawDecals(g: CanvasRenderingContext2D, config: VehicleConfig, s
     }
     // On black parts the lettering is pale.
     g.fillStyle = '#a9aeb0';
-    inCell('maker', (w, h) => text('WORKS RACING TEAM', 'bold 42px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
-    inCell('roof', (w, h) => text('CREW 7', 'bold 46px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
+    inCell('maker', (w, h) => text(team, 'bold 42px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
+    inCell('roof', (w, h) => text(config.number, 'bold 46px "Bahnschrift", sans-serif', 6, h / 2 + 2, w - 12));
     g.letterSpacing = '0px';
   }
 }
