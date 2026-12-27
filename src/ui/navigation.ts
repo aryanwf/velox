@@ -88,7 +88,9 @@ export class Navigator {
       active.dispatchEvent(new CustomEvent('adjust', { detail: direction === 'left' ? -1 : 1 }));
       return;
     }
-    let next = nearest(active, all, direction);
+    // In a bar everything stands side by side, and left and right change the values.
+    const inRow = (direction === 'up' || direction === 'down') && this.target.scope()?.hasAttribute('data-row');
+    let next = inRow ? (all[all.indexOf(active) + (direction === 'up' ? -1 : 1)] ?? null) : nearest(active, all, direction);
     // Lists wrap around.
     if (!next && direction === 'down') next = all[0]!;
     if (!next && direction === 'up') next = all.at(-1)!;
@@ -112,7 +114,7 @@ export class Navigator {
       e.preventDefault();
       e.stopImmediatePropagation();
     };
-    if (this.target.capture({ key: e.code })) return stop();
+    if (this.target.capture({ key: e.code, repeat: e.repeat })) return stop();
     if (!e.repeat && !this.typing() && this.target.pause(e.code)) return stop();
     if (!this.target.scope()) return;
     if (e.code === 'Escape') {
