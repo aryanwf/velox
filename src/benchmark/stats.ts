@@ -1,3 +1,5 @@
+import { lowOf, perSecond } from '../ui/frameMeter';
+
 /** Share 0..1 of the way through sorted values, between the two nearest ones. */
 export function percentile(sorted: ArrayLike<number>, share: number): number {
   if (sorted.length === 0) return 0;
@@ -22,17 +24,10 @@ export function spread(values: readonly number[]): Spread {
 export const mean = (values: readonly number[]): number => (values.length === 0 ? 0 : values.reduce((a, b) => a + b, 0) / values.length);
 
 /** Frames per second over all of the frame intervals, in milliseconds. */
-export const averageFps = (intervals: readonly number[]): number => (mean(intervals) > 0 ? 1000 / mean(intervals) : 0);
+export const averageFps = (intervals: readonly number[]): number => perSecond(intervals.length, intervals.reduce((a, b) => a + b, 0));
 
-/** The 1 % low: frames per second of the average of the slowest max(1, floor(n / 100)) frame intervals. */
-export function lowFps(intervals: readonly number[]): number {
-  if (intervals.length === 0) return 0;
-  const sorted = ascending(intervals);
-  const worst = Math.max(1, Math.floor(sorted.length / 100));
-  let sum = 0;
-  for (let i = sorted.length - worst; i < sorted.length; i++) sum += sorted[i]!;
-  return (worst * 1000) / sum;
-}
+/** The same 1 % low as the frame rate display shows, over all of the intervals. */
+export const lowFps = (intervals: readonly number[]): number => lowOf(ascending(intervals));
 
 /** Whether the screen's refresh rate is what holds the frame rate back: the frames come just as fast as it shows them. */
 export function refreshCapped(medianFrame: number, refresh: number | null): boolean {
