@@ -40,7 +40,7 @@ const DAYLIGHT: Readonly<Record<Exclude<TimeOfDay, 'night'>, Daylight>> = {
   },
   day: {
     at: [12, 48], sun: [1, 0.95, 0.86], power: 9, ambient: 6, fog: [0.5, 0.6, 0.72], density: 0.0016,
-    top: 0x3f74b4, horizon: 0xb4c8da, exposure: 0.72, night: 0, grade: 'day',
+    top: 0x3f74b4, horizon: 0xb4c8da, exposure: 1, night: 0, grade: 'day',
   },
   dusk: {
     at: [-3, 8], sun: [1, 0.5, 0.26], power: 4.5, ambient: 1.2, fog: [0.22, 0.17, 0.19], density: 0.0036,
