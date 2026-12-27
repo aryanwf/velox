@@ -2,11 +2,13 @@ import { parseVehicleConfig, renewFactoryLook, type VehicleConfig, type VehicleM
 import { CARS } from './car/cars';
 
 const STORE = 'nsr-save';
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 /** Since version 5 the finish of the snow stage is 230 m earlier, so older times there cannot be compared. */
 const SHORTENED = ['whitepine-rally', 'whitepine-stage'];
-/** Enough for a first kit or two. */
-const STARTING_CREDITS = 4000;
+/** Generous on purpose: a new player can buy a car or a set of kits straight away. */
+const STARTING_CREDITS = 50_000;
+/** Before version 8 a new player had 4,000. Saves from then get the difference; storing them as version 8 ends that. */
+const TOP_UP = 46_000;
 
 /** One car in the garage and what has been done to it. */
 export interface CarSave {
@@ -73,9 +75,11 @@ export function parseSave(input: unknown): Save {
   // Version 7 brought new factory looks.
   if (!(typeof raw['version'] === 'number' && raw['version'] >= 7)) for (const car of Object.values(cars)) car.config = renewFactoryLook(car.config);
   const model = CARS.find((c) => c.model === raw['model'] && c.modelled && cars[c.model])?.model ?? CARS[0]!.model;
+  // A save without credits counts as new, so it ends up with the starting credits either way.
+  const topUp = typeof raw['version'] === 'number' && raw['version'] >= 8 ? 0 : TOP_UP;
   return {
     version: SAVE_VERSION, model, level: typeof raw['level'] === 'string' ? raw['level'] : null, bests, older, ghosts: { ...record(raw['ghosts']) },
-    credits: count(raw['credits'], STARTING_CREDITS), reputation: count(raw['reputation'], 0), parts: words(raw['parts']),
+    credits: count(raw['credits'], STARTING_CREDITS - topUp) + topUp, reputation: count(raw['reputation'], 0), parts: words(raw['parts']),
     cars,
   };
 }
