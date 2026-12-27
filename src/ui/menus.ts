@@ -1,16 +1,24 @@
-import type { FrameInfo } from '../core/types';
-import type { GameUi } from '../core/ui';
+import type { FrameInfo, GameContext, VehiclesModule } from '../core/types';
+import type { GameUi, RaceSetup, SHIPPED } from '../core/ui';
 import { savePreferences, type Preferences } from '../core/preferences';
 import { Flag, h } from './dom';
 import { drivingHints, keyLabel, padLabel } from './labels';
 import { Navigator } from './navigation';
-import { modesScreen, pauseScreen, resultsScreen, titleScreen, type MenuHost, type Screen } from './screens';
+import { garageScreen } from './garage';
+import { depart, journey } from '../core/journey';
+import { eventsScreen, firstQuestion, gridScreen, mapsScreen, setupScreen, type Go } from './race';
+import { currentTrackId, type Plan } from './routes';
+import { layOut, outlineOf } from './trackMap';
+import { modesScreen, pauseScreen, resultsScreen, titleScreen, type MenuHost, type Press, type Screen } from './screens';
+import { settingsScreen } from './settings';
 import './menu.css';
 
 const HINT_SECONDS = 9;
 
 export interface Menus {
   readonly open: boolean;
+  /** The gamepad was used last. */
+  readonly onPad: boolean;
   update(frame: FrameInfo): void;
 }
 
@@ -18,7 +26,7 @@ export interface Menus {
  * The state of the game decides which menu is at the bottom: title, pause or results. Settings and the like
  * are opened on top of it, and Back returns.
  */
-export function createMenus(root: HTMLElement, { view, actions }: GameUi, preferences: Preferences, calm: () => boolean): Menus {
+export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HTMLElement, { view, actions }: GameUi, preferences: Preferences, shipped: typeof SHIPPED, calm: () => boolean, changed: () => void): Menus {
   const menu = h('div', { class: 'menu', hidden: '' });
   const hints = h('div', { class: 'hints', 'aria-hidden': 'true' });
   const drivingHint = h('div', { class: 'driving-hint', 'data-off': '' });
@@ -30,12 +38,25 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
   let current: string | null = null;
   let mode = '';
   let hintUntil = 0;
+  let lastFrame = 0;
+  let captured: ((press: Press) => void) | null = null;
 
   const host: MenuHost = {
     view,
     actions,
     preferences,
+    get selectKey() {
+      return navigator.onPad ? padLabel(0) : keyLabel('Enter');
+    },
+    refreshHints: () => writeHints(),
     has: (name) => screens.has(name),
+    changed() {
+      savePreferences(preferences);
+      changed();
+    },
+    capture(take) {
+      captured = take;
+    },
     show(name) {
       stack.push(name);
       present();
@@ -45,7 +66,7 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
         stack.pop();
         present();
       } else if (base === 'pause') actions.resume();
-      else if (base === 'results') actions.quit();
+      else if (base === 'results' || base === 'grid') actions.quit();
     },
   };
 
@@ -63,7 +84,11 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
       tab: (step) => current !== null && screens.get(current)!.tab?.(step),
       pause: (code) => preferences.keys.pause.includes(code) && pauseOrResume(),
       pausePad: (button) => button === preferences.pad.pause && pauseOrResume(),
-      capture: () => false,
+      capture(press) {
+        if (!captured) return false;
+        captured(press);
+        return true;
+      },
     },
     () => {
       writeHints();
@@ -71,23 +96,71 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
     },
   );
 
+  const plan: Plan = { map: null, offer: null, difficultyId: null, weather: null, timeOfDay: null };
+  const start = (setup: RaceSetup) => {
+    if (setup.weather) ctx.settings.weather = setup.weather;
+    if (setup.timeOfDay) ctx.settings.timeOfDay = setup.timeOfDay;
+    if (actions.enter) actions.enter(setup);
+    else actions.start(setup.modeId);
+  };
+  const go: Go = (setup, track, map) => {
+    if (track.id === currentTrackId()) {
+      start(setup);
+      return;
+    }
+    // The page goes dark behind the picture that the next page begins with, so that the reload reads as one move.
+    const { path } = layOut(track.shape, 2);
+    const cover = h('section', { class: 'screen departure' }, h('header', {}, h('h1', {}, track.name)));
+    cover.querySelector('header')!.append(outlineOf(path), h('p', {}, map.name));
+    root.append(cover);
+    menu.inert = true;
+    const leave = () => depart({ setup, map: map.name, route: track.name, path });
+    if (calm()) leave();
+    else cover.animate({ opacity: [0, 1] }, { duration: 320, easing: 'ease-out' }).finished.then(leave, leave);
+  };
+  // Chosen on the page before this one, and started as soon as the game runs.
+  let arrival = journey?.setup.trackId === currentTrackId() ? journey.setup : null;
+  // The browser may bring this page back from its memory, cover and all.
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    root.querySelector('.departure')?.remove();
+    menu.inert = false;
+  });
+  screens.set('maps', mapsScreen(host, plan));
+  screens.set('events', eventsScreen(host, plan));
+  screens.set('setup', setupScreen(host, plan, shipped, go));
+  screens.set('grid', gridScreen(host));
+  if (vehicles.garage) screens.set('garage', garageScreen(host, vehicles, ctx.camera, shipped, calm));
+  screens.set('settings', settingsScreen(host, shipped));
   screens.set('modes', modesScreen(host));
   screens.set('pause', pauseScreen(host));
   screens.set('results', resultsScreen(host));
-  screens.set('title', titleScreen(host));
+  screens.set('title', titleScreen(host, () => firstQuestion(host, plan)));
   for (const { el } of screens.values()) {
     el.hidden = true;
     menu.append(el);
   }
   menu.append(hints);
+  menu.addEventListener('focusin', () => writeHints());
   root.append(menu, drivingHint);
+
+  /** Whether Enter would buy what is being tried on. */
+  function garageOffer(): boolean {
+    const buy = current === 'garage' ? menu.querySelector<HTMLButtonElement>('.buy') : null;
+    return buy !== null && !buy.hidden && !buy.disabled && document.activeElement?.hasAttribute('data-adjust') === true;
+  }
 
   function writeHints(): void {
     const pad = navigator.onPad;
     const hint = (key: string, text: string) => h('span', {}, h('kbd', {}, key), text);
     const deeper = stack.length > 0 || base !== 'title';
+    const tabbed = current !== null && screens.get(current)!.tab !== undefined;
+    const active = document.activeElement as HTMLElement | null;
+    const enter = garageOffer() ? 'Buy' : (active?.dataset['enter'] ?? 'Select');
     hints.replaceChildren(
-      hint(pad ? padLabel(0) : keyLabel('Enter'), 'Select'),
+      ...(tabbed ? [h('span', {}, h('kbd', {}, pad ? padLabel(4) : 'Q'), h('kbd', {}, pad ? padLabel(5) : 'E'), 'Page')] : []),
+      ...(active?.hasAttribute('data-adjust') ? [h('span', {}, h('kbd', {}, '←'), h('kbd', {}, '→'), 'Change')] : []),
+      ...(enter ? [hint(pad ? padLabel(0) : keyLabel('Enter'), enter)] : []),
       ...(deeper ? [hint(pad ? padLabel(1) : keyLabel('Escape'), stack.length > 0 ? 'Back' : base === 'pause' ? 'Resume' : 'Title')] : []),
     );
   }
@@ -116,6 +189,8 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
       return;
     }
     const screen = screens.get(next)!;
+    menu.toggleAttribute('data-garage', next === 'garage');
+    menu.toggleAttribute('data-wide', screen.el.classList.contains('wide'));
     screen.open();
     screen.el.hidden = false;
     writeHints();
@@ -141,10 +216,20 @@ export function createMenus(root: HTMLElement, { view, actions }: GameUi, prefer
     get open() {
       return current !== null;
     },
+    get onPad() {
+      return navigator.onPad;
+    },
     update({ sim, time }) {
-      navigator.poll(performance.now());
+      const now = performance.now();
+      navigator.poll(now);
+      if (current !== null) screens.get(current)!.update?.(now, Math.min(0.1, (now - lastFrame) / 1000), navigator.stick);
+      lastFrame = now;
+      if (arrival) {
+        start(arrival);
+        arrival = null;
+      }
       mode = sim.mode;
-      const wanted = view.results ? 'results' : mode === 'paused' ? 'pause' : mode === 'menu' ? 'title' : null;
+      const wanted = view.results ? 'results' : view.session?.grid ? 'grid' : mode === 'paused' ? 'pause' : mode === 'menu' ? 'title' : null;
       if (wanted !== base) {
         if (mode === 'playing' && !preferences.hintSeen) {
           preferences.hintSeen = true;

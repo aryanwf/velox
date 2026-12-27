@@ -123,8 +123,8 @@ export class Simulation implements SimState {
     this.street.reset(new Rng(seed).fork('traffic'), this.street.flow.cars, this.player.s);
   }
 
-  step(dt: number, input: Controls, autodrive: boolean): void {
-    if (this.mode === 'paused') {
+  step(dt: number, input: Controls, autodrive: boolean, still = false): void {
+    if (still || this.mode === 'paused') {
       this.remember(this.player);
       this.street.remember();
       this.rememberCamera();
