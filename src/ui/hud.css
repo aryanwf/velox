@@ -128,6 +128,8 @@
   .hud::before { height: 17vh; background: linear-gradient(rgb(4 6 8 / 0.4), rgb(4 6 8 / 0.28) 50%, rgb(4 6 8 / 0.1) 80%, transparent); }
   .hud-place, .hud-clock, .hud-score { text-shadow: 0 0 calc(3 * var(--u)) rgb(0 0 0 / 0.75), 0 0 calc(14 * var(--u)) rgb(0 0 0 / 0.6); }
   .hud-place, .hud-clock { top: 5vh; }
+  /* Just above the hints of the first drive, and mostly below the car. */
+  .hud-speed { bottom: 10.5%; }
   .hud-call { top: calc(5vh + 94 * var(--u)); }
   .map .track-map { width: calc(160 * var(--u)); height: calc(160 * var(--u)); }
   .hud-score { top: calc(5vh + 100 * var(--u)); }
