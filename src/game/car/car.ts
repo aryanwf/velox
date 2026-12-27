@@ -162,6 +162,8 @@ export class Car implements Body {
     const h = dt / this.substeps;
     let sumForward = 0;
     let sumRight = 0;
+    /** How far the car has turned within this step. */
+    let turned = 0;
     const steerSin = Math.sin(order.angle);
     const steerCos = Math.cos(order.angle);
 
@@ -206,12 +208,14 @@ export class Car implements Body {
       u += du * h;
       w += dw * h;
       this.yawRate += (turn / this.inertia) * h;
+      turned += this.yawRate * h;
     }
     this.accel = sumForward / this.substeps / spec.mass;
     this.lateral = sumRight / this.substeps / spec.mass;
 
     // From the car's own directions to road coordinates. A bend to the right shortens the way on its inner side.
-    p.yaw += this.yawRate * dt * 0.5;
+    // Speeds along the nose belong to the heading at the end of the step, so the heading has to be there first.
+    p.yaw += turned;
     const sin = Math.sin(p.yaw);
     const cos = Math.cos(p.yaw);
     p.speed = u * cos + w * sin;
@@ -220,13 +224,13 @@ export class Car implements Body {
     const along = p.speed / Math.max(0.2, 1 - bend * p.x);
     p.s += along * dt;
     p.x += this.vx * dt;
-    p.yaw += this.yawRate * dt * 0.5 + bend * along * dt;
+    p.yaw += bend * along * dt;
     if (bend !== 0) {
       // The road's directions have turned under the car; its velocity has not.
-      const turned = bend * along * dt;
+      const away = bend * along * dt;
       const speed = p.speed;
-      p.speed = speed * Math.cos(turned) + this.vx * Math.sin(turned);
-      this.vx = this.vx * Math.cos(turned) - speed * Math.sin(turned);
+      p.speed = speed * Math.cos(away) + this.vx * Math.sin(away);
+      this.vx = this.vx * Math.cos(away) - speed * Math.sin(away);
     }
 
     p.steer = order.steer;

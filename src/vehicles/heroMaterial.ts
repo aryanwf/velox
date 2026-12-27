@@ -23,7 +23,7 @@ const FINISH: Record<PaintFinish, [number, number, number, number]> = {
 const FIXED: Partial<Record<Zone, [color: number, ...surface: [number, number, number, number]]>> = {
   metal: [0x35383b, 0.45, 0.85, 0, 0],
   steel: [0x5e5f5e, 0.36, 1, 0, 0],
-  rubber: [0x131416, 0.82, 0, 0, 0],
+  rubber: [0x232527, 0.7, 0, 0, 0],
   rust: [0x5a2c14, 0.9, 0.2, 0, 0],
   interior: [0x1c1a18, 0.8, 0, 0, 0],
   plate: [0xb4bba8, 0.5, 0, 0.2, 0],
@@ -337,17 +337,22 @@ const FRAGMENT_ENV = /* glsl */ `#include <aomap_fragment>
   }
   vec3 mirrored = reflect(-toEye, coatNormal);
   float open_ = ao * ao;
-  float coat = max(carSurface.z, uWetness * (1.0 - uStudio) * 0.6 * (1.0 - 0.5 * dirt) * (zone == 6 || zone == ${ZONES.indexOf('interior')} || zone == ${ZONES.indexOf('leather')} ? 0.0 : 1.0));
+  float coat = max(carSurface.z, uWetness * (1.0 - uStudio) * 0.6 * (1.0 - 0.5 * dirt) * (zone == 6 ? 0.55 : zone == ${ZONES.indexOf('interior')} || zone == ${ZONES.indexOf('leather')} ? 0.0 : 1.0));
   // A worn, satin surface scatters most of the sheen at shallow angles.
   float grazing = pow(1.0 - clamp(dot(coatNormal, toEye), 0.0, 1.0), 5.0) * mix(0.12, 0.8, coat * coat);
   vec3 base = streetReflection(vNsrStraight, reflect(-toEye, worldNormal), roughnessFactor, uNight);
   vec3 f0 = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor);
   reflectedLight.indirectSpecular += base * (f0 + (1.0 - f0) * grazing * (1.0 - roughnessFactor)) * open_ * (1.0 - 0.5 * roughnessFactor);
   vec3 lacquer = streetReflection(vNsrStraight, mirrored, 0.02 + 0.10 * (1.0 - coat), uNight);
-  reflectedLight.indirectSpecular += lacquer * coat * (0.05 + 0.08 * uWetness * (1.0 - uStudio) + 0.87 * grazing) * open_;
+  reflectedLight.indirectSpecular += lacquer * coat * (0.05 + 0.16 * uWetness * (1.0 - uStudio) + 0.87 * grazing) * open_;
+  // Wet rubber catches the street on its shoulders, which keeps the tyres apart from the shade they stand in.
+  if (zone == 6) {
+    float shoulder = pow(1.0 - abs(dot(smoothNormal, toEye)), 2.0);
+    reflectedLight.indirectSpecular += vec3(0.95, 0.86, 0.72) * (0.02 + 0.22 * shoulder) * (0.4 + 0.6 * uWetness) * uNight * (1.0 - uStudio);
+  }
   // Light from the street as a whole, so the car never sinks into the dark.
   vec3 around = streetReflection(vNsrStraight, normalize(worldNormal + vec3(0.0, 0.25, 0.0)), 1.0, uNight);
-  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * mix(mix(0.10, 0.35, smoothstep(0.15, 0.85, vPlace.y)), 0.25, uStudio);
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * around * ao * mix(mix(0.10, 0.35, smoothstep(0.15, 0.85, vPlace.y)) * (zone == 6 ? 5.0 : 1.0), 0.25, uStudio);
   // Soft key from above and behind, as if the street behind the camera lit the car.
   float key = pow(clamp(dot(worldNormal, vec3(0.10, 0.93, 0.35)) * 0.72 + 0.28, 0.0, 1.0), 1.7) * smoothstep(0.10, 0.92, vPlace.y);
   if (uStudio > 0.5) reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor) * roomLight(vPlace, worldNormal) * mix(ao, 1.0, 0.15);
@@ -395,7 +400,7 @@ const glassExtension = (uStudio: IUniform<number>): SurfaceExtension => ({
           vec3 n = normalize(vStreetNormal) * (gl_FrontFacing ? 1.0 : -1.0);
           float fresnel = 0.13 + 0.87 * pow(1.0 - clamp(dot(n, toEye), 0.0, 1.0), 5.0);
           vec3 seen = streetReflection(vNsrStraight, reflect(-toEye, n), 0.01, uNight);
-          outgoingLight = outgoingLight * 0.4 + min(seen * fresnel * 1.5, vec3(uStudio > 0.5 ? 0.16 : 4.0));
+          outgoingLight = outgoingLight * 0.4 + min(seen * fresnel * 2.2, vec3(uStudio > 0.5 ? 0.16 : 4.0));
           diffuseColor.a = clamp(opacity + fresnel, 0.0, 1.0);
         }
         #include <opaque_fragment>`,
