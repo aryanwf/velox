@@ -87,7 +87,7 @@ The signal glyph is `#B1C6BB` in haze and about `#5FFFD0` up close.
 
 - All traffic in the city drives in the player's direction, so we see tail lights only.
 - 2 to 4 vehicles in view, mostly in the outer lanes, slower than the player.
-- Each type can be told by its lights: the coupe has a thin red bar across its width, the van two vertical bars and a strip under the roof, the box truck a thin red line up both sides.
+- Each type can be told by its lights: the coupe has a wedge on each side, the van two square cells low in each corner, the box truck lamps in its rear bumper and amber markers along its sides.
 - Bodies are dark; the red lights and their reflections identify them.
 
 ## 9. Atmosphere

@@ -1,5 +1,5 @@
-"""Upright four-door sedan. Light signature: a bracket on each side, opening inwards, with a dotted line between them."""
-from common import Vehicle, above, back, back_line, both, dashes, move_arches, nose, nose_line, side_line, sides, top_line
+"""Upright four-door sedan. Light signature: a bracket on each side, opening inwards, and plain paint between them."""
+from common import Vehicle, above, back, back_line, both, move_arches, nose, nose_line, side_line, sides, top_line
 from kit import curve, prism, rect, ribbon, rounded, symmetric
 
 STATIONS = [-2.45, -2.30, -2.05, -1.7, -1.4, -1.05, -0.5, 0.0, 0.3, 0.68, 1.05, 1.32, 1.7, 2.05, 2.30, 2.45]
@@ -77,20 +77,13 @@ def build(spec, lod):
         s.slab([back(o[::-1], -1.9)], 0.014, 0.034, 'tail')
     for o in both([(0.57, 0.85), (0.835, 0.852), (0.835, 0.884), (0.58, 0.88)]):
         s.slab([back(o, -1.9)], 0.02, 0.034, 'brake')
-    s.carve([back(rounded(symmetric([(0.47, 0.852), (0.47, 0.884)]), 0.006), -1.9)], 0.014, 'gloss', 'gloss')
     if v.near:
-        for o in dashes(-0.45, 0.45, 0.863, 0.873, 26, 0.45):
-            s.slab([back(o, -1.9)], 0.004, 0.013, 'tail')
         for k in range(7):
             for sign in (1, -1):
                 x = sign * (0.605 + k * 0.036)
                 s.slab([back(rect(x - 0.003, 0.848, x + 0.003, 0.888), -1.9)], 0.017, 0.033, 'gloss')
-        co, _ = s.hit('y', 0, 0.92, -1)
-        v.d.lathe([(0.035, 0), (0.035, 0.006), (0.022, 0.006), (0.022, 0.001)], co, 'chrome', 20, rot=(1.57, 0, 0))
         co, _ = s.hit('y', -0.60, 0.985, -1)
-        v.d.text('VESPERA', 0.034, (-0.60, co.y - 0.004, 0.982), 'chrome')
-    else:
-        s.slab([back(rect(-0.45, 0.863, 0.45, 0.873), -1.9)], 0.004, 0.013, 'tail')
+        v.d.text('SALOON', 0.034, (-0.60, co.y - 0.004, 0.982), 'chrome')
     s.slab([above(rect(-0.18, -1.105, 0.18, -1.088), 1.3)], 0.001, 0.01, 'brake')
     v.plate(s, 0.60)
     s.carve([back(rounded(symmetric([(0.74, 0.30), (0.80, 0.50), (0.42, 0.515), (0.38, 0.50)]), 0.02), -1.9)], 0.024, 'plastic', 'plastic')
