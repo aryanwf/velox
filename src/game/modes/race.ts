@@ -137,8 +137,8 @@ export function race(format: RaceFormat): Rules {
   return {
     best: { label: 'Best race time', unit: 'seconds', better: 'lower' },
     get finish() {
-      // On a circuit the arch stands at the line of the current lap.
-      return circuit ? Math.min(distance, (track.lap(Math.max(0, me().s)) + 1) * track.length) : distance;
+      // Circuits have a gantry of their own.
+      return circuit ? null : distance;
     },
     start(sim, { track: on, seed, level }) {
       track = on;

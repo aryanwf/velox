@@ -49,4 +49,13 @@ describe('Race', () => {
     expect([...times].sort((a, b) => a - b)).toEqual(times);
   }, 30_000);
 
+  it('does not reward leaning on the walls: flat out all the way is slower than the slowest opponent', () => {
+    const track = loadTrack('lantern-mile');
+    const sim = new Simulation(1, new EventBus(), new TrackSurface(track, () => 0));
+    sim.reset(1, { s: 0, x: 0, speed: 20, traffic: 0 });
+    sim.mode = 'playing';
+    while (sim.player.s < track.length && sim.time < 120) sim.step(SIM_DT, { ...neutral(), throttle: 1 }, false);
+    expect(sim.time).toBeGreaterThan(75);
+  }, 20_000);
+
 });
