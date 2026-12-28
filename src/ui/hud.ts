@@ -95,7 +95,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     return { name, el, off: hide(el), you: new Flag(el, 'data-you'), gone: new Flag(el, 'data-gone'), over: new Flag(el, 'data-over') };
   });
   const runnerList = h('ol', { class: 'runners' }, ...runners.map((r) => r.el));
-  const placeBlock = h('div', { class: 'hud-place' }, placeRow, lapRow, aheadRow, behindRow, runnerList);
+  const placeBlock = h('div', { class: 'hud-place' }, placeRow, lapRow, aheadRow, behindRow);
 
   /* Top: time */
   const time = new Digits(7, (tenths) => clock(tenths / 10));
@@ -159,7 +159,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   const prompt = h('div', { class: 'hud-prompt' }, promptKey, promptText);
   const stuck = new Stuck();
 
-  hud.append(speedBlock, placeBlock, clockBlock, scoreBlock, stateBlock, call, big, prompt, bustRow);
+  hud.append(speedBlock, placeBlock, clockBlock, scoreBlock, runnerList, stateBlock, call, big, prompt, bustRow);
   root.append(hud);
 
   const hidden = {
