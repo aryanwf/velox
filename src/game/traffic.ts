@@ -471,7 +471,7 @@ export class Traffic {
     // Standing in a queue, anybody takes any way out, even the last free lane: they leave it again at once.
     const jammed = blocked && car.speed < 4;
     const heavy = (car.mass > 5000 || car.halfLength > LONG / 2) && !jammed && lanes.length > 3;
-    const seconds = blocked ? 0.6 : character.signal;
+    const seconds = blocked ? 0.8 : character.signal;
     let best = car.lane;
     let room = lead.gap + (blocked ? 0 : 12);
     for (let lane = car.lane - 1; lane <= car.lane + 1; lane += 2) {
