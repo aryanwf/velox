@@ -49,7 +49,10 @@
 .players .you { border-color: var(--accent); }
 .players i { grid-row: 1 / 3; width: calc(20 * var(--u)); height: calc(20 * var(--u)); background: var(--chip); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5); }
 .players b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 700; }
-.players small { grid-column: 2; font-size: calc(15 * var(--u)); color: var(--text-soft); }
+.players small { grid-column: 2; display: flex; min-width: 0; white-space: pre; font-size: calc(15 * var(--u)); color: var(--text-soft); }
+/* Where room runs out, the car's name is cut, and never who is the host. */
+.players em { overflow: hidden; text-overflow: ellipsis; font-style: normal; }
+.players em[data-you] { flex: none; }
 .players span { grid-column: 3; grid-row: 1 / 3; color: var(--text-soft); font-weight: 600; }
 .players [data-state='Ready'] span { color: var(--accent); }
 .players [data-state='Away'] span { color: var(--ember); }
@@ -61,20 +64,49 @@
 
 /* Short windows: everything closes up, so that the last line stays on the screen. */
 @media (max-height: 640px) and (orientation: landscape) {
-  .screen.room { padding-block: 4vh 10vh; gap: var(--s2); }
+  .screen.room { padding-block: 3vh 10vh; gap: var(--s2); }
   .room .heading { font-size: calc(36 * var(--u)); }
   .room-code { font-size: calc(48 * var(--u)); }
   .column .line { min-height: calc(40 * var(--u)); font-size: calc(19 * var(--u)); }
   .pad-key { height: calc(36 * var(--u)); }
-  /* Eight players on one screen, without scrolling: a controller cannot scroll. */
-  .players li { grid-template-columns: auto minmax(0, 1fr) auto auto; padding-block: calc(2 * var(--u)); }
-  .players :is(i, b, small, span) { grid-row: 1; }
-  .players small { grid-column: 3; }
-  .players span { grid-column: 4; min-width: 5.2em; text-align: right; }
   .room .item.act { padding-block: calc(5 * var(--u)); }
+  /* The players have the longer lines, and get the wider column. */
+  .lobby .columns { grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); column-gap: var(--s4); }
+  .lobby .column h3 { margin: 0; font-size: calc(19 * var(--u)); }
+  .lobby .column .facts + h3, .lobby .column .line + h3 { margin-top: var(--s1); }
+  .lobby .column :is(.slider, .choice), .lobby .name-line input { width: calc(250 * var(--u)); }
+  .room .results[data-race] h2 { font-size: calc(48 * var(--u)); }
+  .room .results[data-race] .standings td { padding-block: calc(2 * var(--u)); }
+}
+
+/* A phone on its side: the headings that say the obvious make way. */
+@media (max-height: 430px) and (orientation: landscape) {
+  .screen.room { padding-top: 1.5vh; gap: var(--s1); }
+  .lobby .column > h3:first-child, .room:has(.results) footer .note { display: none; }
+  .lobby .column .line { min-height: calc(32 * var(--u)); }
+  .room .results[data-race] h2 { font-size: calc(40 * var(--u)); }
+  .room .results[data-race] .standings td { padding-block: 0; }
+}
+
+/* Eight players and the whole race on one screen, without scrolling: a controller cannot scroll. */
+@media (max-height: 640px) and (orientation: landscape), (min-width: 600px) and (orientation: portrait) {
+  .players li { grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto; padding-block: calc(2 * var(--u)); font-size: calc(17 * var(--u)); }
+  .players :is(i, b, small, span) { grid-row: 1; }
+  .players small { grid-column: 3; justify-content: flex-end; }
+  /* The stripe beside the line says it already. */
+  .players em[data-you] { display: none; }
+  .players span { grid-column: 4; min-width: 5.2em; text-align: right; }
+  .lobby .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s3); font-size: calc(17 * var(--u)); }
+  .lobby .facts div { gap: var(--s1); white-space: nowrap; }
+}
+@media (min-width: 600px) and (orientation: portrait) {
+  .screen.room { padding-block: 4vh 9vh; gap: var(--s2); }
+  .room .item.act { padding-inline: calc(22 * var(--u)); }
 }
 
 @media (orientation: portrait) {
+  /* The code stays beside its heading in a narrow picture, not past the edge. */
+  .room-code { font-size: min(calc(64 * var(--u)), 11vw); }
   .room .columns { grid-template-columns: minmax(0, 1fr); }
   .column :is(.slider, .choice) { width: calc(330 * var(--u)); }
   .name-line input { width: calc(330 * var(--u)); }

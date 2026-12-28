@@ -369,7 +369,7 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
       h('i', { style: `--chip:${player.car.paint.primary.color}`, 'aria-hidden': 'true' }),
       // As text: a name is whatever its owner typed.
       h('b', {}, player.name),
-      h('small', {}, [carName(player.car.model), ...(you ? ['you'] : []), ...(player.slot === hostSlot ? ['host'] : [])].join(', ')),
+      h('small', {}, h('em', {}, carName(player.car.model)), ...(you ? [h('em', { 'data-you': '' }, ', you')] : []), ...(player.slot === hostSlot ? [', host'] : [])),
       h('span', {}, state));
   };
 
