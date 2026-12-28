@@ -344,8 +344,8 @@ const VEHICLE_LIGHT = /* glsl */ `
     vec3 glow = uCarGlow[i];
     if (dot(glow, glow) > 0.0) {
       // A soft pool under and just around the car, on what lies on the road.
-      vec2 beyond = max(abs(local) - (shine.xy - vec2(0.3, 0.45)), 0.0);
-      nsrPool += glow * exp(-dot(beyond, beyond) * 6.0) * smoothstep(0.35, 0.08, vNsrWorld.y - uCarGround[i]);
+      vec2 beyond = max(abs(local) - (shine.xy - vec2(0.25, 0.35)), 0.0);
+      nsrPool += glow * exp(-dot(beyond, beyond) * 3.5) * smoothstep(0.35, 0.08, vNsrWorld.y - uCarGround[i]);
     }
     float ahead = -local.y - shine.y;
     if (uCarNight > 0.0 && ahead > 0.0 && ahead < 75.0) {
@@ -378,7 +378,7 @@ const VEHICLE_LIGHT = /* glsl */ `
   }
   reflectedLight.directDiffuse += nsrSum * BRDF_Lambert(diffuseColor.rgb);
   // Partly regardless of the surface: black asphalt would show almost nothing of it. Weak by day.
-  reflectedLight.directDiffuse += nsrPool * (0.1 + 1.6 * diffuseColor.rgb) * mix(0.3, 1.0, uCarNight);
+  reflectedLight.directDiffuse += nsrPool * (0.28 + 1.6 * diffuseColor.rgb) * mix(0.3, 1.0, uCarNight);
 }
 `;
 /**
