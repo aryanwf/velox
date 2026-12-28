@@ -53,6 +53,8 @@ export class Car implements Body {
   substeps = SUBSTEPS;
   readonly tyres: readonly Tyre[] = [new Tyre(), new Tyre(), new Tyre(), new Tyre()];
   compound: CompoundId = 'street';
+  /** Driven against the player: see mixGround. */
+  rival = false;
   private readonly grounds = [0, 1, 2, 3].map(() => ({ friction: 1, peak: 1, shape: 1.42, drag: 0, water: false }));
   private readonly patch: Patch = { kind: 'asphalt', other: 'asphalt', share: 0 };
   /** Turning speed of each wheel, rad/s. */
@@ -152,7 +154,7 @@ export class Car implements Body {
     const { grounds, patch } = this;
     const heights = places.map(([f, r], i) => {
       const height = ground.under(p.x + r * cos0 - f * sin0, p.s + r * sin0 + f * cos0, Math.abs(u), patch);
-      mixGround(patch, this.compound, grounds[i]!);
+      mixGround(patch, this.compound, grounds[i]!, this.rival);
       grounds[i]!.water = patch.kind === 'wetAsphalt' || patch.kind === 'puddle';
       return height;
     });

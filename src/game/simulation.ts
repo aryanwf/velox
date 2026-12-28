@@ -25,8 +25,6 @@ const CRUISE = 56;
 const NEAR_MISS_GAP = 1.1;
 /** Time to extend a combo. */
 export const COMBO_SECONDS = 4;
-/** Opponents plan with less of a wet road than it gives, about what it gave before it was made milder: the gain is the player's. */
-const WET_HELD = 0.936;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -161,6 +159,7 @@ export class Simulation implements SimState {
     const racer = new Racer(state, new Pilot(options.style, route), this.lanes, options.spec);
     racer.car.compound = this.compoundFor(racer.car.spec, 'street');
     racer.car.substeps = FEWER_SUBSTEPS;
+    racer.car.rival = true;
     racer.pilot.grip = this.gripOf(racer.car.spec, racer.car.compound, true);
     racer.place(s, x, speed);
     const rival = { racer, state };
@@ -256,11 +255,10 @@ export class Simulation implements SimState {
 
   /** The same for one car on the ground measured last. */
   private gripOf({ tyres }: CarSpec, compound: CompoundId, rival = false): number {
-    mixGround(this.patch, compound, this.ground);
+    mixGround(this.patch, compound, this.ground, rival);
     const better = (tyres.front + tyres.rear) / (H7.tyres.front + H7.tyres.rear) - 1;
     // In a bend only part of what the better tyres could do arrives: the car leans on two of them.
-    const held = rival && this.patch.kind === 'wetAsphalt' ? WET_HELD : 1;
-    return this.ground.friction * held * 11.5 * (1 + better * (better > 0 ? 0.25 : 1));
+    return this.ground.friction * 11.5 * (1 + better * (better > 0 ? 0.25 : 1));
   }
 
   private updateFeel(dt: number): void {

@@ -4,7 +4,7 @@ import { EventBus } from '../../src/core/events';
 import { DEFAULT_ASSISTS } from '../../src/game/car/aids';
 import { Car, type Surface } from '../../src/game/car/car';
 import { H7 } from '../../src/game/car/cars';
-import { GROUND, type CompoundId, type GroundKind } from '../../src/game/car/ground';
+import { GROUND, mixGround, type CompoundId, type GroundKind } from '../../src/game/car/ground';
 import { neutral, type Controls } from '../../src/game/controls';
 import { Simulation } from '../../src/game/simulation';
 import { pad } from '../../src/game/surface';
@@ -116,6 +116,17 @@ describe('The wet city', () => {
     expect([GROUND.packedSnow.friction, GROUND.ice.friction, GROUND.deepSnow.friction]).toEqual([0.3, 0.11, 0.26]);
     expect(cornering('packedSnow', 'winter')).toBeCloseTo(0.425, 2);
     expect(cornering('ice', 'winter')).toBeCloseTo(0.164, 2);
+  });
+
+  it('gives opponents the wet road as it was, puddles by their share', () => {
+    const out = { friction: 0, peak: 0, shape: 0, drag: 0 };
+    const at = (rival: boolean) => (mixGround({ kind: 'wetAsphalt', other: 'puddle', share: 0.5 }, 'street', out, rival), out.friction);
+    expect(at(true)).toBeCloseTo((0.88 + 0.62) / 2, 10);
+    expect(at(false)).toBeCloseTo((0.94 + 0.85) / 2, 10);
+    const { sim, session } = openSession('copperyard', 'rain');
+    session.actions.enter!({ eventId: 'copperyard-dash', modeId: 'race', trackId: 'copperyard', difficultyId: 'works', condition: null, time: null });
+    expect(sim.field.every((r) => r.racer.car.rival)).toBe(true);
+    expect(sim.me.car.rival).toBe(false);
   });
 
   it('still cools tyres with its water, rain tyres too', () => {
