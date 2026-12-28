@@ -23,7 +23,7 @@ import { PATH_SAMPLES } from '../core/space';
 import type { Stage } from '../core/stages';
 import type { SurfaceKind, SurfaceSample } from '../core/track';
 import type { Trials } from '../core/trials';
-import type { FrameInfo, GameContext, RenderModule, SharedUniforms } from '../core/types';
+import type { FrameInfo, GameContext, Lamps, RenderModule, SharedUniforms } from '../core/types';
 import type { WetnessField } from '../core/wetness';
 import { withAllShown } from './allShown';
 import { CityConditions } from './conditions';
@@ -107,6 +107,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   };
 
   const vehicleLights = new VehicleLights();
+  let lamps: () => Lamps | null = () => null;
   const road: RoadUniforms & StreetUniforms = {
     uWaves: { value: createWaveTexture(new Rng(params.seed).fork('waves')) },
     uReflectionDepth: { value: null },
@@ -116,6 +117,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     uCarPlace: { value: vehicleLights.place },
     uCarShine: { value: vehicleLights.shine },
     uCarGround: { value: vehicleLights.ground },
+    uCarHead: { value: vehicleLights.head },
+    uCarGlow: { value: vehicleLights.glow },
     uStreetA: { value: null },
     uStreetB: { value: null },
     uStreetPosA: { value: new Vector3() },
@@ -378,6 +381,10 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       boxes.playerModel = pipeline!.windscreen.playerModel = model;
     },
 
+    setPlayerLamps(player) {
+      lamps = player;
+    },
+
     timePasses(timer) {
       pipeline!.timePasses(timer);
       if (shadows) timed(shadows, 'render', timer, 'shadows');
@@ -411,7 +418,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       // Wheels need to know how wet it is, in the very first frame too.
       applyStage(stage.current);
       boxes.update(frame, ctx.space, ctx.camera.position);
-      vehicleLights.update(boxes);
+      vehicleLights.update(boxes, lamps());
       moveRain(frame);
       moveSplashes(frame);
       moveSpray(frame);

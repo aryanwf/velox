@@ -32,7 +32,7 @@ const TURN = new Matrix4();
  * Where a damaged part hangs: a turn about the mount that still holds, on the side that was hit less. Writes `out` and
  * returns whether the part is loose at all. `rest` is the part in its place; `shake` -1..1 is what the wind does to it.
  */
-export function hang(part: LoosePart, rest: Box3, left: number, right: number, shake: number, out: Matrix4): boolean {
+export function hang(part: LoosePart, rest: Box3, left: number, right: number, shake: number, out: Matrix4, lowered = 0): boolean {
   const worse = Math.max(share(left), share(right));
   if (worse === 0) return false;
   // + when the right end is the loose one.
@@ -40,7 +40,7 @@ export function hang(part: LoosePart, rest: Box3, left: number, right: number, s
   const width = Math.max(0.5, rest.max.x - rest.min.x);
   const front = part === 'frontBumper';
   const wing = part === 'spoiler';
-  const travel = (wing ? LIFT : -Math.min(DROP, Math.max(0, rest.min.y - ROAD))) * (0.9 + 0.1 * shake);
+  const travel = (wing ? LIFT : -Math.min(DROP, Math.max(0, rest.min.y - lowered - ROAD))) * (0.9 + 0.1 * shake);
   // With both mounts hurt the whole part gives way, and the worse end only a little more.
   const whole = 0.7 * Math.min(share(left), share(right));
   const roll = (side * (worse - whole) * travel) / width;
@@ -77,13 +77,14 @@ export class LooseParts {
     }
   }
 
-  update(hits: readonly number[], speed: number, time: number): void {
+  /** `lowered` is how far the body sits below its factory height. */
+  update(hits: readonly number[], speed: number, time: number, lowered = 0): void {
     const hurt = hits.some((hit) => hit > GIVES[0]);
     // Intact cars are left alone, after one frame that puts everything back.
     if (!hurt && !this.loose) return;
     this.loose = hurt;
     this.parts.forEach(({ part, box, nodes }, i) => {
-      const moved = hang(part, box, ...hitsOn(part, hits), shakeAt(speed, time, i), this.matrix);
+      const moved = hang(part, box, ...hitsOn(part, hits), shakeAt(speed, time, i), this.matrix, lowered);
       for (const { node, rest } of nodes) {
         node.matrixAutoUpdate = false;
         // So that it is not drawn together with the parts that rest.

@@ -6,6 +6,7 @@ import {
   DynamicDrawUsage,
   Euler,
   FloatType,
+  Group,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
@@ -20,13 +21,13 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type RivalState } from '../core/types';
-import { defaultVehicleConfig, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
+import { defaultVehicleConfig, RIDE_DROP, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
-import { builtModel, flapSwing, flapPlace, perModel, snowAfter, tailOf, type BuiltModel } from './carModels';
+import { builtModel, flapLift, flapSwing, flapPlace, perModel, snowAfter, tailOf, wheelRise, type BuiltModel } from './carModels';
 import { dentShape, LONGEST_EDGE, readyForDents, showDents } from './damage';
 import { drawDecals } from './heroDecals';
 import { plain } from './plainGeometry';
-import { createRivalMaterials, FLEET, liveryIndex, paintZones, type RivalMaterials } from './heroMaterial';
+import { CABIN_ENDS, createRivalMaterials, FLEET, liveryIndex, paintZones, tinted, type RivalMaterials } from './heroMaterial';
 import { TrackedAttribute } from './trackedAttribute';
 import { createWheelShapes, factoryWheels, wheelKey, wheelSet, type End, type WheelSet } from './wheelShapes';
 
@@ -43,8 +44,11 @@ const NEAR = 20;
 const WHEEL = /^(rims|tyres|disc|caliper|flap)_(?:[a-z]+_)?([FR])$/;
 type Level = 'mid' | 'far';
 
-/** The stock body parts, brake calipers and mud flaps of one level, sorted into what is drawn together. */
-function pieces(model: Object3D, level: Level) {
+/**
+ * The stock body parts, brake calipers and mud flaps of one level, sorted into what is drawn together. `bare` leaves the
+ * spoiler off, and returns only what differs for it: body and lettering.
+ */
+function pieces(model: Object3D, level: Level, bare = false) {
   const sorted: Record<string, BufferGeometry[]> = {};
   for (const node of model.children) {
     if (!(node instanceof Mesh) || !node.name.startsWith(`${level}_`)) continue;
@@ -52,9 +56,10 @@ function pieces(model: Object3D, level: Level) {
     const wheel = WHEEL.exec(name);
     // Rims, tyres and discs turn as one, and are put together for each choice of wheels.
     if (wheel && wheel[1] !== 'caliper' && wheel[1] !== 'flap') continue;
-    const [, option] = /^(?:decal_)?(?:spoiler|hood|frontBumper|rearBumper|sideSkirts)_([a-z]+)/.exec(name) ?? [];
+    const [, slot, option] = /^(?:decal_)?(spoiler|hood|frontBumper|rearBumper|sideSkirts)_([a-z]+)/.exec(name) ?? [];
     if (option && option !== 'stock') continue;
     const key = wheel ? `${wheel[1]}${wheel[2]}` : name === 'glass' ? 'glass' : name.startsWith('decal') ? 'decals' : 'body';
+    if (bare && (slot === 'spoiler' || (key !== 'body' && key !== 'decals'))) continue;
     (sorted[key] ??= []).push(plain(node));
   }
   return Object.fromEntries(Object.entries(sorted).map(([key, list]) => [key, mergeGeometries(list) as BufferGeometry]));
@@ -179,6 +184,16 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   const wheelsOf = (id: BuiltModel, set: WheelSet, name: string) => batchesOf(name, { mid: wheelPieces(id, 'mid', set), far: wheelPieces(id, 'far', set) });
 
   const fleets = perModel((id) => batchesOf(id, { mid: pieces(models[id], 'mid'), far: pieces(models[id], 'far') }));
+  // What the bare bodies are made of later, noted now: the player's car takes these meshes out of the model.
+  const unworn = perModel((id) => new Group().add(...models[id].children.flatMap((node) => (node instanceof Mesh && /^(mid|far)_/.test(node.name) ? [node.clone(false)] : []))));
+  /** Body and lettering without the spoiler, by car. Made when somebody drives one so, and then kept. */
+  const bare = new Map<BuiltModel, Batches>();
+  const isBare = (config: VehicleConfig): boolean => config.parts.spoiler === 'none';
+  /** Splits the long triangles of a body, so that it can be dented. */
+  const dentable = (id: BuiltModel, { mid }: Batches) => {
+    const meshes = [mid['body'], mid['glass'], mid['decals']].flatMap((batch) => (batch ? [batch.mesh] : []));
+    readyForDents(meshes, PLAYER_SPECS[id], LONGEST_EDGE.rival);
+  };
   /** Wheel batches by car and choice of wheels. Those of the factory's stay, others are made when a car wants them. */
   const factory = perModel((id) => `${id} ${wheelKey(factoryWheels(id))}`);
   const wheelFleets = new Map<string, { readonly id: BuiltModel; readonly batches: Batches }>(
@@ -186,10 +201,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   );
   const all = [...Object.values(fleets), ...[...wheelFleets.values()].map(({ batches }) => batches)].flatMap(listed);
   // At load: splitting the long triangles takes too long for the start of a race.
-  for (const [id, { mid }] of Object.entries(fleets)) {
-    const meshes = [mid['body'], mid['glass'], mid['decals']].flatMap((batch) => (batch ? [batch.mesh] : []));
-    readyForDents(meshes, PLAYER_SPECS[id as BuiltModel], LONGEST_EDGE.rival);
-  }
+  for (const [id, batches] of Object.entries(fleets)) dentable(id as BuiltModel, batches);
 
   /** Numbers the batches made later, for their names. */
   let added = 0;
@@ -201,10 +213,10 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     return key;
   };
 
-  const warm = (batches: Batches, wanted: (place: Place) => boolean) => {
+  const warm = (batches: Batches, wanted: (place: Place, key: string) => boolean) => {
     for (const [place, group] of Object.entries(batches)) {
-      const cold = !wanted(place as Place);
-      for (const { mesh } of Object.values(group)) {
+      for (const [key, { mesh }] of Object.entries(group)) {
+        const cold = !wanted(place as Place, key);
         if (cold && !mesh.userData['cold']) mesh.geometry.dispose();
         mesh.userData['cold'] = cold;
       }
@@ -225,10 +237,29 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     const ghosts = new Set([...stock, ...seeThrough.map(({ config }) => builtModel(config.model))]);
     const onRacing = new Set(others.map(({ config }) => wheelsKey(config)));
     const onGhosts = new Set([...stock.map((id) => factory[id]), ...seeThrough.map(({ config }) => wheelsKey(config))]);
-    const next = [racing, ghosts, onRacing, onGhosts].map((set) => [...set].sort()).join(';');
+    // Which bodies are on screen: with the spoiler, without it, or both.
+    const bodies = (configs: readonly VehicleConfig[]) => new Set(configs.map((config) => `${builtModel(config.model)} ${isBare(config)}`));
+    const racingBodies = bodies(others.map(({ config }) => config));
+    const stockBodies = bodies([defaultVehicleConfig(player), defaultVehicleConfig(), ...seeThrough.map(({ config }) => config)]);
+    const next = [racing, ghosts, onRacing, onGhosts, racingBodies, stockBodies].map((set) => [...set].sort()).join(';');
     if (next === chosen) return;
     chosen = next;
-    for (const [id, batches] of Object.entries(fleets)) warm(batches, (place) => (place.startsWith('ghost') ? ghosts : racing).has(id as BuiltModel));
+    for (const { config } of rivals) {
+      const id = builtModel(config.model);
+      if (!isBare(config) || bare.has(id)) continue;
+      const batches = batchesOf(`${id}-bare`, { mid: pieces(unworn[id], 'mid', true), far: pieces(unworn[id], 'far', true) });
+      dentable(id, batches);
+      bare.set(id, batches);
+      all.push(...listed(batches));
+    }
+    /** Glass, calipers and flaps serve both bodies. */
+    const wantedBody = (id: string, without: boolean) => (place: Place, key: string) => {
+      const [models_, on] = place.startsWith('ghost') ? [ghosts, stockBodies] : [racing, racingBodies];
+      if (key === 'body' || key === 'decals') return on.has(`${id} ${without}`);
+      return models_.has(id as BuiltModel);
+    };
+    for (const [id, batches] of Object.entries(fleets)) warm(batches, wantedBody(id, false));
+    for (const [id, batches] of bare) warm(batches, wantedBody(id, true));
     for (const { config } of rivals) {
       const key = wheelsKey(config);
       if (wheelFleets.has(key)) continue;
@@ -265,8 +296,9 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
       put(car, FLEET.surface + zone, ...surface);
     });
     color.set(config.glass);
-    put(car, FLEET.glass, color.r, color.g, color.b, 1);
+    put(car, FLEET.glass, color.r, color.g, color.b, tinted(config));
     put(car, FLEET.tail, ...tailOf(builtModel(config.model)));
+    put(car, FLEET.cabin, ...CABIN_ENDS[builtModel(config.model)], 0);
     const [halfWidth, halfLength, front, rear] = dentShape(PLAYER_SPECS[builtModel(config.model)]);
     put(car, FLEET.dents + 2, halfWidth, halfLength, front, rear);
     g.save();
@@ -299,23 +331,31 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     const seeThrough = rival.kind === 'ghost' || opacity < 1;
     const { s, x, yaw } = lerpState(rival, alpha);
     // The shared vertex shader lays this along the track and tilts it with the road ('vehicle' placement).
-    matrix.compose(position.set(x, rival.bob, ctx.space.toZ(s)), rotation.setFromEuler(euler.set(rival.pitch, yaw, -rival.roll, 'YXZ')), one);
+    const drop = RIDE_DROP[rival.config.parts.ride];
+    rotation.setFromEuler(euler.set(rival.pitch, yaw, -rival.roll, 'YXZ'));
+    // The body goes down along its own upright, and the wheels back up by as much.
+    position.set(0, -drop, 0).applyQuaternion(rotation);
+    matrix.compose(position.set(x + position.x, rival.bob + position.y, ctx.space.toZ(s) + position.z), rotation, one);
+    const shape = isBare(rival.config) ? bare.get(id)! : null;
     const level: Level = Math.hypot(s - playerS, x - playerX) < NEAR ? 'mid' : 'far';
     let heat = 0;
     for (const place of seeThrough ? (['ghostDepth', 'ghost'] as const) : ([level, 'mirror'] as const)) {
       const group = batches[place];
-      group['body']!.add(car, matrix, NO_WHEEL, STILL);
+      const body = shape?.[place] ?? group;
+      body['body']!.add(car, matrix, NO_WHEEL, STILL);
       group['glass']?.add(car, matrix, NO_WHEEL, STILL);
-      group['decals']?.add(car, matrix, NO_WHEEL, STILL);
+      body['decals']?.add(car, matrix, NO_WHEEL, STILL);
       PLAYER_SPECS[id].wheels.forEach(({ position: at, radius }, i) => {
         const wheel = rival.wheels[i]!;
         const side = at[0] < 0 ? -1 : 1;
         const end = i < 2 ? 'F' : 'R';
         const turn = [wheel.steer, wheel.camber, wheel.spin % (2 * Math.PI)];
         heat = Math.max(heat, wheel.brakeHeat);
-        wheels[place][`wheel${end}`]?.add(car, matrix, [at[0], at[1] + wheel.travel, at[2], side], turn);
-        group[`caliper${end}`]?.add(car, matrix, [at[0], at[1] + wheel.travel, at[2], side * 2], turn);
-        group[`flap${end}`]?.add(car, matrix, [...flapPlace(at, radius), 3], [0, 0, flapSwing(rival.speed, time, i + car)]);
+        const up = at[1] + wheelRise(wheel.travel, drop);
+        wheels[place][`wheel${end}`]?.add(car, matrix, [at[0], up, at[2], side], turn);
+        group[`caliper${end}`]?.add(car, matrix, [at[0], up, at[2], side * 2], turn);
+        const [fx, fy, fz] = flapPlace(at, radius);
+        group[`flap${end}`]?.add(car, matrix, [fx, fy + flapLift(drop), fz, 3], [0, 0, flapSwing(rival.speed, time, i + car)]);
       });
     }
     // A wreck's lamps are dead.
