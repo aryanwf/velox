@@ -204,14 +204,16 @@ export class Simulation implements SimState {
     const { racers } = this;
     const cars: Body[] = racers.map((r) => r.car);
     const standing = this.shoulder.gather(cars);
+    // Nothing there is in anybody's lane: drivers only look for it once somebody is on the way out to it.
+    const watch = standing.length > 0 && (this.shoulder.strayed(cars) || this.shoulder.strayed(this.traffic));
     this.bodies = [...cars, ...this.traffic];
-    for (let i = 0; i < standing.length; i++) this.bodies.push(standing[i]!);
+    if (watch) for (let i = 0; i < standing.length; i++) this.bodies.push(standing[i]!);
     this.movePlayer(dt, input, autodrive || this.selfDrive || this.mode === 'menu');
     for (const racer of racers) if (racer !== this.me) this.moveRival(dt, racer);
     if (this.held) this.street.remember();
     else {
       // Drivers of the traffic brake for what stands on the shoulder, should they ever get there.
-      for (let i = 0; i < standing.length; i++) cars.push(standing[i]!);
+      if (watch) for (let i = 0; i < standing.length; i++) cars.push(standing[i]!);
       this.street.step(dt, cars);
     }
     this.interact(dt);

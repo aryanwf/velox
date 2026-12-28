@@ -5,6 +5,9 @@ import { collideOn, type Body, type Contact } from './contact';
 /** How much speed scraping along the cones takes with it, per m/s that a car is pushed back. */
 const SCRAPE = 0.4;
 
+/** Metres short of the nearest thing from which a car counts as near the shoulder. */
+const STRAY = 0.8;
+
 /** Something that stands on the shoulder, as the cars and drivers see it. No impulse moves it. */
 export class Standing implements Body {
   s = 0;
@@ -62,9 +65,18 @@ export class Shoulder {
   private readonly all: readonly Standing[];
   /** What is within reach of the racers, placed on their lap. */
   readonly near: Standing[] = [];
+  /** How far right of the centre line a car's side has to be before drivers need to look for what stands there. */
+  private readonly watched: number;
 
   constructor(private readonly track?: Track) {
     this.all = track ? shoulderSites(track).map((site) => new Standing(site)) : [];
+    this.watched = Math.min(...this.all.map((o) => o.site.box.x - o.halfWidth)) - STRAY;
+  }
+
+  /** Whether any of the cars has left the lanes towards what stands on the shoulder. */
+  strayed(cars: readonly Body[]): boolean {
+    for (let i = 0; i < cars.length; i++) if (cars[i]!.x + cars[i]!.halfWidth > this.watched) return true;
+    return false;
   }
 
   /** Whole laps between the site and a place near it. */
