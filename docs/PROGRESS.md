@@ -10,6 +10,14 @@ Pictures from the game, newest first. Times are Indian time.
 
 The mirror inside the rally saloon and the grand tourer is now in the driver's view. Traffic no longer appears out of nowhere just in front of an opponent who is far ahead of you, so they crash less. The online lobby fits small windows; leaving a room takes a second press; and following a link to another room no longer leaves your empty seat in the first. The pictures were taken on the server, which has no graphics card.
 
+## A choice of wheels for every car
+
+28 December 2026, 13:55
+
+![Six wheels in close-up on cars in the garage: different rim designs, gold, bronze and white rims, coloured brake calipers, and larger rims under lower tyres](images/progress/wheels.webp)
+
+The garage has a Wheels tab. Each car can have six rim designs (its own, Mesh, Deep dish and the ones the other cars are sold with), a larger rim under a lower tyre, three kinds of tyre, any rim colour and finish, and coloured brake calipers. Designs, tyres and the larger size cost 900 credits each, once for all cars; colours are free. Tyres here change the look only: grip still comes from the kits under Upgrades. Other players in an online race see your wheels once the race server has been updated too. The pictures were taken on the server, which has no graphics card, and are brightened to show the wheels.
+
 ## Changing the resolution no longer rebuilds the picture buffers
 
 28 December 2026, 13:36

@@ -474,6 +474,8 @@ export const SHIPPED = {
   livery: true,
   number: true,
   parts: false,
+  /** Rims, rim size, tyres and the colours of rims and calipers. */
+  wheels: true,
   models: true,
   /** Gameplay: driving aids and controls that do something. UI hides the switch and the key until then. */
   abs: true,

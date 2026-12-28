@@ -62,6 +62,11 @@ export class MapShadows {
     ctx.scene.add(this.sun);
   }
 
+  /** As many new meshes as old ones may have changed places, which the count in update() would not show. */
+  sceneChanged(): void {
+    this.casters = -1;
+  }
+
   update(): void {
     if (!this.map) {
       this.sun.intensity = 0;
