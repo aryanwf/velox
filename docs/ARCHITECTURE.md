@@ -147,7 +147,8 @@ Shapes and pictures go to the graphics card when they are first drawn, and shade
 - **`userData.cold = true`** on an object leaves it and all that hangs on it out. That is how only the chosen map and cars take up graphics memory: the player's other cars, opponents that are not in the field and the garage are cold.
 - Whoever takes a cold object into use clears the flag and emits `scene:changed`. Dispose what goes cold.
 - Allocate render targets and use each pass material once in a `warm()` method, so that none waits for the first drive.
-- Check with `node scripts/gpu-count.mjs`: during a race it should count no new textures, buffers, targets or programs. `NSR_SOFTWARE=1` runs it without a graphics card.
+- The resolution may change in any frame, so **buffers keep the size of the full resolution** and a lower step draws into a part of them (`DrawnPart` in `src/render/drawnSize.ts`). `uResolution` is that part. A pass that reads such a buffer by a place in the picture goes through `inUse(uv)` from `drawnGlsl()`, or it reads what is left over from sharper frames; one that reads by pixel uses `texelFetch`. The road mirror alone has a buffer for every step, for its mipmaps. Graphics memory is not given back at a lower step.
+- Check with `node scripts/gpu-count.mjs`: during a race it should count no new textures, buffers, targets or programs, and with `node scripts/step-count.mjs` that changing the resolution creates none either. `NSR_SOFTWARE=1` runs it without a graphics card.
 
 ## Frame order
 

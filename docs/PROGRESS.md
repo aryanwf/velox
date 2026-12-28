@@ -2,6 +2,12 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Changing the resolution no longer rebuilds the picture buffers
+
+28 December 2026, 07:30
+
+With "Adjust resolution" on, the game keeps its picture buffers at full size and draws into a part of them when it lowers the resolution, so nothing new is made on the graphics card while you drive. That should take away the stutter at each change, but it has not been measured on a graphics card. The price: a lowered resolution no longer frees any graphics memory.
+
 ## Small faults fixed
 
 28 December 2026, 05:23
