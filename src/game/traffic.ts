@@ -74,19 +74,6 @@ const THERE = gapScratch();
 const SAFE_FRONT = gapScratch();
 const SAFE_BACK = gapScratch();
 
-/** Takes one more thing on the road into a look from `car` along the strip at `x`, forwards or backwards. */
-function look(out: Gap, o: Body, car: TrafficCar, x: number, direction: 1 | -1, margin: number): void {
-  if (o === car) return;
-  const ds = (o.s - car.s) * direction;
-  if (ds < 0 || Math.abs(o.x - x) > o.halfWidth + car.halfWidth + margin) return;
-  const turned = Math.abs(Math.sin(o.yaw)) * (o.halfLength - o.halfWidth);
-  const free = ds - o.halfLength - car.halfLength - turned * 0.3;
-  if (free < out.gap) {
-    out.gap = free;
-    out.speed = o.speed;
-  }
-}
-
 /** Ground traffic: every car holds its own speed, keeps its distance, signals, changes lanes and avoids wrecks. */
 export class Traffic {
   readonly cars: TrafficCar[] = [];
@@ -234,11 +221,25 @@ export class Traffic {
   }
 
   /** Nearest thing ahead or behind that overlaps a strip of road, with the free gap to it. */
+  /** One loop without a call inside it: each call that is not inlined would make new numbers, for every car looked at. */
   private nearest(out: Gap, car: TrafficCar, x: number, direction: 1 | -1, racers: readonly Body[], margin = 0.25): Gap {
-    out.gap = 300;
-    out.speed = Infinity;
-    for (const o of this.cars) look(out, o, car, x, direction, margin);
-    for (const o of racers) look(out, o, car, x, direction, margin);
+    const { cars } = this;
+    let gap = 300;
+    let speed = Infinity;
+    for (let i = 0; i < cars.length + racers.length; i++) {
+      const o: Body = i < cars.length ? cars[i]! : racers[i - cars.length]!;
+      if (o === car) continue;
+      const ds = (o.s - car.s) * direction;
+      if (ds < 0 || Math.abs(o.x - x) > o.halfWidth + car.halfWidth + margin) continue;
+      const turned = Math.abs(Math.sin(o.yaw)) * (o.halfLength - o.halfWidth);
+      const free = ds - o.halfLength - car.halfLength - turned * 0.3;
+      if (free < gap) {
+        gap = free;
+        speed = o.speed;
+      }
+    }
+    out.gap = gap;
+    out.speed = speed;
     return out;
   }
 
