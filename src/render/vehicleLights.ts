@@ -1,6 +1,7 @@
 import { Color, Vector4 } from 'three';
-import type { Lamps, RivalState, VehicleState } from '../core/types';
+import type { Lamps, RivalState, TrafficCarState, VehicleState } from '../core/types';
 import { FACTORY_HEAD } from '../core/vehicleConfig';
+import { GLOWS, TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import type { VehicleBoxes } from './vehicleBoxes';
 
 /** Vehicles whose lights fall on the road: the player and the nearest others. */
@@ -24,6 +25,12 @@ export function beamColor(head: string, out: Color): Color {
 
 /** Only the player and opponents have colours of their own. */
 const lampsOf = (state: VehicleState): Lamps | null => ('config' in state && (state as RivalState).kind !== 'police' ? (state as RivalState).config : null);
+
+const TUNER = TRAFFIC_SPECS.findIndex(({ name }) => name === 'tuner');
+const TRAFFIC_GLOWS = GLOWS.map((hex) => new Color(hex));
+/** A tuned car in traffic lights the road in the colour of its tubes; the variant picks it, as in vehicles/traffic.ts. */
+const underglowOf = (state: VehicleState): Color | null =>
+  'type' in state && state.type === TUNER ? TRAFFIC_GLOWS[Math.floor((((state as TrafficCarState).variant * 61.7) % 1) * GLOWS.length)]! : null;
 
 /** Headlight pools, underglow and the red glow behind each car, computed in the surface shaders. Real lights are too few for this. */
 export class VehicleLights {
@@ -66,6 +73,11 @@ export class VehicleLights {
       const { x, z } = boxes.size[i]!;
       // Fades out before a car gives up its slot.
       const near = i === 0 ? 1 : Math.min(1, Math.max(0, (90 - gap(i)) / 30));
+      const under = i === 0 ? null : underglowOf(v);
+      if (under) {
+        this.glow[slot]!.copy(under).multiplyScalar(1.8 * near);
+        this.shownGlow[slot] = undefined;
+      }
       this.place[slot]!.copy(boxes.place[i]!);
       this.ground[slot] = boxes.groundY[i]!;
       this.shine[slot]!.set(x, z, (i === 0 ? 1 : 0.55) * near, tail(Math.min(1, Math.max(0, v.brake))) * near);
