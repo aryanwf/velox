@@ -47,7 +47,7 @@ describe('the level picked for a device', () => {
       'Generic Renderer, or similar',
     ],
     low: [
-      intel('UHD Graphics 620'), intel('Iris(R) Xe Graphics'), intel('HD Graphics 520'), d3d('AMD', 'AMD Radeon(TM) Graphics'), d3d('AMD', 'AMD Radeon(TM) Vega 8 Graphics'),
+      intel('UHD Graphics 620'), intel('Iris(R) Xe Graphics'), 'ANGLE (Intel, Mesa Intel(R) Xe Graphics (TGL GT2), OpenGL 4.6)', intel('HD Graphics 520'), d3d('AMD', 'AMD Radeon(TM) Graphics'), d3d('AMD', 'AMD Radeon(TM) Vega 8 Graphics'),
       amd('610M'), amd('760M Graphics'), `${intel('HD Graphics 400')}, or similar`, `${amd('780M Graphics')}, or similar`,
       'Google SwiftShader', 'llvmpipe (LLVM 15.0.7, 256 bits)',
     ],
