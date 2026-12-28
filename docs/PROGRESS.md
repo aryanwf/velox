@@ -10,6 +10,14 @@ Pictures from the game, newest first. Times are Indian time.
 
 With Quality on Automatic, a low or mid-range computer now draws the scene at 75 % of the screen's width and height from the first start, then enlarges and sharpens it: the picture tried out as `?trial=scale75`. Stronger cards, players who picked a quality level and players from before keep their picture. "Adjust resolution" is now Resolution, Automatic or Full, and says what is being drawn. When the game is still slow, Automatic goes lower, but never below half per side; every lowered picture is now sharpened too. At half, far signs and thin poles visibly break up. The picture was taken on the server, which has no graphics card (the chip's name is made up for it), so no speed gain has been measured.
 
+## Traffic worth looking at
+
+29 December 2026, 02:01
+
+![A wet city street at dusk: a yellow taxi with a lit roof sign, a pink ice cream van with a giant cone on its roof, and a tow truck with a rusty car on its hook](images/progress/traffic-characters-on-wheels.webp)
+
+Four new vehicles drive in the city and on the motorway: taxis with a lit sign, a rare ice cream van with a giant cone, tow trucks with an amber light and a car on the hook, and rusty old cars with a door from another car and a tired lamp. The other cars come in more cheerful colours. Taken on the server, which has no graphics card, with the vehicles placed for the picture.
+
 ## The motorway's hard shoulder is no longer a free road
 
 29 December 2026, 01:46

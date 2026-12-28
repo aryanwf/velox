@@ -614,8 +614,8 @@ function kerbLine(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, roadw
 }
 
 const typeOf = (name: string) => TRAFFIC_SPECS.findIndex((spec) => spec.name === name);
-const PARKED_DOWNTOWN = ['sedan', 'sedan', 'coupe', 'suv', 'suv', 'van'].map(typeOf);
-const PARKED_INDUSTRY = ['van', 'van', 'truck', 'suv', 'sedan'].map(typeOf);
+const PARKED_DOWNTOWN = ['sedan', 'taxi', 'coupe', 'suv', 'suv', 'van'].map(typeOf);
+const PARKED_INDUSTRY = ['van', 'van', 'truck', 'suv', 'rustbucket'].map(typeOf);
 
 /** A row of vehicles that have settled on the pavement, right behind the kerb. Returns the metres it takes up. */
 function parkedRow(plan: ChunkPlan, side: number, rng: Rng, lampAt: number, industrial: boolean): readonly [number, number] | null {
