@@ -210,6 +210,9 @@ export const TRAFFIC_SPECS: readonly VehicleSpec[] = [
   car({ name: 'rustbucket', length: 4.9, width: 1.95, height: 1.48, clearance: 0.15, mass: 1500, front: axle(-1.5, 1.64, 0.34, 0.235, false), rear: axle(1.4, 1.64, 0.34, 0.235, true), cog: [0.55, 0.52] }),
 ];
 
+/** The underglow of a tuned car in traffic, one of these by its variant. */
+export const GLOWS = ['#12d8ff', '#ff1fc0', '#35ff4a', '#8438ff'] as const;
+
 /** Relative spawn frequency, same order as TRAFFIC_SPECS. In town the taxis are out, and now and then an ice cream van. */
 export const TRAFFIC_WEIGHTS: readonly number[] = [3, 1.75, 1, 3.5, 3, 1, 0, 0, 0, 0.75, 2.25, 0.3, 0.25, 0.75];
 /** On the highway: no city buses, but lorries and coaches, and more tow trucks. */

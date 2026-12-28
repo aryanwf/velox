@@ -1,7 +1,9 @@
-import { BufferAttribute, BufferGeometry, CanvasTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type Color, type Material, type Matrix4, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type Material, type Matrix4, type Texture } from 'three';
 import type { GameContext, SurfaceExtension, Vec3 } from '../core/types';
+import { GLOWS } from '../core/vehicleSpecs';
 import { TrackedAttribute } from './trackedAttribute';
-import { BEACON, STYLE, TAGS, type Style } from './trafficParts';
+import { ATLAS, drawFirms, PANEL } from './liveries';
+import { BEACON, STYLE, SURFACE_COLORS, TAGS, type Style } from './trafficParts';
 
 /**
  * Rounds of the police light bar a second, each with one red and one blue flash. Together they must stay below three
@@ -11,6 +13,12 @@ import { BEACON, STYLE, TAGS, type Style } from './trafficParts';
 export const SIREN_CYCLES = 1.25;
 /** Added to Look.siren when the player wants less motion: both colours then stay on, dimmed. */
 export const SIREN_STEADY = 2;
+
+/** An sRGB colour as the bytes of _col. */
+const rgb = (hex: number) => `vec3(${(hex >> 16) & 255}.0, ${(hex >> 8) & 255}.0, ${hex & 255}.0)`;
+const linear = (color: Color) => `vec3(${color.r.toFixed(4)}, ${color.g.toFixed(4)}, ${color.b.toFixed(4)})`;
+/** Whether the surface is of this colour, unpainted. */
+const isColor = (col: string, hex: number) => `(${col}.a < 0.01 && distance(${col}.rgb * 255.0, ${rgb(hex)}) < 2.0)`;
 
 /*
  * One material for every part of every vehicle, so a type costs one draw call per level of detail.
@@ -96,7 +104,11 @@ if (iMore.x > 0.0) {
   transformed += inward * carDent(vCarPos, iMore.x, iState.y) / iState.w;
 }
 // Parts of another style fold into a point. iState.z is the lamp signal plus four times the style.
-if (_extra < -0.01 && floor(-_extra * ${TAGS.toFixed(1)} + 0.5) != floor(iState.z * 0.25 + 0.05)) transformed = vec3(0.0);
+float carVertexStyle = floor(iState.z * 0.25 + 0.05);
+if (_extra < -0.01 && floor(-_extra * ${TAGS.toFixed(1)} + 0.5) != carVertexStyle) transformed = vec3(0.0);
+// A firm's trailer and box lose the lettering that the plain ones carry.
+if ((carVertexStyle == ${STYLE.freight}.0 || carVertexStyle == ${STYLE.boxed}.0) && abs(vCarPos.x) > 1.2 && vCarPos.y > 2.0
+  && (${isColor('_col', SURFACE_COLORS.decal)} || ${isColor('_col', SURFACE_COLORS.ink)})) transformed = vec3(0.0);
 #ifdef CAR_WHEEL
   transformed = iHub.xyz + carRolled(transformed * vec3(iHub.w, iTurn.z, iTurn.z));
 #endif
@@ -170,6 +182,26 @@ float carBand(float v, float lo, float hi) {
   return smoothstep(lo - soft, lo + soft, v) * smoothstep(hi + soft, hi - soft, v);
 }
 
+/** A firm's panel at uv, from its lower left corner; see liveries.ts. */
+vec3 carPanel(float firm, vec2 uv, vec2 dx, vec2 dy) {
+  vec2 size = vec2(${(PANEL.wide / ATLAS).toFixed(4)}, ${(PANEL.tall / ATLAS).toFixed(4)});
+  vec2 at = vec2(mod(firm, 2.0), ${((ATLAS - PANEL.top) / PANEL.tall - 1).toFixed(1)} - floor(firm * 0.5)) + clamp(uv, vec2(0.004, 0.02), vec2(0.996, 0.98));
+  return pow(textureGrad(uCarGlyphs, at * size, dx * size, dy * size).rgb, vec3(2.2));
+}
+
+float carInside(vec2 uv) {
+  return step(abs(uv.x - 0.5), 0.5) * step(abs(uv.y - 0.5), 0.5);
+}
+
+/**
+ * Where on a panel on a flank this point is: u from left to right as whoever stands on that side sees it, v up. from and
+ * to are [z, y].
+ */
+vec2 carFlank(vec3 p, vec2 from, vec2 to) {
+  vec2 uv = (p.zy - from) / (to - from);
+  return vec2(p.x > 0.0 ? 1.0 - uv.x : uv.x, uv.y);
+}
+
 /** Dark lettering of the number plate at uv: two letters, a digit, a gap, four digits, all from the seed. */
 float carPlate(vec2 uv, float seed) {
   vec2 at = vec2((uv.x - 0.05) / 0.90 * 8.0, (uv.y - 0.12) / 0.76);
@@ -178,8 +210,9 @@ float carPlate(vec2 uv, float seed) {
   float roll = nsrHash(vec2(slot * 3.7 + 1.0, seed * 613.0));
   float glyph = slot < 2.0 ? 10.0 + floor(roll * 25.99) : floor(roll * 9.99);
   vec2 cell = vec2(mod(glyph, 12.0), 2.0 - floor(glyph / 12.0));
-  vec2 size = vec2(1.0 / 12.0, 1.0 / 3.0);
-  return textureGrad(uCarGlyphs, (cell + vec2(fract(at.x), at.y)) * size, dFdx(at) * size, dFdy(at) * size).r;
+  // Twelve by three cells in the upper left of the texture.
+  vec2 size = vec2(1.0 / 12.0 * ${(768 / ATLAS).toFixed(4)}, 1.0 / 3.0 * ${(256 / ATLAS).toFixed(4)});
+  return textureGrad(uCarGlyphs, vec2(0.0, ${(1 - 256 / ATLAS).toFixed(4)}) + (cell + vec2(fract(at.x), at.y)) * size, dFdx(at) * size, dFdy(at) * size).r;
 }
 
 /**
@@ -292,6 +325,99 @@ if (carStyle == ${STYLE.taxi}) {
   carRough = mix(carRough, 0.88, carRust);
   carCoat *= 0.25 * (1.0 - carRust);
 }
+// Pictures and stripes of the other styles.
+vec3 carDx = dFdx(vCarPos);
+vec3 carDy = dFdy(vCarPos);
+float carPaintwork = step(0.5, carMask);
+float carFirm = floor(vCarState.y * 16.0);
+/** How much of the surface is a sign lit from behind. */
+float carBacklit = 0.0;
+if (carStyle == ${STYLE.parcel}) {
+  vec2 size = vec2(2.8, 0.7);
+  vec2 uv = carFlank(vCarPos, vec2(-0.35, 1.2), vec2(2.45, 1.9));
+  float on = carInside(uv) * step(0.85, abs(vCarPos.x)) * carPaintwork;
+  vec2 dx = vec2(carDx.z, carDx.y) / size;
+  vec2 dy = vec2(carDy.z, carDy.y) / size;
+  if (carKind == 9) {
+    // The sign along the roof, and the one over the back doors.
+    bool back = vCarPos.z > 2.7;
+    size = back ? vec2(1.2, 0.3) : vec2(2.1, 0.5);
+    uv = back ? (vCarPos.xy - vec2(-0.6, 2.13)) / size : carFlank(vCarPos, vec2(-0.05, 2.68), vec2(2.05, 3.18));
+    dx = vec2(back ? carDx.x : carDx.z, carDx.y) / size;
+    dy = vec2(back ? carDy.x : carDy.z, carDy.y) / size;
+    on = 1.0;
+  }
+  carAlbedo = mix(carAlbedo, carPanel(carFirm, uv, dx, dy), on);
+} else if (carStyle == ${STYLE.freight} || carStyle == ${STYLE.boxed}) {
+  bool curtain = carStyle == ${STYLE.freight};
+  // The curtain, or the walls of the box; straps, rails and frames stay as they are.
+  float cloth = curtain ? carBand(carMask, 0.4, 0.55) : ${isColor('vCarCol', SURFACE_COLORS.panel)} ? 1.0 : 0.0;
+  bool back = vCarPos.z > (curtain ? 10.9 : 4.0);
+  if (curtain && back) cloth = ${isColor('vCarCol', SURFACE_COLORS.panel)} ? 1.0 : 0.0;
+  cloth *= step(1.2, vCarPos.y) * (curtain ? step(1.0, vCarPos.z) : 1.0);
+  vec2 from = curtain ? vec2(1.9, 1.75) : vec2(-1.35, 1.75);
+  vec2 size = curtain ? vec2(6.4, 1.6) : vec2(4.8, 1.2);
+  vec2 uv = carFlank(vCarPos, from, from + size);
+  float on = carInside(uv) * step(1.0, abs(vCarPos.x));
+  vec2 dx = vec2(carDx.z, carDx.y) / size;
+  vec2 dy = vec2(carDy.z, carDy.y) / size;
+  if (back) {
+    size = curtain ? vec2(2.0, 0.5) : vec2(1.8, 0.45);
+    uv = (vCarPos.xy - vec2(-0.5 * size.x, curtain ? 2.3 : 2.4)) / size;
+    on = carInside(uv);
+    dx = carDx.xy / size;
+    dy = carDy.xy / size;
+  }
+  vec3 print = carPanel(carFirm, uv, dx, dy);
+  // Outside the picture the cloth is the firm's colour, which is also the paint of the cab.
+  carAlbedo = mix(carAlbedo, mix(vCarPaint.rgb, print, on), cloth);
+} else if (carStyle == ${STYLE.advert}) {
+  vec2 size = vec2(3.2, 0.8);
+  vec2 uv = carFlank(vCarPos, vec2(-2.2, 0.52), vec2(1.0, 1.32));
+  float flank = step(1.2, abs(vCarPos.x)) * carPaintwork;
+  carBacklit = carInside(uv) * flank;
+  float frame = carInside((uv - 0.5) / (1.0 + vec2(0.08, 0.32) / size.y * 0.5) + 0.5) * flank;
+  carAlbedo = mix(carAlbedo, vec3(0.012), frame);
+  carAlbedo = mix(carAlbedo, carPanel(carFirm, uv, vec2(carDx.z, carDx.y) / size, vec2(carDy.z, carDy.y) / size), carBacklit);
+} else if (carStyle == ${STYLE.tuner}) {
+  vec3 stripe = fract(vCarState.y * 7.9) < 0.5 ? vec3(0.008) : vec3(0.75);
+  // Twin stripes over the top, and slashes along the flanks.
+  float ax = abs(vCarPos.x);
+  float over = (carBand(ax, 0.09, 0.27) + carBand(ax, 0.31, 0.35)) * step(0.55, carFacing.y);
+  float slash = vCarPos.y - (0.50 + 0.11 * (vCarPos.z + 1.5));
+  float along = (carBand(slash, 0.0, 0.11) + carBand(slash, 0.14, 0.18) + carBand(slash, 0.21, 0.23)) * carBand(vCarPos.z, -0.95, 1.9) * step(0.8, ax) * step(carFacing.y, 0.6);
+  carAlbedo = mix(carAlbedo, stripe, min(1.0, over + along) * carPaintwork);
+} else if (carStyle == ${STYLE.camper}) {
+  float roll = fract(vCarState.y * 5.3);
+  vec3 band = roll < 0.34 ? vec3(0.55, 0.13, 0.012) : roll < 0.67 ? vec3(0.008, 0.16, 0.17) : vec3(0.22, 0.015, 0.03);
+  float rise = vCarPos.y - (1.36 + 0.34 * smoothstep(0.4, 1.9, vCarPos.z));
+  float on = (carBand(rise, 0.0, 0.16) + carBand(rise, 0.2, 0.25)) * step(0.9, abs(vCarPos.x)) * carPaintwork;
+  carAlbedo = mix(carAlbedo, band, on);
+  carAlbedo = mix(carAlbedo, band * 0.35, carBand(rise, -0.07, -0.04) * step(0.9, abs(vCarPos.x)) * carPaintwork);
+} else if (carStyle == ${STYLE.mattress} && ${isColor('vCarCol', SURFACE_COLORS.ticking)}) {
+  // Striped ticking with buttons, and an old stain.
+  // The stripes run along the top and stand upright on the long sides.
+  float line = carFacing.x > carFacing.y ? vCarPos.z * 8.0 : vCarPos.x * 8.0;
+  float fine = smoothstep(0.35, 0.9, fwidth(line));
+  float striped = mix(carBand(fract(line), 0.3, 0.52) + carBand(fract(line), 0.62, 0.68), 0.28, fine);
+  carAlbedo = mix(carAlbedo, vec3(0.045, 0.10, 0.23), striped);
+  vec2 button = fract(vCarPos.xz * vec2(2.6, 2.6)) - 0.5;
+  carAlbedo *= 1.0 - 0.45 * smoothstep(0.09, 0.05, length(button)) * step(0.5, carFacing.y) * (1.0 - fine);
+  carAlbedo = mix(carAlbedo, vec3(0.20, 0.12, 0.035), 0.45 * smoothstep(0.34, 0.25, length(vCarPos.xz - vec2(0.2, 0.55)) + 0.12 * nsrNoise(carUv * 9.0)));
+}
+if ((carStyle == ${STYLE.canoe} || carStyle == ${STYLE.rust}) && vCarPos.z > 2.1 && vCarNormal.z > 0.5) {
+  // Stickers from places its owner has been.
+  float high = carStyle == ${STYLE.canoe} ? 0.88 : 0.73;
+  vec2 one = vec2(vCarPos.x + 0.42, vCarPos.y - high);
+  vec2 two = vec2(vCarPos.x - 0.40, vCarPos.y - high - 0.01);
+  float card = carBand(one.x, -0.14, 0.14) * carBand(one.y, -0.05, 0.05);
+  carAlbedo = mix(carAlbedo, vec3(0.75, 0.55, 0.02), card);
+  carAlbedo = mix(carAlbedo, vec3(0.01, 0.03, 0.12), card * carBand(one.y, -0.012, 0.022) * carBand(one.x, -0.11, 0.09));
+  float disc = smoothstep(0.066, 0.062, length(two));
+  carAlbedo = mix(carAlbedo, vec3(0.72), disc);
+  carAlbedo = mix(carAlbedo, vec3(0.45, 0.02, 0.015), disc * smoothstep(0.046, 0.042, length(two)));
+  carAlbedo = mix(carAlbedo, vec3(0.72), disc * carBand(two.y, -0.008, 0.008) * carBand(two.x, -0.03, 0.03));
+}
 // Road film: thick on the sills and the tail, thinner up the body.
 float carFilm = smoothstep(1.25, 0.25, vCarPos.y + (carBlotch - 0.5) * 0.7) * 0.75;
 carFilm += smoothstep(0.35, 0.95, vCarNormal.z) * smoothstep(2.6, 0.4, vCarPos.y) * 0.28;
@@ -372,8 +498,17 @@ else if (carKind == 8) {
   // A lit cabin seen from too far away to model: bright ceiling, dark seats and heads.
   float seats = nsrNoise(vec2(vCarPos.z * 2.6, 3.0) + carSeed) * 0.45 + 1.62;
   carGlow = vec3(1.0, 0.74, 0.46) * mix(0.10, 0.62, smoothstep(seats - 0.05, seats + 0.10, vCarPos.y)) * (0.7 + 0.5 * smoothstep(2.0, 2.7, vCarPos.y)) * carPower;
-} else if (carKind == 9) carGlow = carAlbedo * vec3(1.0, 0.76, 0.48) * (0.35 + 1.1 * carAo) * (0.15 + 0.85 * carPower);
+} // A firm's sign keeps its own colours.
+else if (carKind == 9) carGlow = carStyle == ${STYLE.parcel} ? carAlbedo * 1.1 * (0.15 + 0.85 * carPower) : carAlbedo * vec3(1.0, 0.76, 0.48) * (0.35 + 1.1 * carAo) * (0.15 + 0.85 * carPower);
 else if (carKind == 10) carGlow = carAlbedo * 0.16 * carAlive;
+carGlow += carAlbedo * 0.55 * carBacklit * carPower;
+if (carStyle == ${STYLE.tuner} && carPower > 0.0) {
+  // Underglow, steady: its tubes, and its light on the underside and the sills. The road's share is in render.
+  float pick = floor(fract(vCarState.y) * ${GLOWS.length.toFixed(1)});
+  vec3 hue = ${GLOWS.slice(0, -1).map((hex, i) => `pick == ${i}.0 ? ${linear(new Color(hex))} : `).join('')}${linear(new Color(GLOWS[GLOWS.length - 1]!))};
+  if (carKind == 9) carGlow = hue * 9.0 * carPower;
+  else if (carKind != 10) carGlow += hue * (carAlbedo + 0.04) * carPower * smoothstep(0.55, 0.3, vCarPos.y) * (0.3 + 1.6 * max(0.0, -normalize(vCarNormal).y));
+}
 // The glow of the lamps on the paint around them.
 if (carKind != 10) {
   float carSpill = vCarSpill.x * vCarSpill.x * 4.0;
@@ -493,18 +628,18 @@ export function createTrafficMaterials({ surfaces, track }: GameContext): Traffi
   };
 }
 
-/** 0-9 and A-Z, twelve to a row, white on black. */
+/** 0-9 and A-Z, twelve to a row, white on black, and under them the firms of liveries.ts. */
 function plateGlyphs(): Texture {
   const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 256;
+  canvas.width = canvas.height = ATLAS;
   const g = canvas.getContext('2d')!;
-  g.fillRect(0, 0, 768, 256);
+  g.fillRect(0, 0, ATLAS, ATLAS);
   g.fillStyle = '#fff';
   g.font = 'bold 84px "Arial Narrow", Arial, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   [...'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'].forEach((c, i) => g.fillText(c, (i % 12) * 64 + 32, Math.floor(i / 12) * 85.33 + 46, 52));
+  drawFirms(g);
   const texture = new CanvasTexture(canvas);
   texture.anisotropy = 8;
   return texture;

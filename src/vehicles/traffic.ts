@@ -5,6 +5,7 @@ import { lerpState, type FrameInfo, type GameContext, type OncomingVehicle, type
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { TRAFFIC_MODELS } from './assets/traffic';
 import { createTrafficMaterials, Fleet, SIREN_STEADY, WheelFleet, withBlurRing, type BlurRing, type Look } from './trafficMaterial';
+import { FIRMS, firmOf, firmSeed, LIVERIES } from './liveries';
 import { inBend, partsOf, reachOf, STYLE, withParts, type Style } from './trafficParts';
 
 /** Metres from the player's car. */
@@ -44,14 +45,24 @@ const PAINT: Readonly<Record<string, readonly number[]>> = {
   towtruck: [0xd9741a, 0xd8ae1c, 0xa81d17, 0x1a5aa6],
   // Faded by many summers.
   rustbucket: [0x64807a, 0x9a8656, 0x66799a, 0x94594a, 0x7d8a5c],
+  tuner: [0x5b18b8, 0x0fb4c4, 0xd0176a, 0x74d012, 0xf06a06, 0x1430d8, 0xe6e8ee],
+  canoecar: [0x2a4a36, 0x8f9394, 0x1d3a52, 0xd9dad5, 0x4a3b2c, 0x1a5aa6],
+  mattresscar: [0x6d7276, 0x16191d, 0x5a1512, 0x1d3a52, 0x8f9394, 0x9a8656],
+  camper: [0xe8e6dc, 0xd9dad5, 0xcfc8b4, 0xb9bab4],
 };
 /** Types drawn as another one's body in a style of their own; see trafficParts.ts. */
-const STYLES: Readonly<Record<string, { readonly body: string; readonly style: Style; readonly grime?: number }>> = {
+const STYLES: Readonly<Record<string, { readonly body: string; readonly style: Style; readonly grime?: number; readonly drop?: number }>> = {
   // Who sells from their car keeps it clean.
   taxi: { body: 'sedan', style: STYLE.taxi, grime: 0.4 },
   icecream: { body: 'van', style: STYLE.icecream, grime: 0.2 },
   towtruck: { body: 'pickup', style: STYLE.towtruck },
   rustbucket: { body: 'sedan', style: STYLE.rust, grime: 3 },
+  parcelvan: { body: 'van', style: STYLE.parcel, grime: 0.5 },
+  // Sits lower, and is kept clean.
+  tuner: { body: 'coupe', style: STYLE.tuner, grime: 0.15, drop: 0.035 },
+  canoecar: { body: 'suv', style: STYLE.canoe, grime: 1.5 },
+  mattresscar: { body: 'sedan', style: STYLE.mattress, grime: 1.5 },
+  camper: { body: 'van', style: STYLE.camper, grime: 0.6 },
 };
 /**
  * The car on a tow truck's lift. Metres along the combination from its middle, + is behind, to the truck and to the
@@ -113,10 +124,10 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
   const bodies = new Map<string, ReturnType<typeof createBody>>();
   /** `spec` names the type and gives the wheels of its body. */
   const createType = (spec: Pick<VehicleSpec, 'name' | 'hoverHeight' | 'wheelbase' | 'wheels'>, of = spec.name) => {
-    const { body: name = of, style = STYLE.plain, grime = 1 } = STYLES[of] ?? {};
+    const { body: name = of, style = STYLE.plain, grime = 1, drop = 0 } = STYLES[of] ?? {};
     if (!bodies.has(name)) bodies.set(name, createBody(name));
     const body = bodies.get(name);
-    return body ? { ...body, spec: { ...spec, name }, name: of, style, grime, paint: PAINT[of] ?? CARS } : null;
+    return body ? { ...body, spec: { ...spec, name }, name: of, style, grime, drop, paint: PAINT[of] ?? CARS } : null;
   };
   type Type = NonNullable<ReturnType<typeof createType>>;
   const types = TRAFFIC_SPECS.map((spec) => {
@@ -204,6 +215,12 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
     look.seed = fraction(variant * 61.7);
     look.head = 0;
     look.style = type.style;
+    const livery = LIVERIES[type.name];
+    const firm = livery ? firmOf(livery, variant) : -1;
+    if (firm < 0) return;
+    if (livery!.repaint) look.paint.set(FIRMS[firm]!.paint);
+    look.style = livery!.style;
+    look.seed = firmSeed(firm, variant);
   }
 
   /** The body at `matrix`, in the level of detail for its distance, or in two of them while they fade. */
@@ -235,7 +252,9 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       dress(type, variant, 0);
       look.head = head;
     }
+    position.y -= type.drop;
     matrix.compose(position, rotation.setFromEuler(euler), type.scale);
+    position.y += type.drop;
     show(type, distance, limit);
     if (!trailer?.type) return;
     matrix.compose(position, rotation, trailer.type.scale);
@@ -260,7 +279,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       const trailer = trailers.get(type.name);
       const tow = tows.get(type.name);
       const pivot = offsetOf(type);
-      matrix.compose(position.set(x + Math.sin(yaw) * pivot, bob, space.toZ(s) + Math.cos(yaw) * pivot), rotation.setFromEuler(euler), type.scale);
+      matrix.compose(position.set(x + Math.sin(yaw) * pivot, bob - type.drop, space.toZ(s) + Math.cos(yaw) * pivot), rotation.setFromEuler(euler), type.scale);
 
       dress(type, car.variant, car.damage);
       look.brake = car.brake;
