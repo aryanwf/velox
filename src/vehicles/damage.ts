@@ -29,7 +29,11 @@ const TURNS = /(rims|tyres|disc|caliper|flap)_|steering/;
 export type DentRanges = readonly [start: number, count: number, splitStart: number, splitCount: number];
 
 export function dentRanges({ userData, index }: BufferGeometry): DentRanges {
-  return (userData['dents'] as DentRanges | undefined) ?? [0, index!.count, 0, index!.count];
+  const ranges = userData['dents'] as DentRanges | undefined;
+  if (ranges) return ranges;
+  // A lighter list may lie behind the model's triangles: see lightShapes.ts.
+  const count = (userData['light'] as DentRanges | undefined)?.[0] ?? index!.count;
+  return [0, count, 0, count];
 }
 
 /**
@@ -66,10 +70,11 @@ export function readyForDents(meshes: readonly Object3D[], spec: Pick<VehicleSpe
 /**
  * Splits long edges in place, so that a flat sheet bends together with the panel in front of it. New points lie in the
  * middle of an edge in every attribute, after the old ones, and the triangles of the model stay in front of the split ones
- * in the index: see showDents(). `region` tells where
+ * in the index: see showDents(). A light list behind the model's is split in the same way, into userData.light.
+ * `region` tells where
  * a point lies: 0 where edges have to be short, or the number of a convex region where they may stay long. An edge stays
  * if both ends are in the same one. That is the same for both triangles on an edge, so no gap can open between them, and
- * with other shapes the splitting might never end. Returns the triangles added.
+ * with other shapes the splitting might never end. Returns the triangles added to the model's.
  */
 export function refine(geometry: BufferGeometry, longest: number, region: (x: number, y: number, z: number) => number = () => 0): number {
   const at = geometry.getAttribute('position');
@@ -112,33 +117,41 @@ export function refine(geometry: BufferGeometry, longest: number, region: (x: nu
     const from = region(place[a * 3]!, place[a * 3 + 1]!, place[a * 3 + 2]!);
     return from > 0 && from === region(place[b * 3]!, place[b * 3 + 1]!, place[b * 3 + 2]!) ? 0 : long;
   };
-  const done: number[] = [];
-  const todo: number[] = [];
   const corners = index.array;
-  for (let i = 0; i < index.count || todo.length > 0; ) {
-    let a: number;
-    let b: number;
-    let c: number;
-    if (todo.length > 0) {
-      c = todo.pop()!;
-      b = todo.pop()!;
-      a = todo.pop()!;
-    } else {
-      a = corners[i++]!;
-      b = corners[i++]!;
-      c = corners[i++]!;
+  const splitUp = (from: number, to: number): number[] => {
+    const done: number[] = [];
+    const todo: number[] = [];
+    for (let i = from; i < to || todo.length > 0; ) {
+      let a: number;
+      let b: number;
+      let c: number;
+      if (todo.length > 0) {
+        c = todo.pop()!;
+        b = todo.pop()!;
+        a = todo.pop()!;
+      } else {
+        a = corners[i++]!;
+        b = corners[i++]!;
+        c = corners[i++]!;
+      }
+      const ab = length(a, b);
+      const bc = length(b, c);
+      const ca = length(c, a);
+      const most = Math.max(ab, bc, ca);
+      if (most === 0) done.push(a, b, c);
+      else if (most === ab) todo.push(a, middle(a, b), c, middle(a, b), b, c);
+      else if (most === bc) todo.push(a, b, middle(b, c), a, middle(b, c), c);
+      else todo.push(a, b, middle(c, a), middle(c, a), b, c);
     }
-    const ab = length(a, b);
-    const bc = length(b, c);
-    const ca = length(c, a);
-    const most = Math.max(ab, bc, ca);
-    if (most === 0) done.push(a, b, c);
-    else if (most === ab) todo.push(a, middle(a, b), c, middle(a, b), b, c);
-    else if (most === bc) todo.push(a, b, middle(b, c), a, middle(b, c), c);
-    else todo.push(a, b, middle(c, a), middle(c, a), b, c);
-  }
+    return done;
+  };
+  const light = geometry.userData['light'] as DentRanges | undefined;
+  const count = dentRanges(geometry)[1];
+  const done = splitUp(0, count);
+  const lightCount = light?.[1] ?? 0;
+  const lightDone = light ? splitUp(light[0], light[0] + lightCount) : [];
   if (parents.length === 0) return 0;
-  const added = done.length / 3 - index.count / 3;
+  const added = done.length / 3 - count / 3;
   // It may have been drawn already. What is on the graphics card is freed, and sent again with the next frame.
   geometry.dispose();
   // The files are packed: buffers grow as they are, whatever types and strides they hold.
@@ -161,12 +174,19 @@ export function refine(geometry: BufferGeometry, longest: number, region: (x: nu
       geometry.setAttribute(name, new InterleavedBufferAttribute(buffer, itemSize, offset, normalized));
     } else geometry.setAttribute(name, new BufferAttribute(grow(attribute as BufferAttribute, attribute.itemSize), attribute.itemSize, attribute.normalized));
   }
-  // Both in one buffer, no wider than it has to be.
-  const both = used > 0xffff ? new Uint32Array(index.count + done.length) : new Uint16Array(index.count + done.length);
-  for (let i = 0; i < index.count; i++) both[i] = corners[i]!;
-  both.set(done, index.count);
-  geometry.setIndex(new BufferAttribute(both, 1));
-  geometry.userData['dents'] = [0, index.count, index.count, done.length] satisfies DentRanges;
+  // All in one buffer, no wider than it has to be: the model's, split, light, light and split.
+  const size = count + done.length + lightCount + lightDone.length;
+  const all = used > 0xffff ? new Uint32Array(size) : new Uint16Array(size);
+  for (let i = 0; i < count; i++) all[i] = corners[i]!;
+  all.set(done, count);
+  const lightAt = count + done.length;
+  if (light) {
+    for (let i = 0; i < lightCount; i++) all[lightAt + i] = corners[light[0] + i]!;
+    all.set(lightDone, lightAt + lightCount);
+    geometry.userData['light'] = [lightAt, lightCount, lightAt + lightCount, lightDone.length] satisfies DentRanges;
+  }
+  geometry.setIndex(new BufferAttribute(all, 1));
+  geometry.userData['dents'] = [0, count, count, done.length] satisfies DentRanges;
   showDents(geometry, false);
   return added;
 }
