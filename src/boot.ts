@@ -3,6 +3,7 @@ import { DownloadError, downloadFiles, forgetFiles, OfflineError, releaseFiles }
 import { takeInvite } from './core/invite';
 import { journey, routeAddress } from './core/journey';
 import { passNoGpu } from './core/noGpu';
+import { keepOffline, noteBuild } from './core/offline';
 import { loadPreferences } from './core/preferences';
 import { loading } from './core/progress';
 import { isMissingPart, touchOnly, webglRenderer } from './core/support';
@@ -25,6 +26,9 @@ if (import.meta.env.PROD) {
   // Before the game is loaded, because its parts read the address on their own.
   if (location.search !== (text && `?${text}`)) history.replaceState(null, '', location.pathname + (text && `?${text}`));
 }
+
+// Before the game can touch the saved game.
+if (import.meta.env.PROD) void noteBuild();
 
 // Small on purpose: it runs before the game has been downloaded. The markup is in index.html, which also puts the name
 // and the outline of the route there when the player comes from another one.
@@ -98,6 +102,8 @@ try {
   if (new URLSearchParams(location.search).has('benchmark')) (await import('./benchmark/setup')).setUp();
   await import('./main');
   releaseFiles();
+  // Only now, so that it takes nothing from the first download. A benchmark is left alone.
+  if (import.meta.env.PROD && !new URLSearchParams(location.search).has('benchmark')) setTimeout(() => void keepOffline(), 3000);
   // A frozen frame is there to be photographed.
   if (new URLSearchParams(location.search).has('t')) screen.remove();
   else {
