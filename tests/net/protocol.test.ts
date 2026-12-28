@@ -80,6 +80,18 @@ describe('Messages', () => {
     expect(odd).toMatchObject({ car: { parts: defaultVehicleConfig('muscle').parts, wheelPaint: { rim: null, caliper: null } } });
   });
 
+  it('carries tint, underglow, lamps, cabin, spoiler and ride height, in a message the room still takes', () => {
+    const car = defaultVehicleConfig('hyper');
+    Object.assign(car, { glass: '#14325a', glow: '#18c8ff', head: '#ffc21a', interior: { dash: '#6b4a30', leather: '#c8b58c', belt: '#1d4fa8' } });
+    car.parts = { ...car.parts, rims: 'paired', tyres: 'slick', rimSize: 'large', spoiler: 'none', ride: 'lowest' };
+    car.wheelPaint = { rim: { color: '#b8913f', finish: 'metallic' }, caliper: '#24407a' };
+    const text = JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'W'.repeat(16), car, settings: SETTINGS });
+    expect(text.length).toBeLessThan(MAX_MESSAGE);
+    expect(parseClientMessage(text)).toMatchObject({ car });
+    const room = { phase: 'lobby', settings: SETTINGS, seed: 1, stateRate: 20, host: 0, start: null, results: null, players: [{ slot: 0, name: 'Ada', car, ready: false, online: true, grid: 0, finish: null, out: null }] };
+    expect(parseServerMessage(JSON.stringify({ t: 'room', room }))).toMatchObject({ room: { players: [{ car }] } });
+  });
+
   it('tells another version apart from nonsense', () => {
     for (const t of ['create', 'join', 'resume']) expect(parseClientMessage(JSON.stringify({ t, v: 99 }))).toBe('version');
     expect(parseServerMessage(JSON.stringify({ t: 'welcome', v: 99 }))).toBe('version');
