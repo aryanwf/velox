@@ -27,6 +27,7 @@ import { dentShape, LONGEST_EDGE, readyForDents } from './damage';
 import { drawDecals } from './heroDecals';
 import { plain } from './plainGeometry';
 import { createRivalMaterials, FLEET, liveryIndex, paintZones, type RivalMaterials } from './heroMaterial';
+import { TrackedAttribute } from './trackedAttribute';
 
 /** Tiles in the shared lettering atlas, and so the largest grid. */
 const COLUMNS = 4;
@@ -64,9 +65,10 @@ const NO_WHEEL = [0, 0, 0, 0] as const;
 /** An instanced mesh plus what each instance tells the shader: which car it is, and where its wheel is. */
 class Batch {
   readonly mesh: InstancedMesh;
-  private readonly car: InstancedBufferAttribute;
-  private readonly hub: InstancedBufferAttribute;
-  private readonly turn: InstancedBufferAttribute;
+  private readonly matrices: TrackedAttribute;
+  private readonly car: TrackedAttribute;
+  private readonly hub: TrackedAttribute;
+  private readonly turn: TrackedAttribute;
 
   constructor(geometry: BufferGeometry, material: Material, max: number, name: string) {
     // Its own attributes, so the same geometry can serve the picture and the mirror with different counts.
@@ -76,13 +78,13 @@ class Batch {
     const add = (key: string, size: number) => {
       const attribute = new InstancedBufferAttribute(new Float32Array(max * size), size).setUsage(DynamicDrawUsage);
       own.setAttribute(key, attribute);
-      return attribute;
+      return new TrackedAttribute(attribute);
     };
     this.car = add('aCar', 1);
     this.hub = add('aHub', 4);
     this.turn = add('aTurn', 3);
     this.mesh = new InstancedMesh(own, material, max);
-    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.matrices = new TrackedAttribute(this.mesh.instanceMatrix.setUsage(DynamicDrawUsage));
     this.mesh.frustumCulled = false;
     this.mesh.name = name;
     this.mesh.count = 0;
@@ -90,16 +92,19 @@ class Batch {
 
   add(car: number, matrix: Matrix4, hub: readonly number[], turn: readonly number[]): void {
     const i = this.mesh.count++;
-    this.mesh.setMatrixAt(i, matrix);
-    this.car.setX(i, car);
-    this.hub.set(hub, i * 4);
-    this.turn.set(turn, i * 3);
+    this.matrices.copy(i * 16, matrix.elements);
+    this.car.set(i, car);
+    this.hub.copy(i * 4, hub);
+    this.turn.copy(i * 3, turn);
   }
 
   finish(): void {
     this.mesh.visible = this.mesh.count > 0;
     if (this.mesh.count === 0) return;
-    for (const attribute of [this.mesh.instanceMatrix, this.car, this.hub, this.turn]) attribute.needsUpdate = true;
+    this.matrices.send();
+    this.car.send();
+    this.hub.send();
+    this.turn.send();
   }
 }
 
@@ -162,7 +167,8 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   let chosen = '';
   function choose(rivals: readonly RivalState[], player: VehicleModelId): void {
     const racing = new Set(rivals.filter(({ kind }) => kind !== 'ghost').map(({ config }) => builtModel(config.model)));
-    const ghosts = new Set([builtModel(player), builtModel(defaultVehicleConfig().model), ...rivals.filter(({ kind }) => kind === 'ghost').map(({ config }) => builtModel(config.model))]);
+    // The car of another player turns see-through beside this one, so it needs both.
+    const ghosts = new Set([builtModel(player), builtModel(defaultVehicleConfig().model), ...rivals.filter(({ kind }) => kind === 'ghost' || kind === 'remote').map(({ config }) => builtModel(config.model))]);
     const next = `${[...racing].sort()} ${[...ghosts].sort()}`;
     if (next === chosen) return;
     chosen = next;
@@ -215,13 +221,17 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   function add(rival: RivalState, car: number, alpha: number, playerS: number, playerX: number, time: number): void {
     const id = builtModel(rival.config.model);
     const batches = fleets[id];
+    // Painted even while it is not there, so that nothing is left to do when it appears.
     dress(car, rival.config);
+    const opacity = rival.opacity ?? 1;
+    if (opacity <= 0) return;
+    const seeThrough = rival.kind === 'ghost' || opacity < 1;
     const { s, x, yaw } = lerpState(rival, alpha);
     // The shared vertex shader lays this along the track and tilts it with the road ('vehicle' placement).
     matrix.compose(position.set(x, rival.bob, ctx.space.toZ(s)), rotation.setFromEuler(euler.set(rival.pitch, yaw, -rival.roll, 'YXZ')), one);
     const level: Level = Math.hypot(s - playerS, x - playerX) < NEAR ? 'mid' : 'far';
     let heat = 0;
-    for (const group of rival.kind === 'ghost' ? [batches.ghostDepth, batches.ghost] : [batches[level], batches.mirror]) {
+    for (const group of seeThrough ? [batches.ghostDepth, batches.ghost] : [batches[level], batches.mirror]) {
       group['body']!.add(car, matrix, NO_WHEEL, STILL);
       group['glass']?.add(car, matrix, NO_WHEEL, STILL);
       group['decals']?.add(car, matrix, NO_WHEEL, STILL);
@@ -243,7 +253,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     const [frontLeft = 0, frontRight = 0, left = 0, right = 0, rearLeft = 0, rearRight = 0] = rival.hits ?? [];
     put(car, FLEET.dents, frontLeft, frontRight, left, right);
     put(car, FLEET.dents + 1, rearLeft, rearRight, PLAYER_SPECS[id].wheels[2]!.radius, Math.max(frontLeft, frontRight, left, right, rearLeft, rearRight));
-    put(car, FLEET.lights + 2, heat, ctx.track.map === 'snow' ? snowAfter(s - started) : 0, liveryIndex(rival.config), rival.kind === 'ghost' ? Math.min(1, Math.max(0.12, (Math.abs(s - playerS) - 3) / 9)) : 1);
+    put(car, FLEET.lights + 2, heat, ctx.track.map === 'snow' ? snowAfter(s - started) : 0, liveryIndex(rival.config), rival.kind === 'ghost' ? Math.min(1, Math.max(0.12, (Math.abs(s - playerS) - 3) / 9)) : opacity);
   }
 
   atlas.needsUpdate = true;

@@ -14,7 +14,7 @@ import { heading, item, type MenuHost, type Screen } from './screens';
 const ZONES: readonly (readonly [PaintZone, string])[] = [['primary', 'Body'], ['secondary', 'Panels'], ['accent', 'Stripes'], ['trim', 'Trim']];
 
 /** Chosen to look right under the street lamps: nothing fluorescent. */
-const COLORS: readonly (readonly [HexColor, string])[] = [
+export const COLORS: readonly (readonly [HexColor, string])[] = [
   ['#e9e5d8', 'Works white'], ['#17402f', 'Works green'], ['#7fae96', 'Sage'], ['#d9761a', 'Rust orange'], ['#c23a1e', 'Signal red'], ['#7d1a1f', 'Wine red'], ['#8a4a5e', 'Old rose'], ['#4d3a63', 'Plum'],
   ['#24407a', 'Harbour blue'], ['#2f7fa3', 'Rain blue'], ['#1f6f68', 'Petrol'], ['#2c5b34', 'Racing green'], ['#7c8a3c', 'Moss'], ['#b39b6b', 'Sand'],
   ['#b8bdbf', 'Silver'], ['#7f878b', 'Steel'], ['#454b4f', 'Graphite'], ['#1c2023', 'Asphalt'], ['#0b0c0e', 'Black'],

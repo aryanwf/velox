@@ -7,8 +7,10 @@ import { SIM_DT } from './core/config';
 import { captureErrors, type DebugState } from './core/debug';
 import { fileUrl } from './core/download';
 import { EventBus } from './core/events';
+import { depart } from './core/journey';
 import { LightRegistry } from './core/lights';
 import { FixedClock } from './core/loop';
+import { MAP_OFFERS } from './core/maps';
 import { wentOn } from './core/noGpu';
 import { parseParams } from './core/params';
 import { lightenForVisit, loadPreferences } from './core/preferences';
@@ -17,14 +19,16 @@ import { Rng } from './core/rng';
 import { parseSettings, usePreferences } from './core/settings';
 import { RoadSpace } from './core/space';
 import { StageMaterials, toStage } from './core/stages';
-import { loadTrack } from './core/tracks';
+import { loadTrack, TRACKS } from './core/tracks';
 import type { MapId } from './core/track';
 import { parseTrials } from './core/trials';
 import { lerpState, type FrameInfo, type GameContext, type WorldModule } from './core/types';
 import { WetnessField } from './core/wetness';
 import { createGame } from './game';
+import { createOnline, storedRoom } from './net/online';
 import { createRender, QUALITY_PRESETS } from './render';
 import { createUi } from './ui';
+import { layOut } from './ui/trackMap';
 import { createVehicles } from './vehicles';
 
 const errors = captureErrors();
@@ -39,7 +43,17 @@ if (wentOn && !benchmark) lightenForVisit(preferences);
 const asked = parseParams(location.search);
 // The address wins over the saved choice, for screenshots and checks.
 const chosen = new URLSearchParams(location.search).has('quality') ? asked : { ...asked, quality: preferences.quality };
-const params = benchmark ? { ...chosen, autodrive: true } : chosen;
+/** Where the seat of a race room is kept across a reload. */
+const seats = (() => {
+  try {
+    return benchmark ? null : sessionStorage;
+  } catch {
+    return null;
+  }
+})();
+// Everybody in a room drives on the same puddles, so the room's seed counts, not the address.
+const seat = storedRoom(seats);
+const params = benchmark ? { ...chosen, autodrive: true } : seat ? { ...chosen, seed: seat.world.seed } : chosen;
 const rng = new Rng(params.seed);
 const wetness = new WetnessField(rng.fork('wetness'));
 const render = createRender(canvas, params, wetness);
@@ -91,8 +105,27 @@ if (world.oncoming) vehicles.setOncoming(world.oncoming);
 render.setParked(world.parked);
 render.setPlayerModel(() => vehicles.config.model);
 const game = createGame(ctx);
-const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences, render.gpu);
 const clock = new FixedClock((dt) => game.step(dt, vehicles.garage.active));
+// Connects to nothing until a room is made or joined, or the page before this one was in one.
+const online = createOnline(game.online, {
+  world: { track: track.id, weather: ctx.settings.weather, time: ctx.settings.timeOfDay, seed: params.seed },
+  address: location.pathname + location.search,
+  storage: seats,
+  travel({ track: id, weather, time }) {
+    const to = TRACKS[id]!;
+    const shape = game.ui.view.tracks!.find((t) => t.id === id)!.shape;
+    depart({
+      setup: { eventId: null, modeId: 'online', trackId: id, difficultyId: null, condition: weather, time },
+      map: MAP_OFFERS.find((m) => m.id === to.map)!.name,
+      route: to.name,
+      path: layOut(shape, 2).path,
+    });
+  },
+  home: (address) => location.replace(address),
+  show: (car) => vehicles.applyConfig(car ?? game.ui.view.garage.config),
+});
+
+const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences, render.gpu, online);
 
 let frozen = params.t !== null;
 let dirty = true;
@@ -101,7 +134,10 @@ let lastFrameTime = 0;
 let lastReal = performance.now();
 let fps = 0;
 
-function drawFrame(): void {
+/** `at` is when the picture is for, on the clock of performance.now(). */
+function drawFrame(at = performance.now()): void {
+  // First: it places the cars of the other players where this picture shows them.
+  online.frame(at, clock.alpha);
   const dz = ctx.space.recentre(game.sim.player.s);
   if (dz !== 0) ctx.bus.emit('origin:shift', { dz });
   ctx.space.follow(lerpState(game.sim.player, clock.alpha).s);
@@ -169,16 +205,21 @@ function loop(now: number): void {
   }
   if (elapsed > 0) fps += (1 / elapsed - fps) * (fps === 0 ? 1 : 0.05);
   clock.advance(elapsed);
-  drawFrame();
+  drawFrame(now);
   ui.drawn(now);
 }
 
 window.addEventListener('resize', resize);
+document.addEventListener('visibilitychange', () => online.hidden(document.hidden));
+// A page loaded in a tab that is already in the background gets no such event.
+online.hidden(document.hidden);
+window.addEventListener('pagehide', () => online.unload());
 canvas.addEventListener('webglcontextlost', () => console.error('WebGL context lost'));
 ctx.bus.on('stage:changed', () => (dirty = true));
 
 // For screenshots and checks; the finished game has no such door.
 if (import.meta.env.DEV) window.__game = {
+  online,
   get state() {
     return state();
   },

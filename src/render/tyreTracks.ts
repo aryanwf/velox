@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, RepeatWrapping, RGBAFormat } from 'three';
+import { Box2, DataTexture, LinearFilter, RepeatWrapping, RGBAFormat, Vector2, type WebGLRenderer } from 'three';
 import { lerpState, pictureStands, type FrameInfo, type GameContext, type VehicleSpec, type VehicleState, type WheelState } from '../core/types';
 import { PLAYER_SPECS, TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import type { Ground, GroundSampler } from './ground';
@@ -20,6 +20,23 @@ const LAID = 30;
 const CLOSES = 9;
 /** Rows are dried in this many turns, one per frame. */
 const TURNS = 16;
+/** Changed rows with up to this many unchanged ones between them are sent in one piece: a call costs as much as many rows. */
+const BRIDGE = 16;
+
+/** Sends `rows` rows from `first` on of `source`, which holds the same bytes as `target`, to the graphics card. */
+export type SendRows = (source: DataTexture, target: DataTexture, first: number, rows: number) => void;
+
+export function copyRows(renderer: WebGLRenderer): SendRows {
+  const region = new Box2();
+  const at = new Vector2();
+  return (source, target, first, rows) => {
+    // Not on the card, as on a map whose road shows no tracks: whatever first draws with it sends all of it.
+    if (!renderer.properties.has(target)) return;
+    region.min.set(0, first);
+    region.max.set(source.image.width, first + rows);
+    renderer.copyTextureToTexture(source, target, region, at.set(0, first));
+  };
+}
 
 /** 0 for a rolling wheel, up to 1 for a sliding one, and less than 0 for one in the air. */
 function slipOf(wheel: WheelState | undefined): number {
@@ -35,6 +52,15 @@ function slipOf(wheel: WheelState | undefined): number {
 export class TyreTracks {
   private readonly data = new Uint8Array(ACROSS * ALONG * 4);
   private readonly texture: DataTexture;
+  /**
+   * The same bytes again. Never bound to a material: three.js then takes it for data in memory and copies from there,
+   * and it takes a block of rows at once, where DataTexture.updateRanges takes one row at a time.
+   */
+  private readonly source: DataTexture;
+  /** 1 for each row whose bytes changed since it was sent. */
+  private readonly changed = new Uint8Array(ALONG);
+  /** 1 for each row that was written since it was wiped. All others are empty, and need no looking at. */
+  private readonly written = new Uint8Array(ALONG);
   /** Last place of each wheel, by car: s and x, four times. */
   private readonly last = new Map<number, Float64Array>();
   private readonly ground: Ground = { snow: 0, water: 0, rubber: 0 };
@@ -44,10 +70,14 @@ export class TyreTracks {
   constructor(
     ctx: GameContext,
     private readonly sample: GroundSampler,
+    private readonly send: SendRows,
   ) {
     this.texture = new DataTexture(this.data, ACROSS, ALONG, RGBAFormat);
     this.texture.wrapT = RepeatWrapping;
     this.texture.magFilter = this.texture.minFilter = LinearFilter;
+    // Once, to make room for it. From then on only changed rows are sent.
+    this.texture.needsUpdate = true;
+    this.source = new DataTexture(this.data, ACROSS, ALONG, RGBAFormat);
     ctx.uniforms.uTyreTracks.value = this.texture;
   }
 
@@ -64,10 +94,22 @@ export class TyreTracks {
     }
     for (const car of sim.rivals) {
       const away = car.s - sim.player.s;
-      if (car.kind !== 'ghost' && away > -24 && away < AHEAD - 6) this.drive(-2 - car.id, car, PLAYER_SPECS[car.config.model], alpha, (i) => slipOf(car.wheels[i]));
+      if (car.kind !== 'ghost' && car.opacity !== 0 && away > -24 && away < AHEAD - 6) this.drive(-2 - car.id, car, PLAYER_SPECS[car.config.model], alpha, (i) => slipOf(car.wheels[i]));
       else this.last.delete(-2 - car.id);
     }
-    this.texture.needsUpdate = true;
+    this.sendChanged();
+  }
+
+  private sendChanged(): void {
+    const { changed } = this;
+    for (let first = 0; first < ALONG; first++) {
+      if (!changed[first]) continue;
+      let end = first + 1;
+      for (let row = end; row < ALONG && row - end <= BRIDGE; row++) if (changed[row]) end = row + 1;
+      this.send(this.source, this.texture, first, end - first);
+      changed.fill(0, first, end);
+      first = end - 1;
+    }
   }
 
   private wipe(row: number): void {
@@ -78,8 +120,11 @@ export class TyreTracks {
       from = row - ALONG + 1;
     }
     for (let r = from; r <= row; r++) {
-      const o = wrap(r) * ACROSS * 4;
-      this.data.fill(0, o, o + ACROSS * 4);
+      const row = wrap(r);
+      if (!this.written[row]) continue;
+      this.written[row] = 0;
+      this.data.fill(0, row * ACROSS * 4, (row + 1) * ACROSS * 4);
+      this.changed[row] = 1;
     }
     this.wiped = row;
   }
@@ -88,11 +133,19 @@ export class TyreTracks {
     const less = Math.round((255 * TURNS * dt) / CLOSES);
     if (less <= 0) return;
     this.turn = (this.turn + 1) % TURNS;
-    const stripe = (ACROSS * ALONG) / TURNS;
-    const end = (this.turn + 1) * stripe * 4;
-    for (let o = this.turn * stripe * 4 + 3; o < end; o += 4) {
-      const water = this.data[o]!;
-      if (water > 0) this.data[o] = Math.max(0, water - less);
+    const { data } = this;
+    const stripe = ALONG / TURNS;
+    for (let row = this.turn * stripe; row < (this.turn + 1) * stripe; row++) {
+      if (!this.written[row]) continue;
+      const end = (row + 1) * ACROSS * 4;
+      let wet = false;
+      for (let o = row * ACROSS * 4 + 3; o < end; o += 4) {
+        const water = data[o]!;
+        if (water === 0) continue;
+        data[o] = Math.max(0, water - less);
+        wet = true;
+      }
+      if (wet) this.changed[row] = 1;
     }
   }
 
@@ -135,18 +188,33 @@ export class TyreTracks {
       const first = Math.max(0, Math.floor((x - half + TRACKS_WIDTH / 2) / PIXEL));
       const end = Math.min(ACROSS - 1, Math.ceil((x + half + TRACKS_WIDTH / 2) / PIXEL));
       const row = wrap(r) * ACROSS;
+      let changed = false;
+      const { data } = this;
       for (let p = first; p <= end; p++) {
         const u = ((p + 0.5) * PIXEL - TRACKS_WIDTH / 2 - x) / half;
         const tyre = 255 * Math.min(1, Math.max(0, (1.15 - Math.abs(u)) * 4));
         const o = (row + p) * 4;
         const depth = Math.round(tyre * snow);
-        if (depth > 0 && depth >= this.data[o]!) {
-          this.data[o] = depth;
-          this.data[o + 1] = Math.round(255 * Math.min(1, Math.max(0, u * 0.5 + 0.5)));
+        if (depth > 0 && depth >= data[o]!) {
+          const across = Math.round(255 * Math.min(1, Math.max(0, u * 0.5 + 0.5)));
+          if (depth !== data[o] || across !== data[o + 1]) {
+            data[o] = depth;
+            data[o + 1] = across;
+            changed = true;
+          }
         }
-        this.data[o + 2] = Math.max(this.data[o + 2]!, Math.round(tyre * rubber));
-        this.data[o + 3] = Math.max(this.data[o + 3]!, Math.round(tyre * water));
+        const blue = Math.round(tyre * rubber);
+        if (blue > data[o + 2]!) {
+          data[o + 2] = blue;
+          changed = true;
+        }
+        const aside = Math.round(tyre * water);
+        if (aside > data[o + 3]!) {
+          data[o + 3] = aside;
+          changed = true;
+        }
       }
+      if (changed) this.changed[wrap(r)] = this.written[wrap(r)] = 1;
     }
   }
 }

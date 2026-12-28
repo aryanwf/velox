@@ -16,7 +16,6 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { LightEmitter } from '../core/lights';
 import type { MapEnvironment } from '../core/environment';
 import type { UrlParams } from '../core/params';
 import { Rng } from '../core/rng';
@@ -29,6 +28,7 @@ import type { WetnessField } from '../core/wetness';
 import { withAllShown } from './allShown';
 import { CityConditions } from './conditions';
 import { useDrawOrder } from './drawOrder';
+import { drawnSize } from './drawnSize';
 import type { GroundSampler } from './ground';
 import { selectFaded, type PooledLight } from './lightPool';
 import { STAGE_LOOKS } from './looks';
@@ -36,8 +36,9 @@ import { MapShadows } from './mapShadows';
 import { Particles } from './particles';
 import { timed } from './passTimes';
 import { Pipeline } from './pipeline';
-import { BASE_SCALE, FULL_PIXELS, QUALITY_PRESETS, TRIAL_SCALE } from './quality';
+import { FULL_PIXELS, QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
+import { updateShownMatrices } from './shownMatrices';
 import { createSky, type CitySky } from './sky';
 import { createSnowfall } from './snowfall';
 import { createSparks } from './sparks';
@@ -45,13 +46,13 @@ import { SnowSpray } from './snowSpray';
 import { shutterAt } from './motionBlur';
 import { StreetProbe } from './streetProbe';
 import { StageManager } from './stageManager';
-import { ResolutionGovernor } from './resolution';
+import { RESOLUTION_STEPS, ResolutionGovernor } from './resolution';
 import { createSplashes } from './splashes';
 import { createSpray } from './spray';
 import { StandIns } from './standIns';
 import { createSurfaces, type RoadUniforms, type StreetUniforms } from './surfaces';
 import { createTyreSmoke } from './tyreSmoke';
-import { TyreTracks } from './tyreTracks';
+import { copyRows, TyreTracks } from './tyreTracks';
 import { VehicleBoxes } from './vehicleBoxes';
 import { VehicleLights } from './vehicleLights';
 import { STREET_GLOW } from './volumetrics';
@@ -135,7 +136,6 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   const fog = new FogExp2(0, 0);
   // The pool size never changes: a different light count would recompile every material.
   const pool = Array.from({ length: quality.maxDynamicLights }, () => new PointLight(0xffffff, 0, 1, 2));
-  const candidates: LightEmitter[] = [];
   const selected: PooledLight[] = [];
   const boxes = new VehicleBoxes();
   let moveRain: (frame: FrameInfo) => void = () => {};
@@ -180,15 +180,12 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
 
   /** Sizes everything but the canvas. */
   function sizeTargets(): void {
-    const canvasSize = renderer.getDrawingBufferSize(new Vector2());
-    // Drawing larger than the canvas is only worth it on a small one.
-    const spare = Math.max(1, Math.sqrt(FULL_PIXELS[quality.name] / (canvasSize.x * canvasSize.y)));
+    const canvas = renderer.getDrawingBufferSize(new Vector2());
     const governed = ctx?.settings.dynamicResolution === false ? 1 : governor.scale;
-    // The two ways of lowering the resolution do not stack.
-    const scale = Math.min(BASE_SCALE[quality.name], spare) * (trials.has('scale75') ? Math.min(TRIAL_SCALE, governed) : governed);
-    const size = uniforms.uResolution.value;
-    size.set(Math.max(1, Math.round(canvasSize.x * scale)), Math.max(1, Math.round(canvasSize.y * scale)));
-    pipeline?.resize(size.x, size.y, canvasSize.x, canvasSize.y);
+    const at = (step: number) => drawnSize({ width: canvas.x, height: canvas.y }, quality.name, trials.has('scale75'), step);
+    const drawn = at(governed);
+    uniforms.uResolution.value.set(drawn.width, drawn.height);
+    pipeline?.resize(drawn, RESOLUTION_STEPS.map(at), canvas.x, canvas.y);
   }
 
   /** The one place that looks at the clock: how sharp the picture is may depend on the machine, what it shows may not. */
@@ -334,7 +331,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveSmoke = createTyreSmoke(ctx, particles, boxes, road, ground);
       moveSparks = createSparks(ctx, particles);
       snowSpray = new SnowSpray(ctx, particles, boxes, road, ground);
-      tracks = new TyreTracks(ctx, ground);
+      tracks = new TyreTracks(ctx, ground, copyRows(renderer));
       moveSnow = createSnowfall(ctx, particles, road);
       sky = createSky(ctx);
       useTrials();
@@ -424,12 +421,13 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveSnow(frame, falling?.kind === 'snow' ? falling.amount : 0);
       ctx.camera.updateMatrixWorld();
       shadows?.update();
-      ctx.scene.updateMatrixWorld();
+      // Everything that shows or hides has done so by now: hidden objects get no matrices.
+      updateShownMatrices(ctx.scene);
       // Before the shadows, which are then drawn again without what is hidden. Frozen pictures draw only what they show.
       if (cold && ctx.params.t === null) sendAll();
       shadows?.render();
 
-      selectFaded(ctx.lights, ctx.camera.position, pool.length, candidates, selected);
+      selectFaded(ctx.lights, ctx.camera.position, pool.length, selected);
       pool.forEach((light, i) => {
         const e = selected[i]?.emitter;
         if (!e) return;

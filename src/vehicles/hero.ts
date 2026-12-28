@@ -116,7 +116,8 @@ export function createHero(ctx: GameContext): Hero {
         shadow.position.y = 0.012 - player.bob;
         shadow.rotation.set(-player.pitch, 0, player.roll);
       }
-      group.updateMatrixWorld();
+      // The car itself only: render does what hangs on it, once, before it is drawn.
+      group.updateWorldMatrix(false, false);
       uCarInverse.value.copy(group.matrixWorld).invert();
       cockpit.update(player, uCarInverse.value, s, seconds);
       uBrakeHeat.value = car.move(player, s, time);

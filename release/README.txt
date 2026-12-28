@@ -10,7 +10,12 @@ START
 
 YOU NEED
   Windows 10 or 11, a graphics card made for games, and a current Chrome or Edge as the default browser.
-  Nothing is installed, and no internet connection is needed. The game is visible to this computer only.
+  Nothing is installed, and playing alone needs no internet connection. The game is visible to this computer only.
+
+ONLINE RACES
+  These need the internet. The game connects to veloxrace.pages.dev, and only once you choose Create room or Join.
+  Others in the room see your name and car. A link you copy opens the game on the web, not this copy.
+  Both players need the same version: get a current copy if the game says the versions differ.
 
 UPDATE
   Close the game, unpack the new version anywhere, and start it. Your progress is kept.

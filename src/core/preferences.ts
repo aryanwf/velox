@@ -1,5 +1,6 @@
 import type { QualityName } from './config';
 import { MUSIC_CHOICES, type MusicChoice } from './music';
+import { cleanName } from './online';
 
 /** The player's choices, kept in this browser. Saves of races and cars belong to Gameplay and live elsewhere. */
 
@@ -108,6 +109,8 @@ export interface Preferences {
   hintSeen: boolean;
   /** So has the one for changing gear by hand. */
   gearHintSeen: boolean;
+  /** What others see in an online race. Empty until the player has been in one. */
+  name: string;
 }
 
 export function defaultPreferences(): Preferences {
@@ -139,6 +142,7 @@ export function defaultPreferences(): Preferences {
     pad: defaultPad(),
     hintSeen: false,
     gearHintSeen: false,
+    name: '',
   };
 }
 
@@ -160,6 +164,7 @@ export function parsePreferences(input: unknown): Preferences {
   out.quality = oneOf(raw['quality'], ['low', 'medium', 'high', 'ultra'], out.quality);
   // Saves from before it was noted: anything but the standard was picked by the player.
   out.qualityChosen = flag(raw['qualityChosen'], out.quality !== 'high');
+  out.name = cleanName(raw['name']);
   out.units = oneOf(raw['units'], ['kmh', 'mph'], out.units);
   out.reducedMotion = oneOf(raw['reducedMotion'], ['system', 'on', 'off'], out.reducedMotion);
   for (const key of ['cameraShake', 'fovEffect', 'motionBlur'] as const) out[key] = between(raw[key], 1, out[key]);

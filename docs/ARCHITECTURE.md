@@ -23,8 +23,8 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/vehicles/` | Vehicles | `createVehicles(ctx): VehiclesModule` |
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
 | `src/game/` | Gameplay | `createGame(ctx): GameModule` |
-| `src/ui/` | UI | `createUi(ctx, root, game.ui, vehicles, preferences): UiModule`: HUD, menus, garage, settings |
-| `src/net/` | Multiplayer | protocol, `Session`, `RoomLink`: the browser's side of a race room; imports `src/core/` only |
+| `src/ui/` | UI | `createUi(ctx, root, game.ui, vehicles, preferences, gpu, online): UiModule`: HUD, menus, garage, settings |
+| `src/net/` | Multiplayer | protocol, `Session`, `RoomLink`, `createOnline`: the browser's side of a race room; imports `src/core/` only |
 | `server/` | Multiplayer | `Room`: the race room itself, and the Cloudflare code that runs it; imports `src/core/` and `src/net/` |
 | `src/core/`, `src/main.ts`, `src/benchmark/`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
 
@@ -149,7 +149,8 @@ Shapes and pictures go to the graphics card when they are first drawn, and shade
 - **`userData.cold = true`** on an object leaves it and all that hangs on it out. That is how only the chosen map and cars take up graphics memory: the player's other cars, opponents that are not in the field and the garage are cold.
 - Whoever takes a cold object into use clears the flag and emits `scene:changed`. Dispose what goes cold.
 - Allocate render targets and use each pass material once in a `warm()` method, so that none waits for the first drive.
-- Check with `node scripts/gpu-count.mjs`: during a race it should count no new textures, buffers, targets or programs. `NSR_SOFTWARE=1` runs it without a graphics card.
+- The resolution may change in any frame, so **buffers keep the size of the full resolution** and a lower step draws into a part of them (`DrawnPart` in `src/render/drawnSize.ts`). `uResolution` is that part. A pass that reads such a buffer by a place in the picture goes through `inUse(uv)` from `drawnGlsl()`, or it reads what is left over from sharper frames; one that reads by pixel uses `texelFetch`. The road mirror alone has a buffer for every step, for its mipmaps. Graphics memory is not given back at a lower step.
+- Check with `node scripts/gpu-count.mjs`: during a race it should count no new textures, buffers, targets or programs, and with `node scripts/step-count.mjs` that changing the resolution creates none either. `NSR_SOFTWARE=1` runs it without a graphics card.
 
 ## Frame order
 
@@ -168,6 +169,8 @@ Render       render.render(frame)
 - Animate from `frame.time`. `frame.dt` is 0 when frozen and can be many seconds after `stepTo`, so do not integrate with it.
 - **Never use `Math.random()`, `Date` or `performance.now()`** for anything visible. Use `ctx.rng.fork('my-label', index)`: a fork does not depend on how often other code drew numbers.
 - `frame.time` keeps running while the game is paused, so rain goes on falling. `sim.time` stops.
+- **Hidden objects get no matrices.** Render works out those of what is shown, once, just before drawing (`render/shownMatrices.ts`). Set `visible` before `render.render`, and call `updateWorldMatrix(true, false)` before you read the matrix of an object that may be hidden.
+- **The instance data of traffic and opponents** is written through `vehicles/trackedAttribute.ts`, which sends only what changed. Where an update range covers only what changed, it has to keep older changes until they are sent: a mesh that is not drawn is not uploaded.
 
 ## Building the world
 
@@ -239,12 +242,12 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 
 ## Tyre tracks
 
-`uTyreTracks` remembers where every car's tyres went, over 20 m across and 128 m along the road. In a standard surface, `nsrTracks(vNsrStraight.xz)` returns the depth pressed into snow, the place across the tyre, rubber from sliding, and water pushed aside, each 0..1. What a tyre leaves depends on `track.surface().kind`. The city road already uses rubber and water. Do not draw tracks yourself.
+`uTyreTracks` remembers where every car's tyres went, over 20 m across and 128 m along the road. In a standard surface, `nsrTracks(vNsrStraight.xz)` returns the depth pressed into snow, the place across the tyre, rubber from sliding, and water pushed aside, each 0..1. What a tyre leaves depends on `track.surface().kind`. The city road already uses rubber and water. Do not draw tracks yourself. Only the rows of the picture that changed are sent to the graphics card, so code in `render/tyreTracks.ts` that writes a row has to mark it.
 
 ## Reflections and wetness
 
 - The mirror is a second render of the scene, seen from below the road, at `quality.reflectionScale` of the screen size. **Everything reflected is drawn twice.** Put small or low props on `DETAIL_NO_REFLECT`.
-- **It is one level plane.** On a road that leans, or lies above or below that plane, the image would show the wrong place, so the road shader fades it out: from a slope of 0.3 % on, gone at 1.5 %, and from 3 cm off the plane, gone at 12 cm. There, wet asphalt shows the highlights of the lights near it instead. A map without level wet ground should set `mirrorY` to null, which also saves the second render.
+- **It is one level plane.** On a road that leans, or lies above or below that plane, the image would show the wrong place, so the road shader fades it out: from a slope of 0.3 % on, gone at 1.5 %, and from 3 cm off the plane, gone at 12 cm. There, wet asphalt shows the highlights of the lights near it instead. A map without level wet ground should set `mirrorY` to null, which also saves the second render. A map that only sets it along the way also sets `mirrorAhead`, so that the mirrors are made while loading.
 - The mirror has no clipping plane: a reflected mesh that reaches below the plane can cover the reflection. Keep it above.
 - A mesh can say what the mirror and the street cube may draw instead of it: a simpler material, another geometry, or nothing (`userData.standIn`, `src/core/standIns.ts`). Only the option `simple` on trial uses this. `ctx.surfaces.plain` gives a surface with diffuse light only for it.
 - There is one puddle map (`ctx.wetness`), a 32 m tile. Shaders sample `uPuddleMap` at straight world `xz / 32`; the simulation calls `ctx.wetness.puddleAt(x, s)`. Both read the same data, so spray and grip match what is on screen.
@@ -305,7 +308,9 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 
 ## Multiplayer
 
-Private rooms for up to eight on the closed city circuits, without traffic or contact. Each browser simulates its own car; the room sets track, seed, grid, clock and start, checks the positions it is told, and decides the finish order. **The game does not use it yet, and the server is not deployed yet.**
+Private rooms for up to eight on the closed city circuits, without traffic or contact. Each browser simulates its own car; the room sets track, seed, grid, clock and start, checks the positions it is told, and decides the finish order. Nothing connects until a player creates or joins a room.
+
+**The menus** drive it through `Online` (`src/core/online.ts`), which `main.ts` gets from `src/net/online.ts`. In `src/ui/`, `roomState.ts` works out from `OnlineView` alone which screen is up and what it says, and `online.ts` is the screens. In a room the room decides the menu, so single player, the garage, photo and replay cannot be reached. The pause key opens a menu over the race without stopping anything; `UiActions.handsOff` then keeps keys and pad from the car. A link `?room=CODE` is taken out of the address by `boot.ts` (`src/core/invite.ts`) and fills in the join screen.
 
 - Plain TypeScript without DOM, three.js or host code. The room has no timers and no clock: every call gets `now`, so tests run whole races in simulated time (`tests/net/`).
 - Control messages are JSON, checked on both sides (`src/net/protocol.ts`). A car is 34 bytes, passed on with the sender's slot (`state.ts`). A change to either raises `PROTOCOL_VERSION` or `STATE_VERSION`.
@@ -329,14 +334,16 @@ Stored rows are limited per day, so the room changes its record and deadline onl
 - The website passes `/room/<code>` on to it (`pages/`, one Pages Function, bound in production only). `public/_routes.json` keeps every other path a static file, which costs nothing and works when the day's requests are used up.
 - It has its own dependencies and typecheck: after the game's `npm ci`, run `npm ci`, `npm run typecheck` and `npm run test:live` in `server/` (the last drives players against `wrangler dev` on this machine).
 
-**Whoever uses a `RoomLink`** (`src/net/link.ts`) creates or joins with it and uses its `session`, which is a new one after each return over a lost line; `problem` says why it is over (`UNREACHABLE` is the text for never having got in). The server's address is `ROOM_SERVER` in `socket.ts`; for development set `VITE_ROOM_SERVER=ws://127.0.0.1:8787/room/` and run `npm run dev` in `server/`.
+**Whoever uses a `RoomLink`** (`src/net/link.ts`) creates, joins or resumes with it and uses its `session`, which is a new one after each return over a lost line; `problem` says why it is over (`UNREACHABLE` is the text for never having got in). The server's address is `ROOM_SERVER` in `socket.ts`; for development set `VITE_ROOM_SERVER=ws://127.0.0.1:8787/room/` and run `npm run dev` in `server/`.
 
-**Whoever uses a `Session`** (as given by a `RoomLink`) calls `frame(own)` once per frame with `readCar()` of the player's car, and:
+**In the game.** `src/core/online.ts` is the whole contract: `OnlineGame` is what Gameplay does for a room (`game.online`), `Online` is what a menu drives. `createOnline` (`src/net/online.ts`) sits between them and `main.ts` connects the three. It opens nothing until `create` or `join` is called.
 
-- loads track, weather, time and the room's seed, puts the car on `track.gridSlot(session.me.grid)` and lets go when `startsIn` reaches 0;
-- allows no pause or rewind, and after a reload during a race puts the car at `session.you`, or the room takes it for a jump;
-- keeps calling `frame` on a timer while the page is hidden: a ready player who is silent for 45 s is set back to not ready;
-- draws `session.remote(slot, out)` as a rival without contact, and shows names as text only.
+- A room on another route, weather, time or seed has the page loaded anew; the code and resume token wait in `sessionStorage` (`nsr-room`). The room's seed makes the puddles, so grip is the same for all.
+- Everybody drives their model as sold, in their own paint. The run is a mode of its own (`game/modes/online.ts`): no pause, rewind or replay, and nothing of it reaches the career.
+- Other cars are rivals of kind `remote`: placed once per rendered frame for the frame's own time, so `FrameInfo.alpha` does not move them. They touch nothing, are see-through (`opacity`) while they overlap the player's car, and fade out once finished, gone or silent. Their models and paints are prepared in the lobby.
+- Over a lost line the car drives on and the room takes it back; only a page loaded anew puts it at `session.you`. A hidden page keeps the session going on a timer, and its car stands.
+- To try it on one machine: run `npm run dev` in `server/`, then the game with `VITE_ROOM_SERVER=ws://127.0.0.1:8787/room/`, and choose Online race in two windows. A development build also has `__game.online` for the console: `create(name, look('h7'), { track, laps, weather, time, max })`, `join(code, name, look('muscle'))`, `ready(true)`.
+- `node scripts/gpu-count.mjs --online ws://127.0.0.1:8787/room/ --players 8` counts what a race in a room allocates.
 
 ## Budgets
 

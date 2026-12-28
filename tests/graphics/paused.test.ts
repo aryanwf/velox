@@ -89,7 +89,8 @@ function recorded() {
   } as unknown as GameContext;
   const road = { uMirrorLevel: value(0), uReflectionDepth: value(null), uReflectionInverse: value(camera.matrixWorld.clone()) } as unknown as RoadUniforms;
   const pipeline = new Pipeline(renderer, ctx, road, new VehicleBoxes(), { draw: () => {} } as unknown as Particles, new StandIns(ctx.scene));
-  pipeline.resize(640, 360, 640, 360);
+  const size = { width: 640, height: 360 };
+  pipeline.resize(size, [size], 640, 360);
   return { pipeline, drawn, uTime };
 }
 
@@ -104,7 +105,7 @@ describe('a paused game', () => {
 
   it('leaves the tyre tracks on a wet road as they are', () => {
     const uTyreTracks = { value: null as { image: { data: Uint8Array } } | null };
-    const tracks = new TyreTracks({ uniforms: { uTyreTracks } } as unknown as GameContext, (_s, _x, out) => Object.assign(out, { snow: 0, water: 1, rubber: 0 }));
+    const tracks = new TyreTracks({ uniforms: { uTyreTracks } } as unknown as GameContext, (_s, _x, out) => Object.assign(out, { snow: 0, water: 1, rubber: 0 }), () => {});
     const car = createPlayerState() as PlayerState;
     car.wheels.forEach((wheel) => Object.assign(wheel, { load: 1 }));
     const update = (mode: string, s: number) => {
@@ -134,7 +135,7 @@ describe('a paused game', () => {
 
   it('leaves the tyre tracks of a stopped replay as they are', () => {
     const uTyreTracks = { value: null as { image: { data: Uint8Array } } | null };
-    const tracks = new TyreTracks({ uniforms: { uTyreTracks } } as unknown as GameContext, (_s, _x, out) => Object.assign(out, { snow: 0, water: 1, rubber: 0 }));
+    const tracks = new TyreTracks({ uniforms: { uTyreTracks } } as unknown as GameContext, (_s, _x, out) => Object.assign(out, { snow: 0, water: 1, rubber: 0 }), () => {});
     const { sim, replay } = replayed();
     const data = () => uTyreTracks.value!.image.data;
     const update = () => {

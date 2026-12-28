@@ -5,7 +5,7 @@ import { createAudio } from './audio';
 import { assistLevels } from './car/aids';
 import { NOSE, updateCamera } from './chaseCamera';
 import { FollowingRoom, tooLong } from './followRoom';
-import { Input } from './controls';
+import { Input, neutral } from './controls';
 import { createFinishLine } from './finishLine';
 import { LookAround } from './lookAround';
 import { createSession } from './session';
@@ -40,6 +40,7 @@ export function createGame(ctx: GameContext): GameModule {
 
   // Pausing and starting are up to the menus in src/ui/.
   const input = new Input(window, ctx.preferences);
+  const nobody = neutral();
   const looking = new LookAround(window);
   const following = new FollowingRoom();
   /** Where the car was in the last frame. */
@@ -72,11 +73,14 @@ export function createGame(ctx: GameContext): GameModule {
   return {
     sim,
     ui: session,
+    online: session.online,
     step(dt, still) {
+      // Online nothing holds the race, not even a look into the garage.
+      if (session.online.live) still = false;
       sim.assists = assistLevels(ctx.preferences.assists);
       if (!still && session.replaying(dt)) return input.read();
       if (!still && !scripted && session.rewinding(input.holds('rewind'))) return input.read();
-      sim.step(dt, input.controls, params.autodrive, still);
+      sim.step(dt, session.idle ? nobody : input.controls, params.autodrive, still);
       input.read();
       if (!still) session.step(dt);
     },
@@ -112,7 +116,7 @@ export function createGame(ctx: GameContext): GameModule {
         if (Math.abs(dynamics.s - followed) > 30) following.reset();
         followed = dynamics.s;
         const room = (turn: number, arm: number, height: number) => following.update(frame.dt, tooLong(ctx.track, dynamics, sim.obstacles, turn, arm, height));
-        updateCamera(ctx, frame, sim.camera, comfort(), { view, retreat, room, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
+        updateCamera(ctx, frame, sim.camera, comfort(), { view, retreat, room, model: session.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
       }
       placeFinish(session.finish);
       audio.update(frame);

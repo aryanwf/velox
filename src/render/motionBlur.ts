@@ -1,6 +1,7 @@
-import { HalfFloatType, Matrix4, NearestFilter, RGFormat, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, type WebGLRenderer } from 'three';
+import { HalfFloatType, Matrix4, NearestFilter, RGFormat, ShaderMaterial, Vector3, WebGLRenderTarget, type WebGLRenderer } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { pictureStands, type FrameInfo, type GameContext } from '../core/types';
+import { drawnGlsl, DrawnPart, type Size } from './drawnSize';
 import { FULLSCREEN_VERTEX } from './postShaders';
 import { ROAD_GLSL } from './surfaces';
 import { MAX_VEHICLES, sideways, type VehicleBoxes } from './vehicleBoxes';
@@ -21,6 +22,7 @@ uniform vec2 uSize;
 uniform float uBend;
 uniform float uBendZ;
 uniform float uWetness;
+${drawnGlsl()}
 ${ROAD_GLSL}
 uniform int uCount;
 uniform vec4 uPlace[${MAX_VEHICLES}];
@@ -32,9 +34,9 @@ uniform vec4 uWheels[${MAX_VEHICLES}];
 void main() {
   // The nearest of the neighbours owns the pixel, so that antialiased edges move with the object in front.
   vec2 px = 1.0 / uSize;
-  float depth = texture2D(tDepth, vUv).r;
-  depth = min(depth, min(texture2D(tDepth, vUv + vec2(px.x, px.y)).r, texture2D(tDepth, vUv + vec2(-px.x, px.y)).r));
-  depth = min(depth, min(texture2D(tDepth, vUv + vec2(px.x, -px.y)).r, texture2D(tDepth, vUv - px).r));
+  float depth = texture2D(tDepth, inUse(vUv)).r;
+  depth = min(depth, min(texture2D(tDepth, inUse(vUv + vec2(px.x, px.y))).r, texture2D(tDepth, inUse(vUv + vec2(-px.x, px.y))).r));
+  depth = min(depth, min(texture2D(tDepth, inUse(vUv + vec2(px.x, -px.y))).r, texture2D(tDepth, inUse(vUv - px)).r));
   vec4 world = uUvToWorld * vec4(vUv, depth, 1.0);
   vec3 p = world.xyz / world.w;
   // What is drawn turns with the road under the player, so earlier on everything was turned the other way.
@@ -81,10 +83,10 @@ uniform sampler2D tVelocity;
 uniform vec2 uSize;
 uniform float uTime;
 uniform float uPass;
-
+${drawnGlsl()}
 void main() {
-  vec2 v = texture2D(tVelocity, vUv).xy;
-  vec3 centre = texture2D(tColor, vUv).rgb;
+  vec2 v = texture2D(tVelocity, inUse(vUv)).xy;
+  vec3 centre = texture2D(tColor, inUse(vUv)).rgb;
   float size = length(v);
   if (size < 0.75) {
     gl_FragColor = vec4(centre, 1.0);
@@ -108,10 +110,10 @@ void main() {
     vec2 uv = vUv + v * t / uSize;
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) continue;
     // Only what moves far enough to reach this pixel may smear over it. The hero stands still, so it never does.
-    float reach = length(texture2D(tVelocity, uv).xy) * 0.5 - abs(t) * (uPass > 0.5 ? 0.0 : size);
+    float reach = length(texture2D(tVelocity, inUse(uv)).xy) * 0.5 - abs(t) * (uPass > 0.5 ? 0.0 : size);
     float w = clamp(reach * 0.5 + 1.0, 0.0, 1.0);
     // Holding back single hot pixels avoids dotted trails.
-    vec3 c = texture2D(tColor, uv).rgb;
+    vec3 c = texture2D(tColor, inUse(uv)).rgb;
     w /= 1.0 + 0.04 * max(c.r, max(c.g, c.b));
     sum += c * w;
     total += w;
@@ -138,7 +140,7 @@ export class MotionBlur {
     minFilter: NearestFilter,
     magFilter: NearestFilter,
   });
-  private readonly size = new Vector2();
+  private readonly part = new DrawnPart();
   private readonly quad = new FullScreenQuad();
   private readonly velocityMaterial: ShaderMaterial;
   private readonly gatherMaterial: ShaderMaterial;
@@ -161,7 +163,9 @@ export class MotionBlur {
         uWorldToUv: { value: new Matrix4() },
         uTravel: { value: new Vector3() },
         uShutter: { value: 0 },
-        uSize: { value: this.size },
+        uSize: { value: this.part.size },
+        uShare: this.part.share,
+        uLast: this.part.last,
         uBend,
         uBendZ,
         uWetness,
@@ -180,16 +184,23 @@ export class MotionBlur {
       defines: { TAPS: taps },
       depthTest: false,
       depthWrite: false,
-      uniforms: { tColor: { value: null }, tVelocity: { value: this.velocity.texture }, uSize: { value: this.size }, uTime: { value: 0 }, uPass: { value: 0 } },
+      uniforms: {
+        tColor: { value: null },
+        tVelocity: { value: this.velocity.texture },
+        uSize: { value: this.part.size },
+        uShare: this.part.share,
+        uLast: this.part.last,
+        uTime: { value: 0 },
+        uPass: { value: 0 },
+      },
     });
     this.boxes = boxes;
   }
 
   private readonly boxes: VehicleBoxes;
 
-  setSize(width: number, height: number): void {
-    this.size.set(width, height);
-    this.velocity.setSize(width, height);
+  setSize(drawn: Size, full: Size): void {
+    this.part.set(drawn, full, this.velocity);
   }
 
   /** Blurs `color` in place, with `spare` as working memory. */

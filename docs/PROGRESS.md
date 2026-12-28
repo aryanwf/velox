@@ -2,6 +2,20 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Changing the resolution no longer rebuilds the picture buffers
+
+28 December 2026, 13:36
+
+With "Adjust resolution" on, the game keeps its picture buffers at full size and draws into a part of them when it lowers the resolution, so nothing new is made on the graphics card while you drive. That should take away the stutter at each change, but it has not been measured on a graphics card. The price: a lowered resolution no longer frees any graphics memory.
+
+## Online races with friends
+
+28 December 2026, 11:50
+
+![The lobby of an online race: the room code large in green with a Copy link button, two players with their cars and colours, one of them ready, the race that is set, and the buttons Ready, Change the race and Leave the room](images/progress/online-menu.webp)
+
+The title screen has Online race. One player creates a room and sends the link or the six-character code, the other opens it, both press Ready, and they race; afterwards Race again takes everybody back to the lobby. Up to eight can join. Cars are as sold, in a colour of your choice, there is no contact between them, and nothing is paid into the career. Escape or Start opens a small menu while the race goes on. It was tried on the build machine, with a copy of the race server running there and simulated second players, not yet between two homes; the picture was taken there, without a graphics card.
+
 ## Small faults fixed
 
 28 December 2026, 05:23
@@ -17,6 +31,12 @@ The hypercar's driver now sees the mirror on their side and the one inside, and 
 ![Black screen headed No GPU found, with the name of what the browser draws with, three steps to turn on graphics acceleration, and the buttons Continue anyway and Check again](images/progress/no-gpu-screen.webp)
 
 A browser that draws without a graphics chip now says so before anything is downloaded, with the steps to fix it. Continue anyway starts the game at the lowest quality for that visit, without changing your saved settings; built-in graphics still only get the small note on the title screen. The picture was taken on the server, which has no graphics card.
+
+## Less work for every frame
+
+28 December 2026, 00:36
+
+The game now sends the graphics card only the tyre tracks and car data that changed, and no longer works out what is hidden; the picture is the same, and the gain in speed has not been measured on a real graphics card.
 
 ## Five music tracks that follow the drive
 

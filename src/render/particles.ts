@@ -51,9 +51,9 @@ export class Particles {
 const SOFTNESS = /* glsl */ `
 uniform sampler2D tSceneDepth;
 uniform vec2 uNearFar;
-uniform vec2 uResolution;
 float softness(float metres) {
-  float d = texture2D(tSceneDepth, gl_FragCoord.xy / uResolution).r;
+  // By pixel, not by share of the picture: the depth buffer may be larger than what is drawn.
+  float d = texelFetch(tSceneDepth, ivec2(gl_FragCoord.xy), 0).r;
   vec2 z = uNearFar.x * uNearFar.y / (uNearFar.y - vec2(d, gl_FragCoord.z) * (uNearFar.y - uNearFar.x));
   return clamp((z.x - z.y) / metres, 0.0, 1.0);
 }
