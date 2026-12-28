@@ -16,6 +16,8 @@ const UNAIDED: AssistLevels = { ...DEFAULT_ASSISTS, stability: false, steering: 
 /** Slipstream: how far behind another car it reaches, and the share of air drag it takes away at the bumper. */
 const TOW_REACH = 45;
 const TOW_SHARE = 0.4;
+/** Share of the daze that a soft car's driver is spared after a hit from another car. */
+const STUN_SPARED = 0.5;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -139,7 +141,8 @@ export class Racer {
     if ((controls.recover || lost) && this.recoverTimer === 0) this.recover();
 
     this.stunned = Math.max(0, this.stunned - dt);
-    if (this.stunned > 0) car.step(dt, DAZED, UNAIDED, road);
+    // Dazed by another car, a soft car keeps its aids: hands off the wheel, they straighten it.
+    if (this.stunned > 0) car.step(dt, DAZED, car.settling > 0 ? assists : UNAIDED, road);
     else car.step(dt, controls, assists, road);
     const { speed, vx } = car;
     const hit = hitBarriers(car, road.barrier ? (s, side) => road.barrier!(s, side) : undefined);
@@ -152,7 +155,8 @@ export class Racer {
     if (hit.impact < 3.5) return false;
     p.damage = Math.min(1, p.damage + (shock / 34) ** 1.5);
     if (p.hits) bruise(p.hits, this.car, hit, (shock / 17) ** 1.2);
-    if (shock > 8) this.stunned = Math.max(this.stunned, clamp(shock * 0.05, 0, 1.4));
+    const spared = this.car.settling > 0 ? STUN_SPARED * this.car.soft : 0;
+    if (shock > 8) this.stunned = Math.max(this.stunned, clamp(shock * 0.05, 0, 1.4) * (1 - spared));
     if (p.damageFlash >= 0.4) return false;
     p.damageFlash = clamp(0.4 + shock / 14, 0, 1);
     return true;

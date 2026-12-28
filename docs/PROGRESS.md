@@ -2,6 +2,12 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Easier to recover after hitting another car
+
+29 December 2026, 01:30
+
+Clipping another car no longer throws yours round as far. Catching a car or lorry with a corner of the nose at 200 km/h used to spin you right round; now the car swerves and is usually straight again within one or two seconds. Your driving aids also stay on through the daze after a hard hit, and the daze is half as long. A crash still costs most of the speed it did, a lorry standing in your lane still stops you, and opponents are hit no harder than before. With the steering set to simulation you get half of the help. One side effect: police in a pursuit find it a little harder to bring you to a stop. Walls are unchanged: hitting one at only 20° from 120 km/h or faster still spins you right round. No picture: the change is in how the car handles.
+
 ## The wet city is no longer slippery
 
 29 December 2026, 01:12
