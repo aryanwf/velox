@@ -11,24 +11,34 @@ import type { RoadUniforms } from '../../src/render/surfaces';
 import { VehicleBoxes } from '../../src/render/vehicleBoxes';
 
 const SCREEN = { width: 1920, height: 1080 };
-const steps = (canvas = SCREEN, scale75 = false) => RESOLUTION_STEPS.map((step) => drawnSize(canvas, 'high', scale75, step));
+const steps = (canvas = SCREEN, capped = false) => RESOLUTION_STEPS.map((step) => drawnSize(canvas, 'high', capped, step));
 
 describe('the size that the scene is drawn at', () => {
-  it('follows the preset, the governor and the trial', () => {
+  it('follows the preset, the governor and the cap', () => {
     expect(drawnSize(SCREEN, 'high', false, 1)).toEqual(SCREEN);
     expect(drawnSize(SCREEN, 'high', false, 0.56)).toEqual({ width: 1075, height: 605 });
     expect(drawnSize(SCREEN, 'low', false, 1)).toEqual({ width: 1344, height: 756 });
     // A small canvas has pixels to spare, up to the preset's own scale.
     expect(drawnSize({ width: 960, height: 540 }, 'ultra', false, 1)).toEqual({ width: 1152, height: 648 });
-    // The trial and the governor do not stack.
+    // The cap is a limit, not a factor, and a step is a share of it.
     expect(drawnSize(SCREEN, 'high', true, 1)).toEqual({ width: 1440, height: 810 });
-    expect(drawnSize(SCREEN, 'high', true, 0.87)).toEqual({ width: 1440, height: 810 });
-    expect(drawnSize(SCREEN, 'high', true, 0.65)).toEqual({ width: 1248, height: 702 });
+    expect(drawnSize(SCREEN, 'medium', true, 1)).toEqual({ width: 1440, height: 810 });
+    expect(drawnSize(SCREEN, 'low', true, 1)).toEqual({ width: 1344, height: 756 });
+    expect(drawnSize(SCREEN, 'high', true, 0.87)).toEqual({ width: 1253, height: 705 });
+  });
+
+  it('never goes below half of the canvas per side', () => {
+    const widths = (quality: 'high' | 'medium' | 'low', capped: boolean) => RESOLUTION_STEPS.map((step) => Math.round((drawnSize(SCREEN, quality, capped, step).width / SCREEN.width) * 100));
+    expect(widths('high', false)).toEqual([100, 87, 75, 65, 56]);
+    expect(widths('high', true)).toEqual([75, 65, 56, 50, 50]);
+    expect(widths('medium', false)).toEqual([85, 74, 64, 55, 50]);
+    expect(widths('low', false)).toEqual([70, 61, 53, 50, 50]);
+    expect(widths('low', true)).toEqual(widths('low', false));
   });
 
   it('is never larger at a lower step than at full', () => {
-    for (const scale75 of [false, true]) {
-      const [full, ...lower] = steps({ width: 1367, height: 769 }, scale75);
+    for (const capped of [false, true]) {
+      const [full, ...lower] = steps({ width: 1367, height: 769 }, capped);
       for (const { width, height } of lower) {
         expect(width).toBeLessThanOrEqual(full!.width);
         expect(height).toBeLessThanOrEqual(full!.height);
@@ -38,7 +48,7 @@ describe('the size that the scene is drawn at', () => {
 
   it('has one mirror for steps that give the same one', () => {
     const mirrors = distinctSizes(steps(SCREEN, true).map((size) => scaledSize(size, 0.5)));
-    expect(mirrors).toEqual([{ width: 720, height: 405 }, { width: 624, height: 351 }, { width: 538, height: 303 }]);
+    expect(mirrors).toEqual([{ width: 720, height: 405 }, { width: 627, height: 353 }, { width: 540, height: 304 }, { width: 480, height: 270 }]);
     expect(scaledSize({ width: 1, height: 1 }, 0.25)).toEqual({ width: 1, height: 1 });
   });
 });
@@ -98,9 +108,9 @@ function pipelineFor() {
   } as unknown as GameContext;
   const road = { uReflectionDepth: value(null) } as unknown as RoadUniforms;
   const pipeline = new Pipeline(renderer, ctx, road, new VehicleBoxes(), {} as Particles, new StandIns(ctx.scene));
-  const resize = (step: number, scale75 = false) => {
-    const all = steps(SCREEN, scale75);
-    pipeline.resize(all[RESOLUTION_STEPS.indexOf(step as 1)]!, all, SCREEN.width, SCREEN.height);
+  const resize = (step: number, capped = false) => {
+    const all = steps(SCREEN, capped);
+    pipeline.resize(all[RESOLUTION_STEPS.indexOf(step as 1)]!, all, SCREEN.width, SCREEN.height, capped || step < 1);
   };
   return { pipeline, resize };
 }
@@ -121,14 +131,30 @@ describe('a step of the resolution', () => {
     expect(targetsOf(pipeline)).toHaveLength(targets.length);
   });
 
-  it('allocates at the capped size under the trial scale75', () => {
+  it('sharpens only an enlarged picture that is capped or lowered, and needs no other buffer for it', () => {
+    const { pipeline, resize } = pipelineFor();
+    resize(1);
+    expect(pipeline.sharpened).toBe(false);
+    const targets = targetsOf(pipeline).length;
+    resize(0.87);
+    expect(pipeline.sharpened).toBe(true);
+    expect(targetsOf(pipeline)).toHaveLength(targets);
+    resize(1, true);
+    expect(pipeline.sharpened).toBe(true);
+    // A small canvas may be drawn larger than it is: nothing to enlarge.
+    const small = { width: 640, height: 360 };
+    pipeline.resize(small, [small], 640, 360, true);
+    expect(pipeline.sharpened).toBe(false);
+  });
+
+  it('allocates at the capped size', () => {
     const { pipeline, resize } = pipelineFor();
     resize(1, true);
     const scene = targetsOf(pipeline).find((target) => target.samples === 4)!;
     expect([scene.width, scene.height]).toEqual([1440, 810]);
     resize(0.56, true);
     expect([scene.width, scene.height]).toEqual([1440, 810]);
-    expect(scene.viewport.toArray()).toEqual([0, 0, 1075, 605]);
+    expect(scene.viewport.toArray()).toEqual([0, 0, 960, 540]);
     resize(1);
     expect([scene.width, scene.height]).toEqual([1920, 1080]);
   });

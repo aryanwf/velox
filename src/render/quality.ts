@@ -20,5 +20,10 @@ export const FULL_PIXELS: Readonly<Record<QualityName, number>> = { low: 1920 * 
 /** Frames per face of the street cube around the player. */
 export const PROBE_EVERY: Readonly<Record<QualityName, number>> = { low: 3, medium: 2, high: 1, ultra: 1 };
 
-/** With the trial `scale75`, the most of the preset's resolution that the scene is drawn at, per side. */
-export const TRIAL_SCALE = 0.75;
+/**
+ * The most that the scene is drawn at, per side, on a weaker computer on Automatic and with the trial `scale75`. It is a
+ * limit on the preset's scale, not a factor of it.
+ */
+export const SHARP_SCALE = 0.75;
+/** The automatic resolution never draws less than this share of the canvas per side. */
+export const LEAST_SCALE = 0.5;

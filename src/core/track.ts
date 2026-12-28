@@ -377,8 +377,15 @@ export class Track {
   stored(index: number, out: TrackPoint): TrackPoint {
     const n = this.points.length - 1;
     if (this.closed) {
-      Object.assign(out, this.points[mod(index, n)]);
-      out.heading += Math.floor(index / n) * this.turn;
+      // Field by field: Object.assign would make a new number for each, thousands of times a frame.
+      const point = this.points[mod(index, n)]!;
+      out.x = point.x;
+      out.z = point.z;
+      out.heading = point.heading + Math.floor(index / n) * this.turn;
+      out.curvature = point.curvature;
+      out.height = point.height;
+      out.grade = point.grade;
+      out.bank = point.bank;
       return out;
     }
     const end = this.points[Math.min(n, Math.max(0, index))]!;
@@ -455,6 +462,15 @@ export class Track {
     if (side < 0) return left - innerShoulder;
     const i = Math.round(this.wrap(s) / TRACK_STEP);
     return left + this.open[Math.min(this.open.length - 1, Math.max(0, i))]! * laneWidth + shoulderWidth;
+  }
+
+  /** Offset of the solid line at the edge of the marked lanes, on the right also while a lane opens or closes. */
+  line(s: number, side: -1 | 1): number {
+    if (!this.plan) return this.edge(s, side);
+    const { lanes, laneWidth } = this.plan;
+    const left = (-lanes / 2) * laneWidth;
+    if (side < 0) return left;
+    return left + this.open[Math.min(this.open.length - 1, Math.max(0, Math.round(this.wrap(s) / TRACK_STEP)))]! * laneWidth;
   }
 
   /** Centres of the lanes that are open here, left to right. */

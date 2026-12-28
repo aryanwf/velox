@@ -1,3 +1,4 @@
+import { besideMedian } from '../../core/motorway';
 import type { PlayerState, WheelState } from '../../core/types';
 import type { Body } from '../contact';
 import type { Controls } from '../controls';
@@ -5,7 +6,8 @@ import { TUNING } from '../tuning';
 import { Aids, type AssistLevels } from './aids';
 import { Drivetrain, type Wheels } from './drivetrain';
 import { H7 } from './cars';
-import { mixGround, type CompoundId, type Patch } from './ground';
+import { mixGround, onGrit, type CompoundId, type Patch } from './ground';
+import { SETTLE_TIME, settledTurn } from './settle';
 import type { CarSpec } from './spec';
 import { Tyre, WORKING_HEAT } from './tyre';
 
@@ -17,6 +19,24 @@ export const FEWER_SUBSTEPS = 2;
 const REVERSE_LIMIT = 14;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * Working space for one step, so that the hundreds of steps of every second leave nothing behind. All cars share it,
+ * as they step one after another and nothing in it is needed afterwards. Per wheel: its place ahead of and beside the
+ * middle, the height of the ground there, and how far its spring was pressed in before; per axle: the load at rest.
+ */
+const AHEAD = new Float64Array(4);
+const ASIDE = new Float64Array(4);
+const HEIGHTS = new Float64Array(4);
+const BEFORE = new Float64Array(4);
+const REST = new Float64Array(2);
+
+/** Of the ground under the four wheels. */
+const mean = (grounds: readonly Readonly<Record<'friction' | 'peak' | 'shape', number>>[], key: 'friction' | 'peak' | 'shape') =>
+  (grounds[0]![key] + grounds[1]![key] + grounds[2]![key] + grounds[3]![key]) / 4;
+
+/** Torque that a driven wheel can put down beside what its tyre needs for the corner. */
+const hold = (tyre: Tyre, radius: number) => Math.sqrt(Math.max(0, tyre.limit ** 2 - tyre.right ** 2)) * radius;
 
 /**
  * What the car needs to know about the ground, in road coordinates: `s` along the road and `x` across, + right.
@@ -35,6 +55,8 @@ export interface Surface {
   dip?(s: number): number;
   /** Where the barrier stands on one side: -1 left, 1 right. */
   barrier?(s: number, side: -1 | 1): number;
+  /** 0..1, how far a car of this half width stands in loose grit. */
+  loose?(x: number, s: number, halfWidth: number): number;
 }
 
 /** A car on four wheels. Forces come only from the tyres, the air and gravity. */
@@ -48,12 +70,18 @@ export class Car implements Body {
   lateral = 0;
   /** Share of the air drag that is left in someone's slipstream. */
   airShare = 1;
+  /** See Body. Only the player's car is soft. */
+  soft = 0;
+  /** Seconds left of finding its feet after a hit from another car. */
+  settling = 0;
   readonly drivetrain: Drivetrain;
   readonly aids = new Aids();
   substeps = SUBSTEPS;
   readonly tyres: readonly Tyre[] = [new Tyre(), new Tyre(), new Tyre(), new Tyre()];
   compound: CompoundId = 'street';
-  private readonly grounds = [0, 1, 2, 3].map(() => ({ friction: 1, peak: 1, shape: 1.42, drag: 0 }));
+  /** Driven against the player: see mixGround. */
+  rival = false;
+  private readonly grounds = [0, 1, 2, 3].map(() => ({ friction: 1, peak: 1, shape: 1.42, drag: 0, water: false }));
   private readonly patch: Patch = { kind: 'asphalt', other: 'asphalt', share: 0 };
   /** Turning speed of each wheel, rad/s. */
   readonly omega: Wheels = [0, 0, 0, 0];
@@ -112,7 +140,7 @@ export class Car implements Body {
   }
 
   reset(): void {
-    this.forward = this.right = this.vx = this.yawRate = this.accel = this.lateral = this.heaveRate = this.rollRate = this.pitchRate = 0;
+    this.forward = this.right = this.vx = this.yawRate = this.accel = this.lateral = this.heaveRate = this.rollRate = this.pitchRate = this.settling = 0;
     const p = this.state;
     this.omega.forEach((_, i) => (this.omega[i] = p.speed / this.spec.radius[i < 2 ? 0 : 1]));
     this.squeeze.fill(0);
@@ -128,15 +156,19 @@ export class Car implements Body {
     const { spec, tyres, drivetrain } = this;
     const push = drivetrain.torque(drivetrain.rpm) * Math.abs(drivetrain.ratio);
     if (push <= 0) return 1;
-    const hold = (i: number) => Math.sqrt(Math.max(0, tyres[i]!.limit ** 2 - tyres[i]!.right ** 2)) * spec.radius[i < 2 ? 0 : 1];
-    const front = spec.drive.front > 0 ? (hold(0) + hold(1)) / spec.drive.front : Infinity;
-    const rear = spec.drive.front < 1 ? (hold(2) + hold(3)) / (1 - spec.drive.front) : Infinity;
+    const [frontRadius, rearRadius] = spec.radius;
+    const front = spec.drive.front > 0 ? (hold(tyres[0]!, frontRadius) + hold(tyres[1]!, frontRadius)) / spec.drive.front : Infinity;
+    const rear = spec.drive.front < 1 ? (hold(tyres[2]!, rearRadius) + hold(tyres[3]!, rearRadius)) / (1 - spec.drive.front) : Infinity;
     return Math.min(front, rear) / push;
   }
 
   knock(forward: number, right: number): void {
     this.pitchRate = clamp(this.pitchRate + (forward * 0.1) / this.spec.pitchInertia, -1.5, 1.5);
     this.rollRate = clamp(this.rollRate - (right * 0.12) / this.spec.rollInertia, -2, 2);
+  }
+
+  jarred(): void {
+    if (this.soft > 0) this.settling = SETTLE_TIME;
   }
 
   step(dt: number, input: Controls, assists: AssistLevels, ground: Surface): void {
@@ -148,14 +180,17 @@ export class Car implements Body {
     let u = p.speed * cos0 - this.vx * sin0;
     let w = p.speed * sin0 + this.vx * cos0;
 
-    const places = [[toFront, -track[0]], [toFront, track[0]], [-toRear, -track[1]], [-toRear, track[1]]] as const;
     const { grounds, patch } = this;
-    const heights = places.map(([f, r], i) => {
-      const height = ground.under(p.x + r * cos0 - f * sin0, p.s + r * sin0 + f * cos0, Math.abs(u), patch);
-      mixGround(patch, this.compound, grounds[i]!);
-      return height;
-    });
-    const mean = (key: 'friction' | 'peak' | 'shape') => (grounds[0]![key] + grounds[1]![key] + grounds[2]![key] + grounds[3]![key]) / 4;
+    for (let i = 0; i < 4; i++) {
+      const f = i < 2 ? toFront : -toRear;
+      const r = i % 2 === 0 ? -track[i < 2 ? 0 : 1] : track[i < 2 ? 0 : 1];
+      AHEAD[i] = f;
+      ASIDE[i] = r;
+      HEIGHTS[i] = ground.under(p.x + r * cos0 - f * sin0, p.s + r * sin0 + f * cos0, Math.abs(u), patch);
+      mixGround(patch, this.compound, grounds[i]!, this.rival);
+      grounds[i]!.water = patch.kind === 'wetAsphalt' || patch.kind === 'puddle';
+    }
+    const power = onGrit(grounds, ground.loose?.(p.x, p.s, spec.halfWidth) ?? 0, u, besideMedian(p.x));
     const slope = ground.slope?.(p.s) ?? 0;
     const bank = ground.bank?.(p.s, p.x) ?? 0;
     // Over a crest the road falls away under the car; in a dip it presses.
@@ -164,8 +199,8 @@ export class Car implements Body {
     const pullRight = G * (bank * cos0 - slope * sin0);
 
     const order = aids.drive(dt, input, assists, {
-      spec, u, w, yaw: p.yaw, yawRate: this.yawRate, across: this.vx, grip: mean('friction') * TUNING.grip * ((tyre.front + tyre.rear) / 2),
-      peak: mean('peak'), shape: mean('shape'), // Drivers look ahead: the wheels turn a moment before the bend.
+      spec, u, w, yaw: p.yaw, yawRate: this.yawRate, across: this.vx, grip: mean(grounds, 'friction') * TUNING.grip * ((tyre.front + tyre.rear) / 2),
+      peak: mean(grounds, 'peak'), shape: mean(grounds, 'shape'), // Drivers look ahead: the wheels turn a moment before the bend.
       bend: ground.curvature(p.s + Math.max(0, u) * 0.18) + (input.curve ?? 0),
       gear: drivetrain.gear, tyres: this.tyres, heat: p.wheels, launch: this.launch(),
     });
@@ -173,23 +208,29 @@ export class Car implements Body {
     else if (assists.automatic) drivetrain.automatic(dt, u, order.throttle, order.brake, this.tyres[2]!.rho > 2 || Math.abs(w) > 4);
 
     const share = spec.mass * G * 0.5;
-    const rest = [(share * toRear) / (toFront + toRear), (share * toFront) / (toFront + toRear)] as const;
+    REST[0] = (share * toRear) / (toFront + toRear);
+    REST[1] = (share * toFront) / (toFront + toRear);
     const h = dt / this.substeps;
     let sumForward = 0;
     let sumRight = 0;
     /** How far the car has turned within this step. */
     let turned = 0;
+    if (this.settling > 0) {
+      this.yawRate = settledTurn(this.yawRate, dt, this.settling, this.soft, p.yaw, u, w, ground.curvature(p.s), this.grounds[0]!.friction);
+      this.settling = Math.max(0, this.settling - dt);
+    }
     const steerSin = Math.sin(order.angle);
     const steerCos = Math.cos(order.angle);
 
     for (let n = 0; n < this.substeps; n++) {
-      this.suspend(h, heights, rest, u, gravity);
+      this.suspend(h, u, gravity);
       let forward = 0;
       let right = 0;
       let turn = 0;
       for (let i = 0; i < 4; i++) {
         const front = i < 2;
-        const [f, r] = places[i]!;
+        const f = AHEAD[i]!;
+        const r = ASIDE[i]!;
         const vf = u + this.yawRate * r;
         const vr = w - this.yawRate * f;
         const sd = front ? steerSin : 0;
@@ -198,7 +239,7 @@ export class Car implements Body {
         const across = vr * cd - vf * sd;
         const t = this.tyres[i]!;
         const friction = grounds[i]!.friction * t.condition(WORKING_HEAT[this.compound]) * TUNING.grip * (front ? tyre.front : tyre.rear * TUNING.rearGrip);
-        t.update(h, tyre, along, across, omega[i]! * radius[front ? 0 : 1], this.load[i]!, rest[front ? 0 : 1], friction, grounds[i]!);
+        t.update(h, tyre, along, across, omega[i]! * radius[front ? 0 : 1], this.load[i]!, REST[front ? 0 : 1]!, friction, grounds[i]!);
         const rolling = (tyre.rolling + grounds[i]!.drag) * this.load[i]! * clamp(along, -1, 1);
         const tf = t.forward - rolling;
         const bodyForward = tf * cd - t.right * sd;
@@ -208,7 +249,7 @@ export class Car implements Body {
         turn += r * bodyForward - f * bodyRight;
         omega[i]! -= (h * t.forward * radius[front ? 0 : 1]) / spec.wheelInertia;
       }
-      drivetrain.step(h, omega, order.throttle);
+      drivetrain.step(h, omega, order.throttle * power);
       for (let i = 0; i < 4; i++) {
         const most = (h * order.brakes[i]!) / spec.wheelInertia;
         omega[i] = Math.abs(omega[i]!) <= most ? 0 : omega[i]! - Math.sign(omega[i]!) * most;
@@ -259,17 +300,20 @@ export class Car implements Body {
       wheel.spin += omega[i]! * dt;
       wheel.steer = i < 2 ? order.angle : 0;
       wheel.travel = this.squeeze[i]!;
-      wheel.load = this.load[i]! / rest[i < 2 ? 0 : 1];
+      wheel.load = this.load[i]! / REST[i < 2 ? 0 : 1]!;
       const tread = Math.abs(omega[i]!) * radius[i < 2 ? 0 : 1];
       wheel.slip = wheel.load <= 0 || Math.abs(u) + tread < 1.5 ? 0 : clamp((this.tyres[i]!.rho - 0.9) / 2.2, 0, 1);
       const t = this.tyres[i]!;
-      const across = w - this.yawRate * places[i]![0];
-      t.age(dt, Math.hypot(tread - Math.abs(u), across - Math.tan(wheel.steer) * u), Math.abs(u), this.load[i]!, grounds[i]!.friction < 0.95);
+      const across = w - this.yawRate * AHEAD[i]!;
+      t.age(dt, Math.hypot(tread - Math.abs(u), across - Math.tan(wheel.steer) * u), Math.abs(u), this.load[i]!, grounds[i]!.water || grounds[i]!.friction < 0.95);
       // Discs glow after a hard stop from high speed and cool within seconds.
       const work = (order.brakes[i]! * Math.abs(omega[i]!)) / 260_000;
       wheel.brakeHeat = clamp(wheel.brakeHeat + (work - wheel.brakeHeat * 0.35) * dt, 0, 1);
       const pod = p.pods[i];
-      if (pod) Object.assign(pod, { compression: wheel.travel, load: wheel.load });
+      if (pod) {
+        pod.compression = wheel.travel;
+        pod.load = wheel.load;
+      }
     }
     p.reversing = drivetrain.gear < 0;
     const pops = drivetrain.shifting > 0 || (this.lastThrottle > 0.6 && p.throttle < 0.2 && p.rpm > p.redline * 0.55);
@@ -303,7 +347,7 @@ export class Car implements Body {
   }
 
   /** Springs, dampers, anti-roll bars and air press the wheels onto the road and move the body. */
-  private suspend(dt: number, heights: readonly number[], rest: readonly [number, number], u: number, gravity: number): void {
+  private suspend(dt: number, u: number, gravity: number): void {
     const { spec, state: p, load, squeeze, forward, right } = this;
     const { suspension: s, toFront, toRear, track, aero, massHeight } = spec;
     const stiff = TUNING.springs;
@@ -312,21 +356,21 @@ export class Car implements Body {
     let pitch = 0;
     const lean = Math.sin(p.roll);
     const nose = Math.sin(p.pitch);
-    const before = [...squeeze];
     for (let i = 0; i < 4; i++) {
+      BEFORE[i] = squeeze[i]!;
       const f = i < 2 ? toFront : -toRear;
       const r = (i % 2 === 0 ? -1 : 1) * track[i < 2 ? 0 : 1];
-      squeeze[i] = heights[i]! - (p.bob - r * lean + f * nose);
+      squeeze[i] = HEIGHTS[i]! - (p.bob - r * lean + f * nose);
     }
     for (let i = 0; i < 4; i++) {
       const front = i < 2;
-      const base = rest[front ? 0 : 1];
+      const base = REST[front ? 0 : 1]!;
       const rate = 2 * Math.PI * (front ? s.frontHz : s.rearHz) * Math.sqrt(stiff);
       const spring = (base / G) * rate * rate;
       const damper = 2 * s.damping * TUNING.damping * (base / G) * rate;
       const bar = (front ? s.frontBar * TUNING.frontBar : s.rearBar * TUNING.rearBar) * stiff;
       const c = squeeze[i]!;
-      const speed = clamp((c - before[i]!) / dt, -2.5, 2.5);
+      const speed = clamp((c - BEFORE[i]!) / dt, -2.5, 2.5);
       const stop = Math.max(0, c - s.travel) * spring * 7;
       load[i] = Math.max(0, base + spring * c + damper * speed + bar * (c - squeeze[i ^ 1]!) + stop);
       const extra = load[i]! - base;
@@ -335,9 +379,10 @@ export class Car implements Body {
       pitch += (front ? toFront : -toRear) * extra;
     }
     const air = u * u;
-    const down = [aero.frontLift * air, aero.rearLift * air] as const;
-    heave -= down[0] + down[1] + spec.mass * (gravity - G);
-    pitch -= down[0] * toFront - down[1] * toRear;
+    const frontDown = aero.frontLift * air;
+    const rearDown = aero.rearLift * air;
+    heave -= frontDown + rearDown + spec.mass * (gravity - G);
+    pitch -= frontDown * toFront - rearDown * toRear;
     // Tyre forces act at the ground, the mass sits above: it leans out of the turn and dives under braking.
     roll -= right * massHeight;
     pitch += forward * massHeight;

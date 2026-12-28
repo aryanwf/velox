@@ -22,6 +22,8 @@ export interface Weather {
   rain: number;
   /** 0..1 standing water under the car. */
   puddle: number;
+  /** 0..1 how far the car is in loose grit. */
+  grit: number;
 }
 
 interface PassingVoice {
@@ -180,9 +182,11 @@ export class Soundscape {
     const wet = clamp(weather.rain, 0, 1);
     to(slide.squeal.gain, on * skid * (0.3 - 0.22 * wet), 0.05);
     to(slide.squealBand.frequency, 760 + 260 * skid + 3 * speed);
-    to(slide.scrub.gain, on * skid * (0.1 + 0.2 * wet), 0.05);
+    // Loose stones: a rush of them against the underside, and the tyres drone.
+    const stones = weather.grit * clamp(speed / 30, 0, 1);
+    to(slide.scrub.gain, on * (skid * (0.1 + 0.2 * wet) + 0.22 * stones), 0.05);
     to(slide.scrubBand.frequency, 900 + 22 * speed);
-    to(slide.tread.gain, on * 0.16 * clamp(speed / 60, 0, 1.2));
+    to(slide.tread.gain, on * (0.16 * clamp(speed / 60, 0, 1.2) + 0.3 * stones));
 
     this.scraping *= Math.exp(-dt * 14);
     to(this.scrape.level.gain, on * clamp(this.scraping, 0, 1) * 0.5, 0.015);

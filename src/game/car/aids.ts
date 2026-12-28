@@ -136,11 +136,15 @@ export class Aids {
 
     const { tyres, u, w, yawRate, spec } = car;
     const front = spec.drive.front;
-    const driven = tyres.filter((_, i) => (i < 2 ? front > 0 : front < 1));
     let cut = 1;
     if (traction) {
       // Lets the tyres work a little past their peak, more of it at low speed for a lively launch.
-      const spinning = Math.max(...driven.map((t) => (t.ratio > 0 ? t.rho * Math.min(1, Math.abs(t.ratio) / (spec.tyres.peakRatio * car.peak) + 0.35) : 0)));
+      let spinning = -Infinity;
+      for (let i = 0; i < 4; i++) {
+        if (!(i < 2 ? front > 0 : front < 1)) continue;
+        const t = tyres[i]!;
+        spinning = Math.max(spinning, t.ratio > 0 ? t.rho * Math.min(1, Math.abs(t.ratio) / (spec.tyres.peakRatio * car.peak) + 0.35) : 0);
+      }
       cut = clamp(1 - (spinning - 1.05) * 0.9, 0.06, 1);
     }
     if (stability && this.slideTime === 0 && u > 8) {

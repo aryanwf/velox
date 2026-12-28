@@ -215,7 +215,8 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     placeMarkers();
     view.session = blank(next.modeId);
     const entrants = next.rules.entrants?.();
-    if (entrants && next.event) view.session.grid = { event: next.event, entrants };
+    const note = surface === '' && sim.dynamics.compound === 'slick' ? 'Semi-slicks grip less on a wet road.' : undefined;
+    if (entrants && next.event) view.session.grid = { event: next.event, entrants, note };
     view.results = null;
     show();
     ctx.bus.emit('game:started', {});
@@ -346,7 +347,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       // Asked in every frame, and the answer never changes within a recording.
       const key = Math.round(s);
       let answer = passed.get(key);
-      if (answer === undefined) passed.set(key, (answer = recording.passes(s, x, room, (a, b) => (track.closed ? a - b - Math.round((a - b) / track.length) * track.length : a - b))));
+      if (answer === undefined) passed.set(key, (answer = sim.standsAt(s, x) || recording.passes(s, x, room, (a, b) => (track.closed ? a - b - Math.round((a - b) / track.length) * track.length : a - b))));
       return answer;
     },
     replaying(dt) {

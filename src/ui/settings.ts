@@ -1,11 +1,13 @@
+import type { AutoQuality } from '../core/autoQuality';
 import { MUSIC_TRACKS } from '../core/music';
 import { CAMERA_VIEWS, KEY_ACTIONS, PAD_ACTIONS, defaultPreferences, isLightened, VOLUMES, type KeyAction, type PadAction } from '../core/preferences';
+import type { RenderModule } from '../core/types';
 import type { SHIPPED } from '../core/ui';
 import { assistControls } from './assists';
 import { bindButton, bindKey, clearSpareKey } from './bindings';
 import { choice, slider, Tabs, toggle, type Control } from './controls';
 import { h } from './dom';
-import { keyLabel, padLabel, VIEW_NAMES } from './labels';
+import { keyLabel, padLabel, QUALITY_NAMES, VIEW_NAMES } from './labels';
 import { savePage } from './saves';
 import { heading, item, type MenuHost, type Press, type Screen } from './screens';
 import { FRAME_RATE_CHANGED } from './frameRate';
@@ -18,7 +20,14 @@ const ACTION_NAMES: Readonly<Record<KeyAction, string>> = {
 };
 const VOLUME_NAMES = { master: 'Everything', engine: 'Engine', effects: 'Tyres and crashes', ambience: 'Rain and city', music: 'Music' } as const;
 
-export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: string): Screen {
+/** What is drawn now, in words. */
+export function resolutionText({ share, sharpened }: RenderModule['shown']): string {
+  const percent = `${Math.round(share * 100)} % per side`;
+  if (sharpened) return `${percent}, enlarged and sharpened`;
+  return share < 1 ? `${percent} at this quality` : 'Full';
+}
+
+export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: string, auto: AutoQuality, shown: RenderModule['shown']): Screen {
   const p = host.preferences;
   const controls: Control[] = [];
   const page = (...parts: (Control | HTMLElement | false)[]) => {
@@ -39,6 +48,22 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
   };
   const tabs = new Tabs();
 
+  const resolution = shipped.dynamicResolution && choice('Resolution', [['auto', 'Automatic'], ['full', 'Full']],
+    () => (p.dynamicResolution ? 'auto' : 'full'), save((v) => (p.dynamicResolution = v === 'auto')),
+    'Automatic lowers it while the game runs slowly and, with Quality on Automatic too, starts a weaker computer at 75 %. Full does neither.',
+    undefined, () => {
+      const now = resolutionText(shown);
+      // Under "Full" it would only say the same again.
+      return !p.dynamicResolution && now === 'Full' ? '' : now;
+    });
+  /** The picture follows a change at its next frame, and the automatic resolution by itself. */
+  let said = '';
+  const followResolution = () => {
+    const now = resolutionText(shown);
+    if (now === said || !resolution) return;
+    said = now;
+    resolution.refresh();
+  };
   const loadedQuality = p.quality;
   const lightNote = h('p', { class: 'note' }, 'Low for this visit only, as no GPU was found. What you had saved is unchanged.');
   lightNote.hidden = !isLightened(p);
@@ -48,12 +73,15 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
   tabs.add('Graphics', page(
     // At the top, where it is seen without scrolling: the player may be asked to read it out.
     h('p', { class: 'note' }, `Graphics chip: ${chip || 'the browser does not say'}`),
-    choice('Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], () => p.quality, save((v) => {
-      p.quality = v;
-      p.qualityChosen = true;
-      lightNote.hidden = true;
-      fitReload();
-    }), 'Resolution, reflections and shadows. Changes when the game reloads.'),
+    choice('Quality', [['auto', 'Automatic'], ...(['low', 'medium', 'high', 'ultra'] as const).map((level) => [level, QUALITY_NAMES[level]] as const)],
+      () => (p.qualityAuto ? 'auto' : p.quality), save((v) => {
+        p.qualityAuto = v === 'auto';
+        p.qualityChosen = v !== 'auto';
+        p.quality = v === 'auto' ? auto.level() : v;
+        lightNote.hidden = !isLightened(p);
+        fitReload();
+      }), 'Resolution, reflections and shadows. Changes when the game reloads.', undefined,
+      () => (p.qualityAuto ? QUALITY_NAMES[p.quality] : '')),
     lightNote,
     reload,
     benchmark,
@@ -62,8 +90,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
     }),
     shipped.motionBlur && slider('Motion blur', () => p.motionBlur, save((v) => (p.motionBlur = v))),
     shipped.lensDrops && toggle('Raindrops on the lens', () => p.lensDrops, save((v) => (p.lensDrops = v))),
-    shipped.dynamicResolution
-      && toggle('Adjust resolution', () => p.dynamicResolution, save((v) => (p.dynamicResolution = v)), 'Lowers it while the game runs slowly, and tries the full picture again later.'),
+    resolution,
     choice('Frame rate', [['off', 'Off'], ['short', 'Short'], ['long', 'Long']], () => p.frameRate, save((v) => (p.frameRate = v)), 'Long adds the resolution and the graphics chip.', undefined,
       () => (p.keys.frameRate[0] ? `${keyLabel(p.keys.frameRate[0])} changes it while playing` : 'Has no key yet: choose one under Controls')),
     host.has('chip') && item('How to fix slow graphics', () => host.show('chip')),
@@ -194,6 +221,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
       benchmark.hidden = host.view.session !== null || host.view.results !== null;
       writeBindings();
     },
+    update: followResolution,
     focus: () => tabs.focus(),
     close() {
       if (waiting) stopWaiting();

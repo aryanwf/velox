@@ -27,6 +27,10 @@ const MIX: Readonly<Record<string, Share>> = {
   coach: [0, 0, 0.6, 0.8],
   lorry: [0, 0, 1, 3.2],
   pickup: [0.5, 1.5, 2, 1.5],
+  taxi: [0.5, 0.5, 0.3, 0.2],
+  icecream: [0, 0, 0.05, 0.3],
+  towtruck: [0, 0, 0.2, 0.7],
+  rustbucket: [0, 0.2, 0.6, 1],
   // Never ordinary traffic.
   police: [0, 0, 0, 0],
 };
@@ -119,7 +123,12 @@ export class Oncoming {
       const z = toZ(s);
       const x = c.farInner - (car.lane + 0.5) * c.laneWidth + car.wander;
       if (ahead < BEHIND + MODELS && vehicles.length < MAX_MODELS) {
-        vehicles.push(Object.assign(spare[vehicles.length]!, { s, x, type: car.type, variant: car.variant }));
+        const model = spare[vehicles.length]!;
+        model.s = s;
+        model.x = x;
+        model.type = car.type;
+        model.variant = car.variant;
+        vehicles.push(model);
       } else {
         const mesh = spec.mass > HEAVY ? trucks : bodies;
         const i = mesh === trucks ? heavy : cars;

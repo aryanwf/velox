@@ -1,4 +1,5 @@
 import type { EventBus } from '../core/events';
+import { gritShare, overLine } from '../core/motorway';
 import { LAP_CAR, RACE_CLEARANCE, RacingLine } from '../core/racingLine';
 import { Rng } from '../core/rng';
 import type { Track } from '../core/track';
@@ -16,6 +17,7 @@ import { cornerSpeeds } from './cornerSpeeds';
 import { lanesOf, type Lanes } from './lanes';
 import { linesBeside, Pilot, type Route } from './pilot';
 import { createPlayerState, createRivalState, Racer, type RivalOptions } from './racer';
+import { Shoulder } from './shoulder';
 import { FLAT } from './surface';
 import { Traffic } from './traffic';
 import type { TrafficCar } from './trafficCar';
@@ -23,6 +25,8 @@ import { TUNING } from './tuning';
 
 const CRUISE = 56;
 const NEAR_MISS_GAP = 1.1;
+/** Metres over a solid line of the motorway from which driving earns nothing. */
+const OFF_LANES = 0.5;
 /** Time to extend a combo. */
 export const COMBO_SECONDS = 4;
 
@@ -96,8 +100,11 @@ export class Simulation implements SimState {
   private ticks = 0;
   private jolt = 0;
   private raceLine: RacingLine | null = null;
-  private bodies: Body[] = [];
+  /** Filled anew in every step: the cars of the racers, and those with the traffic. */
+  private readonly cars: Body[] = [];
+  private readonly bodies: Body[] = [];
   private racers: Racer[] = [];
+  private readonly shoulder: Shoulder;
 
   constructor(
     seed: number,
@@ -107,6 +114,7 @@ export class Simulation implements SimState {
     private readonly start = 0,
   ) {
     this.lanes = lanesOf(road.track);
+    this.shoulder = new Shoulder(road.track);
     this.corners = cornerSpeeds(road.track);
     const route: Route = { lanes: this.lanes, speed: this.corners };
     this.me = new Racer(this.player, new Pilot({ pace: CRUISE, caution: 0.65, skill: road.track?.map === 'snow' ? 0.45 : 0.62 }, route), this.lanes);
@@ -120,12 +128,18 @@ export class Simulation implements SimState {
 
   /** Every car on the road that can be touched. */
   get everybody(): readonly Body[] {
-    return [...this.racers.map((r) => r.car), ...this.traffic];
+    return [...this.racers.map((r) => r.car), ...this.traffic, ...this.shoulder.near];
   }
 
   /** The same, with their heights, for cameras. Racing cars are all about as low as each other. */
   get obstacles(): readonly Obstacle[] {
-    return [...this.racers.map((r) => ({ body: r.car, height: 1.6 })), ...this.traffic.map((car) => ({ body: car, height: car.spec.height }))];
+    const standing = this.shoulder.near.map((body) => ({ body, height: 4 }));
+    return [...this.racers.map((r) => ({ body: r.car, height: 1.6 })), ...this.traffic.map((car) => ({ body: car, height: car.spec.height })), ...standing];
+  }
+
+  /** Whether something stands on the shoulder at a place, so that no camera goes there. */
+  standsAt(s: number, x: number): boolean {
+    return this.shoulder.stands(s, x);
   }
 
   get dynamics(): Car {
@@ -150,6 +164,7 @@ export class Simulation implements SimState {
     this.jolt = 0;
     Object.assign(this.camera, stillCamera(), { x: this.player.x, prevX: this.player.x });
     this.street.reset(new Rng(seed).fork('traffic'), options.traffic ?? this.street.flow.cars, s);
+    this.shoulder.gather([this.me.car]);
   }
 
   /** Puts another driver on the road. */
@@ -159,7 +174,8 @@ export class Simulation implements SimState {
     const racer = new Racer(state, new Pilot(options.style, route), this.lanes, options.spec);
     racer.car.compound = this.compoundFor(racer.car.spec, 'street');
     racer.car.substeps = FEWER_SUBSTEPS;
-    racer.pilot.grip = this.gripOf(racer.car.spec, racer.car.compound);
+    racer.car.rival = true;
+    racer.pilot.grip = this.gripOf(racer.car.spec, racer.car.compound, true);
     racer.place(s, x, speed);
     const rival = { racer, state };
     this.field.push(rival);
@@ -188,16 +204,29 @@ export class Simulation implements SimState {
     }
     this.time += dt;
     if (this.ticks++ % 24 === 0) this.measureGrip();
-    const { racers } = this;
-    const cars = racers.map((r) => r.car);
-    this.bodies = [...cars, ...this.traffic];
+    const { racers, cars, bodies, traffic } = this;
+    cars.length = racers.length;
+    for (let i = 0; i < racers.length; i++) cars[i] = racers[i]!.car;
+    const standing = this.shoulder.gather(cars);
+    // Nothing there is in anybody's lane: drivers only look for it once somebody is on the way out to it.
+    const watch = standing.length > 0 && (this.shoulder.strayed(cars) || this.shoulder.strayed(traffic));
+    const first = racers.length + traffic.length;
+    bodies.length = first + (watch ? standing.length : 0);
+    for (let i = 0; i < racers.length; i++) bodies[i] = cars[i]!;
+    for (let i = 0; i < traffic.length; i++) bodies[racers.length + i] = traffic[i]!;
+    for (let i = first; i < bodies.length; i++) bodies[i] = standing[i - first]!;
     this.movePlayer(dt, input, autodrive || this.selfDrive || this.mode === 'menu');
     for (const racer of racers) if (racer !== this.me) this.moveRival(dt, racer);
     if (this.held) this.street.remember();
-    else this.street.step(dt, cars);
+    else {
+      // Drivers of the traffic brake for what stands on the shoulder, should they ever get there.
+      if (watch) for (let i = 0; i < standing.length; i++) cars[racers.length + i] = standing[i]!;
+      this.street.step(dt, cars);
+    }
     this.interact(dt);
     this.rubbing();
     this.street.contacts();
+    this.standing();
     this.updateFeel(dt);
     this.moveCamera(dt);
   }
@@ -218,7 +247,7 @@ export class Simulation implements SimState {
   private routeFor({ style, spec = H7 }: RivalOptions): Route {
     const { track } = this.road;
     if (!track) return { lanes: this.lanes, speed: this.corners };
-    const grip = this.gripOf(spec, this.compoundFor(spec, 'street'));
+    const grip = this.gripOf(spec, this.compoundFor(spec, 'street'), true);
     const lift = spec.aero.frontLift + spec.aero.rearLift;
     // Opponents keep further from the walls than the line drawn for the player, because nobody follows it exactly.
     const line = this.opponentsLine(track).for({
@@ -249,12 +278,12 @@ export class Simulation implements SimState {
   private measureGrip(): void {
     this.road.under(0, this.player.s, 30, this.patch);
     this.roadGrip = this.gripOf(this.dynamics.spec, this.dynamics.compound);
-    for (const { pilot, car } of this.racers) pilot.grip = this.gripOf(car.spec, car.compound);
+    for (const racer of this.racers) racer.pilot.grip = this.gripOf(racer.car.spec, racer.car.compound, racer !== this.me);
   }
 
   /** The same for one car on the ground measured last. */
-  private gripOf({ tyres }: CarSpec, compound: CompoundId): number {
-    mixGround(this.patch, compound, this.ground);
+  private gripOf({ tyres }: CarSpec, compound: CompoundId, rival = false): number {
+    mixGround(this.patch, compound, this.ground, rival);
     const better = (tyres.front + tyres.rear) / (H7.tyres.front + H7.tyres.rear) - 1;
     // In a bend only part of what the better tyres could do arrives: the car leans on two of them.
     return this.ground.friction * 11.5 * (1 + better * (better > 0 ? 0.25 : 1));
@@ -282,6 +311,8 @@ export class Simulation implements SimState {
     const c = this.camera;
     const p = this.player;
     this.rememberCamera();
+    const { track } = this.road;
+    const stones = track ? gritShare(track, p.s, p.x, this.dynamics.halfWidth) * Math.min(1, Math.abs(p.speed) / 25) : 0;
     const follow = (rate: number) => 1 - Math.exp(-rate * dt);
     // Looks between where the nose points and where the car is going, so that a slide shows without losing the road.
     const going = Math.abs(p.speed) > 3 ? Math.atan2(-this.dynamics.vx, Math.abs(p.speed)) : p.yaw;
@@ -293,13 +324,16 @@ export class Simulation implements SimState {
     // Fixed wavelengths on the road, so the buzz rises in pitch with speed as well as in strength.
     const buzz = 0.008 * this.feel.speed * (Math.sin(p.s * 0.83) + 0.6 * Math.sin(p.s * 1.37 + 1));
     const knock = 0.09 * this.jolt * (Math.sin(this.time * 71) + 0.6 * Math.sin(this.time * 113));
-    c.shake = TUNING.cameraShake * (buzz + knock);
+    const rattle = 0.022 * stones * (Math.sin(p.s * 3.3) + 0.7 * Math.sin(p.s * 5.1 + 2));
+    c.shake = TUNING.cameraShake * (buzz + knock + rattle);
   }
 
   private movePlayer(dt: number, input: Controls, auto: boolean): void {
     const { me } = this;
     me.remember();
     if (this.held) return this.wait(me, input);
+    // Hits from other cars are milder on the player, half as much so where the car is left to the driver.
+    me.car.soft = this.assists.steering === 'simulation' ? 0.5 : 1;
     let controls = input;
     if (auto) controls = me.pilot.drive(me.car, this.bodies);
     if (this.heldSpeed !== null) controls.brake = 0;
@@ -322,7 +356,8 @@ export class Simulation implements SimState {
     if (this.held) return;
     const controls = racer.pilot.drive(racer.car, this.bodies);
     // Wedged against a wall or each other: after a moment they do what the player does with the reset key.
-    racer.still = Math.abs(racer.state.speed) < 3 && !racer.pilot.quarry && !racer.pilot.finished(racer.car) ? racer.still + dt : 0;
+    const chasing = racer.pilot.quarry && this.time - racer.pinned > 1;
+    racer.still = Math.abs(racer.state.speed) < 3 && !chasing && !racer.pilot.finished(racer.car) ? racer.still + dt : 0;
     controls.recover = racer.still > 2.5;
     racer.draft(this.bodies, dt);
     const [hit, shock] = racer.step(dt, controls, DEFAULT_ASSISTS, this.road);
@@ -350,11 +385,13 @@ export class Simulation implements SimState {
     const p = this.player;
     this.comboTimer -= dt;
     if (this.comboTimer <= 0) this.combo = 0;
-    if (this.mode === 'playing' && !this.held) this.score += Math.max(0, p.speed) * dt * (1 + this.combo * 0.25);
+    // Beside the lanes of the motorway there is no traffic, and nothing to earn.
+    const off = this.road.track !== undefined && overLine(this.road.track, p.s, p.x, this.dynamics.halfWidth) > OFF_LANES;
+    if (this.mode === 'playing' && !this.held && !off) this.score += Math.max(0, p.speed) * dt * (1 + this.combo * 0.25);
     for (const car of this.traffic) {
       if (this.heldSpeed === null) for (const racer of this.racers) this.touch(racer, car);
       const gap = Math.abs(car.x - p.x) - car.halfWidth - this.dynamics.halfWidth;
-      if (gap >= 0 && gap < NEAR_MISS_GAP && car.prevS >= p.prevS && car.s < p.s && !car.wrecked) {
+      if (!off && gap >= 0 && gap < NEAR_MISS_GAP && car.prevS >= p.prevS && car.s < p.s && !car.wrecked) {
         this.combo++;
         this.comboTimer = COMBO_SECONDS;
         this.nearMisses++;
@@ -370,11 +407,42 @@ export class Simulation implements SimState {
     const { car } = racer;
     if (Math.abs(car.s - traffic.s) > 24) return;
     const { speed, vx } = car;
-    const hit = this.street.shocked(traffic, null, () => this.street.touch(car, traffic));
+    const hit = this.street.bump(car, traffic);
     if (!hit) return;
-    const shock = Math.hypot(car.speed - speed, car.vx - vx);
+    this.bumped(racer, hit, Math.hypot(car.speed - speed, car.vx - vx));
+  }
+
+  /** A contact of one of the racers with another car. */
+  private bumped(racer: Racer, hit: Contact, shock: number): void {
     if (racer === this.me) this.felt(hit, shock);
     else this.shook(racer, hit, shock);
+  }
+
+  /** Everybody against what stands on the shoulder. */
+  private standing(): void {
+    if (this.heldSpeed !== null || this.shoulder.near.length === 0) return;
+    const { racers, traffic } = this;
+    for (let i = 0; i < racers.length; i++) {
+      const racer = racers[i]!;
+      const { car } = racer;
+      const { speed, vx } = car;
+      const hit = this.shoulder.hit(car);
+      if (!hit) continue;
+      racer.pinned = this.time;
+      // Whatever help was left over from a hit by another car ends here.
+      if (hit.impact > 1) car.settling = 0;
+      const shock = Math.hypot(car.speed - speed, car.vx - vx);
+      if (racer === this.me) this.felt(hit, shock);
+      else this.shook(racer, hit, shock);
+    }
+    for (let i = 0; i < traffic.length; i++) {
+      const car = traffic[i]!;
+      const { speed, vx } = car;
+      const hit = this.shoulder.hit(car);
+      if (!hit) continue;
+      car.hurt(Math.hypot(car.speed - speed, car.vx - vx));
+      this.bus.emit('game:contact', { ...hit, player: false });
+    }
   }
 
   /** Racers against each other. */
@@ -383,16 +451,17 @@ export class Simulation implements SimState {
     if (this.heldSpeed !== null) return;
     for (let i = 0; i < racers.length; i++) {
       for (let j = i + 1; j < racers.length; j++) {
-        const pair = [racers[i]!, racers[j]!] as const;
-        if (Math.abs(pair[0].car.s - pair[1].car.s) > 24) continue;
-        const before = pair.map(({ car }) => [car.speed, car.vx] as const);
-        const hit = this.street.touch(pair[0].car, pair[1].car);
+        const a = racers[i]!;
+        const b = racers[j]!;
+        if (Math.abs(a.car.s - b.car.s) > 24) continue;
+        const aSpeed = a.car.speed;
+        const aVx = a.car.vx;
+        const bSpeed = b.car.speed;
+        const bVx = b.car.vx;
+        const hit = this.street.touch(a.car, b.car);
         if (!hit) continue;
-        pair.forEach((racer, k) => {
-          const shock = Math.hypot(racer.car.speed - before[k]![0], racer.car.vx - before[k]![1]);
-          if (racer === this.me) this.felt(hit, shock);
-          else this.shook(racer, hit, shock);
-        });
+        this.bumped(a, hit, Math.hypot(a.car.speed - aSpeed, a.car.vx - aVx));
+        this.bumped(b, hit, Math.hypot(b.car.speed - bSpeed, b.car.vx - bVx));
       }
     }
   }

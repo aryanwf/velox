@@ -1,9 +1,11 @@
-// node scripts/step-count.mjs [--track boulevard --weather rain --event boulevard-sprint --view cockpit --quality high]
+// node scripts/step-count.mjs [--track boulevard --weather rain --event boulevard-sprint --view cockpit --quality high] [--sharp]
 // Makes the game lower and raise its resolution during a race, by telling its clock that frames are slow or fast, and
-// counts what that creates on the graphics card: nothing, if all is well. Also switches "Adjust resolution" off and on,
-// and resizes the window while the resolution is low. Run from the root of the checkout to be measured. NSR_SOFTWARE=1
-// runs it without a graphics card: nothing is drawn, but everything is allocated as usual. Exits with 1 when a step or
-// the switch created anything, or when the size drawn at did not go where the clock should have driven it.
+// counts what that creates on the graphics card: nothing, if all is well. Also switches "Resolution" to "Full" and back,
+// and resizes the window while the resolution is low. With --sharp it plays as a made-up player with a mid-range card on
+// Automatic quality, whose picture starts at 75 % per side: there the switch may allocate buffers of the other size, but
+// build no shader. Run from the root of the checkout to be measured. NSR_SOFTWARE=1 runs it without a graphics card:
+// nothing is drawn, but everything is allocated as usual. Exits with 1 when a step or the switch created anything that it
+// should not, or when the size drawn at did not go where the clock should have driven it.
 import { parseArgs } from 'node:util';
 import { SOFTWARE, withGame } from './browser.mjs';
 
@@ -11,14 +13,27 @@ const text = (value) => ({ type: 'string', default: value });
 const { values: opt } = parseArgs({
   options: {
     track: text('boulevard'), weather: text('rain'), event: text('boulevard-sprint'), view: text('cockpit'), quality: text('high'),
-    width: text('1920'), height: text('1080'),
+    width: text('1920'), height: text('1080'), sharp: { type: 'boolean', default: false },
   },
 });
+/** What the three levels draw at, per side of the canvas, on a window that is not smaller than 1080p. */
+const BASE = { low: 0.7, medium: 0.85, high: 1, ultra: 1.2 };
 
 /** Leaves out the drawing itself, which takes seconds per picture on a processor. */
 function skipDraws() {
   const GL = WebGL2RenderingContext.prototype;
   for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements', 'clear', 'blitFramebuffer', 'generateMipmap']) GL[name] = () => {};
+}
+
+/** Runs in the page before the game: a common laptop with a mid-range card, and no sign of a script. */
+function madeUpPlayer() {
+  const GL = WebGL2RenderingContext.prototype;
+  const original = GL.getParameter;
+  // UNMASKED_RENDERER_WEBGL
+  GL.getParameter = function (name) {
+    return name === 0x9246 ? 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1650 Direct3D11 vs_5_0 ps_5_0, D3D11)' : original.call(this, name);
+  };
+  for (const [name, value] of [['webdriver', false], ['hardwareConcurrency', 8], ['deviceMemory', 8]]) Object.defineProperty(Navigator.prototype, name, { get: () => value, configurable: true });
 }
 
 /** Runs in the page before the game. */
@@ -115,9 +130,10 @@ await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (
   // Before the counting, which then wraps the empty functions.
   if (SOFTWARE) await context.addInitScript(skipDraws);
   await context.addInitScript(instrument);
-  await context.addInitScript(({ event, view, track, weather, quality }) => {
+  if (opt.sharp) await context.addInitScript(madeUpPlayer);
+  await context.addInitScript(({ event, view, track, weather, quality, sharp }) => {
     if (location.protocol !== 'http:') return;
-    localStorage.setItem('nsr-preferences', JSON.stringify({ version: 2, quality, cameraView: view }));
+    localStorage.setItem('nsr-preferences', JSON.stringify({ version: 2, quality, qualityAuto: sharp, cameraView: view }));
     localStorage.setItem('nsr-save', JSON.stringify({ version: 7, reputation: 1000 }));
     sessionStorage.setItem('nsr-journey', JSON.stringify({ setup: { eventId: event, modeId: 'race', trackId: track, difficultyId: null, condition: weather, time: null }, map: '', route: '', path: '' }));
   }, opt);
@@ -126,7 +142,8 @@ await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`${base}?${new URLSearchParams({ track: opt.track, weather: opt.weather, quality: opt.quality })}`);
+  // A quality in the address is not Automatic.
+  await page.goto(`${base}?${new URLSearchParams({ track: opt.track, weather: opt.weather, ...(opt.sharp ? {} : { quality: opt.quality }) })}`);
   await page.waitForFunction(() => window.__game?.state.ready === true, null, { timeout: 300_000 });
   await page.waitForSelector('.grid-field li', { state: 'visible', timeout: 10_000 }).catch(() => {});
   await page.keyboard.press('Enter');
@@ -145,6 +162,11 @@ await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (
     window.__frames = (most, ms, full, until, more = 0) => {
       const seen = [];
       let left = null;
+      if (ms) {
+        // A gap as after a hidden tab: fast frames that are still gathered would make the first slow ones look quicker.
+        now += 3000;
+        window.__game.bench(1);
+      }
       for (let i = 0; i < most && left !== 0; i++) {
         const width = Number(window.__steps.drawn().split('x')[0]);
         // Slow frames that shrink with the picture, so that the governor finds that lowering it helps.
@@ -163,20 +185,24 @@ await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (
   const counts = () => page.evaluate(() => window.__steps.counts());
   const held = () => page.evaluate(() => window.__steps.memory());
   const full = await page.evaluate(() => window.__steps.drawn());
-  console.log(`${opt.event}, ${opt.weather}, ${opt.quality}, ${opt.view} view, window ${opt.width}x${opt.height}, drawn at ${full}`);
+  const canvas = () => page.evaluate(() => document.querySelector('#view').width);
+  const quality = opt.sharp ? 'Automatic, mid-range card' : opt.quality;
+  console.log(`${opt.event}, ${opt.weather}, ${quality}, ${opt.view} view, window ${opt.width}x${opt.height}, drawn at ${full}`);
   console.log(`buffers drawn into at full: ${memory(await held())}`);
 
   const fullWidth = Number(full.split('x')[0]);
-  /** Width at the lowest of the governor's steps. */
-  const low = (width) => Math.round(width * 0.56);
+  /** Width at the lowest of the governor's steps: a share of the start, but not below half of the canvas. */
+  const lowest = (width, across) => Math.round(Math.max(Math.min(width, across * 0.5), width * 0.56));
+  const across = await canvas();
+  const low = (width) => lowest(width, across);
 
-  /** `width` is what the picture must have when the phase ends. */
-  async function phase(name, run, width, mustBeFree = true) {
+  /** `width` is what the picture must have when the phase ends. `may` says what may be created: nothing, unless it says. */
+  async function phase(name, run, width, may = () => false) {
     const before = await counts();
     const sizes = await run();
     const made = minus(await counts(), before);
     console.log(`${name}: ${sizes.join(' ')}\n  created: ${short(made)}`);
-    if (mustBeFree && Object.keys(made).length) failed = true;
+    if (Object.keys(made).some((kind) => !may(kind))) failed = true;
     if (!(Math.abs(Number(sizes.at(-1).split('x')[0]) - width) <= 1)) {
       console.log(`  NOT REACHED: should have ended ${width} wide`);
       failed = true;
@@ -199,26 +225,36 @@ await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (
   await page.keyboard.press('Escape');
   await frames(5, 0);
   await page.getByRole('button', { name: 'Settings' }).click();
-  const toggle = page.locator('[aria-label^="Adjust resolution"]');
-  await phase('"Adjust resolution" off', async () => (await toggle.click(), frames(5, 0)), fullWidth);
-  await phase('"Adjust resolution" on', async () => (await toggle.click(), frames(5, 0)), low(fullWidth));
+  const choice = page.locator('[aria-label^="Resolution:"]');
+  // With the cap, "Full" is another size of buffers, which a menu may allocate. No shader may be built.
+  const allowed = opt.sharp ? (kind) => !['createProgram', 'compileShader', 'linkProgram'].includes(kind) : undefined;
+  const flip = async () => {
+    await choice.click();
+    const sizes = await frames(5, 0);
+    console.log(`  the settings say: ${await choice.getAttribute('aria-label')}`);
+    return sizes;
+  };
+  const unlimited = Math.round(across * BASE[opt.sharp ? 'high' : opt.quality]);
+  await phase('"Resolution" set to Full', flip, opt.sharp ? unlimited : fullWidth, allowed);
+  await phase('"Resolution" set to Automatic', flip, low(fullWidth), allowed);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await frames(60, 0);
 
   // A new size of the window has to allocate; the steps after it must not.
   const resized = Math.round(fullWidth * 0.8);
+  const lowResized = lowest(resized, across * 0.8);
   await phase('window resized while low', async () => {
     await page.setViewportSize({ width: Math.round(Number(opt.width) * 0.8), height: Math.round(Number(opt.height) * 0.8) });
     await page.waitForTimeout(500);
     return frames(120, 0);
-  }, low(resized), false);
+  }, lowResized, () => true);
   console.log(`buffers drawn into after the resize: ${memory(await held())}`);
   await fast('fast frames after the resize', resized);
-  await slow('slow frames after the resize', resized);
+  await phase('slow frames after the resize', () => frames(3000, (slowMs *= 2), resized, lowResized, 60), lowResized);
   await fast('fast frames after that', resized);
   if (errors.length) console.log(`errors: ${[...new Set(errors)].join('\n')}`);
   if (errors.length) failed = true;
 });
-console.log(failed ? 'FAILED: something was created, a size was not reached, or there were errors' : 'ok: every step was taken, and neither a step nor the switch created anything');
+console.log(failed ? 'FAILED: something was created, a size was not reached, or there were errors' : `ok: every step was taken; no step created anything, and the switch ${opt.sharp ? 'built no shader' : 'created nothing'}`);
 process.exit(failed ? 1 : 0);

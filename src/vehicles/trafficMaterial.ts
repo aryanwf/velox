@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type Color, type Material, type Matrix4, type Texture } from 'three';
 import type { GameContext, SurfaceExtension, Vec3 } from '../core/types';
 import { TrackedAttribute } from './trackedAttribute';
+import { BEACON, STYLE, TAGS, type Style } from './trafficParts';
 
 /**
  * Rounds of the police light bar a second, each with one red and one blue flash. Together they must stay below three
@@ -18,6 +19,7 @@ export const SIREN_STEADY = 2;
  *   _mat  roughness, metalness, ambient occlusion, kind x 20
  * _glow holds the light that the vehicle's own lamps throw on it, baked in Blender.
  * On the number plate, _glow and _extra are its texture coordinates.
+ * A negative _extra is the tag of a part that only one style wears; see trafficParts.ts.
  */
 
 /** Dents: how far the skin is pushed in, metres. The same function moves the vertices and bends the light. */
@@ -93,6 +95,8 @@ if (iMore.x > 0.0) {
   vec3 inward = -normalize(vec3(vCarPos.x, vCarPos.y - 0.9, vCarPos.z * 0.35) + 1e-3);
   transformed += inward * carDent(vCarPos, iMore.x, iState.y) / iState.w;
 }
+// Parts of another style fold into a point. iState.z is the lamp signal plus four times the style.
+if (_extra < -0.01 && floor(-_extra * ${TAGS.toFixed(1)} + 0.5) != floor(iState.z * 0.25 + 0.05)) transformed = vec3(0.0);
 #ifdef CAR_WHEEL
   transformed = iHub.xyz + carRolled(transformed * vec3(iHub.w, iTurn.z, iTurn.z));
 #endif
@@ -104,7 +108,7 @@ uniform sampler2D uCarGlyphs;
 varying vec4 vCarCol;
 varying vec4 vCarMat;
 varying vec4 vCarPaint; // linear paint colour, wear 0..1
-varying vec4 vCarState; // brake, seed, lamp signal, model scale
+varying vec4 vCarState; // brake, seed, lamp signal plus four times the style, model scale
 varying vec4 vCarMore; // damage, fade, wheel radius or minus the siren, lamp power plus headlights
 varying vec3 vCarPos;
 varying vec3 vCarNormal;
@@ -160,6 +164,12 @@ vec3 carStreet(vec3 ro, vec3 rd, float blur) {
   return night;
 }
 
+/** 1 inside the band from lo to hi, with a soft pixel at both ends. */
+float carBand(float v, float lo, float hi) {
+  float soft = max(fwidth(v), 1e-4);
+  return smoothstep(lo - soft, lo + soft, v) * smoothstep(hi + soft, hi - soft, v);
+}
+
 /** Dark lettering of the number plate at uv: two letters, a digit, a gap, four digits, all from the seed. */
 float carPlate(vec2 uv, float seed) {
   vec2 at = vec2((uv.x - 0.05) / 0.90 * 8.0, (uv.y - 0.12) / 0.76);
@@ -198,6 +208,7 @@ int carKind = int(vCarMat.a * 12.75 + 0.5);
 vec3 carAlbedo = pow(vCarCol.rgb, vec3(2.2));
 float carMask = vCarCol.a;
 if (carMask > 0.0) carAlbedo = vCarPaint.rgb * carMask;
+int carStyle = int(floor(vCarState.z * 0.25 + 0.05));
 // Levels of detail swap through a screen-door fade: one shows the pixels that the other leaves out.
 float carFade = vCarMore.y;
 if (abs(carFade) < 0.999) {
@@ -246,6 +257,41 @@ vec2 carSeed = vec2(vCarState.y * 37.0, vCarState.y * 11.0) + 40.0;
 float carWear = vCarPaint.a;
 float carBlotch = nsrNoise(carUv * 3.1 + carSeed);
 float carFine = nsrNoise(carUv * 17.0 + carSeed);
+// What a style paints on the body itself. Parts of its own are in trafficParts.ts.
+float carRust = 0.0;
+if (carStyle == ${STYLE.taxi}) {
+  // A chequered band along the doors, grey once the squares are finer than a pixel.
+  vec2 check = vec2(vCarPos.z / 0.09, (vCarPos.y - 0.60) / 0.07);
+  float fine = smoothstep(0.35, 0.9, max(fwidth(check.x), fwidth(check.y)));
+  float odd = mix(mod(floor(check.x) + floor(check.y), 2.0), 0.5, fine);
+  float band = carBand(vCarPos.y, 0.60, 0.74) * carBand(vCarPos.z, -1.53, 1.53) * step(0.75, abs(vCarPos.x)) * step(0.5, carMask);
+  carAlbedo = mix(carAlbedo, mix(vec3(0.006), vec3(0.62, 0.62, 0.58), odd), band);
+} else if (carStyle == ${STYLE.icecream}) {
+  // A scalloped cream skirt under a pink line.
+  float wave = 1.02 + 0.09 * abs(sin(vCarPos.z * 7.854));
+  float skirt = (1.0 - smoothstep(wave - 0.008, wave + 0.008, vCarPos.y)) * step(0.5, carMask);
+  carAlbedo = mix(carAlbedo, vec3(0.80, 0.72, 0.52), skirt);
+  carAlbedo = mix(carAlbedo, vec3(0.60, 0.09, 0.16), carBand(vCarPos.y - wave, 0.035, 0.075) * step(0.5, carMask));
+} else if (carStyle == ${STYLE.rust}) {
+  float body = step(0.5, carMask);
+  // A door from another car on the left, and a boot lid still in primer.
+  float roll = fract(vCarState.y * 7.13);
+  vec3 door = roll < 0.34 ? vec3(0.30, 0.025, 0.012) : roll < 0.67 ? vec3(0.62, 0.55, 0.38) : vec3(0.02, 0.09, 0.22);
+  float isDoor = step(vCarPos.x, -0.7) * carBand(vCarPos.z, -0.93, 0.32) * carBand(vCarPos.y, 0.33, 0.985) * body;
+  float primer = step(1.72, vCarPos.z) * step(0.86, vCarPos.y) * step(abs(vCarPos.x), 0.70) * body;
+  carAlbedo = mix(mix(carAlbedo, door, isDoor), vec3(0.17, 0.18, 0.17), primer);
+  // Rust: eaten through along the sills and the ends, and in a few patches higher up.
+  float eaten = nsrNoise(carUv * 2.6 + carSeed) * 0.62 + nsrNoise(carUv * 11.0 - carSeed) * 0.38 + 0.26 * smoothstep(0.85, 0.3, vCarPos.y) + 0.07 * smoothstep(0.6, 1.6, abs(vCarPos.z));
+  // The door came later and has hardly any.
+  eaten -= 0.2 * isDoor;
+  carRust = smoothstep(0.70, 0.76, eaten) * step(0.5, max(carMask, vCarMat.g));
+  vec3 rust = mix(vec3(0.085, 0.022, 0.006), vec3(0.30, 0.10, 0.022), nsrNoise(carUv * 29.0 + carSeed));
+  // Old lacquer has turned chalky, with an orange stain round each patch.
+  carAlbedo = mix(carAlbedo, rust, max(carRust, smoothstep(0.60, 0.72, eaten) * 0.4 * body));
+  carRough = mix(carRough, max(carRough, 0.55), body);
+  carRough = mix(carRough, 0.88, carRust);
+  carCoat *= 0.25 * (1.0 - carRust);
+}
 // Road film: thick on the sills and the tail, thinner up the body.
 float carFilm = smoothstep(1.25, 0.25, vCarPos.y + (carBlotch - 0.5) * 0.7) * 0.75;
 carFilm += smoothstep(0.35, 0.95, vCarNormal.z) * smoothstep(2.6, 0.4, vCarPos.y) * 0.28;
@@ -298,7 +344,9 @@ float carPower = min(1.0, vCarMore.w);
 float carHead = max(0.0, vCarMore.w - 1.0);
 float carAlive = carPower > 0.99 ? 1.0 : carPower * step(0.45, nsrHash(vec2(carSide, vCarState.y * 91.0)));
 // Signal: 1 left, 2 right, 3 both flashing amber.
-float carSignal = floor(vCarState.z + 0.5);
+float carSignal = mod(floor(vCarState.z + 0.5), 4.0);
+// One tired headlamp on the left of a rusty car, and a dim tail lamp with it. Brake lamps and indicators work.
+float carTired = carStyle == ${STYLE.rust} && vCarPos.x < 0.0 ? 1.0 : 0.0;
 bool carFlash = (carSignal == 3.0 || carSignal == carSide) && abs(vCarPos.x) > 0.3;
 const vec3 carLamp = vec3(1.0, 0.055, 0.016);
 // Light bar: a soft red flash on the left, then a blue one on the right; see SIREN_CYCLES. uTime is frame.time.
@@ -307,17 +355,19 @@ float carSiren = max(0.0, carSteady ? -vCarMore.z - ${SIREN_STEADY.toFixed(1)} :
 float carBeat = fract(uTime * ${SIREN_CYCLES.toFixed(3)});
 float carPhase = fract(carBeat * 2.0);
 float carPulse = carSiren * (carSteady ? 0.3 : smoothstep(0.0, 0.25, carPhase) * smoothstep(0.9, 0.6, carPhase));
-vec3 carRed = carSteady || carBeat < 0.5 ? vec3(1.0, 0.03, 0.02) * carPulse : vec3(0.0);
-vec3 carBlue = carSteady || carBeat >= 0.5 ? vec3(0.05, 0.17, 1.0) * carPulse : vec3(0.0);
+// A tow truck flashes amber on both sides, in the same rounds.
+bool carTow = carStyle == ${STYLE.towtruck};
+vec3 carRed = carSteady || carBeat < 0.5 ? (carTow ? CAR_AMBER * 0.5 : vec3(1.0, 0.03, 0.02)) * carPulse : vec3(0.0);
+vec3 carBlue = carSteady || carBeat >= 0.5 ? (carTow ? CAR_AMBER * 0.4 : vec3(0.05, 0.17, 1.0)) * carPulse : vec3(0.0);
 vec3 carGlow = vec3(0.0);
-if (carKind == 1) carGlow = carLamp * (2.6 + 5.4 * carBrake) * carAlive;
+if (carKind == 1) carGlow = carLamp * (2.6 * (1.0 - 0.75 * carTired) + 5.4 * carBrake) * carAlive;
 // The outer brake lamps and the daytime strips at the front double as indicators. Hazards have their own battery.
-else if (carKind == 2) carGlow = carFlash ? CAR_AMBER * 11.0 : carLamp * mix(0.5, 15.0, carBrake) * carAlive;
+else if (carKind == 2) carGlow = carFlash ? CAR_AMBER * 11.0 : carLamp * mix(0.5 * (1.0 - 0.75 * carTired), 15.0, carBrake) * carAlive;
 else if (carKind == 3) carGlow = carRed * 24.0;
 else if (carKind == 12) carGlow = carBlue * 30.0;
 else if (carKind == 4) carGlow = vec3(1.0, 0.78, 0.50) * 2.2 * carPower;
 else if (carKind == 5) carGlow = CAR_AMBER * (carFlash ? 11.0 : 2.0 * carAlive);
-else if (carKind == 6) carGlow = carFlash ? CAR_AMBER * 9.0 : mix(vec3(0.86, 0.92, 1.0), vec3(1.0, 0.95, 0.86), step(0.6, vCarState.y) * carHead) * (0.8 + 19.0 * carHead) * carAlive;
+else if (carKind == 6) carGlow = carFlash ? CAR_AMBER * 9.0 : mix(vec3(0.86, 0.92, 1.0), vec3(1.0, 0.95, 0.86), step(0.6, vCarState.y) * carHead) * (0.8 + 19.0 * carHead) * carAlive * (1.0 - 0.9 * carTired);
 else if (carKind == 8) {
   // A lit cabin seen from too far away to model: bright ceiling, dark seats and heads.
   float seats = nsrNoise(vec2(vCarPos.z * 2.6, 3.0) + carSeed) * 0.45 + 1.62;
@@ -331,8 +381,9 @@ if (carKind != 10) {
   carGlow += (carAlbedo + 0.02) * near * carSpill;
   if (carSiren > 0.0) {
     // Its light on the roof and glass around it; the bar stands where tools/blender/traffic/police.py puts it.
-    vec3 toRed = vec3(-0.35, 1.485, 0.28) - vCarPos;
-    vec3 toBlue = vec3(0.35, 1.485, 0.28) - vCarPos;
+    vec3 bar = carTow ? vec3(${BEACON.join(', ')}) : vec3(0.35, 1.485, 0.28);
+      vec3 toRed = bar * vec3(-1.0, 1.0, 1.0) - vCarPos;
+      vec3 toBlue = bar - vCarPos;
     vec3 out_ = normalize(vCarNormal);
     carGlow += (carAlbedo + 0.02) * 0.6 * (
       carRed * max(0.0, dot(out_, normalize(toRed)) + 0.1) / (dot(toRed, toRed) + 0.06) +
@@ -476,6 +527,8 @@ export interface Look {
   damage: number;
   /** 0 off .. 1: police light bar. SIREN_STEADY on top of it stops the flashing. */
   siren: number;
+  /** Which vehicle of its body this is; see trafficParts.ts. */
+  style: Style;
   /** Power of the lamps: 1 is healthy; anything less is a wreck. */
   lights: number;
   /** 0 daytime strips only .. 1 headlights on, as seen from ahead. They throw no light on the road. Needs `lights` 1. */
@@ -575,7 +628,7 @@ export class Fleet {
     const { paint } = look;
     this.matrices.copy(i * 16, matrix.elements);
     this.paint.set4(i * 4, paint.r, paint.g, paint.b, this.wheelRadius > 0 ? look.wear * 0.3 : look.wear);
-    this.state.set4(i * 4, look.brake, look.seed, look.signal, this.scale);
+    this.state.set4(i * 4, look.brake, look.seed, look.signal + (this.wheelRadius > 0 ? 0 : 4 * look.style), this.scale);
     this.more.set4(i * 4, this.wheelRadius > 0 ? 0 : look.damage, fade, this.wheelRadius > 0 ? this.wheelRadius : -look.siren, look.lights + look.head);
   }
 

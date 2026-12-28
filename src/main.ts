@@ -2,6 +2,7 @@
 import './core/downloadedFiles';
 import { PerspectiveCamera, Scene } from 'three';
 import { lines } from 'virtual:game-files';
+import { createAutoQuality, isNewPlayer } from './core/autoQuality';
 import { keepLines } from './core/bakedLines';
 import { SIM_DT } from './core/config';
 import { captureErrors, type DebugState } from './core/debug';
@@ -14,21 +15,24 @@ import { FixedClock } from './core/loop';
 import { MAP_OFFERS } from './core/maps';
 import { wentOn } from './core/noGpu';
 import { parseParams } from './core/params';
-import { lightenForVisit, loadPreferences } from './core/preferences';
+import { lightenForVisit, loadPreferences, savePreferences } from './core/preferences';
 import { loading } from './core/progress';
 import { Rng } from './core/rng';
 import { parseSettings, usePreferences } from './core/settings';
+import { SlowDriveWatch, type DrivePhase } from './core/slowDrive';
 import { RoadSpace } from './core/space';
 import { StageMaterials, toStage } from './core/stages';
 import { loadTrack, TRACKS } from './core/tracks';
 import type { MapId } from './core/track';
 import { parseTrials } from './core/trials';
+import { touchOnly, webglRenderer } from './core/support';
 import { lerpState, type FrameInfo, type GameContext, type WorldModule } from './core/types';
 import { WetnessField } from './core/wetness';
 import { createGame } from './game';
 import { createOnline, storedRoom } from './net/online';
 import { createRender, QUALITY_PRESETS } from './render';
 import { createUi } from './ui';
+import { chipKind, chipName } from './ui/chipKind';
 import { layOut } from './ui/trackMap';
 import { createVehicles } from './vehicles';
 
@@ -39,6 +43,26 @@ const uiRoot = document.querySelector<HTMLElement>('#ui')!;
 // boot.ts has set the player's saved game aside by then.
 const benchmark = new URLSearchParams(location.search).has('benchmark') ? (await import('./benchmark/run')).benchmark : null;
 const preferences = loadPreferences();
+// A new player gets the quality picked for them. Asked before anything is kept in this browser; scripts and the benchmark
+// stay as they are.
+if (!benchmark && !navigator.webdriver && isNewPlayer()) {
+  preferences.qualityAuto = true;
+  savePreferences(preferences);
+}
+let renderer = '';
+const autoQuality = createAutoQuality(() => {
+  renderer ||= webglRenderer('webgl2') ?? '';
+  return {
+    chip: chipKind(renderer),
+    name: chipName(renderer),
+    memory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+    cores: navigator.hardwareConcurrency,
+    width: screen.width,
+    height: screen.height,
+    touch: touchOnly((query) => matchMedia(query).matches),
+  };
+});
+if (preferences.qualityAuto && !benchmark) preferences.quality = autoQuality.level();
 // The benchmark stays the same on every machine.
 if (wentOn && !benchmark) lightenForVisit(preferences);
 const asked = parseParams(location.search);
@@ -58,7 +82,14 @@ const params = benchmark ? { ...chosen, autodrive: true } : seat ? { ...chosen, 
 const rng = new Rng(params.seed);
 const wetness = new WetnessField(rng.fork('wetness'));
 const render = createRender(canvas, params, wetness);
+renderer ||= render.gpu;
 render.setTrials(parseTrials(location.search));
+// A weaker computer on Automatic draws at 75 % and sharpens. Not for scripts, the benchmark or a quality from the address.
+const sharp = !benchmark && !navigator.webdriver && !new URLSearchParams(location.search).has('quality') && autoQuality.sharp();
+const startedAuto = preferences.qualityAuto;
+// Choosing Automatic caps at once. A level picked there applies after a reload: until then the cap stays, unless it is the
+// level in use.
+render.capResolution(() => sharp && (preferences.qualityAuto || (startedAuto && preferences.quality !== params.quality)));
 const quality = QUALITY_PRESETS[params.quality];
 
 const track = loadTrack(params.track);
@@ -129,7 +160,19 @@ const online = createOnline(game.online, {
   show: (car) => vehicles.applyConfig(car ?? game.ui.view.garage.config),
 });
 
-const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences, render.gpu, online);
+const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences, render.gpu, online, autoQuality, render.shown);
+const slowDrive = new SlowDriveWatch(() => autoQuality.lower(params.quality));
+for (const run of ['game:started', 'game:reset'] as const) ctx.bus.on(run, () => slowDrive.restart());
+
+/** Only a level that the game picked is judged, and only while the game runs at it. */
+const judged = () => !benchmark && !wentOn && preferences.qualityAuto && preferences.quality === params.quality && params.quality !== 'low';
+
+function drivePhase(): DrivePhase {
+  const { view } = game.ui;
+  if (vehicles.garage.active || view.photo || view.replay) return 'other';
+  if (view.results || game.sim.mode === 'paused') return 'menu';
+  return game.sim.mode === 'playing' && !view.session?.grid ? 'driving' : 'other';
+}
 
 let frozen = params.t !== null;
 let dirty = true;
@@ -138,8 +181,8 @@ let lastFrameTime = 0;
 let lastReal = performance.now();
 let fps = 0;
 
-/** `at` is when the picture is for, on the clock of performance.now(). */
-function drawFrame(at = performance.now()): void {
+/** `at` is when the picture is for, on the clock of performance.now(). Without `picture` the canvas keeps the last one. */
+function drawFrame(at = performance.now(), picture = true): void {
   // First: it places the cars of the other players where this picture shows them.
   online.frame(at, clock.alpha);
   const dz = ctx.space.recentre(game.sim.player.s);
@@ -153,7 +196,7 @@ function drawFrame(at = performance.now()): void {
   game.update(frame);
   vehicles.garage.aim(ctx.camera);
   ui.update(frame);
-  render.render(frame);
+  if (picture) render.render(frame);
   dirty = false;
 }
 
@@ -194,6 +237,8 @@ function state(): DebugState {
 }
 
 function resize(): void {
+  // It clears the canvas, so the next picture has to be drawn.
+  slowDrive.interrupt();
   if (benchmark) render.resize(...benchmark.size);
   else render.resize(window.innerWidth, window.innerHeight);
   dirty = true;
@@ -209,8 +254,9 @@ function loop(now: number): void {
   }
   if (elapsed > 0) fps += (1 / elapsed - fps) * (fps === 0 ? 1 : 0.05);
   clock.advance(elapsed);
-  drawFrame(now);
-  ui.drawn(now);
+  const picture = !judged() || !slowDrive.frame(elapsed * 1000, drivePhase());
+  drawFrame(now, picture);
+  if (picture) ui.drawn(now);
 }
 
 window.addEventListener('resize', resize);

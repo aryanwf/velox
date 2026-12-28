@@ -18,3 +18,7 @@
 .frame-rate b { display: inline-block; width: 2em; font-weight: 700; text-align: right; }
 .frame-rate .frame-ms { width: 3em; margin-left: 0.6em; }
 .frame-rate span { margin-left: 0.9em; }
+/* In a low window the race figures start close to the top: the long form closes up to stay above them. */
+@media (max-height: 640px) {
+  .frame-rate:has(> div + div:not([hidden])) { top: var(--u); padding-block: 0; font-size: calc(12 * var(--u)); line-height: 1.1; }
+}

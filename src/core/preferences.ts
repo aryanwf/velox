@@ -76,6 +76,8 @@ export interface Preferences {
   quality: QualityName;
   /** The player has picked a quality in the settings, so no visit may pick another one for them. */
   qualityChosen: boolean;
+  /** The game picks the quality for this device: see autoQuality.ts. `quality` is then only what it picked here. */
+  qualityAuto: boolean;
   units: 'kmh' | 'mph';
   /** 0..1 */
   cameraShake: number;
@@ -93,6 +95,8 @@ export interface Preferences {
   assists: Assists;
   cameraView: CameraView;
   frameRate: FrameRateShown;
+  /** Saved since the frame rate is shown by default. Without it an `off` in a save was never anybody's choice. */
+  frameRateByDefault: true;
   /** 0..1; 0.5 is standard. */
   steeringSensitivity: number;
   /** 0 straight .. 1 gentle around the centre. */
@@ -118,6 +122,7 @@ export function defaultPreferences(): Preferences {
     version: PREFERENCES_VERSION,
     quality: 'high',
     qualityChosen: false,
+    qualityAuto: false,
     units: 'kmh',
     cameraShake: 1,
     fovEffect: 1,
@@ -131,7 +136,8 @@ export function defaultPreferences(): Preferences {
       abs: 'on', traction: 'on', stability: 'on', braking: 'off', steering: 'assisted', line: 'braking', gearbox: 'automatic', damage: 'looks', rewind: 'on',
     },
     cameraView: 'chase',
-    frameRate: 'off',
+    frameRate: 'short',
+    frameRateByDefault: true,
     steeringSensitivity: 0.5,
     steeringCurve: 0.5,
     vibration: 1,
@@ -157,13 +163,18 @@ const oneOf = <T extends string>(value: unknown, options: readonly T[], fallback
 
 const flag = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback);
 
-/** Turns anything, such as an old or damaged save, into valid preferences. */
-export function parsePreferences(input: unknown): Preferences {
+/**
+ * Turns anything, such as an old or damaged save, into valid preferences. `unsaid` stands for the frame rate display where
+ * the input says nothing about it.
+ */
+export function parsePreferences(input: unknown, unsaid: FrameRateShown = 'short'): Preferences {
   const raw = record(input);
   const out = defaultPreferences();
   out.quality = oneOf(raw['quality'], ['low', 'medium', 'high', 'ultra'], out.quality);
   // Saves from before it was noted: anything but the standard was picked by the player.
   out.qualityChosen = flag(raw['qualityChosen'], out.quality !== 'high');
+  out.qualityAuto = flag(raw['qualityAuto'], false);
+  if (out.qualityAuto) Object.assign(out, { quality: 'high', qualityChosen: false });
   out.name = cleanName(raw['name']);
   out.units = oneOf(raw['units'], ['kmh', 'mph'], out.units);
   out.reducedMotion = oneOf(raw['reducedMotion'], ['system', 'on', 'off'], out.reducedMotion);
@@ -172,7 +183,9 @@ export function parsePreferences(input: unknown): Preferences {
   for (const key of ['stickDeadzone', 'throttleDeadzone', 'brakeDeadzone'] as const) out[key] = between(raw[key], 0.4, out[key]);
   for (const key of ['steeringSensitivity', 'steeringCurve', 'vibration'] as const) out[key] = between(raw[key], 1, out[key]);
   out.cameraView = oneOf(raw['cameraView'], CAMERA_VIEWS, out.cameraView);
-  out.frameRate = oneOf(raw['frameRate'], FRAME_RATES, out.frameRate);
+  out.frameRate = oneOf(raw['frameRate'], FRAME_RATES, unsaid);
+  // Until then every save said `off`, so such an `off` says nothing: it is turned on once.
+  if (raw['frameRateByDefault'] !== true && out.frameRate === 'off') out.frameRate = unsaid;
   out.music = oneOf(raw['music'], MUSIC_CHOICES, out.music);
   const assists = record(raw['assists']);
   for (const name of Object.keys(ASSISTS) as Assist[]) {
@@ -225,13 +238,14 @@ export const isLightened = (preferences: Preferences): boolean => aside?.of === 
 
 /** The choices as they are to be kept, in this browser or in a save file: without what this visit has changed. */
 export function toSave(preferences: Preferences): Preferences {
-  if (aside?.of !== preferences) return preferences;
-  return {
+  const kept = aside?.of !== preferences ? preferences : {
     ...preferences,
     quality: preferences.qualityChosen ? preferences.quality : aside.quality,
     // Turned off during the visit is the player's own word.
     dynamicResolution: preferences.dynamicResolution && aside.dynamicResolution,
   };
+  // A level that was picked is this device's own, and save files carry preferences to other devices.
+  return kept.qualityAuto ? { ...kept, quality: 'high' } : kept;
 }
 
 export function savePreferences(preferences: Preferences): void {

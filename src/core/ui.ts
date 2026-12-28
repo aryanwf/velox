@@ -191,7 +191,7 @@ export interface SessionView {
   /** The track being driven, with everybody on it. `markers` keeps its order; the player is drawn on top. */
   readonly map?: { readonly track: TrackInfo; readonly markers: readonly MapMarker[] } | null;
   /** The field before the start. Not null while the cars wait on the grid for UiActions.launch(). */
-  readonly grid?: { readonly event: EventInfo; readonly entrants: readonly Entrant[] } | null;
+  readonly grid?: { readonly event: EventInfo; readonly entrants: readonly Entrant[]; readonly note?: string } | null;
   /** Not null when rewinding is allowed. `left` is null when unlimited; `suggested` after a crash or leaving the road. */
   readonly rewind?: { readonly left: number | null; readonly suggested: boolean; readonly active: boolean } | null;
   readonly wrongWay?: boolean;

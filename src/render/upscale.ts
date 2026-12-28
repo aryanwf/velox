@@ -1,7 +1,7 @@
 import { drawnGlsl } from './drawnSize';
 
 /**
- * The last pass when the scene is drawn smaller than the canvas, in place of edge smoothing alone: it smooths edges,
+ * The last pass when the scene is drawn smaller than the canvas, by the cap or a lowered step, in place of edge smoothing alone: it smooths edges,
  * enlarges and sharpens in one go. Edges are found as in antialias.ts, on the source pixel under each pixel of the
  * canvas, and the picture is then read a little to the side of them. Sharpening stays between the darkest and the
  * brightest of the neighbours, so that it draws no halos, and gives way where the contrast is high.
