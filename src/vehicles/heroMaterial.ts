@@ -1,9 +1,9 @@
 import { COCKPIT_HEAD, COCKPIT_MIRRORS, COCKPIT_VERTEX_HEAD, cockpitPaint, cockpitUniforms, cockpitVertex, type CockpitUniforms } from './cockpit';
-import { Color, DoubleSide, Matrix4, Vector2, Vector4, type IUniform, type MeshStandardMaterial, type Texture } from 'three';
+import { Color, DoubleSide, Matrix4, Vector2, Vector3, Vector4, type IUniform, type MeshStandardMaterial, type Texture } from 'three';
 import type { GameContext, SurfaceExtension } from '../core/types';
 import { DENTS } from './damage';
 import { LOOSEST } from './looseParts';
-import { FACTORY_GLASS, FACTORY_INTERIOR, LIVERIES, type PaintFinish, type VehicleConfig } from '../core/vehicleConfig';
+import { FACTORY_GLASS, FACTORY_INTERIOR, LIVERIES, type PaintFinish, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
 
 /** Same order as ZONES in tools/blender/carlib.py: the second UV set holds the index. */
 const ZONES = [
@@ -13,8 +13,21 @@ const ZONES = [
 ] as const;
 type Zone = (typeof ZONES)[number];
 const FIRST_LIGHT = ZONES.indexOf('tail');
-/** The zone of the cabin's dashboard and panels. */
-export const CABIN_ZONE = ZONES.indexOf('interior');
+
+/**
+ * Where the cabin's lining reaches past the glass into the open, per car, in its own metres: the front edge of the dash
+ * top ahead of `front`, and the low ends behind `rear`, inside the wheel arches. The h7 also has a strip on its rear deck,
+ * above `deck`. Those stay as sold whatever the cabin is painted.
+ */
+export const CABIN_ENDS: Readonly<Record<VehicleModelId, readonly [front: number, rear: number, deck: number]>> = {
+  h7: [-0.8, 0.715, 0.785],
+  hatch: [-0.58, 0.8, 9],
+  muscle: [-0.47, 0.8, 9],
+  rally: [-0.6, 0.8, 9],
+  gt: [-0.43, 0.8, 9],
+  hyper: [-0.63, 9, 9],
+};
+const linear = (hex: string): string => `vec3(${new Color(hex).toArray().map((v) => v.toFixed(5)).join(', ')})`;
 
 /** roughness, metalness, clearcoat, flake */
 const FINISH: Record<PaintFinish, [number, number, number, number]> = {
@@ -99,6 +112,7 @@ export interface HeroUniforms extends CockpitUniforms {
   readonly uStudio: IUniform<number>;
   /** Half width, height and place along the car of its light bar, for the glow on the panels around it. */
   readonly uTail: IUniform<Vector4>;
+  readonly uCabin: IUniform<Vector3>;
   /** World to car, so that turning wheels are lit and dirtied by where they are on the car. */
   readonly uCarInverse: IUniform<Matrix4>;
   readonly uLivery: IUniform<number>;
@@ -250,6 +264,7 @@ uniform float uBrakeHeat;
 uniform float uSnow;
 uniform float uStudio;
 uniform vec4 uTail;
+uniform vec3 uCabin;
 uniform float uWear;
 uniform float uLivery;
 uniform float uNight;
@@ -287,8 +302,10 @@ const FRAGMENT_PAINT = (decal: boolean) => /* glsl */ `#include <color_fragment>
 int zone = int(vZone);
 bool painted = zone < 4;
 vec4 carSurface = uZoneSurface[zone];
-// The few outside strips in the cabin's zone (carModels.ts) are not painted with it.
-vec3 carBase = zone == ${CABIN_ZONE} && fract(vZone) < 0.375 ? vec3(${new Color(FACTORY_INTERIOR.dash).toArray().map((v) => v.toFixed(5)).join(', ')}) : uZoneColor[zone];
+vec3 carBase = uZoneColor[zone];
+if ((zone == ${ZONES.indexOf('interior')} || zone == ${ZONES.indexOf('leather')}) && ((vPlace.z < uCabin.x && vPlace.y > 0.45) || (vPlace.z > uCabin.y && (vPlace.y < 0.62 || vPlace.y > uCabin.z)))) {
+  carBase = zone == ${ZONES.indexOf('interior')} ? ${linear(FACTORY_INTERIOR.dash)} : ${linear(FACTORY_INTERIOR.leather)};
+}
 vec3 carGlow = vec3(0.0);
 vec3 masks = ${decal ? 'vec3(1.0, 0.0, 0.0)' : 'clamp(vMasks, 0.0, 1.0)'};
 bool bent = dentMore().y > 0.0 && distance(vCar, vPlace) < ${LOOSEST.toFixed(2)};
@@ -597,6 +614,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
     uTinted: { value: 0 },
     uStudio: { value: 0 },
     uTail: { value: H7_TAIL.clone() },
+    uCabin: { value: new Vector3(...CABIN_ENDS.h7) },
     uCarInverse: { value: new Matrix4() },
     uLivery: { value: 0 },
     uDecals: { value: decals },
@@ -623,6 +641,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
       });
       glass.color.set(config.glass);
       uniforms.uTinted.value = tinted(config);
+      uniforms.uCabin.value.set(...CABIN_ENDS[config.model]);
       uniforms.uWear.value = config.wear;
       uniforms.uLivery.value = liveryIndex(config);
     },
@@ -634,9 +653,9 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
 /**
  * Columns of the fleet texture, one row per car: a colour per zone, then a surface per zone, then
  * lights 0-3 | lights 4-5, wear, unused | brake heat, snow, livery, opacity | glass colour | uTail |
- * hits 0-3 | hits 4-5, tyre radius, worst hit | half width, half length, front axle, rear axle.
+ * hits 0-3 | hits 4-5, tyre radius, worst hit | half width, half length, front axle, rear axle | CABIN_ENDS.
  */
-export const FLEET = { surface: ZONES.length, lights: 2 * ZONES.length, glass: 2 * ZONES.length + 3, tail: 2 * ZONES.length + 4, dents: 2 * ZONES.length + 5, width: 2 * ZONES.length + 8 } as const;
+export const FLEET = { surface: ZONES.length, lights: 2 * ZONES.length, glass: 2 * ZONES.length + 3, tail: 2 * ZONES.length + 4, dents: 2 * ZONES.length + 5, cabin: 2 * ZONES.length + 8, width: 2 * ZONES.length + 9 } as const;
 
 const FLEET_READ = /* glsl */ `
 flat varying float vRival;
@@ -662,7 +681,7 @@ float dentHit(int i) { return 0.0; }
 function fromFleet(code: string): string {
   return code
     .replace(DENT_PLAYER, DENT_FLEET)
-    .replace(/^uniform \w+ (uZoneColor|uZoneSurface|uZoneLight|uWear|uBrakeHeat|uSnow|uLivery|uTail)\b.*$/gm, '')
+    .replace(/^uniform \w+ (uZoneColor|uZoneSurface|uZoneLight|uWear|uBrakeHeat|uSnow|uLivery|uTail|uCabin)\b.*$/gm, '')
     .replace(/uZoneColor\[([^\]]+)\]/g, 'fleetAt($1).rgb')
     .replace(/uZoneSurface\[([^\]]+)\]/g, `fleetAt(${FLEET.surface} + $1)`)
     .replace(/uZoneLight\[([^\]]+)\]/g, 'fleetLight($1)')
@@ -670,6 +689,7 @@ function fromFleet(code: string): string {
     .replace(/\buBrakeHeat\b/g, `fleetAt(${FLEET.lights + 2}).x`)
     .replace(/\buSnow\b/g, `fleetAt(${FLEET.lights + 2}).y`)
     .replace(/\buTail\b/g, `fleetAt(${FLEET.tail})`)
+    .replace(/\buCabin\b/g, `fleetAt(${FLEET.cabin})`)
     .replace(/\buLivery\b/g, `fleetAt(${FLEET.lights + 2}).z`)
     // The road turns and tilts the car after this shader's own vertex code; vNormal has that already.
     .replace(/normalize\(vStreetNormal\)/g, 'normalize(inverseTransformDirection(vNormal, viewMatrix))');

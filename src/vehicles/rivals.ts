@@ -27,7 +27,7 @@ import { builtModel, flapLift, flapSwing, flapPlace, perModel, snowAfter, tailOf
 import { dentShape, LONGEST_EDGE, readyForDents } from './damage';
 import { drawDecals } from './heroDecals';
 import { plain } from './plainGeometry';
-import { createRivalMaterials, FLEET, liveryIndex, paintZones, tinted, type RivalMaterials } from './heroMaterial';
+import { CABIN_ENDS, createRivalMaterials, FLEET, liveryIndex, paintZones, tinted, type RivalMaterials } from './heroMaterial';
 import { TrackedAttribute } from './trackedAttribute';
 import { createWheelShapes, factoryWheels, wheelKey, wheelSet, type End, type WheelSet } from './wheelShapes';
 
@@ -293,6 +293,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     color.set(config.glass);
     put(car, FLEET.glass, color.r, color.g, color.b, tinted(config));
     put(car, FLEET.tail, ...tailOf(builtModel(config.model)));
+    put(car, FLEET.cabin, ...CABIN_ENDS[builtModel(config.model)], 0);
     const [halfWidth, halfLength, front, rear] = dentShape(PLAYER_SPECS[builtModel(config.model)]);
     put(car, FLEET.dents + 2, halfWidth, halfLength, front, rear);
     g.save();
