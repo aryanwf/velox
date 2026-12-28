@@ -168,7 +168,7 @@ export function collideOn(track: Track, a: Body, b: Body): Contact | null {
     // Given in the body's own directions, which are the same in both frames.
     knock: body.knock ? (forward, sideways) => body.knock!(forward, sideways) : undefined,
     soft: body.soft,
-    jarred: body.jarred ? () => body.jarred!() : undefined,
+    jarred: body.soft ? () => body.jarred?.() : undefined,
   });
   const localA = frame(a, 0, 0, a.yaw, a.speed, a.vx);
   const localB = frame(b, ahead, right, b.yaw - turn, b.speed * cos - b.vx * sin, b.speed * sin + b.vx * cos);
