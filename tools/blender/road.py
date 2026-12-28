@@ -352,7 +352,8 @@ def cockpit(driver_x, dash_z, dash_y, seat_z, floor_y, half_width, back_z):
         box(f"pedal{k}", (.055 if k != 2 else .045, .085 if k != 2 else .14, .008), (d + dx, floor_y + .10, dash_z - .34), "steel", rot=(.5, 0, 0), edge=.003)
 
 
-def mirror_inside(y, z):
-    tube("mirrorstem", [(0, y + .045, z - .03), (0, y + .012, z)], .006, "interior", sides=8, smooth_curve=False)
-    box("mirrorback", (.215, .058, .022), (0, y - .012, z + .010), "interior", edge=.010, segments=3)
-    box("mirrorface", (.200, .046, .002), (0, y - .012, z + .0225), "mirror", edge=.0005, segments=1)
+def mirror_inside(y, z, x=0, scale=1, stem=True):
+    if stem:
+        tube("mirrorstem", [(x, y + .045, z - .03), (x, y + .012, z)], .006, "interior", sides=8, smooth_curve=False)
+    box("mirrorback", (.215 * scale, .058 * scale, .022), (x, y - .012, z + .010), "interior", edge=.010 * scale, segments=3)
+    box("mirrorface", (.200 * scale, .046 * scale, .002), (x, y - .012, z + .0225), "mirror", edge=.0005, segments=1)

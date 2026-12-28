@@ -24,7 +24,7 @@ import { GRADES, withLook } from './grades';
 import { STAGE_LOOKS, type StageLook } from './looks';
 import type { MapShadows } from './mapShadows';
 import { LENS_DROPS, LensDrops } from './lensDrops';
-import { MotionBlur } from './motionBlur';
+import { MotionBlur, noiseTime } from './motionBlur';
 import { Occlusion } from './occlusion';
 import { FULLSCREEN_VERTEX, OUTPUT_FRAGMENT } from './postShaders';
 import type { Particles } from './particles';
@@ -272,7 +272,7 @@ export class Pipeline {
     renderer.setRenderTarget(this.finalTarget);
     this.quad.render(renderer);
     const a = this.antialias.uniforms;
-    a['uTime']!.value = frame.time;
+    a['uTime']!.value = noiseTime(frame);
     a['uGrain']!.value = features.grade ? grade.tone[3] : 0;
     renderer.setRenderTarget(null);
     const ratio = renderer.getPixelRatio();

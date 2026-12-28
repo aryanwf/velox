@@ -11,12 +11,13 @@ interface Glass {
 }
 
 /** A car that is missing here gets no rain on the glass. */
-const GLASS: Partial<Record<VehicleModelId, Glass>> = {
+export const GLASS: Partial<Record<VehicleModelId, Glass>> = {
   h7: { foot: [0.842, -1.01, 0.519], top: [1.112, -0.28, 0.406] },
   hatch: { foot: [0.958, -0.68, 0.6], top: [1.348, -0.13, 0.51] },
   muscle: { foot: [0.962, -0.6, 0.63], top: [1.28, -0.03, 0.514] },
   rally: { foot: [0.952, -0.72, 0.622], top: [1.35, -0.08, 0.525] },
   gt: { foot: [0.9, -0.58, 0.605], top: [1.218, 0.06, 0.495] },
+  hyper: { foot: [0.775, -0.84, 0.55], top: [1.052, -0.12, 0.428] },
 };
 
 /** Seconds from one start of the wipers to the next, by amount of rain, and seconds that one sweep there and back takes. */
