@@ -186,6 +186,8 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     readyForDents(meshes, PLAYER_SPECS[id as BuiltModel], LONGEST_EDGE.rival);
   }
 
+  /** Numbers the batches made later, for their names. */
+  let added = 0;
   const keys = new WeakMap<VehicleConfig, string>();
   /** Which wheel batches a car is drawn with. */
   const wheelsKey = (config: VehicleConfig): string => {
@@ -226,7 +228,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
       const key = wheelsKey(config);
       if (wheelFleets.has(key)) continue;
       const id = builtModel(config.model);
-      const batches = wheelsOf(id, wheelSet(config), `${id}-${wheelFleets.size}`);
+      const batches = wheelsOf(id, wheelSet(config), `${id}-${++added}`);
       wheelFleets.set(key, { id, batches });
       all.push(...listed(batches));
     }
