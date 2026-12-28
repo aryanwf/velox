@@ -85,6 +85,9 @@ function lightStart(): string {
     : 'Starts with the lowest quality and automatic resolution, for this visit only.';
 }
 
+/** Frees the pictures that were decoded ahead, should the game not start. */
+let dropPictures = (): void => {};
+
 try {
   // Before anything is downloaded for nothing.
   const renderer = webglRenderer('webgl2');
@@ -100,6 +103,9 @@ try {
   await loading.step('unpacking', 0, 0.14);
   // Before the game, which must not see the player's saved game in a benchmark.
   if (new URLSearchParams(location.search).has('benchmark')) (await import('./benchmark/setup')).setUp();
+  const city = await import('./world/surfaceTextures');
+  dropPictures = city.dropAhead;
+  city.readAhead(location.search);
   await import('./main');
   releaseFiles();
   // Only now, so that it takes nothing from the first download. A benchmark is left alone.
@@ -113,6 +119,7 @@ try {
   }
 } catch (error) {
   console.error(error);
+  dropPictures();
   loading.stop();
   screen.toggleAttribute('data-failed', true);
   const offline = error instanceof OfflineError || !navigator.onLine;
