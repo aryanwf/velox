@@ -205,7 +205,7 @@ describe('a part thinned for the reflections', () => {
     }
   });
 
-  it('leaves a part alone where there is little to take', () => {
-    for (const name of ['box', 'strip', 'beam', 'lightStrip'] as const) expect(thinnedPart(kit[name]), name).toBeNull();
+  it('leaves a part alone where there is little to take, or too much', () => {
+    for (const name of ['box', 'strip', 'beam', 'lightStrip', 'cone', 'standpipe'] as const) expect(thinnedPart(kit[name]), name).toBeNull();
   });
 });

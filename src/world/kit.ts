@@ -1477,7 +1477,8 @@ export function createKit(fine = true): Kit {
 
 /**
  * The same part without its thin bars and small pieces, for the reflections, where they are smaller than a pixel or
- * blurred away. What gives light stays whole. Null where little would go. What instances bring is shared with the part.
+ * blurred away. What gives light stays whole. Null where little would go, or so much of the surface that the shape
+ * would suffer, as with a cone made of nothing but small faces. What instances bring is shared with the part.
  */
 export function thinnedPart(geometry: BufferGeometry, smallest = 0.015): BufferGeometry | null {
   const position = geometry.getAttribute('position');
@@ -1485,13 +1486,19 @@ export function thinnedPart(geometry: BufferGeometry, smallest = 0.015): BufferG
   if (geometry.index || !glow) return null;
   const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
   const kept: number[] = [];
+  let surface = 0;
+  let left = 0;
   for (let i = 0; i < position.count; i += 3) {
     a.fromBufferAttribute(position, i);
     b.fromBufferAttribute(position, i + 1).sub(a);
     c.fromBufferAttribute(position, i + 2).sub(a);
-    if (glow.getY(i) > 0 || b.cross(c).length() / 2 >= smallest) kept.push(i, i + 1, i + 2);
+    const area = b.cross(c).length() / 2;
+    surface += area;
+    if (glow.getY(i) === 0 && area < smallest) continue;
+    left += area;
+    kept.push(i, i + 1, i + 2);
   }
-  if (kept.length === 0 || kept.length > position.count * 0.8) return null;
+  if (kept.length > position.count * 0.8 || left < surface * 0.75) return null;
   const thinned = new BufferGeometry();
   for (const [name, attribute] of Object.entries(geometry.attributes)) {
     if (!(attribute instanceof BufferAttribute)) {
