@@ -26,7 +26,8 @@ function goBack(trackId: string, rules: Rules, before: number) {
     const view = {} as Mutable<SessionView>;
     rules.show(sim, view);
     const cars = [sim.player, ...sim.rivals, ...sim.traffic].map((v) => [v.s, v.x, v.yaw, v.speed, v.roll]);
-    return JSON.stringify([sim.time, sim.score, sim.combo, sim.crashes, cars, sim.player.wheels, sim.player.hits, sim.player.rpm, view]);
+    const manners = sim.traffic.map((v) => [v.indicator, v.hazard, v.flash, v.braked]);
+    return JSON.stringify([sim.time, sim.score, sim.combo, sim.crashes, cars, sim.player.wheels, sim.player.hits, sim.player.rpm, view, manners]);
   };
   const seen = new Map<number, string>();
   const drive = (seconds: number, visit: (step: number) => void) => {
