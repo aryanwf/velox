@@ -440,14 +440,15 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
       this.changed!();
     },
     changed() {
-      const { room, slot } = online.view;
+      const { room } = online.view;
       if (!room?.results) return;
+      const own = me();
       const cell = (text: string) => h('td', {}, text);
       order.replaceChildren(
-        heading(headline(room.results, slot)),
+        heading(headline(room.results, own)),
         h('table', { class: 'standings' },
           h('thead', {}, h('tr', {}, ...['', 'Driver', 'Car', 'Time'].map((t) => h('th', { scope: 'col' }, t)))),
-          h('tbody', {}, ...standings(room.results, slot, carOf).map((s) =>
+          h('tbody', {}, ...standings(room.results, own, carOf).map((s) =>
             h('tr', s.you ? { class: 'you' } : {}, cell(s.place), cell(s.name), cell(s.car), cell(s.time))))),
       );
     },

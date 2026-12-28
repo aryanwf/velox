@@ -78,14 +78,21 @@ describe('Results', () => {
   ];
 
   it('gives the winner’s time, then the distance behind', () => {
-    const rows = standings(results, 0, () => 'Car');
+    const rows = standings(results, { slot: 0, name: 'Ada' }, () => 'Car');
     expect(rows.map((r) => [r.place, r.time, r.you])).toEqual([
       ['1', '1:01.250', false], ['2', '+0.750', true], ['3', 'Did not finish', false], ['–', 'Not classified', false],
     ]);
   });
 
   it('names this player’s place', () => {
-    expect([1, 0, 2, 3, 7].map((slot) => headline(results, slot))).toEqual(['You win', '2nd of 4', 'Not finished', 'Not classified', 'Race over']);
+    const selves = [...results, { slot: 7, name: 'Eve' }];
+    expect(selves.map((self) => headline(results, self))).toEqual(['You win', '2nd of 4', 'Not finished', 'Not classified', 'Race over']);
+  });
+
+  it('gives no line to somebody who joined afterwards, in the slot of one who left', () => {
+    const late = { slot: 1, name: 'Eve' };
+    expect(headline(results, late)).toBe('Race over');
+    expect(standings(results, late, () => 'Car').some((row) => row.you)).toBe(false);
   });
 });
 

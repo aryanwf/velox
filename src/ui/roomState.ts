@@ -96,6 +96,14 @@ export const raceFacts = ({ track, laps, weather, time, max }: RaceSettings): re
   ['Room for', `${max} players`],
 ];
 
+/**
+ * A player's own line of the results. The slot alone does not say: whoever joins during the results may get the one
+ * that somebody who left had.
+ */
+type Self = Pick<PlayerView, 'slot' | 'name'> | null;
+
+const isOwn = (result: Result, self: Self) => result.slot === self?.slot && result.name === self.name;
+
 export interface Standing {
   readonly place: string;
   readonly name: string;
@@ -105,7 +113,7 @@ export interface Standing {
 }
 
 /** The winner's time, then the distance behind the winner. */
-export function standings(results: readonly Result[], slot: number | null, car: (result: Result) => string): Standing[] {
+export function standings(results: readonly Result[], self: Self, car: (result: Result) => string): Standing[] {
   const first = results[0]?.time ?? null;
   return results.map((r) => ({
     place: r.place === null ? '–' : String(r.place),
@@ -116,12 +124,12 @@ export function standings(results: readonly Result[], slot: number | null, car: 
       : r.status === 'dnf' || r.time === null ? 'Did not finish'
       : r.place === 1 || first === null ? lapTime(r.time / 1000)
       : delta((r.time - first) / 1000),
-    you: r.slot === slot,
+    you: isOwn(r, self),
   }));
 }
 
-export function headline(results: readonly Result[], slot: number | null): string {
-  const own = results.find((r) => r.slot === slot);
+export function headline(results: readonly Result[], self: Self): string {
+  const own = results.find((r) => isOwn(r, self));
   if (!own) return 'Race over';
   if (own.status === 'unclassified' || own.place === null) return 'Not classified';
   if (own.status === 'dnf') return 'Not finished';
