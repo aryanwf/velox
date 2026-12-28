@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Traffic worth looking at
+
+29 December 2026
+
+![A wet city street at dusk: a yellow taxi with a lit roof sign, a pink ice cream van with a giant cone on its roof, and a tow truck with a rusty car on its hook](images/progress/traffic-characters-on-wheels.webp)
+
+Four new vehicles drive in the city and on the motorway: taxis with a lit sign, a rare ice cream van with a giant cone, tow trucks with an amber light and a car on the hook, and rusty old cars with a door from another car and a tired lamp. The other cars come in more cheerful colours. Taken on the server, which has no graphics card, with the vehicles placed for the picture.
+
 ## The wet city is no longer slippery
 
 29 December 2026, 01:12
