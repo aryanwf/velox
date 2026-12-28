@@ -36,7 +36,10 @@ export class DrawnPart {
   readonly size = new Vector2(1, 1);
   /** The part as a share of the buffer, to turn a place in the picture into one in the buffer. */
   readonly share: IUniform<Vector2> = { value: new Vector2(1, 1) };
-  /** Centre of the last pixel of the part, in the buffer. Filtering further out would take in what is left over. */
+  /**
+   * How far into the buffer a place may be read: the centre of the last pixel of the part, since filtering further out
+   * would take in what is left over. Below full size a little short of it, for the rounding of the graphics card.
+   */
   readonly last: IUniform<Vector2> = { value: new Vector2(1, 1) };
   /**
    * To add to a place in the picture that falls exactly between two pixels of this part, with nearest filtering: after
@@ -50,8 +53,11 @@ export class DrawnPart {
     const { width, height } = drawn;
     this.size.set(width, height);
     this.share.value.set(width / full.width, height / full.height);
-    this.last.value.set((width - 0.5) / full.width, (height - 0.5) / full.height);
-    this.nudge.value.set(width < full.width ? NUDGE / width : 0, height < full.height ? NUDGE / height : 0);
+    // Nothing lies beyond a part that is the whole buffer, and its picture stays as it was.
+    const shortX = width < full.width ? NUDGE : 0;
+    const shortY = height < full.height ? NUDGE : 0;
+    this.last.value.set((width - 0.5 - shortX) / full.width, (height - 0.5 - shortY) / full.height);
+    this.nudge.value.set(shortX / width, shortY / height);
     for (const target of targets) {
       // Sets viewport and scissor to the whole target as well.
       target.setSize(full.width, full.height);
