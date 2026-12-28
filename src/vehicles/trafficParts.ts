@@ -471,7 +471,7 @@ function hull(level: number, out: boolean): BufferGeometry {
 const CANOE = {
   middle: 0.45,
   half: 1.82,
-  gunwale: (t: number) => 2.0 - 0.1 * Math.abs(t) ** 5,
+  gunwale: (t: number) => 1.975 - 0.09 * Math.abs(t) ** 5,
   keel: (t: number) => 2.37 - 0.11 * Math.abs(t) ** 4,
 };
 
@@ -578,8 +578,8 @@ function camper(kit: Kit): void {
     kit.box([0.22, 0.05, 0.6], [1.12, 0.52, 0.36], M.metal, 0.016);
   }
   // A rolled awning over the door.
-  kit.rod([side + 0.07, 2.82, -0.2], [side + 0.07, 2.82, 2.5], 0.085, M.white, 12);
-  if (level < 2) for (const z of [-0.2, 2.5]) kit.box([0.21, 0.21, 0.07], [side + 0.065, 2.82, z], M.black, 0.025);
+  kit.rod([side + 0.035, 2.82, -0.2], [side + 0.035, 2.82, 2.5], 0.07, M.white, 12);
+  if (level < 2) for (const z of [-0.2, 2.5]) kit.box([0.16, 0.17, 0.07], [side + 0.035, 2.82, z], M.black, 0.025);
   // Rear window, lamps high up, ladder and spare wheel.
   if (level < 2) kit.box([0.82, 0.48, 0.04], [-0.26, 2.3, 2.845], M.black, 0.02);
   kit.box([0.74, 0.40, 0.02], [-0.26, 2.3, 2.868], M.hatch, 0.006);
