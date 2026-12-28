@@ -17,8 +17,8 @@ const FIRST_LIGHT = ZONES.indexOf('tail');
 /**
  * Where the cabin's lining reaches past the glass into the open, per car, in its own metres: the front edge of the dash
  * top ahead of `front`, and the low ends behind `rear`, inside the wheel arches. The h7 also has a strip on its rear deck,
- * above `deck`. Those, and the dash's far side, which shows through the gap under the windscreen, stay as sold whatever
- * the cabin is painted.
+ * above `deck`. Those, and the far and hollow sides of the dash, which show through the gap under the windscreen, stay as
+ * sold whatever the cabin is painted.
  */
 export const CABIN_ENDS: Readonly<Record<VehicleModelId, readonly [front: number, rear: number, deck: number]>> = {
   h7: [-0.8, 0.715, 0.785],
@@ -304,7 +304,7 @@ int zone = int(vZone);
 bool painted = zone < 4;
 vec4 carSurface = uZoneSurface[zone];
 vec3 carBase = uZoneColor[zone];
-if ((zone == ${ZONES.indexOf('interior')} || zone == ${ZONES.indexOf('leather')}) && ((vPlace.z < uCabin.x && vPlace.y > 0.45) || (vPlace.z > uCabin.y && (vPlace.y < 0.62 || vPlace.y > uCabin.z)) || (vPlace.z < 0.0 && vCarNormal.z < -0.7))) {
+if ((zone == ${ZONES.indexOf('interior')} || zone == ${ZONES.indexOf('leather')}) && ((vPlace.z < uCabin.x && vPlace.y > 0.45) || (vPlace.z > uCabin.y && (vPlace.y < 0.62 || vPlace.y > uCabin.z)) || (vPlace.z < 0.0 && (vCarNormal.z < -0.7 || !gl_FrontFacing)))) {
   carBase = zone == ${ZONES.indexOf('interior')} ? ${linear(FACTORY_INTERIOR.dash)} : ${linear(FACTORY_INTERIOR.leather)};
 }
 vec3 carGlow = vec3(0.0);
