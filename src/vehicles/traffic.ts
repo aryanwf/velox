@@ -1,5 +1,6 @@
 import { Color, Euler, Matrix4, Quaternion, Vector3, type Material } from 'three';
 import { SIM_DT } from '../core/config';
+import { drawCarsInView, RoadView } from '../core/inView';
 import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type OncomingVehicle, type ParkedVehicle, type TrafficCarState, type VehicleSpec, type WheelSpec, type WheelState } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
@@ -38,6 +39,8 @@ const PAINT: Readonly<Record<string, readonly number[]>> = {
 };
 const FLASHES_PER_SECOND = 1.5;
 
+/** Metres that no vehicle reaches beyond, from where its matrix puts it: the longest is a trailer behind its kingpin. */
+export const TRAFFIC_REACH = 14;
 /** Behind the player counts double: little of it is in view. */
 const distanceFrom = (player: number, s: number) => (s < player ? 2 * (player - s) : s - player);
 const fraction = (v: number) => v - Math.floor(v);
@@ -54,7 +57,8 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
   const max = maxDriving + MAX_PARKED + MAX_ONCOMING;
   const { scene, space } = ctx;
   const materials = createTrafficMaterials(ctx);
-  const wheels = createWheels(ctx, materials.wheel, max);
+  const view = new RoadView(space);
+  const wheels = createWheels(ctx, view, materials.wheel, max);
 
   const createType = (spec: Pick<VehicleSpec, 'name' | 'hoverHeight' | 'wheelbase' | 'wheels'>) => {
     const { name } = spec;
@@ -64,6 +68,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
     const { parts, scale } = model;
     const fleet = (part: string, layer: number, material: Material) => {
       const f = new Fleet(parts.get(`${name}_${part}`)!, material, max, scale);
+      drawCarsInView(f.mesh, view, TRAFFIC_REACH);
       f.mesh.name = `traffic-${name}-${part}`;
       f.mesh.layers.set(layer);
       scene.add(f.mesh);
@@ -289,11 +294,12 @@ function steerOf(car: TrafficCarState, spec: Pick<VehicleSpec, 'wheelbase'>, cur
 type Wheeled = Pick<VehicleSpec, 'name' | 'wheels'>;
 
 /** Turning wheels of the cars nearby: one instanced mesh per design, however many cars there are. */
-function createWheels({ scene }: GameContext, material: Material, max: number) {
+function createWheels({ scene }: GameContext, view: RoadView, material: Material, max: number) {
   const { parts, scale } = TRAFFIC_MODELS['wheels']!;
   const fleets = new Map(
     Object.entries(DESIGNS).map(([name, [radius]]) => {
       const fleet = new WheelFleet(withBlurRing(parts.get(`wheel_${name}`)!, scale, BLUR[name]!), material, max * 6, scale, radius);
+      drawCarsInView(fleet.mesh, view, TRAFFIC_REACH);
       fleet.mesh.name = `traffic-wheel-${name}`;
       fleet.mesh.layers.set(LAYER.DETAIL_NO_REFLECT);
       scene.add(fleet.mesh);
