@@ -78,12 +78,14 @@ const base = `http://127.0.0.1:${port}/`;
 async function online() {
   if (!server.listening) await listen();
 }
+async function disconnect() {
+  if (!server.listening) return;
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+}
 /** No connection: nothing listens, and the browser has forgotten what it may keep of its own accord. */
 async function offline(context) {
-  if (server.listening) {
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-  }
+  await disconnect();
   const page = await context.newPage();
   await (await context.newCDPSession(page)).send('Network.clearBrowserCache');
   await page.close();
@@ -285,6 +287,22 @@ for (const [fault, label] of [[{ status: 200, type: 'text/html', body: '<h1>Log 
   await offline(context);
   await doesNotOpen(context, 'offline neither opens: the old release is never offered again');
 }
+
+console.log('\nBack without a connection, to a page out of the browser\'s memory');
+await online();
+site.folder = releases.a;
+site.faults.clear();
+const history = (await starts(context, 'release A', A, '?track=whitepine')).page;
+site.folder = releases.b;
+site.faults.set(broken, { status: 404, body: 'Not found' });
+await history.goto(base);
+check('then B in the same tab, whose copy fails', (await settled(history)).build === B);
+await disconnect();
+await history.goBack();
+const remembered = await settled(history);
+check('Back shows A, as it does without a copy', remembered.build === A, `${remembered.build} ${remembered.message}`);
+await history.close();
+await doesNotOpen(context, 'and A is still not offered');
 
 console.log('\nThe new release arrives whole');
 await online();
