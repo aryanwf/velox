@@ -217,7 +217,8 @@ export class Traffic {
     for (const o of this.cars) if (o !== car && o !== first && o.lane === lane && Math.abs(o.s - s) < SPAWN_ROOM + o.halfLength + car.halfLength) return;
     const driver = this.drivers.get(car)!;
     car.lane = driver.goal = lane;
-    car.place(s, lanes[lane]!, driver.cruise);
+    car.place(s, lanes[lane]!, first.speed);
+    this.settle(car);
   }
 
   /** Where in its lane a wandering driver is by now, never over the line. */
@@ -392,8 +393,8 @@ export class Traffic {
     if (lead.braked > 0.25 && lead.gap < 8 + car.speed * 1.2) accel = Math.min(accel, -1.8);
     // Something stands there: warn whoever comes behind.
     if (lead.speed < 3 && lead.gap < 130) driver.warn = 1.5;
-    if (driver.goal !== car.lane) {
-      const lanes = this.lanes(car.s);
+    const lanes = this.lanes(car.s);
+    if (driver.goal !== car.lane || Math.abs(car.x - lanes[car.lane]!) > 1) {
       const there = this.nearest(THERE, car, lanes[driver.goal]!, 1, racers);
       if (there.gap < 60) follow(there.gap + 4, there.speed);
     }
@@ -488,7 +489,28 @@ export class Traffic {
     const back = this.nearest(SAFE_BACK, car, x, -1, racers, 0.4);
     if (front.gap < 5 * caution + Math.max(0, car.speed - front.speed) * 1.5) return false;
     if (back.gap < 5 * caution + (Number.isFinite(back.speed) ? Math.max(0, back.speed - car.speed) * 1.7 : 0)) return false;
-    return this.arrival(car, x, racers) >= seconds && !this.closesRoad(car, lane);
+    return !this.wanted(car, lane) && this.arrival(car, x, racers) >= seconds && !this.closesRoad(car, lane);
+  }
+
+  /** Whether somebody close by is already on the way into that lane, though not there yet. */
+  private wanted(car: TrafficCar, lane: number): boolean {
+    for (const o of this.cars) {
+      if (o === car || (o.lane !== lane && this.drivers.get(o)!.goal !== lane)) continue;
+      const room = o.halfLength + car.halfLength + 4;
+      const ds = o.s - car.s;
+      if (ds < room + Math.max(0, car.speed - o.speed) * 1.5 && -ds < room + Math.max(0, o.speed - car.speed) * 1.7) return true;
+    }
+    return false;
+  }
+
+  /** Nobody appears faster than they could still stop behind a car in their lane, whether it is this one or another. */
+  private settle(car: TrafficCar): void {
+    for (const o of this.cars) {
+      if (o === car || o.lane !== car.lane || Math.abs(o.s - car.s) > 120) continue;
+      const [rear, front] = o.s < car.s ? [o, car] : [car, o];
+      const gap = front.s - rear.s - front.halfLength - rear.halfLength;
+      rear.speed = Math.min(rear.speed, front.speed + Math.sqrt(6 * Math.max(0, gap - 6)));
+    }
   }
 
   /** Driving beside another car, slightly behind it: the one who drops back, so that a gap opens. */
@@ -598,6 +620,8 @@ export class Traffic {
     driver.dab = rng.range(1, 8);
     car.lane = Math.min(car.lane, this.lanes(s).length - 1);
     driver.goal = car.lane;
-    car.place(s, this.lanes(s)[car.lane]!, driver.cruise);
+    // From behind, gently: a standing player is in the way.
+    car.place(s, this.lanes(s)[car.lane]!, direction > 0 ? driver.cruise : Math.min(driver.cruise, SLOWEST));
+    this.settle(car);
   }
 }
