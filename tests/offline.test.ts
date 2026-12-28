@@ -66,16 +66,17 @@ function worker(build: string, store: Store, site: () => Site) {
     await done;
   };
   /** Null when the worker leaves the request to the browser. */
-  const get = async (path: string, mode = 'cors', method = 'GET') => {
+  const get = async (path: string, mode = 'cors', method = 'GET', cache = 'default') => {
     let answer: Promise<Response> | null = null;
     const waiting: Promise<unknown>[] = [];
-    handlers.get('fetch')!({ request: { url: new URL(path, BASE).href, mode, method }, respondWith: (promise: Promise<Response>) => (answer = promise), waitUntil: (promise: Promise<unknown>) => waiting.push(promise) });
+    handlers.get('fetch')!({ request: { url: new URL(path, BASE).href, mode, method, cache }, respondWith: (promise: Promise<Response>) => (answer = promise), waitUntil: (promise: Promise<unknown>) => waiting.push(promise) });
     if (!answer) return null;
     const response = await (answer as Promise<Response>);
     await Promise.all(waiting);
     return response;
   };
-  return { self, asked, run, get, open: (path = './') => get(path, 'navigate') };
+  /** `back` as Back, Forward or a restored tab ask. */
+  return { self, asked, run, get, open: (path = './') => get(path, 'navigate'), back: (path = './') => get(path, 'navigate', 'GET', 'force-cache') };
 }
 
 async function installed(build: string, store: Store, site: () => Site) {
@@ -86,8 +87,15 @@ async function installed(build: string, store: Store, site: () => Site) {
 }
 
 const text = async (response: Promise<Response | null>) => (await response)!.text();
-/** What boot.ts writes when the page of this build runs. */
-const ran = async (store: Store, build: string) => (await store.open('nsr-shell-state')).put('newest', new Response(build));
+/** The page of this build runs: what boot.ts then writes. `type` is how the browser got there. */
+async function ran(store: Store, build: string, type = 'navigate') {
+  vi.stubGlobal('caches', store);
+  vi.stubGlobal('location', { href: BASE });
+  vi.stubGlobal('document', { querySelector: () => (build ? { content: build } : null) });
+  vi.stubGlobal('performance', { getEntriesByType: () => [{ type }] });
+  await noteBuild();
+  vi.unstubAllGlobals();
+}
 
 describe('the worker that keeps a copy', () => {
   it('keeps every file of its build, or nothing', async () => {
@@ -167,6 +175,51 @@ describe('the worker that keeps a copy', () => {
     // A page that the worker did not see, as after a reload that goes past it.
     await ran(store, 'b');
     await expect(offline()).rejects.toThrow();
+  });
+
+  it('is not misled by an old page out of the browser\'s memory', async () => {
+    const store = new Store();
+    let site = release('a');
+    const a = await installed('a', store, () => site);
+    await a.open();
+    await ran(store, 'a');
+    site = release('b');
+    await a.open();
+    await ran(store, 'b');
+    // Back: the browser shows release a again, whether or not there is a connection.
+    site = release('a');
+    await a.back();
+    await ran(store, 'a', 'back_forward');
+    site = { ...site, down: true };
+    await expect(a.open()).rejects.toThrow();
+  });
+
+  it('notes a remembered page that it has never seen, as after the browser has forgotten and asked again', async () => {
+    for (const seenBy of ['worker', 'page']) {
+      const store = new Store();
+      let site = release('a');
+      const a = await installed('a', store, () => site);
+      await a.open();
+      await ran(store, 'a');
+      site = release('b');
+      if (seenBy === 'worker') await a.back();
+      else await ran(store, 'b', 'back_forward');
+      site = { ...site, down: true };
+      await expect(a.open()).rejects.toThrow();
+    }
+  });
+
+  it('offers nothing after a page without a name has run, even one that it did not see', async () => {
+    const store = new Store();
+    let site = release('a');
+    const a = await installed('a', store, () => site);
+    await ran(store, 'a');
+    await ran(store, '');
+    site = { ...site, down: true };
+    await expect(a.open()).rejects.toThrow();
+    // Nor does Back to the old page bring the copy back.
+    await ran(store, 'a', 'back_forward');
+    await expect(a.open()).rejects.toThrow();
   });
 
   it('offers nothing when it cannot write down what has arrived', async () => {
