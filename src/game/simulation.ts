@@ -161,7 +161,8 @@ export class Simulation implements SimState {
     const racer = new Racer(state, new Pilot(options.style, route), this.lanes, options.spec);
     racer.car.compound = this.compoundFor(racer.car.spec, 'street');
     racer.car.substeps = FEWER_SUBSTEPS;
-    racer.pilot.grip = this.gripOf(racer.car.spec, racer.car.compound);
+    racer.car.rival = true;
+    racer.pilot.grip = this.gripOf(racer.car.spec, racer.car.compound, true);
     racer.place(s, x, speed);
     const rival = { racer, state };
     this.field.push(rival);
@@ -222,7 +223,7 @@ export class Simulation implements SimState {
   private routeFor({ style, spec = H7 }: RivalOptions): Route {
     const { track } = this.road;
     if (!track) return { lanes: this.lanes, speed: this.corners };
-    const grip = this.gripOf(spec, this.compoundFor(spec, 'street'));
+    const grip = this.gripOf(spec, this.compoundFor(spec, 'street'), true);
     const lift = spec.aero.frontLift + spec.aero.rearLift;
     // Opponents keep further from the walls than the line drawn for the player, because nobody follows it exactly.
     const line = this.opponentsLine(track).for({
@@ -253,12 +254,12 @@ export class Simulation implements SimState {
   private measureGrip(): void {
     this.road.under(0, this.player.s, 30, this.patch);
     this.roadGrip = this.gripOf(this.dynamics.spec, this.dynamics.compound);
-    for (const { pilot, car } of this.racers) pilot.grip = this.gripOf(car.spec, car.compound);
+    for (const racer of this.racers) racer.pilot.grip = this.gripOf(racer.car.spec, racer.car.compound, racer !== this.me);
   }
 
   /** The same for one car on the ground measured last. */
-  private gripOf({ tyres }: CarSpec, compound: CompoundId): number {
-    mixGround(this.patch, compound, this.ground);
+  private gripOf({ tyres }: CarSpec, compound: CompoundId, rival = false): number {
+    mixGround(this.patch, compound, this.ground, rival);
     const better = (tyres.front + tyres.rear) / (H7.tyres.front + H7.tyres.rear) - 1;
     // In a bend only part of what the better tyres could do arrives: the car leans on two of them.
     return this.ground.friction * 11.5 * (1 + better * (better > 0 ? 0.25 : 1));
@@ -304,6 +305,8 @@ export class Simulation implements SimState {
     const { me } = this;
     me.remember();
     if (this.held) return this.wait(me, input);
+    // Hits from other cars are milder on the player, half as much so where the car is left to the driver.
+    me.car.soft = this.assists.steering === 'simulation' ? 0.5 : 1;
     let controls = input;
     if (auto) controls = me.pilot.drive(me.car, this.bodies);
     if (this.heldSpeed !== null) controls.brake = 0;

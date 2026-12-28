@@ -2,6 +2,18 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Easier to recover after hitting another car
+
+29 December 2026, 01:30
+
+Clipping another car no longer throws yours round as far. Catching a car or lorry with a corner of the nose at 200 km/h used to spin you right round; now the car swerves and is usually straight again within one or two seconds. Your driving aids also stay on through the daze after a hard hit, and the daze is half as long. A crash still costs most of the speed it did, a lorry standing in your lane still stops you, and opponents are hit no harder than before. With the steering set to simulation you get half of the help. One side effect: police in a pursuit find it a little harder to bring you to a stop. Walls are unchanged: hitting one at only 20° from 120 km/h or faster still spins you right round. No picture: the change is in how the car handles.
+
+## The wet city is no longer slippery
+
+29 December 2026, 01:12
+
+A rainy city now drives much like a dry one. On the usual tyres the car holds about a tenth more in bends, stops from 100 km/h in 36 m instead of 38, and a puddle under one side only nudges it. Semi-slicks in the rain were the worst of it: they now hold about 30 % more than before. They are still the poorest tyre there, but drivable, and the starting grid says so. Rain tyres are still the best in the wet. Opponents still have the rain as it was, on every level, so they drive it as before and the extra grip is all yours. Snow, the motorway and the dry city are unchanged. Wet times are now easier to beat, so your old best times and ghosts from the rain will fall sooner. In an online race, somebody whose page is still on the older version has less grip than you until they reload. No picture: the change is in how the car handles.
+
 ## The frame rate is shown from the start
 
 29 December 2026, 00:39

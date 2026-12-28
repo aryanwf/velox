@@ -6,6 +6,7 @@ import { Aids, type AssistLevels } from './aids';
 import { Drivetrain, type Wheels } from './drivetrain';
 import { H7 } from './cars';
 import { mixGround, type CompoundId, type Patch } from './ground';
+import { SETTLE_TIME, settledTurn } from './settle';
 import type { CarSpec } from './spec';
 import { Tyre, WORKING_HEAT } from './tyre';
 
@@ -66,12 +67,18 @@ export class Car implements Body {
   lateral = 0;
   /** Share of the air drag that is left in someone's slipstream. */
   airShare = 1;
+  /** See Body. Only the player's car is soft. */
+  soft = 0;
+  /** Seconds left of finding its feet after a hit from another car. */
+  settling = 0;
   readonly drivetrain: Drivetrain;
   readonly aids = new Aids();
   substeps = SUBSTEPS;
   readonly tyres: readonly Tyre[] = [new Tyre(), new Tyre(), new Tyre(), new Tyre()];
   compound: CompoundId = 'street';
-  private readonly grounds = [0, 1, 2, 3].map(() => ({ friction: 1, peak: 1, shape: 1.42, drag: 0 }));
+  /** Driven against the player: see mixGround. */
+  rival = false;
+  private readonly grounds = [0, 1, 2, 3].map(() => ({ friction: 1, peak: 1, shape: 1.42, drag: 0, water: false }));
   private readonly patch: Patch = { kind: 'asphalt', other: 'asphalt', share: 0 };
   /** Turning speed of each wheel, rad/s. */
   readonly omega: Wheels = [0, 0, 0, 0];
@@ -130,7 +137,7 @@ export class Car implements Body {
   }
 
   reset(): void {
-    this.forward = this.right = this.vx = this.yawRate = this.accel = this.lateral = this.heaveRate = this.rollRate = this.pitchRate = 0;
+    this.forward = this.right = this.vx = this.yawRate = this.accel = this.lateral = this.heaveRate = this.rollRate = this.pitchRate = this.settling = 0;
     const p = this.state;
     this.omega.forEach((_, i) => (this.omega[i] = p.speed / this.spec.radius[i < 2 ? 0 : 1]));
     this.squeeze.fill(0);
@@ -157,6 +164,10 @@ export class Car implements Body {
     this.rollRate = clamp(this.rollRate - (right * 0.12) / this.spec.rollInertia, -2, 2);
   }
 
+  jarred(): void {
+    if (this.soft > 0) this.settling = SETTLE_TIME;
+  }
+
   step(dt: number, input: Controls, assists: AssistLevels, ground: Surface): void {
     const { spec, state: p, drivetrain, aids, omega } = this;
     const { toFront, toRear, track, tyres: tyre, radius } = spec;
@@ -173,7 +184,8 @@ export class Car implements Body {
       AHEAD[i] = f;
       ASIDE[i] = r;
       HEIGHTS[i] = ground.under(p.x + r * cos0 - f * sin0, p.s + r * sin0 + f * cos0, Math.abs(u), patch);
-      mixGround(patch, this.compound, grounds[i]!);
+      mixGround(patch, this.compound, grounds[i]!, this.rival);
+      grounds[i]!.water = patch.kind === 'wetAsphalt' || patch.kind === 'puddle';
     }
     const slope = ground.slope?.(p.s) ?? 0;
     const bank = ground.bank?.(p.s, p.x) ?? 0;
@@ -199,6 +211,10 @@ export class Car implements Body {
     let sumRight = 0;
     /** How far the car has turned within this step. */
     let turned = 0;
+    if (this.settling > 0) {
+      this.yawRate = settledTurn(this.yawRate, dt, this.settling, this.soft, p.yaw, u, w, ground.curvature(p.s), this.grounds[0]!.friction);
+      this.settling = Math.max(0, this.settling - dt);
+    }
     const steerSin = Math.sin(order.angle);
     const steerCos = Math.cos(order.angle);
 
@@ -285,7 +301,7 @@ export class Car implements Body {
       wheel.slip = wheel.load <= 0 || Math.abs(u) + tread < 1.5 ? 0 : clamp((this.tyres[i]!.rho - 0.9) / 2.2, 0, 1);
       const t = this.tyres[i]!;
       const across = w - this.yawRate * AHEAD[i]!;
-      t.age(dt, Math.hypot(tread - Math.abs(u), across - Math.tan(wheel.steer) * u), Math.abs(u), this.load[i]!, grounds[i]!.friction < 0.95);
+      t.age(dt, Math.hypot(tread - Math.abs(u), across - Math.tan(wheel.steer) * u), Math.abs(u), this.load[i]!, grounds[i]!.water || grounds[i]!.friction < 0.95);
       // Discs glow after a hard stop from high speed and cool within seconds.
       const work = (order.brakes[i]! * Math.abs(omega[i]!)) / 260_000;
       wheel.brakeHeat = clamp(wheel.brakeHeat + (work - wheel.brakeHeat * 0.35) * dt, 0, 1);
