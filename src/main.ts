@@ -210,6 +210,8 @@ function loop(now: number): void {
 
 window.addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => online.hidden(document.hidden));
+// A page loaded in a tab that is already in the background gets no such event.
+online.hidden(document.hidden);
 window.addEventListener('pagehide', () => online.unload());
 canvas.addEventListener('webglcontextlost', () => console.error('WebGL context lost'));
 ctx.bus.on('stage:changed', () => (dirty = true));
