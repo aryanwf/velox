@@ -24,13 +24,13 @@ const LAMPS: readonly (readonly [HexColor, string])[] = [
 ];
 /** Null is the factory's. */
 const HEADS: readonly (readonly [HexColor | null, string])[] = [
-  [null, 'Factory'], ['#ffffff', 'Pure white'], ['#ffd49a', 'Warm white'], ['#ffc21a', 'Yellow'], ['#8cc4ff', 'Ice blue'],
+  [null, 'Factory'], ['#ffd49a', 'Warm white'], ['#ffc21a', 'Yellow'], ['#8cc4ff', 'Ice blue'],
 ];
 const GLOWS: readonly (readonly [HexColor, string])[] = [
   ['#000000', 'Off'], ['#ff2a10', 'Red'], ['#ff7a14', 'Orange'], ['#1ee05a', 'Green'], ['#14c8ff', 'Cyan'], ['#2450ff', 'Blue'], ['#8a2cff', 'Purple'], ['#ff2a8a', 'Pink'], ['#e8f0ff', 'White'],
 ];
 const TINTS: readonly (readonly [HexColor | null, string])[] = [
-  [null, 'Factory'], ['#050506', 'Black'], ['#565c63', 'Smoke'], ['#c4ccd4', 'Silver'], ['#2a62c0', 'Blue'], ['#238a7a', 'Teal'], ['#b8913f', 'Gold'], ['#b0362a', 'Red'], ['#6a3fb0', 'Purple'],
+  [null, 'Factory'], ['#c4ccd4', 'Silver'], ['#2a62c0', 'Blue'], ['#238a7a', 'Teal'], ['#b8913f', 'Gold'], ['#b0362a', 'Red'], ['#6a3fb0', 'Purple'],
 ];
 const CABIN: readonly (readonly [HexColor | null, string])[] = [
   [null, 'Factory'], ['#08080a', 'Black'], ['#5a6066', 'Grey'], ['#e0d6bd', 'Cream'], ['#b98a54', 'Tan'], ['#7a3f1e', 'Saddle brown'], ['#9a141c', 'Red'], ['#1f4aa0', 'Blue'], ['#1f6a42', 'Green'],
