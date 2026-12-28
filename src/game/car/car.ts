@@ -6,6 +6,7 @@ import { Aids, type AssistLevels } from './aids';
 import { Drivetrain, type Wheels } from './drivetrain';
 import { H7 } from './cars';
 import { mixGround, type CompoundId, type Patch } from './ground';
+import { SETTLE_TIME, settledTurn } from './settle';
 import type { CarSpec } from './spec';
 import { Tyre, WORKING_HEAT } from './tyre';
 
@@ -50,6 +51,8 @@ export class Car implements Body {
   airShare = 1;
   /** See Body. Only the player's car is soft. */
   soft = 0;
+  /** Seconds left of finding its feet after a hit from another car. */
+  settling = 0;
   readonly drivetrain: Drivetrain;
   readonly aids = new Aids();
   substeps = SUBSTEPS;
@@ -114,7 +117,7 @@ export class Car implements Body {
   }
 
   reset(): void {
-    this.forward = this.right = this.vx = this.yawRate = this.accel = this.lateral = this.heaveRate = this.rollRate = this.pitchRate = 0;
+    this.forward = this.right = this.vx = this.yawRate = this.accel = this.lateral = this.heaveRate = this.rollRate = this.pitchRate = this.settling = 0;
     const p = this.state;
     this.omega.forEach((_, i) => (this.omega[i] = p.speed / this.spec.radius[i < 2 ? 0 : 1]));
     this.squeeze.fill(0);
@@ -139,6 +142,10 @@ export class Car implements Body {
   knock(forward: number, right: number): void {
     this.pitchRate = clamp(this.pitchRate + (forward * 0.1) / this.spec.pitchInertia, -1.5, 1.5);
     this.rollRate = clamp(this.rollRate - (right * 0.12) / this.spec.rollInertia, -2, 2);
+  }
+
+  jarred(): void {
+    if (this.soft > 0) this.settling = SETTLE_TIME;
   }
 
   step(dt: number, input: Controls, assists: AssistLevels, ground: Surface): void {
@@ -181,6 +188,10 @@ export class Car implements Body {
     let sumRight = 0;
     /** How far the car has turned within this step. */
     let turned = 0;
+    if (this.settling > 0) {
+      this.yawRate = settledTurn(this.yawRate, dt, this.settling, this.soft, p.yaw, u, w, ground.curvature(p.s), this.grounds[0]!.friction);
+      this.settling = Math.max(0, this.settling - dt);
+    }
     const steerSin = Math.sin(order.angle);
     const steerCos = Math.cos(order.angle);
 

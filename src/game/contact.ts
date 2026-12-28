@@ -11,6 +11,8 @@ const BARRIER_GRIP = 1.3;
  * the friction between the two. Bounce and friction are spared for both, so that nobody gains by it.
  */
 const SPARED = { yaw: 0.35, bounce: 0.6, rub: 0.35 } as const;
+/** Closing speed from which a soft body counts as hit and not just leant on, m/s. */
+const JOLT = 1;
 /** Radians off the road's direction from which rotation that brings the nose back is left as it is. */
 export const TURNING_BACK = 0.1;
 
@@ -30,6 +32,8 @@ export interface Body {
   knock?(forward: number, right: number): void;
   /** 0..1: how gently hits from other cars treat it, as the player's. Missing means as hard as they come. */
   readonly soft?: number;
+  /** Tells a soft body that another car has hit it. */
+  jarred?(): void;
 }
 
 export interface Contact {
@@ -164,6 +168,7 @@ export function collideOn(track: Track, a: Body, b: Body): Contact | null {
     // Given in the body's own directions, which are the same in both frames.
     knock: body.knock ? (forward, sideways) => body.knock!(forward, sideways) : undefined,
     soft: body.soft,
+    jarred: body.jarred ? () => body.jarred!() : undefined,
   });
   const localA = frame(a, 0, 0, a.yaw, a.speed, a.vx);
   const localB = frame(b, ahead, right, b.yaw - turn, b.speed * cos - b.vx * sin, b.speed * sin + b.vx * cos);
@@ -227,6 +232,10 @@ export function collide(a: Body, b: Body): Contact | null {
     const pX = nX * normal + nS * rub;
     pushSoftly(a, pS, pX, aS, aX);
     pushSoftly(b, -pS, -pX, bS, bX);
+    if (closing > JOLT) {
+      a.jarred?.();
+      b.jarred?.();
+    }
   }
   // The impulse has stopped the closing, so what is left can separate over a few steps without a visible jump.
   const apart = Math.min(depth, 0.2);
