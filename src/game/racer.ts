@@ -76,6 +76,8 @@ export class Racer {
   readonly car: Car;
   /** Seconds it has not got anywhere. */
   still = 0;
+  /** Simulation time at which it last touched something on the shoulder. */
+  pinned = -Infinity;
   /** How often the car has been put back on the road. */
   resets = 0;
   /** Seconds until the driver can act again after a hard hit. */
@@ -97,6 +99,7 @@ export class Racer {
     Object.assign(this.state, atRest(), { s, x, speed });
     this.state.hits?.fill(0);
     this.stunned = this.recoverTimer = this.tow = this.resets = 0;
+    this.pinned = -Infinity;
     this.car.airShare = 1;
     this.car.reset();
     this.car.renewTyres();

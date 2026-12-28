@@ -66,7 +66,7 @@ export function linesBeside(line: RacingLine, clearance: number): Lanes {
 }
 
 /** Something on the road. Traffic also shows where it is about to go. */
-type Obstacle = Body & { readonly indicator?: -1 | 0 | 1 };
+type Obstacle = Body & { readonly indicator?: -1 | 0 | 1; readonly fixed?: boolean };
 
 interface Plan {
   /** Lane to be in, or to move to now. */
@@ -196,7 +196,14 @@ export class Pilot {
 
     const c = this.controls;
     const ahead = self.s + self.speed * (route.closed ? 0.2 : 0.12);
-    const off = (contact && Math.abs(lead) < 28 && lead !== 0 ? quarry.x : alone ? line!.offset(ahead) : this.goalAt(ahead)) - self.x;
+    let to = contact && Math.abs(lead) < 28 && lead !== 0 ? quarry.x : alone ? line!.offset(ahead) : this.goalAt(ahead);
+    // What stands on the shoulder, on the right, is steered clear of, whoever is being chased.
+    for (let i = 0; i < others.length; i++) {
+      const o = others[i]!;
+      if (!o.fixed || o.s + o.halfLength < self.s - self.halfLength || o.s - o.halfLength - self.s > self.speed * 2 + 25) continue;
+      to = Math.min(to, o.x - o.halfWidth - self.halfWidth - 0.4);
+    }
+    const off = to - self.x;
     // Sideways speed from which it can still stop in the lane.
     const sure = Math.sqrt(this.grip / 11.5);
     c.across = Math.sign(off) * Math.min((route.closed ? 3 : 6) * sure, Math.abs(off) * (route.closed ? 1.4 : 1.7) * sure * sure, Math.sqrt(0.5 * this.grip * sure * Math.abs(off)));
