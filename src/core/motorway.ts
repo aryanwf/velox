@@ -11,9 +11,16 @@ import { TRAFFIC_SPECS } from './vehicleSpecs';
 /** Metres within the lap. The map builds the tunnel here. */
 export const TUNNEL_SPAN = { from: 8810, to: 9290 } as const;
 
-/** Metres that a car's side may reach over a solid line before the grit is felt, and from which it is felt in full. */
+/**
+ * Metres that a car's side may reach over a solid line before the grit is felt, and from which it is felt in full.
+ * Beside the median it is full sooner: the lane there holds no lorries, so a car gets past with less of it outside.
+ */
 const GRIT_FROM = 0.2;
 const GRIT_FULL = 1.1;
+const GRIT_FULL_MEDIAN = 0.9;
+
+/** Whether an offset is on the side of the median, where the grit holds harder. */
+export const besideMedian = (x: number): boolean => x < 0;
 
 /** Metres by which a car reaches over the solid line on either side; negative inside them, -Infinity off the motorway. */
 export function overLine(track: Track, s: number, x: number, halfWidth: number): number {
@@ -23,7 +30,7 @@ export function overLine(track: Track, s: number, x: number, halfWidth: number):
 
 /** 0 on the lanes .. 1 in the grit. */
 export const gritShare = (track: Track, s: number, x: number, halfWidth: number): number =>
-  Math.min(1, Math.max(0, (overLine(track, s, x, halfWidth) - GRIT_FROM) / (GRIT_FULL - GRIT_FROM)));
+  Math.min(1, Math.max(0, (overLine(track, s, x, halfWidth) - GRIT_FROM) / ((besideMedian(x) ? GRIT_FULL_MEDIAN : GRIT_FULL) - GRIT_FROM)));
 
 /** A works zone: cones lead in from the wall, run along the shoulder, and lead back. Metres. */
 export const WORKS = { taper: 30, run: 36, close: 9 } as const;

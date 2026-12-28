@@ -1,3 +1,4 @@
+import { besideMedian } from '../../core/motorway';
 import type { PlayerState, WheelState } from '../../core/types';
 import type { Body } from '../contact';
 import type { Controls } from '../controls';
@@ -180,7 +181,7 @@ export class Car implements Body {
       mixGround(patch, this.compound, grounds[i]!, this.rival);
       grounds[i]!.water = patch.kind === 'wetAsphalt' || patch.kind === 'puddle';
     }
-    const power = onGrit(grounds, ground.loose?.(p.x, p.s, spec.halfWidth) ?? 0, u);
+    const power = onGrit(grounds, ground.loose?.(p.x, p.s, spec.halfWidth) ?? 0, u, besideMedian(p.x));
     const slope = ground.slope?.(p.s) ?? 0;
     const bank = ground.bank?.(p.s, p.x) ?? 0;
     // Over a crest the road falls away under the car; in a dip it presses.
