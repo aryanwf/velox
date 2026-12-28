@@ -3,7 +3,7 @@ import { autoLevel, createAutoQuality, isNewPlayer, type AutoLevel, type Device 
 import { lightenForVisit, loadPreferences, parsePreferences, savePreferences, toSave } from '../src/core/preferences';
 import { SlowDriveWatch, type DrivePhase } from '../src/core/slowDrive';
 import { parseSave, SAVE_VERSION } from '../src/game/save';
-import { readSaveFile, writeSaveFile } from '../src/game/saveFile';
+import { readSaveFile, saveFiles, writeSaveFile } from '../src/game/saveFile';
 import { chipKind, chipName } from '../src/ui/chipKind';
 
 let stored: Map<string, string>;
@@ -172,6 +172,36 @@ describe('automatic quality in the preferences', () => {
     expect(text).not.toContain('medium');
     const read = readSaveFile(text);
     expect(typeof read === 'string' ? read : read.preferences).toMatchObject({ qualityAuto: true, quality: 'high' });
+  });
+
+  /** A file as saved before there was an automatic quality. */
+  const oldFile = (chosen: object) => {
+    const file = JSON.parse(writeSaveFile(parseSave({ version: SAVE_VERSION }), parsePreferences({})));
+    delete file.preferences.qualityAuto;
+    Object.assign(file.preferences, chosen);
+    return JSON.stringify(file);
+  };
+  const load = (text: string) => saveFiles(parseSave({ version: SAVE_VERSION }), loadPreferences()).importSave(text);
+
+  it('stays on when an older save file holds no chosen quality', () => {
+    savePreferences(automatic());
+    expect(load(oldFile({}))).toBe(true);
+    expect(loadPreferences()).toMatchObject({ qualityAuto: true, qualityChosen: false, quality: 'high' });
+  });
+
+  it('gives way to a quality chosen in an older save file, or to a newer file without it', () => {
+    savePreferences(automatic());
+    expect(load(oldFile({ quality: 'low', qualityChosen: true }))).toBe(true);
+    expect(loadPreferences()).toMatchObject({ qualityAuto: false, quality: 'low' });
+    savePreferences(automatic());
+    expect(load(writeSaveFile(parseSave({ version: SAVE_VERSION }), parsePreferences({})))).toBe(true);
+    expect(loadPreferences().qualityAuto).toBe(false);
+  });
+
+  it('is not turned on for an existing player by an older save file', () => {
+    savePreferences(loadPreferences());
+    expect(load(oldFile({}))).toBe(true);
+    expect(loadPreferences()).toMatchObject({ qualityAuto: false, quality: 'high' });
   });
 
   it('keeps a level that the player chose', () => {

@@ -13,6 +13,8 @@ interface Contents {
   readonly save: Save;
   readonly preferences: Preferences;
   readonly saved: string | null;
+  /** The file says neither, as one from before automatic quality: this device keeps what it has. */
+  readonly noQualityChoice: boolean;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -35,7 +37,9 @@ export function readSaveFile(text: string): Contents | string {
   if (!isObject(raw) || (raw['game'] !== GAME && raw['game'] !== FORMER_GAME) || !isObject(raw['save']) || typeof raw['save']['version'] !== 'number') return 'This is not a saved game of Velox.';
   if (raw['save']['version'] > SAVE_VERSION) return 'This file comes from a newer version of the game.';
   const date = typeof raw['saved'] === 'string' && !Number.isNaN(Date.parse(raw['saved'])) ? raw['saved'] : null;
-  return { save: parseSave(raw['save']), preferences: parsePreferences(raw['preferences']), saved: date };
+  const preferences = parsePreferences(raw['preferences']);
+  const noQualityChoice = !preferences.qualityChosen && !(isObject(raw['preferences']) && 'qualityAuto' in raw['preferences']);
+  return { save: parseSave(raw['save']), preferences, saved: date, noQualityChoice };
 }
 
 const summaryOf = ({ save, saved }: Contents): SaveSummary => ({
@@ -46,7 +50,8 @@ const summaryOf = ({ save, saved }: Contents): SaveSummary => ({
 });
 
 /** Replaces what this browser remembers. False when the browser refuses; everything is as before then. */
-function replace({ save, preferences }: Contents, before: string): boolean {
+function replace({ save, preferences: read, noQualityChoice }: Contents, before: string): boolean {
+  const preferences: Preferences = noQualityChoice && loadPreferences().qualityAuto ? { ...read, qualityAuto: true, quality: 'high' } : read;
   let backup: string | null;
   try {
     backup = localStorage.getItem(BACKUP);
