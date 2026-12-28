@@ -1,9 +1,10 @@
 /** Online races as the game runs them: real simulations and sessions, through the real room, over the fake network. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { carState } from '../../src/core/carState';
 import type { RaceSettings } from '../../src/core/online';
 import { loadTrack } from '../../src/core/tracks';
 import { stockCar } from '../../src/game/modes/online';
-import { createOnline } from '../../src/net/online';
+import { createOnline, storedRoom } from '../../src/net/online';
 import { Browser, HOME, run, type Options } from './browser';
 import { World, type Line } from './network';
 
@@ -366,6 +367,68 @@ describe('An online race', () => {
     expect(writes).toEqual([]);
   });
 
+  it('does not leave a page on the room’s route for good once the room has failed', () => {
+    const net = new World();
+    const browsers = two(net);
+    const b = browsers[1]!;
+    const room = b.page.world;
+    // Somebody else takes the seat, and with it the room is over for this page.
+    const { token } = storedRoom(b.storage())!;
+    net.join({ kind: 'resume', token });
+    run(net, browsers, 1000);
+    expect(b.online.view).toMatchObject({ phase: 'off', problem: 'replaced' });
+    // It stays where it is, so that a menu can say why.
+    expect(b.homes).toEqual([]);
+    b.unload();
+    b.load(room);
+    expect(b.homes).toEqual(['/?track=boulevard']);
+    // Once: after that the player goes wherever they like.
+    b.load(room);
+    expect(b.homes).toEqual(['/?track=boulevard']);
+  });
+
+  it('leaves a player alone who has gone elsewhere after a room failed', () => {
+    const net = new World();
+    const browsers = two(net);
+    const b = browsers[1]!;
+    net.join({ kind: 'resume', token: storedRoom(b.storage())!.token });
+    run(net, browsers, 1000);
+    b.unload();
+    b.load({ ...b.page.world, track: 'ringway' });
+    expect(b.homes).toEqual([]);
+  });
+
+  it('gives no place to a car the room could not follow, and no podium to the last of two', () => {
+    const net = new World();
+    const browsers = two(net);
+    const [a, b] = browsers as [Browser, Browser];
+    ready(net, browsers);
+    run(net, browsers, 8000);
+    const list = (place: number) => [
+      { slot: slotOf(b), name: 'Bo', place: 1, time: 60_000, status: 'finished' as const },
+      { slot: slotOf(a), name: 'Ada', place, time: 61_000, status: 'finished' as const },
+    ];
+    a.page.session.online.results(list(2));
+    expect(a.page.session.view.results).toMatchObject({ title: 'Race finished', place: { now: 2, of: 2 } });
+    b.page.session.online.results(list(2));
+    expect(b.page.session.view.results).toMatchObject({ title: 'You win', place: { now: 1, of: 2 } });
+  });
+
+  it('shows an unclassified player no place', () => {
+    const net = new World();
+    const browsers = two(net);
+    const [a, b] = browsers as [Browser, Browser];
+    ready(net, browsers);
+    run(net, browsers, 8000);
+    a.page.session.online.results([
+      { slot: slotOf(b), name: 'Bo', place: 1, time: 60_000, status: 'finished' },
+      { slot: slotOf(a), name: 'Ada', place: null, time: null, status: 'unclassified' },
+    ]);
+    const results = a.page.session.view.results!;
+    expect(results).toMatchObject({ title: 'Not classified', place: null });
+    expect(results.standings!.map((r) => r.place)).toEqual([1, null]);
+  });
+
   it('says why when there is no room, and keeps nothing of it', () => {
     const net = new World();
     const lost = new Browser(net, 'x');
@@ -380,6 +443,29 @@ describe('An online race', () => {
     lost.online.leave();
     expect(lost.online.view.problem).toBeNull();
     expect(lost.homes).toEqual([]);
+  });
+});
+
+describe('A racing frame', () => {
+  it('sends the car without searching the players for oneself', () => {
+    const net = new World();
+    const clients = [net.host(), net.guest()];
+    // Creeping on the grid place, which the room has nothing against.
+    const frames = () => clients.forEach(({ session }) => {
+      const me = session.me;
+      session.frame(me && Object.assign(carState(), track.gridSlot(me.grid), { speed: 1 }));
+    });
+    net.run(2000, frames);
+    for (const { session } of clients) session.setReady(true);
+    net.run(7000, frames);
+    const [host] = clients as [(typeof clients)[number]];
+    expect(host.session.phase).toBe('racing');
+    expect(host.session.me!.name).toBe('Ada');
+    const find = vi.spyOn(host.session.room!.players as unknown[], 'find');
+    const before = host.sent;
+    net.run(1000, frames);
+    expect(host.sent).toBeGreaterThan(before + 5);
+    expect(find).not.toHaveBeenCalled();
   });
 });
 

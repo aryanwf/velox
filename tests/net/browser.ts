@@ -136,7 +136,8 @@ export class Browser {
     this.page.online.frame(this.now(), this.page.clock.alpha);
   }
 
-  private storage() {
+  /** The page's sessionStorage, which outlives it. */
+  storage() {
     return {
       getItem: (key: string) => this.kept.get(key) ?? null,
       setItem: (key: string, value: string) => void this.kept.set(key, value),
