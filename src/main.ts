@@ -164,7 +164,7 @@ const judged = () => !benchmark && !wentOn && preferences.qualityAuto && prefere
 function drivePhase(): DrivePhase {
   const { view } = game.ui;
   if (vehicles.garage.active || view.photo || view.replay) return 'other';
-  if (view.results || game.sim.mode === 'paused') return 'still';
+  if (view.results || game.sim.mode === 'paused') return 'menu';
   return game.sim.mode === 'playing' && !view.session?.grid ? 'driving' : 'other';
 }
 

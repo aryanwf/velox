@@ -206,7 +206,7 @@ describe('the watch for slow driving', () => {
     let left = 0;
     let skipping = false;
     for (let i = 0; i < frames; i++) {
-      skipping = watch.frame(skipping ? ms : 30, 'still');
+      skipping = watch.frame(skipping ? ms : 30, 'menu');
       if (skipping) left++;
     }
     return left;
@@ -225,10 +225,25 @@ describe('the watch for slow driving', () => {
   });
 
   it('leaves a screen that is held at a low rate alone', () => {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       run('driving', 60, 33.3);
       expect(pause(33.3)).toBeGreaterThan(0);
     }
+    expect(lowered).toBe(0);
+  });
+
+  it('looks only twice in a page load when the look confirms nothing', () => {
+    for (let i = 0; i < 2; i++) {
+      run('driving', 60, 33.3);
+      expect(pause(33.3)).toBeGreaterThan(0);
+    }
+    for (let i = 0; i < 3; i++) {
+      run('driving', 60, 33.3);
+      expect(pause(33.3)).toBe(0);
+    }
+    // Not even a screen that would now confirm it.
+    run('driving', 60, 30);
+    expect(pause(16.7)).toBe(0);
     expect(lowered).toBe(0);
   });
 
@@ -245,7 +260,7 @@ describe('the watch for slow driving', () => {
     run('driving', 30, 30);
     expect(pause(16.7)).toBe(0);
     // Neither the pause, a menu, a replay nor a hidden tab counts.
-    run('still', 100, 40);
+    run('menu', 100, 40);
     run('other', 100, 40);
     for (let i = 0; i < 100; i++) watch.frame(5000, 'driving');
     expect(pause(16.7)).toBe(0);
@@ -268,10 +283,17 @@ describe('the watch for slow driving', () => {
     expect(pause(16.7, 40)).toBeGreaterThan(0);
     expect(watch.frame(16.7, 'driving')).toBe(false);
     expect(lowered).toBe(0);
-    pause(16.7, 40);
-    watch.interrupt();
-    expect(lowered).toBe(0);
     pause(16.7);
     expect(lowered).toBe(1);
+  });
+
+  it('counts a look that is cut short towards the two', () => {
+    run('driving', 60, 30);
+    pause(16.7, 40);
+    watch.interrupt();
+    pause(16.7, 40);
+    watch.interrupt();
+    expect(pause(16.7)).toBe(0);
+    expect(lowered).toBe(0);
   });
 });

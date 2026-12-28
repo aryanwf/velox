@@ -2,11 +2,12 @@
  * Finds out from real driving that a graphics level was too high, without any test drawing or loading. A slow picture
  * alone says little: a screen held at 30 pictures a second, as by an energy saver, looks the same. So after a slow
  * stretch, at the next pause or results screen, a few pictures are left out. Only if the frames then come clearly faster
- * is it the drawing that takes the time.
+ * is it the drawing that takes the time. Behind the results the cars drive on, so there it shows as a short hitch: that
+ * is why there are never more than a few such looks.
  */
 
-/** Live driving, a pause or results screen over a standing picture, or anything else. */
-export type DrivePhase = 'driving' | 'still' | 'other';
+/** Live driving, the pause or results screen, or anything else. */
+export type DrivePhase = 'driving' | 'menu' | 'other';
 
 /** Milliseconds. */
 const SLOW = 22;
@@ -21,12 +22,15 @@ const STOPPED = 1000;
 const WAIT = 30;
 const SETTLE = 4;
 const TIMED = 20;
+/** Looks that leave pictures out, in one page load. One that is cut short counts too. */
+const LOOKS = 2;
 
 export class SlowDriveWatch {
   private skip = SKIP;
   private total = 0;
   private slow = 0;
   private probe = 0;
+  private looks = 0;
   private readonly times = new Float64Array(TIMED);
   private done = false;
 
@@ -47,7 +51,7 @@ export class SlowDriveWatch {
   frame(ms: number, phase: DrivePhase): boolean {
     if (this.done) return false;
     const ran = ms > 0 && ms <= STOPPED;
-    if (phase !== 'still' || !ran) {
+    if (phase !== 'menu' || !ran) {
       this.probe = 0;
       if (phase === 'driving' && ran) {
         if (this.skip > 0) this.skip -= ms;
@@ -65,6 +69,10 @@ export class SlowDriveWatch {
     }
     const frame = this.probe++;
     if (frame < WAIT) return false;
+    if (frame === WAIT && ++this.looks > LOOKS) {
+      this.done = true;
+      return false;
+    }
     const at = frame - WAIT - SETTLE;
     if (at >= 0) this.times[at] = ms;
     if (at < TIMED - 1) return true;
