@@ -288,6 +288,7 @@ The physics are those of a car on four tyres (`src/game/car/`), with sizes, weig
 
 - `PlayerState.wheels` is live. `rpm`, `redline` and `gear` are for the dashboard and sound.
 - Meshes of the model that share a material, a layer and the node they move with are drawn as one (`vehicles/mergedParts.ts`), for example rim, tyre and disc, or the body and the parts that rest on it. It is made again only when the chosen parts or their shapes change. A part that can come loose has to be named after its slot (`mayLoosen`), so that it is drawn apart once it does. A mesh that moves by itself needs a node of its own.
+- **From behind it is drawn lighter.** Before its first frame a car gets, behind each painted shape's triangles in the same index, a list that leaves the model's by at most 1.5 mm (`vehicles/lightShapes.ts`; glass, lettering and the steering wheel stay as they are), split for dents like the other. `vehicles/drivingView.ts` picks a mesh's list, or none where its bounds lie outside the view, for the camera of each draw and puts it back after it: only while driving and from more than 2 m away. Nothing is made or uploaded for it then. A new painted part is covered if it hangs on the car with the body material.
 - `bob`, `roll` and `pitch` move the body; the wheels stay on the road by `travel`.
 - The car asks a `Surface` (`src/game/car/car.ts`) for height, ground, curvature, slope, bank and dip at `x` and `s`. Ground kinds and tyre compounds are in `src/game/car/ground.ts`.
 
