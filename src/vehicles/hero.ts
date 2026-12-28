@@ -1,4 +1,4 @@
-import { Group, Vector3, type IUniform, type Matrix4, type Mesh } from 'three';
+import { Color, Group, Vector2, Vector3, type IUniform, type Matrix4, type Mesh } from 'three';
 import { trackPoint } from '../core/track';
 import type { AttachPoint, GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
@@ -17,6 +17,10 @@ export interface Hero {
   readonly studio: IUniform<number>;
   readonly carInverse: IUniform<Matrix4>;
   readonly config: VehicleConfig;
+  /** How far the body sits below its factory height, metres. */
+  readonly drop: number;
+  /** Underglow on the showroom floor: its colour, black for none, and half the width and length of the car. */
+  readonly pool: { readonly uGlow: IUniform<Color>; readonly uGlowBox: IUniform<Vector2> };
   applyConfig(config: VehicleConfig): void;
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
   /** Overrides the snow on the car, 0..1, for screenshots. Null lets it build up with the distance driven on snow. */
@@ -49,6 +53,7 @@ export function createHero(ctx: GameContext): Hero {
 
   let config = defaultVehicleConfig();
   let shapes = '';
+  const pool = { uGlow: { value: new Color(0) }, uGlowBox: { value: new Vector2(1, 2.3) } };
   const applyConfig = (next: VehicleConfig) => {
     config = structuredClone(next);
     const id = builtModel(config.model);
@@ -68,6 +73,8 @@ export function createHero(ctx: GameContext): Hero {
     cockpit.choose(id, attach.cockpit);
     atlas.draw(config);
     car.choose(config);
+    pool.uGlow.value.set(config.glow);
+    pool.uGlowBox.value.set(car.spec.width / 2, car.spec.length / 2);
     // Paint and lettering need no new shapes.
     const fitted = `${id} ${Object.values(config.parts).join(' ')}`;
     if (fitted !== shapes) ctx.bus.emit('scene:changed', {});
@@ -94,6 +101,10 @@ export function createHero(ctx: GameContext): Hero {
     get config() {
       return config;
     },
+    get drop() {
+      return car.drop;
+    },
+    pool,
     applyConfig,
     attachPoint(name, out) {
       return out.fromArray(attach[name]).applyQuaternion(group.quaternion).add(group.position);
@@ -108,12 +119,12 @@ export function createHero(ctx: GameContext): Hero {
     },
     update(player, x, z, yaw, s, time, seconds) {
       const { grade, bank } = ctx.track.sample(s, road);
-      standOnRoad(group, x, z, grade, bank, { yaw, pitch: player.pitch, roll: player.roll, bob: player.bob });
+      standOnRoad(group, x, z, grade, bank, { yaw, pitch: player.pitch, roll: player.roll, bob: player.bob - car.drop });
       const { uStudio, uCarInverse, uZoneLight, uHits, uDentMore, uBrakeHeat, uSnow } = materials.uniforms;
       for (const [key, shadow] of Object.entries(shadows)) {
         shadow.visible = uStudio.value > 0.5 && cars[key as BuiltModel] === car;
         shadow.userData['cold'] = !shadow.visible;
-        shadow.position.y = 0.012 - player.bob;
+        shadow.position.y = 0.012 - player.bob + car.drop;
         shadow.rotation.set(-player.pitch, 0, player.roll);
       }
       // The car itself only: render does what hangs on it, once, before it is drawn.

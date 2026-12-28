@@ -3,7 +3,7 @@ import { Color, DoubleSide, Matrix4, Vector2, Vector4, type IUniform, type MeshS
 import type { GameContext, SurfaceExtension } from '../core/types';
 import { DENTS } from './damage';
 import { LOOSEST } from './looseParts';
-import { LIVERIES, type PaintFinish, type VehicleConfig } from '../core/vehicleConfig';
+import { FACTORY_GLASS, LIVERIES, type PaintFinish, type VehicleConfig } from '../core/vehicleConfig';
 
 /** Same order as ZONES in tools/blender/carlib.py: the second UV set holds the index. */
 const ZONES = [
@@ -50,6 +50,9 @@ const zoneColor = new Color();
 
 export const liveryIndex = (config: VehicleConfig): number => LIVERIES.indexOf(config.livery);
 
+/** Whether the glass has a film of the owner's choice, which then shows in what it mirrors. */
+export const tinted = (config: VehicleConfig): number => (config.glass === FACTORY_GLASS ? 0 : 1);
+
 /** Calls back with the colour and surface of every zone of a car. The colour object is reused. */
 export function paintZones(config: VehicleConfig, set: (zone: number, color: Color, surface: Surface) => void): void {
   ZONES.forEach((zone, i) => {
@@ -65,6 +68,9 @@ export function paintZones(config: VehicleConfig, set: (zone: number, color: Col
     } else if (zone === 'caliper' && config.wheelPaint.caliper) zoneColor.set(config.wheelPaint.caliper);
     else if (zone === 'tail') zoneColor.set(config.lights);
     else if (zone === 'glow') zoneColor.set(config.glow);
+    else if (zone === 'head') zoneColor.set(config.head);
+    else if (zone === 'interior') zoneColor.set(config.interior.dash);
+    else if (zone === 'leather' || zone === 'belt') zoneColor.set(config.interior[zone]);
     else if (zone === 'accent2') zoneColor.set(config.paint.primary.color);
     set(i, zoneColor, surface);
   });
@@ -86,6 +92,8 @@ export interface HeroUniforms extends CockpitUniforms {
   readonly uBrakeHeat: IUniform<number>;
   /** 0 clean .. 1 caked with snow. */
   readonly uSnow: IUniform<number>;
+  /** 1 while the glass wears a film, see tinted(). */
+  readonly uTinted: IUniform<number>;
   readonly uStudio: IUniform<number>;
   /** Half width, height and place along the car of its light bar, for the glow on the panels around it. */
   readonly uTail: IUniform<Vector4>;
@@ -516,18 +524,18 @@ if (uSnow > 0.0 && vStreetNormal.z > 0.15) {
   roughnessFactor = mix(roughnessFactor, 0.92, frost);
 }`;
 
-const glassExtension = ({ uStudio, uSnow, uTail, uHits, uDentBox, uDentMore }: Pick<HeroUniforms, 'uStudio'> & Partial<HeroUniforms>): SurfaceExtension => ({
+const glassExtension = ({ uStudio, uTinted, uSnow, uTail, uHits, uDentBox, uDentMore }: Pick<HeroUniforms, 'uStudio'> & Partial<HeroUniforms>): SurfaceExtension => ({
   key: 'hero-glass',
   patch(shader) {
     shader.uniforms['uStudio'] = uStudio;
     // Rivals have all of these in their fleet texture.
-    if (uSnow) Object.assign(shader.uniforms, { uSnow, uTail, uHits, uDentBox, uDentMore });
+    if (uSnow) Object.assign(shader.uniforms, { uTinted, uSnow, uTail, uHits, uDentBox, uDentMore });
     shader.vertexShader =
       `varying vec3 vPlace;\nattribute vec2 uv1;\nvarying float vZone;\nvarying vec3 vStreetNormal;\n${DENT_PLAYER}${DENTS}` +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = position;\nvZone = uv1.x * 32.0;\nvStreetNormal = mat3(modelMatrix) * normal;\nif (dentMore().y > 0.0) transformed += dentMove(position, dentFold(position).x, 0.0);');
     // FRAGMENT_HEAD of surfaces.ts comes first and declares nsrHash.
     shader.fragmentShader =
-      `${DENT_PLAYER}${DENTS}varying float vZone;\nvarying vec3 vPlace;\nvarying vec3 vStreetNormal;\nuniform float uNight;\nuniform float uStudio;\nuniform float uSnow;\nuniform vec4 uTail;\n${FROST_NOISE}${STREET_REFLECTION}\n` +
+      `${DENT_PLAYER}${DENTS}varying float vZone;\nvarying vec3 vPlace;\nvarying vec3 vStreetNormal;\nuniform float uNight;\nuniform float uStudio;\nuniform float uTinted;\nuniform float uSnow;\nuniform vec4 uTail;\n${FROST_NOISE}${STREET_REFLECTION}\n` +
       shader.fragmentShader.replace('#include <metalnessmap_fragment>', FROST).replace(
         '#include <opaque_fragment>',
         /* glsl */ `{
@@ -536,7 +544,10 @@ const glassExtension = ({ uStudio, uSnow, uTail, uHits, uDentBox, uDentMore }: P
           float fresnel = 0.13 + 0.87 * pow(1.0 - clamp(dot(n, toEye), 0.0, 1.0), 5.0);
           vec3 seen = streetReflection(vNsrStraight, reflect(-toEye, n), 0.01, uNight);
           vec3 caked = outgoingLight;
-          outgoingLight = outgoingLight * 0.4 + min(seen * fresnel * 2.2, vec3(uStudio > 0.5 ? 0.16 : 4.0));
+          vec3 mirroredHere = min(seen * fresnel * 2.2, vec3(uStudio > 0.5 ? 0.16 : 4.0));
+          outgoingLight = outgoingLight * 0.4 + mirroredHere;
+          // A film colours what the glass mirrors and has a little colour of its own: a dark one swallows both.
+          if (uTinted > 0.5) outgoingLight += mirroredHere * (2.5 * diffuseColor.rgb - 0.7) + diffuseColor.rgb * (uStudio > 0.5 ? 0.3 : mix(0.22, 0.03, uNight));
           diffuseColor.a = clamp(opacity + fresnel, 0.0, 1.0);
           // Lamp covers are clear: only what they mirror shows.
           if (int(vZone) == ${ZONES.indexOf('mirror')}) {
@@ -580,6 +591,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
     uDentMore: { value: new Vector2(0.35, 0) },
     uBrakeHeat: { value: 0 },
     uSnow: { value: 0 },
+    uTinted: { value: 0 },
     uStudio: { value: 0 },
     uTail: { value: H7_TAIL.clone() },
     uCarInverse: { value: new Matrix4() },
@@ -607,6 +619,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
         uniforms.uZoneSurface.value[zone]!.set(...surface);
       });
       glass.color.set(config.glass);
+      uniforms.uTinted.value = tinted(config);
       uniforms.uWear.value = config.wear;
       uniforms.uLivery.value = liveryIndex(config);
     },
@@ -763,7 +776,9 @@ export function createRivalMaterials(ctx: GameContext, fleet: Texture, atlas: Te
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = rivalVertex(shader.vertexShader, null);
       shader.fragmentShader = FLEET_READ + fromFleet(own.fragmentShader)
-        .replace('#include <roughnessmap_fragment>', `diffuseColor.rgb = fleetAt(${FLEET.glass}).rgb;\n#include <roughnessmap_fragment>`);
+        .replace('#include <roughnessmap_fragment>', `diffuseColor.rgb = fleetAt(${FLEET.glass}).rgb;\n#include <roughnessmap_fragment>`)
+        .replace(/^uniform float uTinted;$/m, '')
+        .replace(/\buTinted\b/g, `fleetAt(${FLEET.glass}).a`);
     },
   };
   return {
