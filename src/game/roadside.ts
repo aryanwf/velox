@@ -55,12 +55,21 @@ function sees(track: Track, at: number, x: number, s: number): boolean {
   return true;
 }
 
+interface Shot {
+  readonly at: number;
+  readonly side: -1 | 1;
+  readonly number: number;
+  /** The stretch of road, up to `to`, on which the answer is the same. */
+  readonly from: number;
+  readonly to: number;
+}
+
 /**
  * Which camera has the car at `s`. A camera takes its turn on one side of the road and then on the other, unless it sees
  * more of its stretch from the other; where neither sees all of it, the stretch is shared between two. Cameras are
  * numbered so that each keeps its height. A function of the track and the place alone.
  */
-function cameraFor(track: Track, s: number): { at: number; side: -1 | 1; number: number } {
+export function findCamera(track: Track, s: number): Shot {
   const [apart, early] = SHOTS[track.map];
   const number = Math.floor((s + early) / apart);
   let from = number * apart - early;
@@ -76,9 +85,17 @@ function cameraFor(track: Track, s: number): { at: number; side: -1 | 1; number:
       if (seen > most) [side, most] = [to, seen];
       if (most * 8 > length) break;
     }
-    if (most * 8 > length || length / 2 < SHORTEST) return { at, side, number };
+    if (most * 8 > length || length / 2 < SHORTEST) return { at, side, number, from, to: from + length };
     if (s >= from + length / 2) from += length / 2;
   }
+}
+
+let last: { readonly track: Track; readonly shot: Shot } | null = null;
+
+/** As `findCamera`, which costs too much to be asked in every frame while the car is still on the same stretch. */
+export function cameraFor(track: Track, s: number): Shot {
+  if (last?.track !== track || s < last.shot.from || s >= last.shot.to) last = { track, shot: findCamera(track, s) };
+  return last.shot;
 }
 
 /**

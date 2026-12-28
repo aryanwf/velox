@@ -9,7 +9,7 @@ import { loadTrack } from '../../src/core/tracks';
 import type { FrameInfo, GameContext } from '../../src/core/types';
 import { neutral } from '../../src/game/controls';
 import { Recording, Replay } from '../../src/game/replay';
-import { placeRoadside } from '../../src/game/roadside';
+import { cameraFor, findCamera, placeRoadside } from '../../src/game/roadside';
 import { Simulation } from '../../src/game/simulation';
 import { TrackSurface } from '../../src/game/surface';
 import { VIEW } from '../../src/world/highway/section';
@@ -128,5 +128,36 @@ describe('The cameras beside the road, over a whole drive', () => {
     expect(seen).toBeGreaterThan(0.95);
     expect(empty).toBeLessThan(0.05);
     expect(bare).toBeLessThan(0.01);
+  }, 120_000);
+});
+
+describe('The camera of a stretch', () => {
+  it('is remembered without changing the choice: forwards, after a rewind and on another road', () => {
+    const tracks = ROUTES.map(loadTrack);
+    const differ: string[] = [];
+    let kept = 0;
+    let asked = 0;
+    let before: unknown = null;
+    const ask = (track: Track, s: number) => {
+      const shot = cameraFor(track, s);
+      const fresh = findCamera(track, s);
+      if (shot.at !== fresh.at || shot.side !== fresh.side || shot.number !== fresh.number) differ.push(`${track.id} at ${s}`);
+      if (shot === before) kept++;
+      before = shot;
+      asked++;
+    };
+    tracks.forEach((track, i) => {
+      const other = tracks[(i + 1) % tracks.length]!;
+      let s = -30;
+      for (let step = 1; step <= 2000; step++) {
+        ask(track, (s += 0.7));
+        // A rewind takes the car back, past the start of the stretch or not.
+        if (step % 200 === 0) for (let back = 0; back < 60; back++) ask(track, (s -= 1.3));
+        // The same place on another road.
+        if (step % 131 === 0) ask(other, s);
+      }
+    });
+    expect(differ).toEqual([]);
+    expect(kept / asked).toBeGreaterThan(0.9);
   }, 120_000);
 });
