@@ -40,14 +40,15 @@ export interface Patch {
   share: number;
 }
 
+const mix = (x: number, y: number, share: number) => x + (y - x) * share;
+
 /** Writes the mixture of a patch for a tyre compound into `out`. */
 export function mixGround({ kind, other, share }: Patch, compound: CompoundId, out: { -readonly [K in keyof Ground]: number }): void {
   const a = GROUND[kind];
   const b = GROUND[other];
   const factor = COMPOUNDS[compound];
-  const mix = (x: number, y: number) => x + (y - x) * share;
-  out.friction = mix(a.friction * factor[kind], b.friction * factor[other]);
-  out.peak = mix(a.peak, b.peak);
-  out.shape = mix(a.shape, b.shape);
-  out.drag = mix(a.drag, b.drag);
+  out.friction = mix(a.friction * factor[kind], b.friction * factor[other], share);
+  out.peak = mix(a.peak, b.peak, share);
+  out.shape = mix(a.shape, b.shape, share);
+  out.drag = mix(a.drag, b.drag, share);
 }

@@ -164,6 +164,10 @@ Shapes and pictures go to the graphics card when they are first drawn, and shade
 - The resolution may change in any frame, so **buffers keep the size of the full resolution** and a lower step draws into a part of them (`DrawnPart` in `src/render/drawnSize.ts`). `uResolution` is that part. A pass that reads such a buffer by a place in the picture goes through `inUse(uv)` from `drawnGlsl()`, or it reads what is left over from sharper frames; one that reads by pixel uses `texelFetch`. The road mirror alone has a buffer for every step, for its mipmaps. Graphics memory is not given back at a lower step.
 - Check with `node scripts/gpu-count.mjs`: during a race it should count no new textures, buffers, targets or programs, and with `node scripts/step-count.mjs` that changing the resolution creates none either. `NSR_SOFTWARE=1` runs it without a graphics card.
 
+## Little garbage while driving
+
+Memory that is thrown away has to be collected, and collections show as hitches. `node scripts/alloc-count.mjs` drives a race and reports the bytes allocated per frame and simulation step, by function, and the collections per minute; `NSR_SOFTWARE=1` runs it without a graphics card. In code that runs for every car or step, do not build arrays, objects or closures, and copy sample objects field by field (`Object.assign` allocates every number anew). Where an object is written over instead, check that no caller keeps it, and keep it out of the fields of the simulation, which rewind and replay copy.
+
 ## Frame order
 
 ```

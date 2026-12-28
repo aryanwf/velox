@@ -123,7 +123,12 @@ export class Oncoming {
       const z = toZ(s);
       const x = c.farInner - (car.lane + 0.5) * c.laneWidth + car.wander;
       if (ahead < BEHIND + MODELS && vehicles.length < MAX_MODELS) {
-        vehicles.push(Object.assign(spare[vehicles.length]!, { s, x, type: car.type, variant: car.variant }));
+        const model = spare[vehicles.length]!;
+        model.s = s;
+        model.x = x;
+        model.type = car.type;
+        model.variant = car.variant;
+        vehicles.push(model);
       } else {
         const mesh = spec.mass > HEAVY ? trucks : bodies;
         const i = mesh === trucks ? heavy : cars;
