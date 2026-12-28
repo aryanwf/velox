@@ -7,6 +7,7 @@ import { RIDE_DROP, type PartSlot, type VehicleConfig, type VehicleModelId } fro
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
 import { showDents } from './damage';
 import { moveInsideMirror, MOVES } from './insideMirror';
+import { addLight, underLettering } from './lightShapes';
 import { LooseParts, mayLoosen } from './looseParts';
 import { MergedParts } from './mergedParts';
 import { createWheelShapes, factoryWheels, wheelSet, type End, type WheelLevel, type WheelSet, type WheelSlot } from './wheelShapes';
@@ -92,6 +93,11 @@ export interface FittedCar {
   choose(config: VehicleConfig): void;
   /** How far the body sits below its factory height, metres. The caller lowers the group; the wheels stay put. */
   readonly drop: number;
+  /**
+   * From now on the painted shapes carry a light list of triangles as well: see lightShapes.ts. Takes a while, so it is
+   * done once per model, and before readyForDents(), which splits that list too.
+   */
+  lighten(): void;
   /**
    * From now on, parts that share a material and move together are drawn at once. Call when the shapes are final, that is
    * after readyForDents().
@@ -179,6 +185,7 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
 
   /** Rims and tyres keep their meshes; a choice only gives them other shapes. */
   const wheels: { readonly mesh: Mesh; readonly level: WheelLevel; readonly slot: WheelSlot; readonly end: End }[] = [];
+  let light = false;
   const factory = factoryWheels(id);
   for (const level of ['', 'far_'] as const) {
     for (const slot of ['rims', 'tyres'] as const) {
@@ -198,6 +205,7 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
     for (const { mesh, level, slot, end } of wheels) {
       const shape = WHEELS.get(id, level, slot, end, set);
       if (!shape || shape === mesh.geometry) continue;
+      if (light && level === '') addLight(shape);
       // Only what is chosen stays in the memory of the graphics card.
       mesh.geometry.dispose();
       mesh.geometry = shape;
@@ -247,6 +255,19 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
       const hit = hits.some((value) => value > 0);
       for (const node of group.children) if (node instanceof Mesh) showDents(node.geometry, hit);
       for (const unit of merged) unit.rest();
+    },
+    lighten() {
+      light = true;
+      const lettering: BufferGeometry[] = [];
+      // The merged sheets are still empty.
+      group.traverse((node) => node instanceof Mesh && node.material === materials.decals && node.geometry.index && lettering.push(node.geometry));
+      const covered = underLettering(lettering);
+      group.traverse((node) => {
+        // Glass mirrors the street and would show it, and the steering wheel is small.
+        if (!(node instanceof Mesh) || node.material !== materials.body || node.layers.mask !== 1 << LAYER.DETAIL_NO_REFLECT || node.name === 'steering') return;
+        // Only what hangs on the car itself lies in the same space as the lettering; wheels are modelled at the origin.
+        addLight(node.geometry, node.parent === group ? covered(node.geometry) : null);
+      });
     },
     merge() {
       merging = true;
