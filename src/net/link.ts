@@ -2,8 +2,9 @@
  * A player's way into one room over a real line: makes or joins it, and comes back with the resume token when the line
  * is lost. The game uses `session`, which is a new one after every return, and calls its frame().
  */
+import { UNREACHABLE, type Problem } from '../core/online';
 import type { VehicleConfig } from '../core/vehicleConfig';
-import { roomCode, type RaceSettings, type Reason } from './protocol';
+import { roomCode, type RaceSettings } from './protocol';
 import { Session, type Greeting, type Transport } from './session';
 import { ROOM_SERVER, socketTransport } from './socket';
 
@@ -14,10 +15,7 @@ const MOST_RETRIES = 12;
 /** Codes tried when a new room's is taken. */
 const CODES = 3;
 
-export type Problem = Reason | 'unreachable';
-
-export const UNREACHABLE =
-  "The race server can't be reached. Check your connection. It may also be that today's free allowance for online races is used up; it starts again at 00:00 UTC.";
+export { UNREACHABLE, type Problem };
 
 export interface LinkOptions {
   server?: string;
