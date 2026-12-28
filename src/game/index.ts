@@ -1,3 +1,4 @@
+import { gritShare } from '../core/motorway';
 import { CAMERA_VIEWS, savePreferences, type CameraView } from '../core/preferences';
 import { roadCondition } from '../core/roadCondition';
 import type { GameContext, GameModule } from '../core/types';
@@ -29,10 +30,11 @@ export function createGame(ctx: GameContext): GameModule {
   const scripted = params.autodrive || params.t !== null;
   if (scripted) sim.mode = 'playing';
   else sim.opponentsLine(ctx.track);
-  const weather = { rain: 0, puddle: 0 };
+  const weather = { rain: 0, puddle: 0, grit: 0 };
   const audio = createAudio(ctx, () => ctx.preferences.volume, () => {
     weather.rain = ctx.uniforms.uRain.value;
     weather.puddle = ctx.uniforms.uWetness.value * ctx.wetness.puddleAt(sim.player.x, sim.player.s);
+    weather.grit = gritShare(ctx.track, sim.player.s, sim.player.x, sim.dynamics.halfWidth);
     return weather;
   }, () => session.view);
   const placeFinish = createFinishLine(ctx);
