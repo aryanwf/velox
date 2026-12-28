@@ -62,5 +62,6 @@ export function addLight(geometry: BufferGeometry, lock: Uint8Array | null = nul
   geometry.dispose();
   geometry.setIndex(new BufferAttribute(both, 1));
   geometry.setDrawRange(0, count);
-  userData['light'] = [count, light.length, count, light.length];
+  // A new object: clone() hands the old one on to copies, whose index has no light list.
+  geometry.userData = { ...userData, light: [count, light.length, count, light.length] };
 }
