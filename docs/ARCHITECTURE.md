@@ -169,7 +169,7 @@ Render       render.render(frame)
 - **Never use `Math.random()`, `Date` or `performance.now()`** for anything visible. Use `ctx.rng.fork('my-label', index)`: a fork does not depend on how often other code drew numbers.
 - `frame.time` keeps running while the game is paused, so rain goes on falling. `sim.time` stops.
 - **Hidden objects get no matrices.** Render works out those of what is shown, once, just before drawing (`render/shownMatrices.ts`). Set `visible` before `render.render`, and call `updateWorldMatrix(true, false)` before you read the matrix of an object that may be hidden.
-- **Instance data that is rewritten every frame** is written through `vehicles/trackedAttribute.ts`, which sends only what changed. Setting `needsUpdate` for only the values of this frame would lose older ones of a mesh that was not drawn.
+- **The instance data of traffic and opponents** is written through `vehicles/trackedAttribute.ts`, which sends only what changed. Where an update range covers only what changed, it has to keep older changes until they are sent: a mesh that is not drawn is not uploaded.
 
 ## Building the world
 
