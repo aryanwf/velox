@@ -46,6 +46,8 @@ interface Stored {
 }
 
 const STORE = 'nsr-room';
+/** The way home from a room that failed: a page loaded anew on the room's address goes there. */
+const WAY_BACK = 'nsr-room-home';
 /** A page left longer ago than this has lost its seat. */
 const KEPT = 90_000;
 /** Between two frames of a hidden page, ms. Browsers may stretch it to a second. */
@@ -116,9 +118,20 @@ export function createOnline(game: OnlineGame, page: Page, options: LinkOptions 
       // Without storage a reload loses the seat.
     }
   };
+  const wayBack = (value: { home: string; at: string } | null) => {
+    try {
+      if (value) page.storage?.setItem(WAY_BACK, JSON.stringify(value));
+      else page.storage?.removeItem(WAY_BACK);
+    } catch {
+      // Without storage there is nothing to remember it by.
+    }
+  };
   const keep = (world: World, left: number | null = null) => {
     const token = link?.session.token ?? storedRoom(page.storage)?.token;
-    if (link && token && car) put({ code: link.code, token, name, car, world, home, left });
+    if (!link || !token || !car) return;
+    put({ code: link.code, token, name, car, world, home, left });
+    // The seat remembers the way home now.
+    wayBack(null);
   };
   const worldOf = ({ settings, seed }: RoomView): World => ({ track: settings.track, weather: settings.weather, time: settings.time, seed });
 
@@ -145,6 +158,8 @@ export function createOnline(game: OnlineGame, page: Page, options: LinkOptions 
 
   const fail = (why: Problem) => {
     drop();
+    // The page stays for the menu to say why, but not for good: loaded anew, it is the player's own again.
+    if (home !== null && home !== page.address) wayBack({ home, at: page.address });
     problem = why;
     tell();
   };
@@ -289,6 +304,7 @@ export function createOnline(game: OnlineGame, page: Page, options: LinkOptions 
     leave() {
       const back = home;
       drop();
+      wayBack(null);
       problem = home = null;
       tell();
       if (back !== null) page.home(back);
@@ -335,6 +351,17 @@ export function createOnline(game: OnlineGame, page: Page, options: LinkOptions 
     asked = stored.world;
     resumed = true;
     open(RoomLink.resume(stored.code, stored.token, options));
+  } else {
+    type Way = { home?: string; at?: string } | null;
+    let way: Way = null;
+    try {
+      way = JSON.parse(page.storage?.getItem(WAY_BACK) ?? 'null') as Way;
+    } catch {
+      // Not ours to read.
+    }
+    if (way !== null) wayBack(null);
+    // Only the same page again: a player who has gone somewhere else since stays there.
+    if (way?.home && way.at === page.address) page.home(way.home);
   }
   return control;
 }
