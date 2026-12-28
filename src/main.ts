@@ -1,8 +1,11 @@
 // First: the models and pictures below are read while these modules load.
 import './core/downloadedFiles';
 import { PerspectiveCamera, Scene } from 'three';
+import { lines } from 'virtual:game-files';
+import { keepLines } from './core/bakedLines';
 import { SIM_DT } from './core/config';
 import { captureErrors, type DebugState } from './core/debug';
+import { fileUrl } from './core/download';
 import { EventBus } from './core/events';
 import { depart } from './core/journey';
 import { LightRegistry } from './core/lights';
@@ -58,6 +61,9 @@ render.setTrials(parseTrials(location.search));
 const quality = QUALITY_PRESETS[params.quality];
 
 const track = loadTrack(params.track);
+// Before the road and the game ask for them. Without the file they are found on the spot.
+const lineFile = lines[track.id];
+if (lineFile) keepLines(track, await (await fetch(fileUrl(lineFile))).arrayBuffer());
 
 const ctx: GameContext = {
   scene: new Scene(),

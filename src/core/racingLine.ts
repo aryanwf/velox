@@ -19,10 +19,29 @@ export interface LapCar {
 /** A quick road car on a wet street. */
 export const LAP_CAR: LapCar = { grip: 0.85, power: 200, brakes: 10, drag: 0.0006, downforce: 0.00006, clearance: 1.35 };
 
+/** Metres between the edge of the road and the middle of an opponent's car on its line. */
+export const RACE_CLEARANCE = 2.2;
+
+/** Where a line runs. That follows from the track and the car's clearance alone, so it can be found ahead of time. */
+export type LineShape = Pick<RacingLine, 'offsets' | 'curvatures'>;
+
+/** Shapes found before this visit, by track and clearance. */
+const known = new WeakMap<Track, Map<number, LineShape>>();
+
+/** Hands over a shape so that it need not be found again: see bakedLines.ts. */
+export function keepShape(track: Track, clearance: number, shape: LineShape): void {
+  let shapes = known.get(track);
+  if (!shapes) known.set(track, (shapes = new Map()));
+  shapes.set(clearance, shape);
+}
+
 export const LINE_STEP = 4;
 const G = 9.81;
 /** Coarse to fine: long, gentle movements settle quickly on few points. Metres between points, and rounds. */
 const LEVELS = [[32, 300], [16, 200], [8, 120], [LINE_STEP, 50]] as const;
+
+/** Values in a line of this track. */
+export const pointsOn = (track: Track): number => Math.round(track.length / LINE_STEP) + (track.closed ? 0 : 1);
 
 /**
  * The line that asks least of the tyres, and how fast a car can follow it. Offsets and distances are those of the
@@ -40,11 +59,12 @@ export class RacingLine {
   constructor(
     readonly track: Track,
     readonly car: LapCar = LAP_CAR,
-    line?: RacingLine,
+    line?: LineShape,
   ) {
-    this.count = Math.round(track.length / LINE_STEP) + (track.closed ? 0 : 1);
-    this.offsets = line?.offsets ?? this.relax();
-    this.curvatures = line?.curvatures ?? this.bends();
+    this.count = pointsOn(track);
+    const shape = line ?? known.get(track)?.get(car.clearance);
+    this.offsets = shape?.offsets ?? this.relax();
+    this.curvatures = shape?.curvatures ?? this.bends();
     const { speeds, time } = this.plan();
     this.speeds = speeds;
     this.time = time;
