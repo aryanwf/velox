@@ -106,6 +106,8 @@ export class Aids {
   absActive = false;
   tractionActive = false;
   stabilityActive = false;
+  /** Keeps the quick hand away for a whole run: in drift events, and off the city's streets. */
+  plain = false;
   private steer = 0;
   private throttle = 0;
   private brake = 0;
@@ -132,7 +134,7 @@ export class Aids {
   drive(dt: number, input: Controls, assists: AssistLevels, car: CarView): Order {
     const { order } = this;
     // A handbrake slide stays the driver's own until it is over.
-    this.player = assists.quick === true && assists.steering === 'assisted' && assists.stability && car.peak < 1.5;
+    this.player = !this.plain && assists.quick === true && assists.steering === 'assisted' && assists.stability && car.peak < 1.5;
     this.helped = this.player && this.slideTime === 0 && !input.handbrake;
     order.yaw = 0;
     order.gear = this.gears(input, assists, car);

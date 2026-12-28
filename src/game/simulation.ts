@@ -155,6 +155,8 @@ export class Simulation implements SimState {
     this.field.length = this.rivals.length = 0;
     this.racers = [this.me];
     this.me.pilot.finish = null;
+    const map = this.road.track?.map;
+    this.dynamics.aids.plain = map !== undefined && map !== 'city';
     this.dynamics.compound = this.compoundFor(this.dynamics.spec, this.fitted);
     this.player.s = s;
     this.measureGrip();

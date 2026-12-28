@@ -2,14 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { SIM_DT } from '../../src/core/config';
 import { EventBus } from '../../src/core/events';
 import { defaultPreferences } from '../../src/core/preferences';
+import { loadTrack } from '../../src/core/tracks';
 import { assistLevels, DEFAULT_ASSISTS, type AssistLevels } from '../../src/game/car/aids';
 import { Car } from '../../src/game/car/car';
 import { H7, MUSCLE } from '../../src/game/car/cars';
 import type { GroundKind } from '../../src/game/car/ground';
 import type { CarSpec } from '../../src/game/car/spec';
 import { neutral, type Controls } from '../../src/game/controls';
+import { drift } from '../../src/game/modes/drift';
 import { Simulation } from '../../src/game/simulation';
-import { pad } from '../../src/game/surface';
+import { pad, TrackSurface } from '../../src/game/surface';
 
 /** As the player drives with the standard settings; DEFAULT_ASSISTS is what opponents and the autopilot use. */
 const MINE = assistLevels(defaultPreferences().assists);
@@ -110,5 +112,39 @@ describe('Steering with the standard aids', () => {
     for (const steering of ['simulation', 'normal'] as const) {
       expect(bend({ ...MINE, steering }, 'asphalt')).toEqual(bend({ ...DEFAULT_ASSISTS, steering }, 'asphalt'));
     }
+  });
+});
+
+/** Where the player's car gets to on a track: a handbrake slide or not, then taps of the key the other way. */
+function onTrack(trackId: string, assists: AssistLevels, { drifting = false, handbrake = false } = {}) {
+  const track = loadTrack(trackId);
+  const sim = new Simulation(1, new EventBus(), new TrackSurface(track, () => 0));
+  if (drifting) drift({ laps: 1 }).start(sim, { track, seed: 1, level: 0.5 });
+  else sim.reset(1, { speed: 25, traffic: 0 });
+  sim.assists = assists;
+  sim.mode = 'playing';
+  Object.assign(sim.player, { speed: 25 });
+  const drive = (seconds: number, input: Partial<Controls>) => {
+    for (let i = 0; i < Math.round(seconds / SIM_DT); i++) sim.step(SIM_DT, { ...neutral(), throttle: 0.6, ...input }, false);
+  };
+  drive(0.7, { steer: 1, handbrake });
+  for (let i = 0; i < 4; i++) {
+    drive(0.15, { steer: -1 });
+    drive(0.1, {});
+  }
+  return [sim.player.x, sim.player.s, sim.player.yaw];
+}
+
+describe('Where the quick help stays away', () => {
+  it('is a drift event, where a tap the other way must not end the slide', () => {
+    const run = (assists: AssistLevels) => onTrack('copperyard', assists, { drifting: true, handbrake: true });
+    expect(run(MINE)).toEqual(run(DEFAULT_ASSISTS));
+    // Outside the event it does.
+    expect(onTrack('copperyard', MINE, { handbrake: true })).not.toEqual(onTrack('copperyard', DEFAULT_ASSISTS, { handbrake: true }));
+  });
+
+  it.each(['varnmoor', 'whitepine'])('is off the city streets: %s drives as before', (trackId) => {
+    expect(onTrack(trackId, MINE)).toEqual(onTrack(trackId, DEFAULT_ASSISTS));
+    expect(onTrack(trackId, MINE, { handbrake: true })).toEqual(onTrack(trackId, DEFAULT_ASSISTS, { handbrake: true }));
   });
 });
