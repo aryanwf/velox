@@ -142,6 +142,18 @@ The build also works out every track's racing lines (`src/core/bakedLines.ts`) a
 
 Read such a file through a three.js loader, or through `fetch(fileUrl(url))`, and have it read before `main.ts` has finished loading: afterwards `releaseFiles()` lets go of the copies in memory.
 
+### Opening without a connection
+
+The graphics are kept by the page; the page itself and its code are kept by a service worker, which the build writes out as `sw.js` from `src/core/offlineWorker.js`, with every file of the build but the graphics and `licences.txt`, each with its hash. `boot.ts` registers it once the game has loaded; the development server never does, and neither does the release folder.
+
+- **The network is always asked first.** The copy answers only when no answer comes at all, so with a connection a player gets what they would get without the worker. An error from the server is passed on, and a slow connection is waited for.
+- It answers for the game's own page, with any query but `?benchmark`, and for the files of its list. `/room/`, the graphics, other addresses and anything but `GET` are left to the browser.
+- A copy is all of its build or nothing: every file's bytes are checked against its hash, so a half published release or the sign-in page of a public network is not kept.
+- **An older game is never offered once a newer one has run**, since it could not read the newer one's saved game, or would write over it. Each build has a name in `<meta name="velox-build">`. The worker notes the name on every page that arrives and `src/core/offline.ts` on every page that runs, and only the copy of that name is offered. The worker reads this from releases newer than itself, so keep the tag as it is. After a release has been taken back, the name is that of the earlier one again.
+- It writes only to caches that start with `nsr-shell-`. The saved game and `nsr-files` are not its business; offline, a graphics file that has gone ends in the usual message.
+
+`npm run offline:check` tries all of this in Chrome with real releases on one address. How to take the copy away again: [DEVELOPMENT.md](DEVELOPMENT.md).
+
 ## Nothing new during a race
 
 Shapes and pictures go to the graphics card when they are first drawn, and shaders are built then. Render therefore draws everything once into one pixel before the first picture, whether it is visible or not, and again after `scene:changed` (`src/render/allShown.ts`).
