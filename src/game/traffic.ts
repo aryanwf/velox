@@ -613,8 +613,21 @@ export class Traffic {
       this.following = 1 + this.rng.int(this.flow === CITY ? 3 : 5);
       if (last) s = last.s + this.rng.range(110, 220);
     }
-    if (s < out || s > far) return out;
-    for (let i = 1; i < racers.length; i++) if (s > racers[i]!.s - 15 && s < racers[i]!.s + RIVAL_ROOM) return out;
+    if (s >= out && s <= far && this.pastRivals(s, racers) === s) return s;
+    const past = this.pastRivals(out, racers);
+    // Far beyond the end of the road in use it would only be brought back again at once.
+    return past <= far + 40 ? past : out;
+  }
+
+  /** The first place from s on that is not just in front of an opponent. */
+  private pastRivals(s: number, racers: readonly Body[]): number {
+    for (let i = 1; i < racers.length; i++) {
+      const r = racers[i]!;
+      if (s <= r.s - 15 || s >= r.s + RIVAL_ROOM) continue;
+      s = r.s + RIVAL_ROOM;
+      // Look at all of them again: it only ever moves forward.
+      i = 0;
+    }
     return s;
   }
 
