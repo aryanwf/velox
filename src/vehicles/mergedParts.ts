@@ -77,8 +77,11 @@ const isLoose = (part: Mesh): boolean => part.userData['loose'] === true;
  */
 export class MergedParts {
   readonly mesh: Mesh;
-  private readonly own: readonly BufferGeometry[];
+  /** Parts that draw from the buffers of the whole: their own shape, and the view that stands in for it. */
+  private readonly taken = new Map<Mesh, readonly [own: BufferGeometry, view: BufferGeometry]>();
   private drawn: readonly Mesh[] = [];
+  /** The parts and shapes the whole is made of. */
+  private of = '';
 
   constructor(
     private readonly parts: readonly Mesh[],
@@ -94,50 +97,66 @@ export class MergedParts {
     this.mesh.renderOrder = first!.renderOrder;
     this.mesh.visible = false;
     this.mesh.userData['cold'] = true;
-    this.own = parts.map((part) => part.geometry);
+  }
+
+  /** The shape a part was given, which may have changed since the last merge. */
+  private shapeOf(part: Mesh): BufferGeometry {
+    const [own, view] = this.taken.get(part) ?? [];
+    return own && part.geometry === view ? own : part.geometry;
   }
 
   /** Gives the parts their own shapes back. */
   private undo(): void {
     this.mesh.geometry.dispose();
-    this.parts.forEach((part, i) => {
-      if (part.geometry !== this.own[i]) part.geometry.dispose();
-      part.geometry = this.own[i]!;
-    });
+    for (const [part, [own, view]] of this.taken) {
+      view.dispose();
+      if (part.geometry === view) part.geometry = own;
+    }
+    this.taken.clear();
     this.drawn = [];
     this.mesh.visible = false;
     this.mesh.userData['cold'] = true;
   }
 
-  /**
-   * Merges those of the parts that are `chosen`, in the order in which they would be drawn. Call whenever the choice
-   * changes, once the shapes are final.
-   */
-  fit(chosen: (part: Mesh) => boolean): void {
+  private join(picked: readonly Mesh[]): void {
     this.undo();
-    const picked = this.parts.filter(chosen).sort((a, b) => a.id - b.id);
-    for (const part of this.parts) {
-      part.visible = chosen(part);
-      part.userData['cold'] = !part.visible;
-    }
-    // The shapes as they were given: refining for dents changes them in place before the first merge.
-    const shapes = picked.map((part) => part.geometry);
     if (picked.length < 2) return;
+    // Read now: refining for dents changes the shapes in place, and another choice of wheels replaces them.
+    const shapes = picked.map((part) => part.geometry);
     const key = shapes.map((shape) => shape.id).join();
     const whole = (!this.splits && this.made.get(key)) || joined(shapes);
     if (!whole) return;
     if (!this.splits) this.made.set(key, whole);
     this.mesh.geometry = whole;
+    this.mesh.userData['cold'] = false;
     this.drawn = picked;
+    if (!this.splits) return;
     let start = 0;
     picked.forEach((part, i) => {
-      if (this.splits) part.geometry = within(whole, shapes[i]!, start);
+      const view = within(whole, shapes[i]!, start);
+      this.taken.set(part, [shapes[i]!, view]);
+      part.geometry = view;
       start += shapes[i]!.index!.count;
-      part.visible = false;
-      // Those that can come loose go to the graphics card with the rest, the others never.
-      part.userData['cold'] = !this.splits;
     });
-    this.mesh.userData['cold'] = false;
+  }
+
+  /**
+   * Merges those of the parts that are `chosen`, in the order in which they would be drawn. Call whenever the choice
+   * changes, once the shapes are final. Choosing the same again sends nothing to the graphics card.
+   */
+  fit(chosen: (part: Mesh) => boolean): void {
+    const picked = this.parts.filter(chosen).sort((a, b) => a.id - b.id);
+    const of = picked.map((part) => `${part.id}:${this.shapeOf(part).id}`).join();
+    if (of !== this.of) {
+      this.of = of;
+      this.join(picked);
+    }
+    for (const part of this.parts) {
+      const merged = this.drawn.includes(part);
+      part.visible = !merged && chosen(part);
+      // Those that can come loose go to the graphics card with the rest, the others never.
+      part.userData['cold'] = !chosen(part) || (merged && !this.splits);
+    }
     this.rest();
   }
 

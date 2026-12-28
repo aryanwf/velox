@@ -211,6 +211,8 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
   const off = new Set<Object3D>();
   let merging = false;
   const fit = () => {
+    // Only the wholes of this choice are kept: every rim on every tyre would add up.
+    made.clear();
     for (const unit of merged) unit.fit((mesh) => !off.has(mesh));
   };
 
