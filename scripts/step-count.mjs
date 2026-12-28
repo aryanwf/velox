@@ -3,7 +3,7 @@
 // counts what that creates on the graphics card: nothing, if all is well. Also switches "Adjust resolution" off and on,
 // and resizes the window while the resolution is low. Run from the root of the checkout to be measured. NSR_SOFTWARE=1
 // runs it without a graphics card: nothing is drawn, but everything is allocated as usual. Exits with 1 when a step or
-// the switch created anything.
+// the switch created anything, or when the size drawn at did not go where the clock should have driven it.
 import { parseArgs } from 'node:util';
 import { SOFTWARE, withGame } from './browser.mjs';
 
@@ -138,23 +138,26 @@ await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (
     performance.now = () => now;
     window.__game.stepTo(window.__game.state.time);
     window.__game.drive(true);
-    /** `ms` gives the time of a frame from the share of the full width that it was drawn at. */
-    let full = 0;
-    window.__frames = (most, slow, until) => {
+    /**
+     * Draws up to `most` frames that each take `ms` at the width `full`, and less with fewer pixels, or 16 ms each when
+     * `ms` is 0. Once the picture has the width `until`, `more` further frames let the governor settle there.
+     */
+    window.__frames = (most, ms, full, until, more = 0) => {
       const seen = [];
-      for (let i = 0; i < most; i++) {
+      let left = null;
+      for (let i = 0; i < most && left !== 0; i++) {
         const width = Number(window.__steps.drawn().split('x')[0]);
-        full = Math.max(full, width);
         // Slow frames that shrink with the picture, so that the governor finds that lowering it helps.
-        now += slow ? 60 * (width ? (width / full) ** 2 : 1) : 16;
+        now += ms ? ms * (width && full ? (width / full) ** 2 : 1) : 16;
         window.__game.bench(1);
         const size = window.__steps.drawn();
         if (seen.at(-1) !== size) seen.push(size);
-        if (until && size === until) break;
+        if (left !== null) left--;
+        else if (until && Math.abs(Number(size.split('x')[0]) - until) <= 1) left = more;
       }
       return seen;
     };
-    window.__frames(120, false);
+    window.__frames(120, 0);
   });
 
   const counts = () => page.evaluate(() => window.__steps.counts());
@@ -163,47 +166,59 @@ await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (
   console.log(`${opt.event}, ${opt.weather}, ${opt.quality}, ${opt.view} view, window ${opt.width}x${opt.height}, drawn at ${full}`);
   console.log(`buffers drawn into at full: ${memory(await held())}`);
 
-  async function phase(name, run, mustBeFree = true) {
+  const fullWidth = Number(full.split('x')[0]);
+  /** Width at the lowest of the governor's steps. */
+  const low = (width) => Math.round(width * 0.56);
+
+  /** `width` is what the picture must have when the phase ends. */
+  async function phase(name, run, width, mustBeFree = true) {
     const before = await counts();
     const sizes = await run();
     const made = minus(await counts(), before);
     console.log(`${name}: ${sizes.join(' ')}\n  created: ${short(made)}`);
     if (mustBeFree && Object.keys(made).length) failed = true;
-    return sizes;
+    if (!(Math.abs(Number(sizes.at(-1).split('x')[0]) - width) <= 1)) {
+      console.log(`  NOT REACHED: should have ended ${width} wide`);
+      failed = true;
+    }
   }
-  const frames = (most, slow, until) => page.evaluate(([most, slow, until]) => window.__frames(most, slow, until), [most, slow, until]);
+  const frames = (...args) => page.evaluate((args) => window.__frames(...args), args);
+  // The governor leaves alone what is no slower than it has put up with before: every slow phase takes twice as long.
+  let slowMs = 30;
+  const slow = (name, width) => phase(name, () => frames(3000, (slowMs *= 2), width, low(width), 60), low(width));
+  // A raise is on trial for some seconds: the frames after the last one see it through.
+  const fast = (name, width) => phase(name, () => frames(30_000, 0, width, width, 400), width);
 
-  let lowest = '';
   for (const round of [1, 2]) {
-    const sizes = await phase(`slow frames ${round}`, () => frames(600, true));
-    lowest = sizes.at(-1);
+    await slow(`slow frames ${round}`, fullWidth);
     console.log(`  buffers drawn into at the lowest step: ${memory(await held())}`);
-    await phase(`fast frames ${round}`, () => frames(15000, false, full));
+    await fast(`fast frames ${round}`, fullWidth);
   }
 
-  await phase('slow frames, then the switch', () => frames(600, true));
+  await slow('slow frames, then the switch', fullWidth);
   await page.keyboard.press('Escape');
-  await frames(5, false);
+  await frames(5, 0);
   await page.getByRole('button', { name: 'Settings' }).click();
   const toggle = page.locator('[aria-label^="Adjust resolution"]');
-  await phase('"Adjust resolution" off', async () => (await toggle.click(), frames(5, false)));
-  await phase('"Adjust resolution" on', async () => (await toggle.click(), frames(5, false)));
+  await phase('"Adjust resolution" off', async () => (await toggle.click(), frames(5, 0)), fullWidth);
+  await phase('"Adjust resolution" on', async () => (await toggle.click(), frames(5, 0)), low(fullWidth));
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await frames(60, false);
+  await frames(60, 0);
 
   // A new size of the window has to allocate; the steps after it must not.
+  const resized = Math.round(fullWidth * 0.8);
   await phase('window resized while low', async () => {
     await page.setViewportSize({ width: Math.round(Number(opt.width) * 0.8), height: Math.round(Number(opt.height) * 0.8) });
     await page.waitForTimeout(500);
-    return frames(120, false);
-  }, false);
+    return frames(120, 0);
+  }, low(resized), false);
   console.log(`buffers drawn into after the resize: ${memory(await held())}`);
-  await phase('fast frames after the resize', () => frames(2500, false));
-  await phase('slow frames after the resize', () => frames(600, true));
-  console.log(`last lowest step before the resize: ${lowest}`);
+  await fast('fast frames after the resize', resized);
+  await slow('slow frames after the resize', resized);
+  await fast('fast frames after that', resized);
   if (errors.length) console.log(`errors: ${[...new Set(errors)].join('\n')}`);
   if (errors.length) failed = true;
 });
-console.log(failed ? 'FAILED: a step or the switch created something, or there were errors' : 'ok: no step and no switch created anything');
+console.log(failed ? 'FAILED: something was created, a size was not reached, or there were errors' : 'ok: every step was taken, and neither a step nor the switch created anything');
 process.exit(failed ? 1 : 0);
