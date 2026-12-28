@@ -204,6 +204,8 @@ export function drift({ laps }: DriftFormat = {}): Rules {
       worth = track.map === 'snow' ? 1 : 1 + HELD_WORTH * Math.max(0, (front + rear) / 2 - HELD);
       state = fresh();
       sim.reset(seed, { speed: ROLLING, traffic: 0 });
+      // The extra help would end slides that are meant to be held.
+      sim.dynamics.aids.plain = true;
       state.furthest = sim.player.s;
     },
     step(sim, dt) {

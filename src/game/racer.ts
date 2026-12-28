@@ -10,6 +10,8 @@ import { neutral, type Controls } from './controls';
 import { nearestLane, type Lanes } from './lanes';
 import { Pilot, type PilotStyle } from './pilot';
 
+/** Seconds after touching a wall during which the player's extra turning stays off. */
+const WALL_MEMORY = 1;
 const DAZED = neutral();
 /** Nobody at the wheel. */
 const UNAIDED: AssistLevels = { ...DEFAULT_ASSISTS, stability: false, steering: 'simulation' };
@@ -149,6 +151,7 @@ export class Racer {
     else car.step(dt, controls, assists, road);
     const { speed, vx } = car;
     const hit = hitBarriers(car, road.barrier ? (s, side) => road.barrier!(s, side) : undefined);
+    if (hit) car.aids.wall = WALL_MEMORY;
     return [hit, hit ? Math.hypot(car.speed - speed, car.vx - vx) : 0];
   }
 
