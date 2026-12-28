@@ -1,6 +1,7 @@
 import { Group, Mesh, type BufferGeometry, type Material, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { holdFile } from '../core/download';
 import { LAYER } from '../core/stages';
 import type { PlayerState, Vec3, VehicleSpec } from '../core/types';
 import { RIDE_DROP, type PartSlot, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
@@ -10,7 +11,7 @@ import { moveInsideMirror, MOVES } from './insideMirror';
 import { addLight, underLettering } from './lightShapes';
 import { LooseParts, mayLoosen } from './looseParts';
 import { MergedParts } from './mergedParts';
-import { createWheelShapes, factoryWheels, wheelSet, type End, type WheelLevel, type WheelSet, type WheelSlot } from './wheelShapes';
+import { createWheelShapes, designSource, factoryWheels, wheelSet, type End, type WheelLevel, type WheelSet, type WheelSlot } from './wheelShapes';
 import h7Url from './assets/h7.glb?url';
 import hatchUrl from './assets/hatch.glb?url';
 import muscleUrl from './assets/muscle.glb?url';
@@ -58,12 +59,31 @@ export function flapSwing(speed: number, time: number, seed: number): number {
 }
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const load = async (url: string): Promise<Object3D> => (await loader.loadAsync(url)).scene;
-// Loaded before createVehicles runs, so a frozen screenshot never misses a car.
-const [h7, hatch, muscle, rally, gt, hyper] = await Promise.all([load(h7Url), load(hatchUrl), load(muscleUrl), load(rallyUrl), load(gtUrl), load(hyperUrl)]);
-export const CAR_MODELS: Readonly<Record<BuiltModel, Object3D>> = { h7, hatch, muscle, rally, gt, hyper };
-moveInsideMirror(rally, MOVES.rally);
-moveInsideMirror(gt, MOVES.gt);
+const URLS = { h7: h7Url, hatch: hatchUrl, muscle: muscleUrl, rally: rallyUrl, gt: gtUrl, hyper: hyperUrl };
+/** Most are read after the start, when the other downloads have been let go of. */
+const files = perModel((id) => holdFile(URLS[id]));
+
+/** The models unpacked so far. */
+export const CAR_MODELS: Partial<Record<BuiltModel, Object3D>> = {};
+const unpacking: Partial<Record<BuiltModel, Promise<void>>> = {};
+
+export function loadCar(id: BuiltModel): Promise<void> {
+  return (unpacking[id] ??= loader.loadAsync(files[id]).then(({ scene }) => {
+    if (id === 'rally' || id === 'gt') moveInsideMirror(scene, MOVES[id]);
+    CAR_MODELS[id] = scene;
+    if (files[id].startsWith('blob:')) URL.revokeObjectURL(files[id]);
+  }));
+}
+
+/** The cars whose files a look is made of: its own, and those whose factory rims it borrows. */
+export function carsOf({ model, parts }: VehicleConfig): BuiltModel[] {
+  const id = builtModel(model);
+  const lent = (['F', 'R'] as const).flatMap((end) => designSource(parts.rims, id, end) ?? []);
+  return [id, ...lent.map(builtModel)];
+}
+
+// The stock car is needed on every start: it is what the hero begins with, the ghost and most opponents.
+await loadCar('h7');
 /** Every car's wheel parts stay in CAR_MODELS, so that any car can be given another's. */
 const WHEELS = createWheelShapes(CAR_MODELS);
 
@@ -114,9 +134,9 @@ export interface FittedCar {
   loosen(hits: readonly number[], speed: number, time: number): void;
 }
 
-/** Takes the meshes out of the loaded model, so it can be called once per model. */
+/** Takes the meshes out of the loaded model, so it can be called once per model, after loadCar(). */
 export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
-  const model = CAR_MODELS[id];
+  const model = CAR_MODELS[id]!;
   const spec = PLAYER_SPECS[id];
   const group = new Group();
   group.name = `car-${id}`;

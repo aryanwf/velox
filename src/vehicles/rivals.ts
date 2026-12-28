@@ -23,7 +23,7 @@ import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type RivalState } from '../core/types';
 import { defaultVehicleConfig, RIDE_DROP, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
-import { builtModel, flapLift, flapSwing, flapPlace, perModel, snowAfter, tailOf, wheelRise, type BuiltModel } from './carModels';
+import { BUILT_MODELS, builtModel, carsOf, flapLift, flapSwing, flapPlace, perModel, snowAfter, tailOf, wheelRise, type BuiltModel } from './carModels';
 import { dentShape, LONGEST_EDGE, readyForDents, showDents } from './damage';
 import { drawDecals } from './heroDecals';
 import { plain } from './plainGeometry';
@@ -122,8 +122,9 @@ class Batch {
 /**
  * Up to MAX_RIVALS cars like the player's, each with its own paint, wear, number and moving wheels, in a few draw calls.
  * All that differs from car to car is in one small texture (`fleet`), a row per car; see FLEET in heroMaterial.ts.
+ * The cars in `models` are built at once, others when added. A car that is not there yet is not drawn.
  */
-export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltModel, Object3D>>): (frame: FrameInfo, playerModel: VehicleModelId) => void {
+export function createRivals(ctx: GameContext, models: Readonly<Partial<Record<BuiltModel, Object3D>>>) {
   const data = new Float32Array(FLEET.width * MAX_RIVALS * 4);
   const fleet = new DataTexture(data, FLEET.width, MAX_RIVALS, RGBAFormat, FloatType);
   const canvas = document.createElement('canvas');
@@ -161,6 +162,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
         else if (place === 'ghost') batch.mesh.renderOrder = 3;
         else if (key === 'decals') batch.mesh.renderOrder = 1;
         batch.mesh.userData['cold'] = true;
+        batch.mesh.visible = false;
         ctx.scene.add(batch.mesh);
         batches[place][key] = batch;
       }
@@ -174,7 +176,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   const wheelPieces = (id: BuiltModel, level: Level, set: WheelSet): Record<string, BufferGeometry> => {
     const out: Record<string, BufferGeometry> = {};
     for (const end of ['F', 'R'] as End[]) {
-      const disc = models[id].children.find((node) => node.name === `${level}_disc_${end}`);
+      const disc = models[id]!.children.find((node) => node.name === `${level}_disc_${end}`);
       const list = [shapes.get(id, `${level}_`, 'rims', end, set), shapes.get(id, `${level}_`, 'tyres', end, set)].flatMap((shape) => (shape ? [plain(new Mesh(shape))] : []));
       if (disc instanceof Mesh) list.push(plain(disc));
       if (list.length > 0) out[`wheel${end}`] = mergeGeometries(list) as BufferGeometry;
@@ -183,9 +185,9 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   };
   const wheelsOf = (id: BuiltModel, set: WheelSet, name: string) => batchesOf(name, { mid: wheelPieces(id, 'mid', set), far: wheelPieces(id, 'far', set) });
 
-  const fleets = perModel((id) => batchesOf(id, { mid: pieces(models[id], 'mid'), far: pieces(models[id], 'far') }));
-  // What the bare bodies are made of later, noted now: the player's car takes these meshes out of the model.
-  const unworn = perModel((id) => new Group().add(...models[id].children.flatMap((node) => (node instanceof Mesh && /^(mid|far)_/.test(node.name) ? [node.clone(false)] : []))));
+  const fleets: Partial<Record<BuiltModel, Batches>> = {};
+  /** What the bare bodies are made of later, noted when a car is added: the player's car takes these meshes out of the model. */
+  const unworn: Partial<Record<BuiltModel, Object3D>> = {};
   /** Body and lettering without the spoiler, by car. Made when somebody drives one so, and then kept. */
   const bare = new Map<BuiltModel, Batches>();
   const isBare = (config: VehicleConfig): boolean => config.parts.spoiler === 'none';
@@ -196,12 +198,31 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   };
   /** Wheel batches by car and choice of wheels. Those of the factory's stay, others are made when a car wants them. */
   const factory = perModel((id) => `${id} ${wheelKey(factoryWheels(id))}`);
-  const wheelFleets = new Map<string, { readonly id: BuiltModel; readonly batches: Batches }>(
-    Object.values(perModel((id) => [factory[id], { id, batches: wheelsOf(id, factoryWheels(id), id) }] as const)),
-  );
-  const all = [...Object.values(fleets), ...[...wheelFleets.values()].map(({ batches }) => batches)].flatMap(listed);
-  // At load: splitting the long triangles takes too long for the start of a race.
-  for (const [id, batches] of Object.entries(fleets)) dentable(id as BuiltModel, batches);
+  const wheelFleets = new Map<string, { readonly id: BuiltModel; readonly batches: Batches }>();
+  const all: Batch[] = [];
+
+  /** Builds one car's batches, in steps. Its model has to be as loaded: the player's car takes it apart. */
+  function* adding(id: BuiltModel): Generator<void, void> {
+    unworn[id] = new Group().add(...models[id]!.children.flatMap((node) => (node instanceof Mesh && /^(mid|far)_/.test(node.name) ? [node.clone(false)] : [])));
+    const body = batchesOf(id, { mid: pieces(models[id]!, 'mid'), far: pieces(models[id]!, 'far') });
+    const wheels = wheelsOf(id, factoryWheels(id), id);
+    yield;
+    // Now: splitting the long triangles takes too long for the start of a race.
+    dentable(id, body);
+    fleets[id] = body;
+    wheelFleets.set(factory[id], { id, batches: wheels });
+    all.push(...listed(body), ...listed(wheels));
+  }
+  for (const id of BUILT_MODELS) if (models[id]) for (const _ of adding(id));
+
+  const complete = new WeakSet<VehicleConfig>();
+  /** Whether all that a car with this look is made of is there. */
+  const ready = (config: VehicleConfig): boolean => {
+    if (complete.has(config)) return true;
+    if (!fleets[builtModel(config.model)] || !carsOf(config).every((id) => models[id])) return false;
+    complete.add(config);
+    return true;
+  };
 
   /** Numbers the batches made later, for their names. */
   let added = 0;
@@ -228,26 +249,27 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
    * be: the player's, and the stock car, in which the first best lap of a time trial appears in the middle of a run.
    */
   let chosen = '';
-  function choose(rivals: readonly RivalState[], player: VehicleModelId): void {
+  function choose(field: readonly RivalState[], player: VehicleModelId): void {
+    const rivals = field.filter(({ config }) => ready(config));
     const others = rivals.filter(({ kind }) => kind !== 'ghost');
     const racing = new Set(others.map(({ config }) => builtModel(config.model)));
     // The car of another player turns see-through beside this one, so it needs both.
     const seeThrough = rivals.filter(({ kind }) => kind === 'ghost' || kind === 'remote');
-    const stock = [builtModel(player), builtModel(defaultVehicleConfig().model)];
+    const stock = [builtModel(player), builtModel(defaultVehicleConfig().model)].filter((id) => fleets[id]);
     const ghosts = new Set([...stock, ...seeThrough.map(({ config }) => builtModel(config.model))]);
     const onRacing = new Set(others.map(({ config }) => wheelsKey(config)));
     const onGhosts = new Set([...stock.map((id) => factory[id]), ...seeThrough.map(({ config }) => wheelsKey(config))]);
     // Which bodies are on screen: with the spoiler, without it, or both.
     const bodies = (configs: readonly VehicleConfig[]) => new Set(configs.map((config) => `${builtModel(config.model)} ${isBare(config)}`));
     const racingBodies = bodies(others.map(({ config }) => config));
-    const stockBodies = bodies([defaultVehicleConfig(player), defaultVehicleConfig(), ...seeThrough.map(({ config }) => config)]);
+    const stockBodies = bodies([...stock.map((id) => defaultVehicleConfig(id)), ...seeThrough.map(({ config }) => config)]);
     const next = [racing, ghosts, onRacing, onGhosts, racingBodies, stockBodies].map((set) => [...set].sort()).join(';');
     if (next === chosen) return;
     chosen = next;
     for (const { config } of rivals) {
       const id = builtModel(config.model);
       if (!isBare(config) || bare.has(id)) continue;
-      const batches = batchesOf(`${id}-bare`, { mid: pieces(unworn[id], 'mid', true), far: pieces(unworn[id], 'far', true) });
+      const batches = batchesOf(`${id}-bare`, { mid: pieces(unworn[id]!, 'mid', true), far: pieces(unworn[id]!, 'far', true) });
       dentable(id, batches);
       bare.set(id, batches);
       all.push(...listed(batches));
@@ -258,7 +280,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
       if (key === 'body' || key === 'decals') return on.has(`${id} ${without}`);
       return models_.has(id as BuiltModel);
     };
-    for (const [id, batches] of Object.entries(fleets)) warm(batches, wantedBody(id, false));
+    for (const [id, batches] of Object.entries(fleets)) warm(batches!, wantedBody(id, false));
     for (const [id, batches] of bare) warm(batches, wantedBody(id, true));
     for (const { config } of rivals) {
       const key = wheelsKey(config);
@@ -322,7 +344,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
 
   function add(rival: RivalState, car: number, alpha: number, playerS: number, playerX: number, time: number): void {
     const id = builtModel(rival.config.model);
-    const batches = fleets[id];
+    const batches = fleets[id]!;
     const wheels = wheelFleets.get(wheelsKey(rival.config))!.batches;
     // Painted even while it is not there, so that nothing is left to do when it appears.
     dress(car, rival.config);
@@ -372,15 +394,17 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
 
   atlas.needsUpdate = true;
 
-  return ({ sim, alpha, time }, playerModel) => {
+  const update = ({ sim, alpha, time }: FrameInfo, playerModel: VehicleModelId): void => {
     for (const batch of all) batch.mesh.count = 0;
     const player = lerpState(sim.player, alpha);
     const count = Math.min(MAX_RIVALS, sim.rivals.length);
     if (!(sim.player.s >= started)) started = sim.player.s;
     choose(sim.rivals, playerModel);
     hurt = 0;
-    for (let i = 0; i < count; i++) add(sim.rivals[i]!, i, alpha, player.s, player.x, time);
+    for (let i = 0; i < count; i++) if (ready(sim.rivals[i]!.config)) add(sim.rivals[i]!, i, alpha, player.s, player.x, time);
     for (const batch of all) batch.finish(hurt);
     if (count > 0) fleet.needsUpdate = true;
   };
+
+  return Object.assign(update, { adding, ready });
 }

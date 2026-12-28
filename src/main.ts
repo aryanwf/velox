@@ -257,7 +257,8 @@ function loop(now: number): void {
     return;
   }
   if (elapsed > 0) fps += (1 / elapsed - fps) * (fps === 0 ? 1 : 0.05);
-  clock.advance(elapsed);
+  // A race waits for its cars: nothing counts down or drives off without them. A room's clock does not wait.
+  clock.advance(vehicles.loading && game.ui.view.session && online.view.code === null ? 0 : elapsed);
   const picture = !judged() || !slowDrive.frame(elapsed * 1000, drivePhase());
   drawFrame(now, picture);
   if (picture) ui.drawn(now);
@@ -310,6 +311,8 @@ if (import.meta.env.DEV) window.__game = {
   },
 };
 
+// The car of the garage, which the menus have just asked for.
+await vehicles.ready();
 await vehicles.prepare(breathe);
 resize();
 await loading.step('setting up the shaders', 0.38);
@@ -319,10 +322,18 @@ else {
   if (first) await loading.shaders(render.prepareShaders());
   await loading.step('first picture', 0.9);
   drawFrame();
+  // A race chosen on the page before this one starts with that picture, and its cars belong to the start.
+  if (await vehicles.ready(game.sim.rivals)) drawFrame();
   loading.finished();
 }
 await loading.step('Ready', 1);
 lastReal = performance.now();
 ready = true;
+/** The other cars are unpacked while no run or replay is on the screen. */
+const spare = () => new Promise<void>((resolve) => {
+  const check = () => (game.ui.view.session || game.ui.view.replay || online.view.code !== null ? setTimeout(check, 500) : resolve());
+  setTimeout(check, 300);
+});
+if (!frozen && !benchmark) void vehicles.unpackRest(spare);
 if (benchmark) benchmark.run({ canvas, clock, drawFrame, restart, settings: ctx.settings, game, render, uniforms: ctx.uniforms });
 else requestAnimationFrame(loop);

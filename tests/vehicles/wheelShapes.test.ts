@@ -1,10 +1,12 @@
 import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3, type BufferGeometry } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { defaultVehicleConfig, FACTORY_RIMS, FACTORY_WHEEL_COLORS, PART_CATALOG, rimsFor, VEHICLE_MODELS } from '../../src/core/vehicleConfig';
+import { allCars } from './carFiles';
 
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async () => (await import('./carFiles')).loaderFromDisk());
 
 const { CAR_MODELS, fitCar } = await import('../../src/vehicles/carModels');
+await allCars();
 const { paintZones } = await import('../../src/vehicles/heroMaterial');
 const { createWheelShapes, factoryWheels, largerBy, wheelSize } = await import('../../src/vehicles/wheelShapes');
 
@@ -89,11 +91,11 @@ it.each(VEHICLE_MODELS)('hides the brake pistons of the %s behind the blades of 
   const ray = new Raycaster();
   const inwards = new Vector3(-1, 0, 0);
   const points = (name: string) => {
-    const at = (CAR_MODELS[model].children.find((node) => node.name === name) as Mesh).geometry.getAttribute('position');
+    const at = (CAR_MODELS[model]!.children.find((node) => node.name === name) as Mesh).geometry.getAttribute('position');
     return Array.from({ length: at.count }, (_, i) => ({ x: at.getX(i), r: Math.hypot(at.getY(i), at.getZ(i)) }));
   };
   // The lightest copy has no caliper to show through.
-  expect(CAR_MODELS[model].children.some((node) => node.name.startsWith('far_caliper'))).toBe(false);
+  expect(CAR_MODELS[model]!.children.some((node) => node.name.startsWith('far_caliper'))).toBe(false);
   for (const end of ENDS) {
     // The furthest the caliper comes out, and how far from the axle it does so.
     const caliper = [...points(`caliper_${end}`), ...points(`mid_caliper_${end}`)];
@@ -121,7 +123,7 @@ it.each(VEHICLE_MODELS)('hides the brake pistons of the %s behind the blades of 
       }
     }
     // Hub and blades come out by less than they are thick, so they still meet; barrel, lip and dish stay.
-    const own = (CAR_MODELS[model].children.find((node) => node.name === `rims_dish_${end}`) as Mesh).geometry.getAttribute('position');
+    const own = (CAR_MODELS[model]!.children.find((node) => node.name === `rims_dish_${end}`) as Mesh).geometry.getAttribute('position');
     const made = shapes.get(model, '', 'rims', end, { ...factoryWheels(model), rims: 'dish' })!.getAttribute('position');
     const { rim } = wheelSize(model, end);
     for (let i = 0; i < own.count; i++) {
@@ -151,7 +153,7 @@ it('draws the player’s car in as many pieces whatever wheels it is on, and fre
   const rims = car.group.getObjectsByProperty('name', 'rims_F') as Mesh[];
   expect(rims).toHaveLength(2);
   // As sold, it is the very shape of the file.
-  expect(rims[0]!.geometry).toBe((CAR_MODELS.muscle.children.find((node) => node.name === 'rims_stock_F') as Mesh).geometry);
+  expect(rims[0]!.geometry).toBe((CAR_MODELS.muscle!.children.find((node) => node.name === 'rims_stock_F') as Mesh).geometry);
   const before = rims[0]!.geometry;
   const freed = vi.fn();
   before.addEventListener('dispose', freed);

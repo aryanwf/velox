@@ -7,6 +7,7 @@ import { PLAYER_SPECS } from '../../src/core/vehicleSpecs';
 import { createRivalState } from '../../src/game/racer';
 import { beamColor } from '../../src/render/vehicleLights';
 import { longDrive } from '../longDrive';
+import { allCars } from './carFiles';
 
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async () => (await import('./carFiles')).loaderFromDisk());
 
@@ -15,6 +16,7 @@ const canvas: unknown = new Proxy(function () {}, { get: (_, key) => (key === Sy
 vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => canvas }) });
 
 const { CAR_MODELS, fitCar } = await import('../../src/vehicles/carModels');
+await allCars();
 const { createRivals } = await import('../../src/vehicles/rivals');
 const { LONGEST_EDGE, readyForDents } = await import('../../src/vehicles/damage');
 const { paintZones, tinted } = await import('../../src/vehicles/heroMaterial');

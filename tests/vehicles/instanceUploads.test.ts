@@ -7,6 +7,7 @@ import { Rng } from '../../src/core/rng';
 import { LAYER } from '../../src/core/stages';
 import type { GameContext, OncomingVehicle, ParkedVehicle } from '../../src/core/types';
 import { longDrive } from '../longDrive';
+import { allCars } from './carFiles';
 
 // The models are files that only a browser loads: small stand-ins with the same names and attributes.
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async () => {
@@ -73,6 +74,7 @@ describe('instance data on the graphics card', () => {
     const { createTraffic } = await import('../../src/vehicles/traffic');
     const { createRivals } = await import('../../src/vehicles/rivals');
     const { CAR_MODELS } = await import('../../src/vehicles/carModels');
+    await allCars();
 
     const drive = longDrive();
     const scene = new Scene();

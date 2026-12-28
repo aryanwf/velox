@@ -2,10 +2,12 @@ import { Mesh, MeshBasicMaterial, type BufferGeometry, type Object3D } from 'thr
 import { describe, expect, it, vi } from 'vitest';
 import { LAYER } from '../../src/core/stages';
 import { defaultVehicleConfig, FACTORY_RIMS, parseVehicleConfig } from '../../src/core/vehicleConfig';
+import { allCars } from './carFiles';
 
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async () => (await import('./carFiles')).loaderFromDisk());
 
 const { CAR_MODELS, fitCar } = await import('../../src/vehicles/carModels');
+await allCars();
 const { createWheelShapes, factoryWheels } = await import('../../src/vehicles/wheelShapes');
 const { LONGEST_EDGE, readyForDents } = await import('../../src/vehicles/damage');
 
