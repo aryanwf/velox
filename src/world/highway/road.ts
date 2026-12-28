@@ -120,6 +120,22 @@ color = mix(color, vec3(0.62, 0.66, 0.72), snow);
 rough = mix(rough, 0.92, snow);
 bump *= 1.0 - 0.7 * snow;
 
+// Loose stones beyond the solid lines, where nobody sweeps: not on the ramps, which are closed.
+float grit = max(smoothstep(0.15, 0.4, lx - paved), smoothstep(0.15, 0.4, -lx)) * step(3.5, lanes);
+if (grit > 0.0) {
+  float clump = hwNoise(vec2(lx * 1.9, s * 0.9));
+  vec2 cell = vec2(lx, mod(s, 64.0)) * 9.0;
+  float stone = hwHash(floor(cell));
+  // Close up single stones, further away their tone.
+  float close = 1.0 - smoothstep(0.03, 0.16, pixel);
+  vec3 pebble = stone > 0.55 ? vec3(0.55, 0.47, 0.34) * (0.5 + 0.7 * stone) : vec3(0.06, 0.048, 0.034);
+  vec3 gravel = mix(vec3(0.3, 0.235, 0.15), pebble, close) * mix(0.7, 1.3, clump);
+  float cover = grit * clamp(0.7 + 0.6 * clump - 0.2 * snow, 0.0, 1.0);
+  color = mix(color, gravel, cover);
+  rough = mix(rough, 0.95, cover);
+  bump *= 1.0 - 0.5 * cover;
+}
+
 float near = 1.0 - smoothstep(0.006, 0.05, pixel);
 vec2 slope = (detail.rg * 2.0 - 1.0) * bump * mix(0.08, 0.5, near) + vec2(0.0, rumble * 0.25 * near);
 diffuseColor.rgb = color;

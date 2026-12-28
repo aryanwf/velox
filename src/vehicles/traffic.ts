@@ -294,12 +294,14 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       show(patrol, distance, NEAR);
     }
     let standing = 0;
-    for (const { s, x, y, yaw, type: index, variant } of parked) {
+    for (const { s, x, y, yaw, type: index, variant, hazard } of parked) {
       const type = types[index];
       if (!type || s < player - BEHIND) continue;
       if (++standing > MAX_PARKED) break;
       dress(type, variant, 0);
       look.brake = look.signal = look.lights = look.siren = 0;
+      // Hazard lights have their own battery.
+      if (hazard && fraction(frame.time * FLASHES_PER_SECOND) < 0.5) look.signal = 3;
       // Those on a car park are far off to the side when the player passes them; at the kerb that makes no difference.
       const distance = Math.hypot(distanceFrom(player, s), Math.max(0, Math.abs(x - frame.sim.player.x) - BESIDE));
       showStraight(type, x, y + PARKED_SAG * type.spec.hoverHeight, space.toZ(s), yaw, s, variant, distance, NEAR_PARKED);
