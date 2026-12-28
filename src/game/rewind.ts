@@ -24,23 +24,67 @@ const STATEFUL = new Set<unknown>([Simulation, Racer, Car, Aids, Drivetrain, Tyr
 
 type Bag = Record<string, unknown>;
 
+/** Stands among the values for a number, which is kept apart: in a list every number would be an object of its own. */
+const NUMBER = Symbol();
+
+/**
+ * A snapshot is taken 12 times a second, so what it needs only while being taken is kept for the next one: the lists it
+ * is collected in, which are then copied at their exact length, the names of each object's fields, shared between
+ * snapshots while they stay the same, and in which round each object was last seen.
+ */
+const found: object[] = [];
+const shaped: (readonly string[] | number)[] = [];
+const gathered: unknown[] = [];
+let digits = new Float64Array(4096);
+const fields = new WeakMap<object, readonly string[]>();
+const seen = new WeakMap<object, number>();
+let round = 0;
+
+function namesOf(target: object): readonly string[] {
+  const known = fields.get(target);
+  if (known) {
+    let i = 0;
+    for (const name in target) if (known[i++] !== name) i = Infinity;
+    if (i === known.length) return known;
+  }
+  const names = Object.keys(target);
+  fields.set(target, names);
+  return names;
+}
+
 /** Everything reachable from the simulation, field by field. Objects keep their identity when it is put back. */
 export class Snapshot {
-  private readonly objects: { target: Bag; keys: string[]; values: unknown[] }[] = [];
-  private readonly lists: { target: unknown[]; values: unknown[] }[] = [];
+  private readonly targets: object[];
+  /** For each target the names of its fields, or the length of a list. */
+  private readonly shapes: (readonly string[] | number)[];
+  /** The values of all targets, one after the other. */
+  private readonly values: unknown[];
+  private readonly numbers: Float64Array;
   private readonly buffers: { target: Float32Array; values: Float32Array }[] = [];
 
   constructor(root: object) {
-    const seen = new Set<object>();
+    round++;
+    let objects = 0;
+    let values = 0;
+    let numbers = 0;
+    const keep = (value: unknown) => {
+      if (typeof value !== 'number') gathered[values++] = value;
+      else {
+        if (numbers === digits.length) {
+          const more = new Float64Array(2 * numbers);
+          more.set(digits);
+          digits = more;
+        }
+        digits[numbers++] = value;
+        gathered[values++] = NUMBER;
+      }
+    };
     const visit = (value: unknown) => {
-      if (typeof value !== 'object' || value === null || seen.has(value)) return;
+      if (typeof value !== 'object' || value === null || seen.get(value) === round) return;
       const kind = (value as object).constructor;
       if (!STATEFUL.has(kind)) return;
-      seen.add(value);
-      if (Array.isArray(value)) {
-        this.lists.push({ target: value, values: [...value] });
-        value.forEach(visit);
-      } else if (value instanceof Map) {
+      seen.set(value, round);
+      if (value instanceof Map) {
         // Members only change when a run starts, which clears all snapshots.
         for (const [key, entry] of value) {
           visit(key);
@@ -50,21 +94,41 @@ export class Snapshot {
         const target = value as Float32Array;
         this.buffers.push({ target, values: target.slice() });
       } else {
-        const target = value as Bag;
-        const keys = Object.keys(target);
-        const values = keys.map((key) => target[key]);
-        this.objects.push({ target, keys, values });
-        values.forEach(visit);
+        const from = values;
+        found[objects] = value;
+        if (Array.isArray(value)) {
+          shaped[objects++] = value.length;
+          for (let i = 0; i < value.length; i++) keep(value[i]);
+        } else {
+          const names = namesOf(value);
+          shaped[objects++] = names;
+          for (let i = 0; i < names.length; i++) keep((value as Bag)[names[i]!]);
+        }
+        for (let i = from, end = values; i < end; i++) visit(gathered[i]);
       }
     };
     visit(root);
+    this.targets = found.slice(0, objects);
+    this.shapes = shaped.slice(0, objects);
+    this.values = gathered.slice(0, values);
+    this.numbers = digits.slice(0, numbers);
   }
 
   restore(): void {
-    for (const { target, keys, values } of this.objects) keys.forEach((key, i) => (target[key] = values[i]));
-    for (const { target, values } of this.lists) {
-      target.length = values.length;
-      values.forEach((v, i) => (target[i] = v));
+    const { targets, shapes, values, numbers } = this;
+    let value = 0;
+    let number = 0;
+    const next = () => {
+      const kept = values[value++];
+      return kept === NUMBER ? numbers[number++] : kept;
+    };
+    for (let i = 0; i < targets.length; i++) {
+      const shape = shapes[i]!;
+      if (typeof shape === 'number') {
+        const list = targets[i] as unknown[];
+        list.length = shape;
+        for (let k = 0; k < shape; k++) list[k] = next();
+      } else for (const name of shape) (targets[i] as Bag)[name] = next();
     }
     for (const { target, values } of this.buffers) target.set(values);
   }

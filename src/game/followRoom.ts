@@ -18,6 +18,10 @@ const OUT = 0.7;
 const LATE = 0.25;
 
 const SEEN: Relative = { ahead: 0, right: 0, turn: 0 };
+/** The corners of the outline in turn, as right and forward. Their places seen along the arm are written beside it. */
+const CORNERS = [[1, 1], [1, -1], [-1, -1], [-1, 1]] as const;
+const ASIDE = new Float64Array(4);
+const OUTWARDS = new Float64Array(4);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const smooth = (t: number) => t * t * (3 - 2 * t);
 
@@ -26,31 +30,37 @@ export const smooth = (t: number) => t * t * (3 - 2 * t);
  * `turn` is the direction of the arm, 0 behind the car along the road; `height` that of the camera.
  */
 export function tooLong(track: Track, me: Body, others: readonly Obstacle[], turn: number, arm: number, height: number): number {
-  const [dirX, dirS] = [Math.sin(turn), -Math.cos(turn)];
+  const dirX = Math.sin(turn);
+  const dirS = -Math.cos(turn);
   let cut = 0;
   for (const { body, height: roof } of others) {
     const counts = clamp((roof + UNDER - height) / FULLY, 0, 1);
     if (body === me || counts === 0 || Math.abs(body.s - me.s) > 2 * (arm + body.halfLength) + 6) continue;
     const { ahead, right, turn: bend } = track.relative(me, body, SEEN);
-    const [sin, cos] = [Math.sin(body.yaw - bend), Math.cos(body.yaw - bend)];
+    const sin = Math.sin(body.yaw - bend);
+    const cos = Math.cos(body.yaw - bend);
     const { halfLength: l, halfWidth: w } = body;
     // Outline as seen along the arm: aside, and outwards.
-    const corners = ([[1, 1], [1, -1], [-1, -1], [-1, 1]] as const).map(([r, f]) => {
+    for (let k = 0; k < 4; k++) {
+      const [r, f] = CORNERS[k]!;
       const x = right + r * w * cos - f * l * sin;
       const s = ahead + r * w * sin + f * l * cos;
-      return [-x * dirS + s * dirX, x * dirX + s * dirS] as const;
-    });
+      ASIDE[k] = -x * dirS + s * dirX;
+      OUTWARDS[k] = x * dirX + s * dirS;
+    }
     for (let i = 1; i < RAYS - 1; i++) {
       const u = HALF * ((2 * i) / (RAYS - 1) - 1);
       let first = Infinity;
       let last = -Infinity;
-      corners.forEach(([q, out], k) => {
-        const [toQ, toOut] = corners[(k + 1) % 4]!;
-        if ((q <= u) === (toQ <= u)) return;
-        const at = out + ((toOut - out) * (u - q)) / (toQ - q);
+      for (let k = 0; k < 4; k++) {
+        const q = ASIDE[k]!;
+        const toQ = ASIDE[(k + 1) % 4]!;
+        if ((q <= u) === (toQ <= u)) continue;
+        const out = OUTWARDS[k]!;
+        const at = out + ((OUTWARDS[(k + 1) % 4]! - out) * (u - q)) / (toQ - q);
         first = Math.min(first, at);
         last = Math.max(last, at);
-      });
+      }
       // Beside or in front of the car it does not stand in the arm.
       if (last <= 0 || first >= arm + KEPT) continue;
       cut = Math.max(cut, (arm + KEPT - Math.max(0, first)) * counts * smooth(1 - Math.abs(u) / HALF));

@@ -1,10 +1,14 @@
-import { Matrix4, PCFShadowMap, WebGLRenderTarget, type IUniform, type Material, type Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
+import { Matrix4, PCFShadowMap, WebGLRenderTarget, type IUniform, type Light, type Material, type Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import type { MapEnvironment } from '../core/environment';
 import { LAYER } from '../core/stages';
 import type { GameContext, Placement } from '../core/types';
 
-/** A layer with nothing but this light on it, for a pass that draws shadow maps and no picture. */
+/**
+ * A layer with nothing to draw on it, for a pass that draws shadow maps and no picture. All lights are on it: three.js
+ * counts the lights a camera sees, and a pass that sees fewer makes it work out every material's shader again afterwards,
+ * twice a frame and with plenty of garbage.
+ */
 const SUN_ONLY = 30;
 
 export interface ShadowUniforms {
@@ -48,6 +52,7 @@ export class MapShadows {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
+    // Here as well as in update(): warming up draws the shadows before that has run.
     this.sun.layers.enable(SUN_ONLY);
     const { shadow } = this.sun;
     shadow.camera.far = far;
@@ -78,7 +83,10 @@ export class MapShadows {
     const { scene } = this.ctx;
     if (this.casters === scene.children.length) return;
     this.casters = scene.children.length;
-    scene.traverse((object) => this.prepare(object as Mesh));
+    scene.traverse((object) => {
+      if ((object as Light).isLight) object.layers.enable(SUN_ONLY);
+      else this.prepare(object as Mesh);
+    });
   }
 
   /**

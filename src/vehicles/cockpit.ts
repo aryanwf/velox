@@ -188,6 +188,8 @@ class CentreScreen {
   private readonly g = this.canvas.getContext('2d')!;
   readonly texture = new CanvasTexture(this.canvas);
   private readonly path: (readonly [number, number])[] = [];
+  /** The line through them, made once: the screen is drawn anew with every change of speed. */
+  private outline: Path2D | null = null;
   private shown = '';
 
   constructor(private readonly ctx: GameContext) {
@@ -230,9 +232,11 @@ class CentreScreen {
     g.lineJoin = g.lineCap = 'round';
     g.strokeStyle = '#5d757c';
     g.lineWidth = 5;
-    g.beginPath();
-    this.path.forEach(([x, y], i) => (i === 0 ? g.moveTo(x, y) : g.lineTo(x, y)));
-    g.stroke();
+    if (!this.outline) {
+      const outline = (this.outline = new Path2D());
+      this.path.forEach(([x, y], i) => (i === 0 ? outline.moveTo(x, y) : outline.lineTo(x, y)));
+    }
+    g.stroke(this.outline);
     g.fillStyle = '#ff6a1f';
     g.beginPath();
     g.arc(here[0], here[1], 8, 0, 7);
