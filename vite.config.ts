@@ -82,7 +82,14 @@ function licences(): Plugin {
  * build.
  */
 const OFFLINE_COPY = true;
-const offlineCopyWanted = process.env.VELOX_OFFLINE ? process.env.VELOX_OFFLINE !== 'off' : OFFLINE_COPY;
+const offlineCopyWanted = offlineSwitch(process.env.VELOX_OFFLINE);
+
+function offlineSwitch(value: string | undefined): boolean {
+  if (!value) return OFFLINE_COPY;
+  if (['on', 'true', '1'].includes(value)) return true;
+  if (['off', 'false', '0'].includes(value)) return false;
+  throw new Error(`VELOX_OFFLINE=${value}: say on or off`);
+}
 
 /**
  * Writes `sw.js`: src/core/offlineWorker.js with every file of the build but the graphics and licences.txt, each with its
