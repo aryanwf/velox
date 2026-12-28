@@ -27,6 +27,7 @@ import { dentShape, LONGEST_EDGE, readyForDents } from './damage';
 import { drawDecals } from './heroDecals';
 import { plain } from './plainGeometry';
 import { createRivalMaterials, FLEET, liveryIndex, paintZones, type RivalMaterials } from './heroMaterial';
+import { TrackedAttribute } from './trackedAttribute';
 
 /** Tiles in the shared lettering atlas, and so the largest grid. */
 const COLUMNS = 4;
@@ -64,9 +65,10 @@ const NO_WHEEL = [0, 0, 0, 0] as const;
 /** An instanced mesh plus what each instance tells the shader: which car it is, and where its wheel is. */
 class Batch {
   readonly mesh: InstancedMesh;
-  private readonly car: InstancedBufferAttribute;
-  private readonly hub: InstancedBufferAttribute;
-  private readonly turn: InstancedBufferAttribute;
+  private readonly matrices: TrackedAttribute;
+  private readonly car: TrackedAttribute;
+  private readonly hub: TrackedAttribute;
+  private readonly turn: TrackedAttribute;
 
   constructor(geometry: BufferGeometry, material: Material, max: number, name: string) {
     // Its own attributes, so the same geometry can serve the picture and the mirror with different counts.
@@ -76,13 +78,13 @@ class Batch {
     const add = (key: string, size: number) => {
       const attribute = new InstancedBufferAttribute(new Float32Array(max * size), size).setUsage(DynamicDrawUsage);
       own.setAttribute(key, attribute);
-      return attribute;
+      return new TrackedAttribute(attribute);
     };
     this.car = add('aCar', 1);
     this.hub = add('aHub', 4);
     this.turn = add('aTurn', 3);
     this.mesh = new InstancedMesh(own, material, max);
-    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.matrices = new TrackedAttribute(this.mesh.instanceMatrix.setUsage(DynamicDrawUsage));
     this.mesh.frustumCulled = false;
     this.mesh.name = name;
     this.mesh.count = 0;
@@ -90,16 +92,19 @@ class Batch {
 
   add(car: number, matrix: Matrix4, hub: readonly number[], turn: readonly number[]): void {
     const i = this.mesh.count++;
-    this.mesh.setMatrixAt(i, matrix);
-    this.car.setX(i, car);
-    this.hub.set(hub, i * 4);
-    this.turn.set(turn, i * 3);
+    this.matrices.copy(i * 16, matrix.elements);
+    this.car.set(i, car);
+    this.hub.copy(i * 4, hub);
+    this.turn.copy(i * 3, turn);
   }
 
   finish(): void {
     this.mesh.visible = this.mesh.count > 0;
     if (this.mesh.count === 0) return;
-    for (const attribute of [this.mesh.instanceMatrix, this.car, this.hub, this.turn]) attribute.needsUpdate = true;
+    this.matrices.send();
+    this.car.send();
+    this.hub.send();
+    this.turn.send();
   }
 }
 

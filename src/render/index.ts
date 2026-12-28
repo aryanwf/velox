@@ -16,7 +16,6 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { LightEmitter } from '../core/lights';
 import type { MapEnvironment } from '../core/environment';
 import type { UrlParams } from '../core/params';
 import { Rng } from '../core/rng';
@@ -38,6 +37,7 @@ import { timed } from './passTimes';
 import { Pipeline } from './pipeline';
 import { BASE_SCALE, FULL_PIXELS, QUALITY_PRESETS, TRIAL_SCALE } from './quality';
 import { createRain } from './rain';
+import { updateShownMatrices } from './shownMatrices';
 import { createSky, type CitySky } from './sky';
 import { createSnowfall } from './snowfall';
 import { createSparks } from './sparks';
@@ -51,7 +51,7 @@ import { createSpray } from './spray';
 import { StandIns } from './standIns';
 import { createSurfaces, type RoadUniforms, type StreetUniforms } from './surfaces';
 import { createTyreSmoke } from './tyreSmoke';
-import { TyreTracks } from './tyreTracks';
+import { copyRows, TyreTracks } from './tyreTracks';
 import { VehicleBoxes } from './vehicleBoxes';
 import { VehicleLights } from './vehicleLights';
 import { STREET_GLOW } from './volumetrics';
@@ -135,7 +135,6 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   const fog = new FogExp2(0, 0);
   // The pool size never changes: a different light count would recompile every material.
   const pool = Array.from({ length: quality.maxDynamicLights }, () => new PointLight(0xffffff, 0, 1, 2));
-  const candidates: LightEmitter[] = [];
   const selected: PooledLight[] = [];
   const boxes = new VehicleBoxes();
   let moveRain: (frame: FrameInfo) => void = () => {};
@@ -334,7 +333,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveSmoke = createTyreSmoke(ctx, particles, boxes, road, ground);
       moveSparks = createSparks(ctx, particles);
       snowSpray = new SnowSpray(ctx, particles, boxes, road, ground);
-      tracks = new TyreTracks(ctx, ground);
+      tracks = new TyreTracks(ctx, ground, copyRows(renderer));
       moveSnow = createSnowfall(ctx, particles, road);
       sky = createSky(ctx);
       useTrials();
@@ -424,12 +423,13 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveSnow(frame, falling?.kind === 'snow' ? falling.amount : 0);
       ctx.camera.updateMatrixWorld();
       shadows?.update();
-      ctx.scene.updateMatrixWorld();
+      // Everything that shows or hides has done so by now: hidden objects get no matrices.
+      updateShownMatrices(ctx.scene);
       // Before the shadows, which are then drawn again without what is hidden. Frozen pictures draw only what they show.
       if (cold && ctx.params.t === null) sendAll();
       shadows?.render();
 
-      selectFaded(ctx.lights, ctx.camera.position, pool.length, candidates, selected);
+      selectFaded(ctx.lights, ctx.camera.position, pool.length, selected);
       pool.forEach((light, i) => {
         const e = selected[i]?.emitter;
         if (!e) return;
