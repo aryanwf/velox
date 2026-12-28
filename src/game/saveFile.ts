@@ -1,4 +1,4 @@
-import { loadPreferences, parsePreferences, savePreferences, toSave, type Preferences } from '../core/preferences';
+import { loadPreferences, parsePreferences, savePreferences, toSave, type FrameRateShown, type Preferences } from '../core/preferences';
 import type { SaveSummary, UiActions } from '../core/ui';
 import { CARS } from './car/cars';
 import { loadSave, parseSave, SAVE_VERSION, storeSave, type Save } from './save';
@@ -23,8 +23,8 @@ export function writeSaveFile(save: Save, preferences: Preferences, now = new Da
   return `${text.replace(/\[[^[\]{}]*\]/g, (list) => list.replace(/\n\s*/g, ' '))}\n`;
 }
 
-/** The contents of a file, or a sentence on why it cannot be used. */
-export function readSaveFile(text: string): Contents | string {
+/** The contents of a file, or a sentence on why it cannot be used. `unsaid` is for parsePreferences. */
+export function readSaveFile(text: string, unsaid?: FrameRateShown): Contents | string {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -35,7 +35,7 @@ export function readSaveFile(text: string): Contents | string {
   if (!isObject(raw) || (raw['game'] !== GAME && raw['game'] !== FORMER_GAME) || !isObject(raw['save']) || typeof raw['save']['version'] !== 'number') return 'This is not a saved game of Velox.';
   if (raw['save']['version'] > SAVE_VERSION) return 'This file comes from a newer version of the game.';
   const date = typeof raw['saved'] === 'string' && !Number.isNaN(Date.parse(raw['saved'])) ? raw['saved'] : null;
-  return { save: parseSave(raw['save']), preferences: parsePreferences(raw['preferences']), saved: date };
+  return { save: parseSave(raw['save']), preferences: parsePreferences(raw['preferences'], unsaid), saved: date };
 }
 
 const summaryOf = ({ save, saved }: Contents): SaveSummary => ({
@@ -70,9 +70,9 @@ function replace({ save, preferences }: Contents, before: string): boolean {
   return false;
 }
 
-function readBackup(): Contents | null {
+function readBackup(unsaid?: FrameRateShown): Contents | null {
   try {
-    const found = readSaveFile(localStorage.getItem(BACKUP) ?? '');
+    const found = readSaveFile(localStorage.getItem(BACKUP) ?? '', unsaid);
     return typeof found === 'string' ? null : found;
   } catch {
     return null;
@@ -89,7 +89,8 @@ export function saveFiles(save: Save, preferences: Preferences): Required<Pick<U
       return typeof found === 'string' ? found : summaryOf(found);
     },
     importSave(text) {
-      const found = readSaveFile(text);
+      // A file that says nothing about the frame rate display leaves it as it is here.
+      const found = readSaveFile(text, preferences.frameRate);
       return typeof found !== 'string' && replace(found, now());
     },
     inspectBackup() {
@@ -98,7 +99,7 @@ export function saveFiles(save: Save, preferences: Preferences): Required<Pick<U
     },
     // The present save becomes the backup, so that this can be undone as well.
     restoreBackup() {
-      const found = readBackup();
+      const found = readBackup(preferences.frameRate);
       return found !== null && replace(found, now());
     },
   };

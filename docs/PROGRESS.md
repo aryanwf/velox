@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## The frame rate is shown from the start
+
+29 December 2026, 00:39
+
+![A city race starting, with the frame rate, 1 % low and time per frame in small figures in the top right corner](images/progress/frame-rate-on.webp)
+
+The frame rate now stands in the top corner without being asked for, also for players whose saved setting said off; press I or use Settings, Graphics to change it, and off then stays off. Taken on the server, which has no graphics card, so the figures in the picture say nothing about the game's speed.
+
 ## Tint, underglow, lamp and cabin colours, ride height
 
 28 December 2026, 20:47
