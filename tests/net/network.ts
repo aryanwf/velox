@@ -38,13 +38,21 @@ export interface Client {
   cut(): void;
 }
 
+/** A connection to the room, before anything has been said over it. */
+export interface Plug {
+  readonly id: string;
+  readonly transport: Transport;
+  /** Cuts it; the browser notices at once, the room after the delay. */
+  cut(): void;
+}
+
 export class World {
   now = 1_000_000;
   room: Room;
   deadline: number | null = null;
   /** How often the room had something new to store. */
   writes = 0;
-  private readonly links = new Map<string, { up: Packet[]; down: Packet[]; line: Line; transport: Transport; client: Client; open: boolean }>();
+  private readonly links = new Map<string, { up: Packet[]; down: Packet[]; line: Line; transport: Transport; open: boolean; sent: number }>();
   private readonly rng = new Rng(7);
   private count = 0;
 
@@ -52,7 +60,7 @@ export class World {
     this.room = new Room({ random: random(), ...options });
   }
 
-  join(greeting: Greeting, line: Line = { delay: 20 }): Client {
+  open(line: Line = { delay: 20 }): Plug {
     const id = `c${++this.count}`;
     const up: Packet[] = [];
     const down: Packet[] = [];
@@ -65,22 +73,32 @@ export class World {
       onMessage: null,
       onClose: null,
     };
-    const offset = this.rng.range(-500_000, 500_000);
-    const link = { up, down, line, transport, open: true } as { up: Packet[]; down: Packet[]; line: Line; transport: Transport; client: Client; open: boolean };
+    const link = { up, down, line, transport, open: true, sent: 0 };
     this.links.set(id, link);
     this.apply(this.room.connect(id, this.now), this.now);
-    const client: Client = {
+    return {
       id,
-      session: new Session(transport, greeting, () => this.now + offset),
-      sent: 0,
+      transport,
       cut: () => {
         this.carry(up, line, null);
         link.open = false;
         transport.onClose?.();
       },
     };
-    link.client = client;
-    return client;
+  }
+
+  join(greeting: Greeting, line: Line = { delay: 20 }): Client {
+    const offset = this.rng.range(-500_000, 500_000);
+    const { id, transport, cut } = this.open(line);
+    const link = this.links.get(id)!;
+    return {
+      id,
+      session: new Session(transport, greeting, () => this.now + offset),
+      get sent() {
+        return link.sent;
+      },
+      cut,
+    };
   }
 
   host(name = 'Ada', line?: Line, settings: Partial<RaceSettings> = {}): Client {
@@ -91,14 +109,15 @@ export class World {
     return this.join({ kind: 'join', name, car: car() }, line);
   }
 
-  /** Lets `ms` pass in frames of a 60th of a second, calling `frame` in each. */
-  run(ms: number, frame?: () => void): void {
+  /** Lets `ms` pass in frames of a 60th of a second, or as long as `step` says, calling `frame` in each. */
+  run(ms: number, frame?: (passed: number) => void, step: () => number = () => 1000 / 60): void {
     for (const end = this.now + ms; this.now < end; ) {
-      this.now += 1000 / 60;
+      const passed = step();
+      this.now += passed;
       this.deliver();
       // Hosts may ring a little early.
       if (this.deadline !== null && this.now >= this.deadline - 1) this.apply(this.room.alarm(this.deadline - 1), this.now);
-      frame?.();
+      frame?.(passed);
     }
   }
 
@@ -120,7 +139,7 @@ export class World {
       const link = this.links.get(first.id)!;
       const { at, data } = first.queue.shift()!;
       if (first.queue === link.up) {
-        if (data !== null) link.client.sent++;
+        if (data !== null) link.sent++;
         this.apply(data === null ? this.room.disconnect(first.id, at) : this.room.message(first.id, data, at), at);
       } else if (link.open) {
         if (data !== null) link.transport.onMessage?.(data);
