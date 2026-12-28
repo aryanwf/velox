@@ -216,6 +216,14 @@ describe('automatic quality in the preferences', () => {
     expect(loadPreferences()).toMatchObject({ qualityAuto: false, quality: 'high' });
   });
 
+  it('stays on, and the frame rate display as it is, when a file from before both is loaded', () => {
+    savePreferences(Object.assign(automatic(), { frameRate: 'long' as const }));
+    const file = JSON.parse(oldFile({ frameRate: 'off' }));
+    delete file.preferences.frameRateByDefault;
+    expect(load(JSON.stringify(file))).toBe(true);
+    expect(loadPreferences()).toMatchObject({ qualityAuto: true, quality: 'high', frameRate: 'long' });
+  });
+
   it('keeps a level that the player chose', () => {
     savePreferences(Object.assign(loadPreferences(), { qualityAuto: false, qualityChosen: true, quality: 'ultra' }));
     expect(loadPreferences()).toMatchObject({ qualityAuto: false, qualityChosen: true, quality: 'ultra' });
