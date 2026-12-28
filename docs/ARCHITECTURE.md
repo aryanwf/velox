@@ -275,7 +275,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 The physics are those of a car on four tyres (`src/game/car/`), with sizes, weight and centre of gravity from `PLAYER_SPECS`.
 
 - `PlayerState.wheels` is live. `rpm`, `redline` and `gear` are for the dashboard and sound.
-- Meshes of the model that share a material, a layer and the node they move with are drawn as one (`vehicles/mergedParts.ts`), for example rim, tyre and disc, or the body and the parts that rest on it. A part that can come loose has to be named after its slot (`mayLoosen`), so that it is drawn apart once it does. A mesh that moves by itself needs a node of its own.
+- Meshes of the model that share a material, a layer and the node they move with are drawn as one (`vehicles/mergedParts.ts`), for example rim, tyre and disc, or the body and the parts that rest on it. It is made again only when the chosen parts or their shapes change. A part that can come loose has to be named after its slot (`mayLoosen`), so that it is drawn apart once it does. A mesh that moves by itself needs a node of its own.
 - `bob`, `roll` and `pitch` move the body; the wheels stay on the road by `travel`.
 - The car asks a `Surface` (`src/game/car/car.ts`) for height, ground, curvature, slope, bank and dip at `x` and `s`. Ground kinds and tyre compounds are in `src/game/car/ground.ts`.
 
