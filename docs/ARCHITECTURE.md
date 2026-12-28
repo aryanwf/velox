@@ -360,6 +360,10 @@ Stored rows are limited per day, so the room changes its record and deadline onl
 - To try it on one machine: run `npm run dev` in `server/`, then the game with `VITE_ROOM_SERVER=ws://127.0.0.1:8787/room/`, and choose Online race in two windows. A development build also has `__game.online` for the console: `create(name, look('h7'), { track, laps, weather, time, max })`, `join(code, name, look('muscle'))`, `ready(true)`.
 - `node scripts/gpu-count.mjs --online ws://127.0.0.1:8787/room/ --players 8` counts what a race in a room allocates.
 
+## Quality level
+
+A new player's level is picked from what the browser tells about the device (`src/core/autoQuality.ts`): low, medium or high, once for each graphics chip. The table in it is made of estimates. `src/core/slowDrive.ts` watches live driving at a picked level and lowers it by one for the next start when the drawing is what was too slow; nothing raises it. To tell, it leaves out a few pictures on the pause or results screen, at most twice in a page load, since behind the results the cars drive on. The pick is kept in `nsr-auto-quality`, apart from the preferences, so save files do not carry it. A player with anything stored in the browser from before, a script (`navigator.webdriver`) and the benchmark keep their settings, and `?quality=` wins over all of it.
+
 ## Budgets
 
 Target: 60 fps at 1920×1080 on the RTX 4070 laptop at quality `high`, which is 16.7 ms per frame. Plan for **10 ms**, which leaves room for slower scenes.

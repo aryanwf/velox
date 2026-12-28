@@ -76,6 +76,8 @@ export interface Preferences {
   quality: QualityName;
   /** The player has picked a quality in the settings, so no visit may pick another one for them. */
   qualityChosen: boolean;
+  /** The game picks the quality for this device: see autoQuality.ts. `quality` is then only what it picked here. */
+  qualityAuto: boolean;
   units: 'kmh' | 'mph';
   /** 0..1 */
   cameraShake: number;
@@ -120,6 +122,7 @@ export function defaultPreferences(): Preferences {
     version: PREFERENCES_VERSION,
     quality: 'high',
     qualityChosen: false,
+    qualityAuto: false,
     units: 'kmh',
     cameraShake: 1,
     fovEffect: 1,
@@ -170,6 +173,8 @@ export function parsePreferences(input: unknown, unsaid: FrameRateShown = 'short
   out.quality = oneOf(raw['quality'], ['low', 'medium', 'high', 'ultra'], out.quality);
   // Saves from before it was noted: anything but the standard was picked by the player.
   out.qualityChosen = flag(raw['qualityChosen'], out.quality !== 'high');
+  out.qualityAuto = flag(raw['qualityAuto'], false);
+  if (out.qualityAuto) Object.assign(out, { quality: 'high', qualityChosen: false });
   out.name = cleanName(raw['name']);
   out.units = oneOf(raw['units'], ['kmh', 'mph'], out.units);
   out.reducedMotion = oneOf(raw['reducedMotion'], ['system', 'on', 'off'], out.reducedMotion);
@@ -233,13 +238,14 @@ export const isLightened = (preferences: Preferences): boolean => aside?.of === 
 
 /** The choices as they are to be kept, in this browser or in a save file: without what this visit has changed. */
 export function toSave(preferences: Preferences): Preferences {
-  if (aside?.of !== preferences) return preferences;
-  return {
+  const kept = aside?.of !== preferences ? preferences : {
     ...preferences,
     quality: preferences.qualityChosen ? preferences.quality : aside.quality,
     // Turned off during the visit is the player's own word.
     dynamicResolution: preferences.dynamicResolution && aside.dynamicResolution,
   };
+  // A level that was picked is this device's own, and save files carry preferences to other devices.
+  return kept.qualityAuto ? { ...kept, quality: 'high' } : kept;
 }
 
 export function savePreferences(preferences: Preferences): void {
