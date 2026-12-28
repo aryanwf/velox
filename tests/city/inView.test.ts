@@ -11,8 +11,9 @@ import {
   Vector3,
   type Camera,
 } from 'three';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { CHUNK_LENGTH } from '../../src/core/config';
+import { RoadView, StreetBox } from '../../src/core/inView';
 import { LightRegistry } from '../../src/core/lights';
 import { Rng } from '../../src/core/rng';
 import { RoadSpace } from '../../src/core/space';
@@ -183,6 +184,89 @@ describe('what each camera gets of the city', () => {
     // It has to be worth something too.
     expect(sent).toBeLessThan(all * 0.8);
   }, 300_000);
+
+  // Every route, not the city's alone: on the others the road leans and climbs.
+  it.each(Object.keys(TRACKS))('lays each chunk\'s box around all that is drawn of it, on %s', async (id) => {
+    const { track, space, scene, drive } = await city(id);
+    const pools = scene.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh);
+    const camera = new PerspectiveCamera(60, 1, 0.3, 1500);
+    camera.updateMatrixWorld();
+    // The pool asks about its chunks from the last one backwards, and draws up to the first that is seen.
+    const asked: StreetBox[] = [];
+    let seen: StreetBox | null = null;
+    const sees = RoadView.prototype.sees;
+    const spy = vi.spyOn(RoadView.prototype, 'sees').mockImplementation(function (this: RoadView, box, base) {
+      sees.call(this, box, base);
+      asked.push(box);
+      return box === seen;
+    });
+    onTestFinished(() => spy.mockRestore());
+    const points: Vector3[] = [];
+    const min = new Vector3();
+    const max = new Vector3();
+    let checked = 0;
+    for (let s = 1; s < track.length; s += 320) {
+      drive(s);
+      const cos = Math.cos(space.heading);
+      const sin = Math.sin(space.heading);
+      for (const mesh of pools) {
+        if (!mesh.visible) continue;
+        mesh.geometry.computeBoundingBox();
+        asked.length = 0;
+        seen = null;
+        drawn(mesh, camera);
+        let from = 0;
+        for (const box of [...asked].reverse()) {
+          seen = box;
+          const end = drawn(mesh, camera);
+          for (let i = from; i < end; i++) {
+            const n = drawnPoints(space, mesh, i, mesh.geometry.boundingBox!, points);
+            for (let k = 0; k < n; k++, checked++) {
+              // Where the point is on the map.
+              const { x, y, z } = points[k]!;
+              const ahead = z - space.pivotZ;
+              const at = [space.x + x * cos - ahead * sin, space.height + y, space.z + x * sin + ahead * cos] as const;
+              min.copy(box.drawn.min);
+              max.copy(box.drawn.max);
+              if (at[0] < min.x || at[1] < min.y || at[2] < min.z || at[0] > max.x || at[1] > max.y || at[2] > max.z) {
+                expect.fail(`s ${s}: ${mesh.name || mesh.layers.mask} instance ${i} reaches out of its box`);
+              }
+            }
+          }
+          from = end;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(100_000);
+  }, 300_000);
+
+  it('lays a box again once the road under it is known', async () => {
+    const track = loadTrack('ringway');
+    const space = new RoadSpace(track);
+    const view = new RoadView(space);
+    const camera = new PerspectiveCamera();
+    camera.updateMatrixWorld();
+    const lay = (from: RoadView, box: StreetBox, s: number) => {
+      from.lookOnMap(camera);
+      from.sees(box, s);
+      return box.drawn.clone();
+    };
+    const boxAt = () => {
+      const box = new StreetBox();
+      box.add(-10, 0, -CHUNK_LENGTH, 10, 20, 0, 0);
+      return box;
+    };
+    // Far ahead of the stretch that is held, and far behind it.
+    for (const [player, place] of [[100, 4000], [4000, 2000]] as const) {
+      const box = boxAt();
+      space.follow(player);
+      const guess = lay(view, box, place);
+      space.follow(place);
+      const known = lay(view, box, place);
+      expect(known.equals(guess)).toBe(false);
+      expect(known.equals(lay(new RoadView(space), boxAt(), place))).toBe(true);
+    }
+  });
 
   it('gets everything while all of it is sent to the graphics card', async () => {
     const { scene, drive } = await city('boulevard');
