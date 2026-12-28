@@ -50,7 +50,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
 
   const resolution = shipped.dynamicResolution && choice('Resolution', [['auto', 'Automatic'], ['full', 'Full']],
     () => (p.dynamicResolution ? 'auto' : 'full'), save((v) => (p.dynamicResolution = v === 'auto')),
-    'Automatic lowers it while the game runs slowly and, with Quality on Automatic too, starts a weaker computer at 75 %. Full never does.',
+    'Automatic lowers it while the game runs slowly and, with Quality on Automatic too, starts a weaker computer at 75 %. Full does neither.',
     undefined, () => {
       const now = resolutionText(shown);
       // Under "Full" it would only say the same again.
