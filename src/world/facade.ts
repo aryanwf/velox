@@ -1,8 +1,8 @@
 import type { SurfaceExtension } from '../core/types';
 import { around, bindZones, bindMaterialLayers, CITY_HASH, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
+import { WALL_METALNESS, type SurfaceTextures } from './surfaceTextures';
 import { SIGN_COLORS } from './layout';
-import { SHOPS } from './shops';
-import type { SurfaceTextures } from './surfaceTextures';
+import { SHOP_LIGHT, SHOPS } from './shops';
 
 /** Which look of the same facade: coloured blocks, untextured, or final. */
 export type FacadeLook = 'flat' | 'clay' | 'pbr';
@@ -41,6 +41,86 @@ vHouse = vec4(cityHash(vec2(aLook.x, 71.0)), cityHash(vec2(aLook.x, 83.0)), city
 `;
 
 const PALETTE = `const vec3 SIGN_COLORS[${SIGN_COLORS.length}] = vec3[](${SIGN_COLORS.map((c) => `vec3(${c.map((n) => n.toFixed(3)).join(',')})`).join(',')});`;
+
+/**
+ * The layout of one front, shared with its stand-in for the reflections: which cell of the wall a point is in, its
+ * opening, and whether there is light behind it.
+ */
+const FRONT = /* glsl */ `  vec3 T = vec3(n.z, 0.0, -n.x);
+  float width = abs(n.x) > 0.5 ? vBoxSize.z : vBoxSize.x;
+  vec2 p = vec2(dot(vBox, T) + width * 0.5, vBox.y);
+  if (abs(n.x) > 0.5) {
+    // Metres along the wall as it is drawn: longer than laid out on the outside of a bend. See wall.ts.
+    float laid = vBox.z;
+    float drawn = vWall.x * (laid + width * 0.5) + 0.5 * vWall.y * (laid * laid - width * width * 0.25);
+    width *= vWall.x;
+    p.x = T.z > 0.0 ? drawn : width - drawn;
+  }
+  vec2 fw = fwidth(p);
+  vec3 ray = -toEye;
+  vec3 rd = vec3(dot(ray, T), ray.y, max(-dot(ray, n), 0.02));
+  float sideSeed = seed + n.x * 3.0 + n.z * 7.0;
+  float distant = smoothstep(0.12, 0.45, max(fw.x, fw.y));
+
+  // Industrial buildings have loading doors where others have shops.
+  bool works = vLook.z >= 2.0;
+  float litShare = works ? vLook.z - 2.0 : vLook.z;
+
+  // Which cell: a shop bay on the ground floor, a window bay above.
+  bool isGround = p.y < groundH;
+  vec2 cellSize;
+  vec2 cell;
+  vec2 halfSize;
+  vec2 centre;
+  float recess;
+  bool shop = false;
+  bool opening;
+  float shutter = 0.0;
+  vec4 h;
+  if (isGround) {
+    float count = max(1.0, floor(width / 4.0 + 0.5));
+    cellSize = vec2(width / count, groundH);
+    cell = vec2(floor(p.x / cellSize.x), 0.0);
+    h = cityHash4(vec2(cell.x + 5.0, sideSeed));
+    halfSize = vec2(cellSize.x * 0.5 - 0.35 - 0.5 * h.y * h.y, 1.38);
+    centre = vec2((cell.x + 0.5) * cellSize.x, 1.95);
+    recess = 0.35;
+    shop = !works && h.x < 0.68;
+    shutter = !shop && h.x < (works ? 0.6 : 0.84) ? 1.0 : 0.0;
+    opening = shop || shutter > 0.5;
+    if (h.x > 0.92) { opening = true; halfSize = vec2(0.6, 1.15); centre.y = 1.3; shutter = 2.0; }
+  } else {
+    float count = max(1.0, floor(width / vGrid.x + 0.5));
+    cellSize = vec2(width / count, vGrid.y);
+    float floors = floor((H - groundH - 0.8) / vGrid.y + 0.01);
+    cell = floor((p - vec2(0.0, groundH)) / cellSize);
+    h = cityHash4(vec2(cell.x + cell.y * 37.0, sideSeed));
+    halfSize = cellSize * vGrid.zw * 0.5;
+    centre = (cell + vec2(0.5, 0.54)) * cellSize + vec2(0.0, groundH);
+    recess = kind == 2.0 ? 0.55 : kind == 4.0 ? 0.14 : 0.27;
+    opening = cell.y < floors && h.w < presence;
+  }
+  vec2 q = p - centre;
+  float cover = opening ? rectCover(q, halfSize, fw) : 0.0;
+  // Arched shop windows in half of the houses, and arched windows in half of those of brick and plaster.
+  float vaulted = vHouse.x;
+  float arch = isGround ? (shop && vaulted < 0.5 ? 0.75 : 0.0) : (kind == 0.0 && vaulted > 0.35 && vaulted < 0.85 ? halfSize.x * 0.6 : 0.0);
+  if (arch > 0.0) {
+    float bow = q.x / halfSize.x;
+    cover *= edge(halfSize.y - arch * bow * bow - q.y, fw.y + 2.0 * arch * abs(bow) / halfSize.x * fw.x);
+  }
+
+  // One shop fills two bays. Its neighbour is never of the same kind.
+  float shopPair = floor(cell.x * 0.5);
+  int shopKind = int(mod(floor(vHouse.z * 8.0) + shopPair * (1.0 + 2.0 * floor(vHouse.w * 3.0)), 8.0));
+  float shopSeed = cityHash(vec2(shopPair + 3.0, sideSeed));
+
+  // Lit windows come in clumps: neighbouring rooms, sometimes a whole floor.
+  float group = floor((cell.x + cell.y * 1.7) / 3.0);
+  vec4 g4 = cityHash4(vec2(group + 11.0, cell.y + sideSeed));
+  bool wholeFloor = cityHash(vec2(cell.y + 3.0, sideSeed)) < litShare * 0.3;
+  bool lit = shop ? h.z < 0.86 : wholeFloor || (g4.x < litShare * 1.15 ? h.z < 0.75 : h.z < litShare * 0.22);
+`;
 
 /**
  * A whole facade on a plain box. Window openings are recessed by tracing the view ray to the glass,
@@ -127,81 +207,7 @@ void facade(vec3 toEye) {
     return;
   }
 
-  vec3 T = vec3(n.z, 0.0, -n.x);
-  float width = abs(n.x) > 0.5 ? vBoxSize.z : vBoxSize.x;
-  vec2 p = vec2(dot(vBox, T) + width * 0.5, vBox.y);
-  if (abs(n.x) > 0.5) {
-    // Metres along the wall as it is drawn: longer than laid out on the outside of a bend. See wall.ts.
-    float laid = vBox.z;
-    float drawn = vWall.x * (laid + width * 0.5) + 0.5 * vWall.y * (laid * laid - width * width * 0.25);
-    width *= vWall.x;
-    p.x = T.z > 0.0 ? drawn : width - drawn;
-  }
-  vec2 fw = fwidth(p);
-  vec3 ray = -toEye;
-  vec3 rd = vec3(dot(ray, T), ray.y, max(-dot(ray, n), 0.02));
-  float sideSeed = seed + n.x * 3.0 + n.z * 7.0;
-  float distant = smoothstep(0.12, 0.45, max(fw.x, fw.y));
-
-  // Industrial buildings have loading doors where others have shops.
-  bool works = vLook.z >= 2.0;
-  float litShare = works ? vLook.z - 2.0 : vLook.z;
-
-  // Which cell: a shop bay on the ground floor, a window bay above.
-  bool isGround = p.y < groundH;
-  vec2 cellSize;
-  vec2 cell;
-  vec2 halfSize;
-  vec2 centre;
-  float recess;
-  bool shop = false;
-  bool opening;
-  float shutter = 0.0;
-  vec4 h;
-  if (isGround) {
-    float count = max(1.0, floor(width / 4.0 + 0.5));
-    cellSize = vec2(width / count, groundH);
-    cell = vec2(floor(p.x / cellSize.x), 0.0);
-    h = cityHash4(vec2(cell.x + 5.0, sideSeed));
-    halfSize = vec2(cellSize.x * 0.5 - 0.35 - 0.5 * h.y * h.y, 1.38);
-    centre = vec2((cell.x + 0.5) * cellSize.x, 1.95);
-    recess = 0.35;
-    shop = !works && h.x < 0.68;
-    shutter = !shop && h.x < (works ? 0.6 : 0.84) ? 1.0 : 0.0;
-    opening = shop || shutter > 0.5;
-    if (h.x > 0.92) { opening = true; halfSize = vec2(0.6, 1.15); centre.y = 1.3; shutter = 2.0; }
-  } else {
-    float count = max(1.0, floor(width / vGrid.x + 0.5));
-    cellSize = vec2(width / count, vGrid.y);
-    float floors = floor((H - groundH - 0.8) / vGrid.y + 0.01);
-    cell = floor((p - vec2(0.0, groundH)) / cellSize);
-    h = cityHash4(vec2(cell.x + cell.y * 37.0, sideSeed));
-    halfSize = cellSize * vGrid.zw * 0.5;
-    centre = (cell + vec2(0.5, 0.54)) * cellSize + vec2(0.0, groundH);
-    recess = kind == 2.0 ? 0.55 : kind == 4.0 ? 0.14 : 0.27;
-    opening = cell.y < floors && h.w < presence;
-  }
-  vec2 q = p - centre;
-  float cover = opening ? rectCover(q, halfSize, fw) : 0.0;
-  // Arched shop windows in half of the houses, and arched windows in half of those of brick and plaster.
-  float vaulted = vHouse.x;
-  float arch = isGround ? (shop && vaulted < 0.5 ? 0.75 : 0.0) : (kind == 0.0 && vaulted > 0.35 && vaulted < 0.85 ? halfSize.x * 0.6 : 0.0);
-  if (arch > 0.0) {
-    float bow = q.x / halfSize.x;
-    cover *= edge(halfSize.y - arch * bow * bow - q.y, fw.y + 2.0 * arch * abs(bow) / halfSize.x * fw.x);
-  }
-
-  // One shop fills two bays. Its neighbour is never of the same kind.
-  float shopPair = floor(cell.x * 0.5);
-  int shopKind = int(mod(floor(vHouse.z * 8.0) + shopPair * (1.0 + 2.0 * floor(vHouse.w * 3.0)), 8.0));
-  float shopSeed = cityHash(vec2(shopPair + 3.0, sideSeed));
-
-  // Lit windows come in clumps: neighbouring rooms, sometimes a whole floor.
-  float group = floor((cell.x + cell.y * 1.7) / 3.0);
-  vec4 g4 = cityHash4(vec2(group + 11.0, cell.y + sideSeed));
-  bool wholeFloor = cityHash(vec2(cell.y + 3.0, sideSeed)) < litShare * 0.3;
-  bool lit = shop ? h.z < 0.86 : wholeFloor || (g4.x < litShare * 1.15 ? h.z < 0.75 : h.z < litShare * 0.22);
-
+${FRONT}
   // ---- wall ----
   vec3 wallColor = skin;
   vec3 wallNormal = n;
@@ -402,6 +408,128 @@ export function facadeExtension(look: FacadeLook, textures: SurfaceTextures): Su
       fragment = around(fragment, 'normal_fragment_maps', '', 'normal = normalize((viewMatrix * vec4(nsrAlongRoad(facNormal), 0.0)).xyz);');
       fragment = around(fragment, 'emissivemap_fragment', 'totalEmissiveRadiance = facEmissive;');
       shader.fragmentShader = `#define FACADE_${look.toUpperCase()}\n${CITY_NOISE}\n${look === 'pbr' ? MATERIAL_LAYERS : ''}\n${FRAGMENT.replace('uniform float uNight;', () => `uniform float uNight;\n${LAMP_LIGHT}`)}\n${fragment}`;
+    },
+  };
+}
+
+/**
+ * The same front for the blurred pictures of the mirror and the street cube: the same windows lit in the same colours,
+ * but no textures, no rooms behind the glass and no frames. Constants stand for what those come to on average.
+ */
+const PLAIN_FRAGMENT = /* glsl */ `
+uniform float uNight;
+varying vec3 vBox;
+flat varying vec3 vBoxSize;
+flat varying vec3 vBoxNormal;
+flat varying vec4 vGrid;
+flat varying vec4 vLook;
+flat varying vec4 vSkin;
+flat varying vec4 vGlow;
+flat varying vec2 vWall;
+flat varying vec4 vHouse;
+${PALETTE}
+const float METAL[8] = float[](${WALL_METALNESS.map((n) => n.toFixed(3)).join(', ')});
+${LAMP_LIGHT}
+${SHOP_LIGHT}
+/** Mean of what shopRoom() gives for each kind of shop, measured over many views and seeds. */
+const vec3 SHOP_MEAN[8] = vec3[](
+  vec3(0.205, 0.152, 0.086), vec3(0.263, 0.066, 0.017), vec3(0.105, 0.089, 0.064), vec3(0.253, 0.319, 0.272),
+  vec3(0.202, 0.183, 0.191), vec3(0.197, 0.134, 0.091), vec3(0.266, 0.323, 0.349), vec3(0.134, 0.058, 0.022));
+vec3 facAlbedo;
+vec3 facEmissive;
+
+float edge(float d, float w) { return clamp(d / max(w, 1e-4) + 0.5, 0.0, 1.0); }
+float rectCover(vec2 q, vec2 h, vec2 w) { return edge(h.x - abs(q.x), w.x) * edge(h.y - abs(q.y), w.y); }
+
+void facade(vec3 toEye) {
+  vec3 n = vBoxNormal;
+  float H = vBoxSize.y;
+  float seed = vLook.x;
+  float kind = floor(vLook.y);
+  float presence = fract(vLook.y) * 2.0;
+  float groundH = vLook.w;
+  facEmissive = vec3(0.0);
+  if (abs(n.y) > 0.5) {
+    facAlbedo = vec3(0.05);
+    return;
+  }
+${FRONT}
+  float ao = mix(0.55, 1.0, smoothstep(0.0, 1.4, p.y)) * mix(0.55, 1.0, smoothstep(0.0, 0.9, abs(p.y - groundH + (isGround ? 0.0 : -0.1))));
+  ao *= mix(0.6, 1.0, smoothstep(0.3, 1.8, H - p.y));
+  // Grime and stains take about this much.
+  vec3 wall = vSkin.rgb * 0.85;
+  float glazed = vHouse.y;
+  if (isGround && !works && glazed < 0.36 && abs(n.x) > 0.5) wall = 0.9 * (glazed < 0.12 ? vec3(0.035, 0.125, 0.12) : glazed < 0.24 ? vec3(0.15, 0.035, 0.025) : vec3(0.03, 0.06, 0.17));
+  wall *= ao;
+  // Metal gives back less light than this kind of surface can show.
+  facAlbedo = wall * (1.0 - 0.5 * METAL[int(vSkin.a)]);
+
+  if (cover > 0.0) {
+    vec2 side = (halfSize * sign(rd.xy) - q) / (rd.xy + 1e-5 * sign(rd.xy) + 1e-7);
+    float tGlass = recess / rd.z;
+    float tSide = min(side.x, side.y);
+    vec2 at = q + rd.xy * min(tGlass, tSide);
+    vec3 col;
+    vec3 emit = vec3(0.0);
+    if (tSide < tGlass && distant < 1.0) {
+      col = facAlbedo * mix(1.0, 0.45, tSide * rd.z / recess);
+    } else if (shutter > 0.5) {
+      col = mix(vec3(0.07, 0.075, 0.075), vec3(0.12, 0.07, 0.04), h.y) * (shutter > 1.5 ? 0.6 : 1.0);
+    } else {
+      col = vec3(0.012, 0.016, 0.02);
+      if (lit) {
+        vec3 average = shop ? SHOP_LIGHT[shopKind] * 0.6 : vec3(0.75, 0.52, 0.28) * (g4.y > 0.86 ? vec3(0.6, 1.1, 2.4) : vec3(1.0));
+        // Near by, the mean of the room that the full shader traces; far away, the same colour as there.
+        vec3 warm = g4.y < 0.66 ? vec3(1.0, 0.61, 0.25) : g4.y < 0.93 ? vec3(1.0, 0.8, 0.52) : vec3(0.62, 0.8, 1.0);
+        vec3 inside = mix(shop ? SHOP_MEAN[shopKind] : warm * vec3(0.455, 0.443, 0.413), average, distant);
+        float curtain = fract(h.y * 7.3);
+        float drop = shop ? 0.0 : curtain < 0.35 ? 0.25 + 0.6 * h.x : curtain < 0.5 ? 1.0 : 0.0;
+        inside = mix(inside, average * 0.68, step((halfSize.y - at.y) / (2.0 * halfSize.y), drop));
+        col = inside * 0.5;
+        emit = inside * (shop ? 1.4 : 1.25 * (0.45 + 0.75 * h.y)) * mix(6.0, 1.0, uNight);
+      } else {
+        emit = uNight * vec3(0.006, 0.0055, 0.0045) * (1.0 + 3.0 * h.x);
+      }
+      float fresnel = 0.04 + 0.5 * pow(1.0 - clamp(dot(toEye, n), 0.0, 1.0), 5.0);
+      emit += uNight * fresnel * 0.5 * mix(vec3(0.2, 0.245, 0.31), vec3(0.045, 0.06, 0.095), smoothstep(4.0, 26.0, p.y));
+      col += (1.0 - uNight) * fresnel * 0.5 * vec3(0.3, 0.38, 0.46);
+      // The share of frame and bars.
+      col = mix(col, vec3(0.025), 0.15);
+      emit *= 0.85;
+    }
+    facAlbedo = mix(facAlbedo, col, cover);
+    facEmissive = emit * cover;
+  }
+
+  if (vGlow.w > 0.0 && abs(n.x) > 0.5) {
+    vec2 away = vec2(vBox.z - vGlow.x, (vBox.y - vGlow.y) * 0.45);
+    facEmissive += facAlbedo * (1.0 - 0.8 * cover) * SIGN_COLORS[int(vGlow.z)] * vGlow.w * uNight * 5.0 / (1.6 + dot(away, away));
+  }
+  facEmissive += facAlbedo * cityLampLight(vNsrStraight, n, distance(vNsrWorld, cameraPosition));
+  float rise = exp(-max(p.y - groundH, 0.0) / 13.0);
+  facEmissive += facAlbedo * (1.0 - cover) * uNight * (vec3(0.135, 0.165, 0.21) * rise * (0.55 + 0.45 * abs(n.x)) + vec3(0.026, 0.036, 0.056));
+  if (opening && lit && !isGround && kind != 3.0) {
+    vec2 outside = max(abs(q) - halfSize, 0.0);
+    facEmissive += facAlbedo * (1.0 - cover) * uNight * vec3(0.9, 0.58, 0.28) * exp(-length(outside) * 3.2) * (1.0 - 0.6 * distant);
+  }
+  if (isGround && !works) facEmissive += facAlbedo * uNight * vec3(0.34, 0.22, 0.11) * (1.0 - cover);
+}
+`;
+
+export function plainFacadeExtension(): SurfaceExtension {
+  return {
+    key: 'city-facade-plain',
+    patch(shader) {
+      shader.vertexShader = CITY_HASH + VERTEX + around(shader.vertexShader, 'begin_vertex', '', VERTEX_MAIN);
+      bindZones(shader);
+      let fragment = around(
+        shader.fragmentShader,
+        'map_fragment',
+        /* glsl */ `facade(nsrStraighten(normalize(cameraPosition - vNsrWorld)));
+        diffuseColor.rgb = facAlbedo;`,
+      );
+      fragment = around(fragment, 'emissivemap_fragment', 'totalEmissiveRadiance = facEmissive;');
+      shader.fragmentShader = `${CITY_NOISE}\n${PLAIN_FRAGMENT}\n${fragment}`;
     },
   };
 }

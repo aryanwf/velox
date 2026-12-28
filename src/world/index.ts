@@ -1,16 +1,17 @@
-import { BoxGeometry, Color, Vector3 } from 'three';
+import { BoxGeometry, Color, Vector3, type Material } from 'three';
 import { CHUNK_LENGTH } from '../core/config';
 import type { LightEmitter } from '../core/lights';
+import type { MakeStandIn } from '../core/standIns';
 import { LAYER } from '../core/stages';
 import type { GameContext, ParkedVehicle, Placement, WorldModule } from '../core/types';
-import { FACADE_ATTRIBUTES, facadeExtension } from './facade';
+import { FACADE_ATTRIBUTES, facadeExtension, plainFacadeExtension } from './facade';
 import { createGround } from './ground';
 import { findStretch } from './districts';
 import { ZONES } from './glsl';
-import { createKit, SLICES, type KitName } from './kit';
+import { createKit, SLICES, thinnedPart, type KitName } from './kit';
 import { AIR_ATTRIBUTES, airExtension, airGeometry, PEOPLE_ATTRIBUTES, peopleExtension, personGeometry } from './life';
 import { ChunkPlan, LAMP, LAMPS_PER_CHUNK, MAX_SIGN_LIGHTS, planSteps, SIGN_COLORS } from './layout';
-import { PART_ATTRIBUTES, partExtension } from './parts';
+import { PART_ATTRIBUTES, partExtension, plainPartExtension } from './parts';
 import { GLOBE_ATTRIBUTES, globeExtension, globeGeometry } from './orrery';
 import { Pool, type InstanceList } from './pools';
 import { createRaceLine } from './road';
@@ -137,6 +138,8 @@ export function createWorld(ctx: GameContext): WorldModule {
   };
   const facades = new Pool(scene, box(), facadeMaterials.pbr, LAYER.SHARED, 24, count, FACADE_ATTRIBUTES);
   ctx.stageMaterials.bind(facades.mesh, facadeMaterials);
+  // What the mirror and the street cube draw instead while that is on trial, see core/standIns.ts.
+  facades.mesh.userData['standIn'] = (() => ({ material: surfaces.plain({}, plainFacadeExtension()) })) satisfies MakeStandIn;
 
   const glyphs = glyphAtlas(ctx.rng.fork('glyphs'));
   const signMaterials = {
@@ -155,6 +158,12 @@ export function createWorld(ctx: GameContext): WorldModule {
   const fine = quality.name !== 'low';
   const kit = createKit(fine);
   const parts = new Map<KitName, Pool>();
+  const plain = new Map<Placement, Material>();
+  const plainPart = (placement: Placement): Material => {
+    let material = plain.get(placement);
+    if (!material) plain.set(placement, (material = surfaces.plain({ vertexColors: true }, plainPartExtension, placement)));
+    return material;
+  };
   for (const [name, setup] of Object.entries(PARTS) as [KitName, PartSetup][]) {
     const layer = setup.reflect && (fine || name !== 'orrery') ? LAYER.DETAIL : LAYER.DETAIL_NO_REFLECT;
     const set = ALONG.has(name) ? along : upright;
@@ -163,6 +172,14 @@ export function createWorld(ctx: GameContext): WorldModule {
     // Render lets everything cast that has not chosen for itself.
     if (setup.shadeless) pool.mesh.receiveShadow = true;
     ctx.stageMaterials.bind(pool.mesh, set);
+    if (layer === LAYER.DETAIL) {
+      pool.mesh.userData['standIn'] = (() => {
+        // Thin dark lines on the walls, too fine to be seen in a reflection.
+        if (name === 'pipe') return 'hidden';
+        const geometry = thinnedPart(kit[name]);
+        return { material: plainPart(set === along ? 'road' : 'rigid'), ...(geometry && { geometry }) };
+      }) satisfies MakeStandIn;
+    }
     parts.set(name, pool);
   }
 

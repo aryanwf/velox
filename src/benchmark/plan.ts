@@ -39,7 +39,7 @@ export interface Options {
 }
 
 const STANDARD: Options = { quality: 'high', width: 1920, height: 1080, warmup: 6, seconds: 20, compare: false, settle: 0, trials: [] };
-const COMPARISON: Options = { ...STANDARD, warmup: 9, seconds: 6, compare: true, settle: 1 };
+const COMPARISON: Options = { ...STANDARD, warmup: 9, seconds: 5, compare: true, settle: 1 };
 
 const standardFor = (compare: boolean): Options => (compare ? COMPARISON : STANDARD);
 
