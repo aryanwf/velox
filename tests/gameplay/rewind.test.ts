@@ -7,7 +7,7 @@ import { neutral } from '../../src/game/controls';
 import { race } from '../../src/game/modes/race';
 import type { Mutable, Rules } from '../../src/game/modes/rules';
 import { scoreAttack } from '../../src/game/modes/scoreAttack';
-import { Rewind } from '../../src/game/rewind';
+import { Rewind, Snapshot } from '../../src/game/rewind';
 import { Simulation } from '../../src/game/simulation';
 import { TrackSurface } from '../../src/game/surface';
 import { openSession } from './openSession';
@@ -108,5 +108,21 @@ describe('Rewind', () => {
     expect(sim.player.hits).toEqual([0, 0.8, 0, 0, 0, 0]);
     for (let held = 0; !rewind.step(held < 160); held++) expect(held).toBeLessThan(2000);
     expect(sim.player.hits).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+});
+
+describe('Snapshot', () => {
+  it('puts back every value as it was, also of a field that was not there the time before, and of very many numbers', () => {
+    const many = () => Array.from({ length: 5000 }, (_, i) => i + 0.5);
+    const car: Record<string, unknown> = { s: 1.5, name: 'a', odd: [-0, NaN, null, true] };
+    const root = { car, many: many() };
+    new Snapshot(root);
+    car.flame = 0.25;
+    const kept = new Snapshot(root);
+    Object.assign(car, { s: 9, name: 7, flame: 'out' });
+    (car.odd as unknown[]).length = 0;
+    root.many.fill(0);
+    kept.restore();
+    expect(root).toEqual({ car: { s: 1.5, name: 'a', odd: [-0, NaN, null, true], flame: 0.25 }, many: many() });
   });
 });
