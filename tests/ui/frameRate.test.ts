@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { defaultKeys, defaultPreferences, parsePreferences } from '../../src/core/preferences';
-import { readSaveFile, writeSaveFile } from '../../src/game/saveFile';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defaultKeys, defaultPreferences, lightenForVisit, loadPreferences, parsePreferences, toSave, type FrameRateShown, type Preferences } from '../../src/core/preferences';
+import { readSaveFile, saveFiles, writeSaveFile } from '../../src/game/saveFile';
 import { loadSave } from '../../src/game/save';
 import { bindKey } from '../../src/ui/bindings';
 import { FrameMeter, type FrameRate } from '../../src/ui/frameMeter';
@@ -88,18 +88,88 @@ describe('FrameMeter', () => {
 });
 
 describe('the frame rate preference', () => {
-  it('is off unless chosen', () => {
-    expect(defaultPreferences().frameRate).toBe('off');
-    const { frameRate: _, ...old } = defaultPreferences();
-    expect(parsePreferences(JSON.parse(JSON.stringify(old))).frameRate).toBe('off');
-    expect(parsePreferences({ frameRate: 'long' }).frameRate).toBe('long');
-    for (const bad of ['on', 1, true, null, {}]) expect(parsePreferences({ version: 2, frameRate: bad }).frameRate).toBe('off');
+  /** Preferences as the game kept them while the display was off by default. */
+  const before = (change: Partial<Preferences> = {}) => {
+    const { frameRateByDefault: _, ...old } = { ...defaultPreferences(), frameRate: 'off' as const, ...change };
+    return JSON.parse(JSON.stringify(old)) as object;
+  };
+  const stored = (p: Preferences) => parsePreferences(JSON.parse(JSON.stringify(p)));
+
+  it('is short for a new player', () => {
+    expect(defaultPreferences().frameRate).toBe('short');
+    expect(parsePreferences({}).frameRate).toBe('short');
+    for (const bad of ['on', 1, true, null, {}]) expect(parsePreferences({ version: 2, frameRate: bad }).frameRate).toBe('short');
+  });
+
+  it('is turned on once for an old save, with everything else as it was', () => {
+    const changed = defaultPreferences();
+    changed.keys.boost = ['KeyO'];
+    changed.pad.boost = 2;
+    Object.assign(changed, { units: 'mph', quality: 'ultra', qualityChosen: true, hintSeen: true });
+    const loaded = parsePreferences(before(changed));
+    expect(loaded).toEqual({ ...changed, frameRate: 'short' });
+  });
+
+  it('leaves the long form of an old save', () => {
+    expect(parsePreferences(before({ frameRate: 'long' })).frameRate).toBe('long');
+  });
+
+  it('stays off once turned off', () => {
+    const p = parsePreferences(before());
+    p.frameRate = 'off';
+    expect(stored(stored(p)).frameRate).toBe('off');
+    const read = readSaveFile(writeSaveFile(loadSave(), p));
+    expect(typeof read === 'string' ? read : read.preferences.frameRate).toBe('off');
   });
 
   it('travels with a saved game', () => {
-    const p = { ...defaultPreferences(), frameRate: 'short' as const };
-    const read = readSaveFile(writeSaveFile(loadSave(), p));
-    expect(typeof read === 'string' ? read : read.preferences.frameRate).toBe('short');
+    const read = readSaveFile(writeSaveFile(loadSave(), { ...defaultPreferences(), frameRate: 'long' }));
+    expect(typeof read === 'string' ? read : read.preferences.frameRate).toBe('long');
+  });
+
+  it('is the light visit\'s business neither way', () => {
+    for (const frameRate of ['off', 'short'] as const) {
+      const p = { ...defaultPreferences(), frameRate };
+      lightenForVisit(p);
+      expect([p.quality, p.frameRate, toSave(p).frameRate]).toEqual(['low', frameRate, frameRate]);
+    }
+  });
+});
+
+describe('loading a save file', () => {
+  let kept: Map<string, string>;
+  beforeEach(() => {
+    kept = new Map();
+    vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
+  });
+  afterEach(() => void vi.unstubAllGlobals());
+
+  /** A file written while the display was off by default. */
+  const oldFile = (frameRate: 'off' | 'long') => {
+    const file = JSON.parse(writeSaveFile(loadSave(), { ...defaultPreferences(), frameRate })) as { preferences: Record<string, unknown> };
+    delete file.preferences['frameRateByDefault'];
+    return JSON.stringify(file);
+  };
+  /** What the display is after `text` has been loaded in a browser where it is `here`. */
+  const after = (here: FrameRateShown, text: string) => {
+    expect(saveFiles(loadSave(), { ...defaultPreferences(), frameRate: here }).importSave(text)).toBe(true);
+    return loadPreferences().frameRate;
+  };
+
+  it('from before leaves the display as it is in this browser, unless the file asks for the long form', () => {
+    for (const here of ['off', 'short', 'long'] as const) expect(after(here, oldFile('off'))).toBe(here);
+    expect(after('off', oldFile('long'))).toBe('long');
+  });
+
+  it('from now on brings its own choice', () => {
+    expect(after('short', writeSaveFile(loadSave(), { ...defaultPreferences(), frameRate: 'off' }))).toBe('off');
+    expect(after('off', writeSaveFile(loadSave(), defaultPreferences()))).toBe('short');
+  });
+
+  it('keeps it off through a backup from before', () => {
+    kept.set('nsr-backup', oldFile('off'));
+    expect(saveFiles(loadSave(), { ...defaultPreferences(), frameRate: 'off' }).restoreBackup()).toBe(true);
+    expect(loadPreferences().frameRate).toBe('off');
   });
 });
 
