@@ -41,7 +41,7 @@ export const PART_CATALOG = {
     { id: 'armored', label: 'Armoured skirts' },
   ],
   spoiler: [
-    { id: 'stock', label: 'Low blade' },
+    { id: 'stock', label: 'Factory' },
     { id: 'gt', label: 'GT wing' },
     { id: 'none', label: 'No spoiler' },
   ],
@@ -70,6 +70,13 @@ export const PART_CATALOG = {
     { id: 'stock', label: 'Factory' },
     { id: 'large', label: 'Larger' },
   ],
+  /** How high the body sits over its wheels. Looks only: see RIDE_DROP. */
+  ride: [
+    { id: 'stock', label: 'Factory' },
+    { id: 'low', label: 'Lowered' },
+    { id: 'lowest', label: 'Slammed' },
+    { id: 'high', label: 'Raised' },
+  ],
 } as const;
 
 export type PartSlot = keyof typeof PART_CATALOG;
@@ -85,6 +92,10 @@ export type RimDesign = PartId<'rims'>;
 export const FACTORY_RIMS: Readonly<Record<VehicleModelId, RimDesign>> = { h7: 'paired', hatch: 'paired', muscle: 'classic', rally: 'paired', gt: 'fine', hyper: 'star' };
 /** The rims one car can have, its own first. */
 export const rimsFor = (model: VehicleModelId) => PART_CATALOG.rims.filter(({ id }) => id !== FACTORY_RIMS[model]);
+/** Their tail looks broken without the spoiler: a dark patch, or on the hypercar a ragged seam. So it stays on. */
+const KEEPS_SPOILER: readonly VehicleModelId[] = ['h7', 'muscle', 'gt', 'hyper'];
+/** The spoilers one car can have. */
+export const spoilersFor = (model: VehicleModelId) => PART_CATALOG.spoiler.filter(({ id }) => id !== 'none' || !KEEPS_SPOILER.includes(model));
 
 /** What rims and brake calipers are painted when nothing is chosen. */
 export const FACTORY_WHEEL_COLORS: { readonly rim: HexColor; readonly caliper: HexColor } = { rim: '#74787d', caliper: '#c01a10' };
@@ -95,6 +106,14 @@ export interface WheelPaint {
   caliper: HexColor | null;
 }
 
+/** Metres by which the body is drawn lower than as sold, + down. The physics knows nothing of it. */
+export const RIDE_DROP: Readonly<Record<PartId<'ride'>, number>> = { stock: 0, low: 0.025, lowest: 0.045, high: -0.03 };
+
+/** The cabin: dashboard and panels, leather (seats, wheel rim, top of the dash), seat belts and door pulls. */
+export const INTERIOR_ZONES = ['dash', 'leather', 'belt'] as const;
+export type InteriorZone = (typeof INTERIOR_ZONES)[number];
+export const FACTORY_INTERIOR: Readonly<Record<InteriorZone, HexColor>> = { dash: '#1c1a18', leather: '#17161a', belt: '#a01414' };
+
 export const LIVERIES = ['works', 'stripes', 'splinter', 'none', 'band'] as const;
 export type LiveryId = (typeof LIVERIES)[number];
 
@@ -102,7 +121,10 @@ export interface VehicleConfig {
   version: typeof VEHICLE_CONFIG_VERSION;
   model: VehicleModelId;
   paint: Record<PaintZone, Paint>;
+  /** Window tint. */
   glass: HexColor;
+  /** Headlamps and the light they throw. */
+  head: HexColor;
   /** Tail lamps and light bar. */
   lights: HexColor;
   /** Underglow. Black is off. */
@@ -114,7 +136,12 @@ export interface VehicleConfig {
   number: string;
   parts: PartSelection;
   wheelPaint: WheelPaint;
+  interior: Record<InteriorZone, HexColor>;
 }
+
+/** Glass and headlamps as sold. */
+export const FACTORY_GLASS: HexColor = '#0c1a1e';
+export const FACTORY_HEAD: HexColor = '#e6f1ff';
 
 type Look = Pick<VehicleConfig, 'wear' | 'livery' | 'number'> & { readonly paint: Partial<Record<PaintZone, Paint>> };
 
@@ -144,7 +171,8 @@ export function defaultVehicleConfig(model: VehicleModelId = 'h7'): VehicleConfi
       accent: zone('accent', { color: '#17402f', finish: 'gloss' }),
       trim: zone('trim', { color: '#14171a', finish: 'satin' }),
     },
-    glass: '#0c1a1e',
+    glass: FACTORY_GLASS,
+    head: FACTORY_HEAD,
     lights: '#ff2a10',
     glow: '#000000',
     ...look,
@@ -157,8 +185,10 @@ export function defaultVehicleConfig(model: VehicleModelId = 'h7'): VehicleConfi
       rims: 'stock',
       tyres: model === 'hatch' || model === 'rally' ? 'rally' : 'stock',
       rimSize: 'stock',
+      ride: 'stock',
     },
     wheelPaint: { rim: null, caliper: null },
+    interior: { ...FACTORY_INTERIOR },
   };
 }
 
@@ -184,6 +214,7 @@ export function parseVehicleConfig(input: unknown): VehicleConfig {
     };
   }
   out.glass = hex(raw['glass'], out.glass);
+  out.head = hex(raw['head'], out.head);
   out.lights = hex(raw['lights'], out.lights);
   out.glow = hex(raw['glow'], out.glow);
   const wear = raw['wear'];
@@ -197,6 +228,7 @@ export function parseVehicleConfig(input: unknown): VehicleConfig {
     if (ids.includes(parts[slot] as string)) (out.parts as Record<PartSlot, string>)[slot] = parts[slot] as string;
   }
   if (out.parts.rims === FACTORY_RIMS[out.model]) out.parts.rims = 'stock';
+  if (!spoilersFor(out.model).some(({ id }) => id === out.parts.spoiler)) out.parts.spoiler = 'stock';
   const wheelPaint = record(raw['wheelPaint']);
   const rim = record(wheelPaint['rim']);
   // '#' is no colour: what cannot be read stays as sold.
@@ -204,6 +236,8 @@ export function parseVehicleConfig(input: unknown): VehicleConfig {
   if (color !== '#') out.wheelPaint.rim = { color, finish: oneOf(rim['finish'], PAINT_FINISHES, 'metallic') };
   const caliper = hex(wheelPaint['caliper'], '#');
   if (caliper !== '#') out.wheelPaint.caliper = caliper;
+  const interior = record(raw['interior']);
+  for (const zone of INTERIOR_ZONES) out.interior[zone] = hex(interior[zone], out.interior[zone]);
   return out;
 }
 

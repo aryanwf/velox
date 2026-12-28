@@ -3,8 +3,8 @@ import type { VehiclesModule } from '../core/types';
 import type { CarOffer, CarStat, SHIPPED, TuningItem, UpgradeOption } from '../core/ui';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
 import {
-  defaultVehicleConfig, FACTORY_RIMS, FACTORY_WHEEL_COLORS, LIVERIES, PAINT_FINISHES, PART_CATALOG, PART_SLOTS, rimsFor, WHEEL_SLOTS,
-  type HexColor, type PaintFinish, type PaintZone, type PartSlot, type VehicleConfig, type VehicleModelId,
+  defaultVehicleConfig, FACTORY_GLASS, FACTORY_HEAD, FACTORY_INTERIOR, FACTORY_RIMS, FACTORY_WHEEL_COLORS, LIVERIES, PAINT_FINISHES, PART_CATALOG, rimsFor, spoilersFor, WHEEL_SLOTS,
+  type HexColor, type InteriorZone, type PaintFinish, type PaintZone, type PartSlot, type VehicleConfig, type VehicleModelId,
 } from '../core/vehicleConfig';
 import { choice, slider, stepper, Tabs, type Control } from './controls';
 import { h, Ticks } from './dom';
@@ -22,6 +22,22 @@ export const COLORS: readonly (readonly [HexColor, string])[] = [
 const LAMPS: readonly (readonly [HexColor, string])[] = [
   ['#ff2a10', 'Red'], ['#ff5a1e', 'Orange'], ['#ffb03a', 'Amber'], ['#ff3b6b', 'Pink'], ['#ffffff', 'White'],
 ];
+/** Null is the factory's. */
+const HEADS: readonly (readonly [HexColor | null, string])[] = [
+  [null, 'Factory'], ['#ffd49a', 'Warm white'], ['#ffc21a', 'Yellow'], ['#8cc4ff', 'Ice blue'],
+];
+const GLOWS: readonly (readonly [HexColor, string])[] = [
+  ['#000000', 'Off'], ['#ff2a10', 'Red'], ['#ff7a14', 'Orange'], ['#1ee05a', 'Green'], ['#14c8ff', 'Cyan'], ['#2450ff', 'Blue'], ['#8a2cff', 'Purple'], ['#ff2a8a', 'Pink'], ['#e8f0ff', 'White'],
+];
+const TINTS: readonly (readonly [HexColor | null, string])[] = [
+  [null, 'Factory'], ['#c4ccd4', 'Silver'], ['#2a62c0', 'Blue'], ['#238a7a', 'Teal'], ['#b8913f', 'Gold'], ['#b0362a', 'Red'], ['#6a3fb0', 'Purple'],
+];
+const CABIN: readonly (readonly [HexColor | null, string])[] = [
+  [null, 'Factory'], ['#08080a', 'Black'], ['#5a6066', 'Grey'], ['#e0d6bd', 'Cream'], ['#b98a54', 'Tan'], ['#7a3f1e', 'Saddle brown'], ['#9a141c', 'Red'], ['#1f4aa0', 'Blue'], ['#1f6a42', 'Green'],
+];
+const BELTS: readonly (readonly [HexColor | null, string])[] = [
+  [null, 'Factory'], ['#d9761a', 'Rust orange'], ['#e8b81c', 'Amber'], ['#2458c0', 'Harbour blue'], ['#23804a', 'Racing green'], ['#b8bdbf', 'Silver'], ['#e9e5d8', 'Works white'], ['#0b0c0e', 'Black'],
+];
 
 /** Null is the factory's. */
 const RIM_COLORS: readonly (readonly [HexColor | null, string])[] = [
@@ -33,8 +49,23 @@ const CALIPER_COLORS: readonly (readonly [HexColor | null, string])[] = [
   ['#8a5a32', 'Bronze'], ['#b8bdbf', 'Silver'], ['#e9e5d8', 'Works white'], ['#1c2023', 'Asphalt'],
 ];
 
-/** Where the camera goes to show a wheel: beside the car, a little towards the front. */
-const WHEEL_VIEW = { yaw: 1.95, pitch: 0.07, zoom: 0.85 };
+/** Where the camera goes to show one thing: around the car, or in the driver's seat (see GarageShowroom.sit). */
+interface Shot {
+  readonly yaw: number;
+  readonly pitch: number;
+  readonly zoom?: number;
+  readonly seat?: boolean;
+}
+/** Beside the car, a little towards the front. */
+const WHEEL_VIEW: Shot = { yaw: 1.95, pitch: 0.07, zoom: 0.85 };
+const NOSE_VIEW: Shot = { yaw: 2.6, pitch: 0.12, zoom: 0.85 };
+const TAIL_VIEW: Shot = { yaw: 0.6, pitch: 0.2, zoom: 0.9 };
+const SIDE_VIEW: Shot = { yaw: Math.PI / 2, pitch: 0.035, zoom: 0.9 };
+const GLASS_VIEW: Shot = { yaw: 2.1, pitch: 0.16, zoom: 0.85 };
+const GLOW_VIEW: Shot = { yaw: 1.85, pitch: 0.2 };
+const SEAT_VIEW: Shot = { yaw: -0.3, pitch: 0.34, seat: true };
+/** The pages that keep the car still, and what they show of it. */
+const PAGE_VIEWS: Readonly<Record<string, Shot>> = { Wheels: WHEEL_VIEW, Body: TAIL_VIEW, Lights: NOSE_VIEW, Interior: SEAT_VIEW };
 
 /** Whether black reads better than white on a colour. */
 const light = (color: string): boolean => {
@@ -43,7 +74,6 @@ const light = (color: string): boolean => {
 };
 
 const word = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
-const slotName = (slot: string): string => word(slot.replace(/([A-Z])/g, (c) => ` ${c.toLowerCase()}`));
 
 /** A row of colours, the last one for any other colour. A null colour stands for the factory's. */
 function swatches<C extends HexColor | null>(label: string, colors: readonly (readonly [C, string])[], get: () => C, set: (color: C) => void, factory: () => HexColor): Control {
@@ -153,12 +183,29 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   let pitch = 0.16;
   let zoom = 1;
   let heldUntil = 0;
-  let onWheels = false;
-  /** Set while the car turns to show a wheel. */
+  /** What the camera has been asked to show, or null for a car that turns by itself. */
+  let shot: Shot | null = null;
+  /** Set while the camera is on its way there. */
   let turning = false;
+  /** The driver's head, while the camera is in the seat. */
+  let head = { yaw: SEAT_VIEW.yaw, pitch: SEAT_VIEW.pitch };
   const hold = (now: number) => {
     heldUntil = now + 6000;
     turning = false;
+  };
+  const show = (next: Shot | null) => {
+    if (next?.seat) head = { yaw: next.yaw, pitch: next.pitch };
+    else if (next && next !== shot) turning = true;
+    shot = next;
+  };
+  const turnHead = (yawBy: number, pitchBy: number) => {
+    head.yaw = Math.min(1.9, Math.max(-1.9, head.yaw + yawBy));
+    head.pitch = Math.min(0.8, Math.max(-0.2, head.pitch + pitchBy));
+  };
+  /** A control that turns the camera to what it changes: when it is taken in hand, and when it changes something. */
+  const viewed = (view: Shot, control: Control): Control => {
+    for (const type of ['focus', 'focusin', 'click', 'adjust']) control.el.addEventListener(type, () => show(view));
+    return control;
   };
 
   const writeOffer = () => {
@@ -201,6 +248,8 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   const partName = (slot: PartSlot, id: string) => {
     const label = PART_CATALOG[slot].find((o) => o.id === id)?.label ?? id;
     if (slot === 'rimSize') return 'larger rims';
+    if (slot === 'ride') return `${label.toLowerCase()} ride height`;
+    if (slot === 'spoiler' && id === 'none') return 'spoiler removal';
     return slot === 'rims' || slot === 'tyres' ? `${label} ${slot}` : label;
   };
   /** The car as it may be kept: what is only being looked at goes back to what is saved. */
@@ -288,17 +337,52 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       }),
       color,
       ...(shipped.finish ? [finish] : []),
-      swatches('Tail lamps', LAMPS, () => draft.lights, edit((v) => (draft.lights = v)), () => defaultVehicleConfig(draft.model).lights),
+      ...(shipped.colors ? [viewed(GLASS_VIEW, swatches('Window tint', TINTS, chosen(() => draft.glass, FACTORY_GLASS), edit((v) => (draft.glass = v ?? FACTORY_GLASS)), () => FACTORY_GLASS))] : []),
       ...(shipped.wear ? [slider('Wear', () => draft.wear, edit((v) => (draft.wear = v)), { note: 'For looks only.' })] : []),
-      {
-        el: item('Reset to factory paint', () => {
-          const { paint, lights, glass, wear } = defaultVehicleConfig(draft.model);
-          Object.assign(draft, { paint, lights, glass, wear });
-          apply();
-          controls.forEach((c) => c.refresh());
-        }),
-        refresh() {},
-      },
+      reset('Reset to factory paint', () => {
+        const { paint, glass, wear } = defaultVehicleConfig(draft.model);
+        Object.assign(draft, { paint, glass, wear });
+      }),
+    ];
+  }
+
+  /** A colour that is the factory's own while it is `factory`, as swatches() wants it: null. */
+  const chosen = (get: () => HexColor, factory: HexColor) => () => (get() === factory ? null : get());
+
+  function reset(label: string, run: () => void): Control {
+    return {
+      el: item(label, () => {
+        run();
+        apply();
+        controls.forEach((c) => c.refresh());
+      }),
+      refresh() {},
+    };
+  }
+
+  function lightsPage(): Control[] {
+    if (!shipped.colors) return [];
+    const { lights } = defaultVehicleConfig();
+    return [
+      viewed(NOSE_VIEW, swatches('Headlamps', HEADS, chosen(() => draft.head, FACTORY_HEAD), edit((v) => (draft.head = v ?? FACTORY_HEAD)), () => FACTORY_HEAD)),
+      viewed(TAIL_VIEW, swatches('Tail lamps', LAMPS, () => draft.lights, edit((v) => (draft.lights = v)), () => lights)),
+      viewed(GLOW_VIEW, swatches('Underglow', GLOWS, () => draft.glow, edit((v) => (draft.glow = v)), () => '#000000')),
+      reset('Factory lights', () => {
+        const { head, lights, glow } = defaultVehicleConfig(draft.model);
+        Object.assign(draft, { head, lights, glow });
+      }),
+    ];
+  }
+
+  function interiorPage(): Control[] {
+    if (!shipped.colors) return [];
+    const zone = (name: InteriorZone, label: string, colors: typeof CABIN) =>
+      swatches(label, colors, chosen(() => draft.interior[name], FACTORY_INTERIOR[name]), edit((v) => (draft.interior[name] = v ?? FACTORY_INTERIOR[name])), () => FACTORY_INTERIOR[name]);
+    return [
+      zone('dash', 'Dashboard and panels', CABIN),
+      zone('leather', 'Leather', CABIN),
+      zone('belt', 'Belts and door pulls', BELTS),
+      reset('Factory interior', () => (draft.interior = defaultVehicleConfig(draft.model).interior)),
     ];
   }
 
@@ -331,9 +415,15 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
 
   const options = (slot: PartSlot) => PART_CATALOG[slot].map((o) => [o.id as string, o.label] as const);
 
-  function partsPage(): Control[] {
+  function bodyPage(): Control[] {
     if (!shipped.parts) return [];
-    return PART_SLOTS.filter((slot) => !(WHEEL_SLOTS as readonly PartSlot[]).includes(slot)).map((slot) => partChoice(slot, slotName(slot), options(slot)));
+    // The other parts of the catalogue have no shapes yet.
+    // No car has a model for the GT wing.
+    const spoilers = spoilersFor(draft.model).filter(({ id }) => id !== 'gt').map((o) => [o.id, o.label] as const);
+    return [
+      ...(spoilers.length > 1 ? [viewed(TAIL_VIEW, partChoice('spoiler', 'Spoiler', spoilers))] : []),
+      viewed(SIDE_VIEW, partChoice('ride', 'Ride height', options('ride'), 'Looks only. Handling stays the same.')),
+    ];
   }
 
   function wheelsPage(): Control[] {
@@ -436,17 +526,16 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     controls = [];
     tabs = new Tabs((name) => {
       offer(null, '', null);
-      // Colours do not change what the car can do, and the car should be easy to see.
-      const looks = name === 'Paint' || name === 'Livery' || name === 'Wheels';
+      // Looks do not change what the car can do, and the car should be easy to see.
+      const looks = !['Cars', 'Upgrades', 'Tuning'].includes(name);
       el.toggleAttribute('data-bare', looks);
       stats.el.hidden = looks || (view.garage.rating == null && !view.garage.stats?.length);
-      if (name === 'Wheels' && !onWheels) turning = true;
-      onWheels = name === 'Wheels';
+      show(PAGE_VIEWS[name] ?? null);
       showStats();
       if (previewing) vehicles.applyConfig(draft);
       previewing = null;
       if (!unpaid()) return;
-      if (name === 'Wheels' || name === 'Parts') apply();
+      if (name === 'Wheels' || name === 'Body') apply();
       else {
         // Elsewhere nothing sells it, and Enter does something else: what is not paid for comes off.
         draft = paid();
@@ -458,7 +547,9 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     page('Paint', paintPage());
     page('Livery', liveryPage());
     page('Wheels', wheelsPage());
-    page('Parts', partsPage());
+    page('Body', bodyPage());
+    page('Lights', lightsPage());
+    page('Interior', interiorPage());
     page('Upgrades', upgradesPage());
     tuningPage();
     showCredits();
@@ -478,9 +569,13 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     const figures = stats.el.hidden ? 0 : 1;
     if (w > tall) camera.setViewOffset(w, tall, -panel / 2, tall * (0.09 + 0.09 * figures), w, tall);
     else camera.setViewOffset(w, tall, 0, tall * (0.23 + 0.03 * figures), w, tall);
+    if (shot?.seat) {
+      vehicles.garage?.sit(head.yaw, head.pitch);
+      return;
+    }
     // The room beside the panel, less a margin, at the lens the showroom uses.
     const room = Math.tan((17 * Math.PI) / 180) * ((w - panel) / tall - 0.06);
-    const near = onWheels ? WHEEL_VIEW.zoom : 1;
+    const near = shot?.zoom ?? 1;
     vehicles.garage?.orbit(yaw, pitch, near * zoom * (w > tall ? Math.max(8.2, reach(previewing ?? draft.model, yaw, room)) : 10.2));
   };
 
@@ -492,6 +587,10 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   el.addEventListener('pointermove', (e) => {
     if (!el.hasPointerCapture(e.pointerId)) return;
     hold(performance.now());
+    if (shot?.seat) {
+      turnHead(e.movementX * 0.004, -e.movementY * 0.003);
+      return;
+    }
     yaw -= e.movementX * 0.006;
     pitch = Math.min(0.8, Math.max(0.02, pitch + e.movementY * 0.004));
   });
@@ -510,25 +609,29 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     close() {
       clearTimeout(settled);
       camera.clearViewOffset();
-      onWheels = turning = false;
+      shot = null;
+      turning = false;
       vehicles.garage?.exit();
       vehicles.applyConfig(view.garage.config);
     },
     tab: (step) => tabs.step(step),
     deviceChanged: writeOffer,
     update(now, seconds, stick) {
-      if (Math.abs(stick.x) > 0.15 || Math.abs(stick.y) > 0.15) {
+      if (shot?.seat) {
+        if (Math.abs(stick.x) > 0.15) turnHead(-stick.x * seconds * 1.6, 0);
+        if (Math.abs(stick.y) > 0.15) turnHead(0, stick.y * seconds);
+      } else if (Math.abs(stick.x) > 0.15 || Math.abs(stick.y) > 0.15) {
         hold(now);
         yaw += stick.x * seconds * 2.2;
         pitch = Math.min(0.8, Math.max(0.02, pitch + stick.y * seconds));
-      } else if (turning) {
+      } else if (turning && shot) {
         const share = calm() ? 1 : Math.min(1, seconds * 5);
         // The short way round.
-        const left = Math.atan2(Math.sin(WHEEL_VIEW.yaw - yaw), Math.cos(WHEEL_VIEW.yaw - yaw));
+        const left = Math.atan2(Math.sin(shot.yaw - yaw), Math.cos(shot.yaw - yaw));
         yaw += left * share;
-        pitch += (WHEEL_VIEW.pitch - pitch) * share;
-        turning = Math.abs(left) > 0.01;
-      } else if (now > heldUntil && !onWheels && !calm()) yaw += seconds * 0.12;
+        pitch += (shot.pitch - pitch) * share;
+        turning = Math.abs(left) > 0.01 || Math.abs(shot.pitch - pitch) > 0.01;
+      } else if (now > heldUntil && !shot && !calm()) yaw += seconds * 0.12;
       frame();
     },
   };

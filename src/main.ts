@@ -105,6 +105,7 @@ vehicles.setParked(world.parked);
 if (world.oncoming) vehicles.setOncoming(world.oncoming);
 render.setParked(world.parked);
 render.setPlayerModel(() => vehicles.config.model);
+render.setPlayerLamps(() => vehicles.config);
 const game = createGame(ctx);
 const clock = new FixedClock((dt) => game.step(dt, vehicles.garage.active));
 const intent = readIntent();

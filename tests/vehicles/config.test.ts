@@ -40,3 +40,25 @@ test('wheels survive a save and load, and what is unknown is as sold', () => {
 test('a car’s own design under its other name is the factory’s', () => {
   for (const model of VEHICLE_MODELS) expect(parseVehicleConfig({ model, parts: { rims: FACTORY_RIMS[model] } }).parts.rims).toBe('stock');
 });
+
+test('tint, lamps, cabin and ride height survive a save and load, and what is unknown is as sold', () => {
+  const config = defaultVehicleConfig('rally');
+  config.glass = '#14325a';
+  config.glow = '#18c8ff';
+  config.head = '#ffc21a';
+  config.interior = { dash: '#6b4a30', leather: '#c8b58c', belt: '#1d4fa8' };
+  config.parts.spoiler = 'none';
+  config.parts.ride = 'low';
+  expect(parseVehicleConfig(JSON.parse(JSON.stringify(config)))).toEqual(config);
+  const odd = parseVehicleConfig({ model: 'rally', glass: 'blue', head: 7, glow: '#12', interior: { dash: 'tan', belt: null }, parts: { ride: 'airborne', spoiler: 'huge' } });
+  expect(odd).toEqual(defaultVehicleConfig('rally'));
+  expect(parseVehicleConfig({ interior: 'red' }).interior).toEqual(defaultVehicleConfig().interior);
+});
+
+test('a car saved before these choices existed looks as sold', () => {
+  for (const model of VEHICLE_MODELS) {
+    const { head, interior, parts, ...old } = defaultVehicleConfig(model);
+    const { ride, ...before } = parts;
+    expect(parseVehicleConfig({ ...old, parts: before })).toEqual(defaultVehicleConfig(model));
+  }
+});

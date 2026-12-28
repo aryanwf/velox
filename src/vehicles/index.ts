@@ -1,7 +1,8 @@
 import { lerpState, type GameContext, type OncomingVehicle, type ParkedVehicle, type RivalState, type VehiclesModule } from '../core/types';
 import { defaultVehicleConfig, parseVehicleConfig, VEHICLE_MODELS } from '../core/vehicleConfig';
+import { PLAYER_ATTACH } from '../core/vehicleSpecs';
 import { createGarage } from './garage';
-import { CAR_MODELS } from './carModels';
+import { builtModel, CAR_MODELS } from './carModels';
 import { createHero } from './hero';
 import { createRivals } from './rivals';
 import { createTraffic } from './traffic';
@@ -16,7 +17,7 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
   ctx.scene.add(hero.group);
   const updateTraffic = createTraffic(ctx, MAX_TRAFFIC);
 
-  const garage = createGarage(ctx, hero.studio, hero.carInverse);
+  const garage = createGarage(ctx, hero.studio, hero.carInverse, hero.pool, () => ({ eye: PLAYER_ATTACH[builtModel(hero.config.model)].cockpit, drop: hero.drop }));
   // For screenshots: ?garage=yaw,pitch,distance&car=hatch&parts=rims:mesh,tyres:rally&snow=0.8&hits=1,0.5,0,0,0,0
   const query = new URLSearchParams(location.search);
   const model = VEHICLE_MODELS.find((id) => id === query.get('car'));
