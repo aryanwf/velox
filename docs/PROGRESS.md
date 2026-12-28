@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Four more small faults fixed
+
+28 December 2026, 19:33
+
+![The driver's view in the rally saloon, before and after: the mirror inside was almost wholly above the picture, and is now whole at the top of the windscreen](images/progress/inside-mirror.webp)
+
+The mirror inside the rally saloon and the grand tourer is now in the driver's view. The online lobby fits small windows; leaving a room takes a second press; and following a link to another room no longer leaves your empty seat in the first. The pictures were taken on the server, which has no graphics card.
+
 ## The game opens without a connection
 
 28 December 2026, 16:00
