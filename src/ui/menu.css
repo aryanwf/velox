@@ -392,6 +392,12 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
   .title .credits-link { position: static; order: 2; align-self: flex-end; margin-top: calc(-1 * var(--s3)); }
   .driving-hint:not([data-text]) { display: grid; grid-template-columns: repeat(3, auto); bottom: 4vh; }
 }
+/* Short windows: the title's lines close up, or the last one would be below the edge. The loading screen keeps its name in step. */
+@media (max-height: 640px) and (orientation: landscape) {
+  :is(.title, #boot:not([data-journey])) { --t-name: calc(126 * var(--u)); }
+  .screen.title { padding-block: 5vh 10vh; gap: var(--s3); }
+  .title .item { padding-block: calc(4 * var(--u)); font-size: calc(30 * var(--u)); }
+}
 /* Touch and small windows: larger targets, no key hints. */
 @media (pointer: coarse) { .hints { display: none; } .item { padding-block: calc(13 * var(--u)); } }
 /* Beside the table of a race there is no height left for one long list. */

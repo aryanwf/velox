@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Online races with friends
+
+28 December 2026, 11:50
+
+![The lobby of an online race: the room code large in green with a Copy link button, two players with their cars and colours, one of them ready, the race that is set, and the buttons Ready, Change the race and Leave the room](images/progress/online-menu.webp)
+
+The title screen has Online race. One player creates a room and sends the link or the six-character code, the other opens it, both press Ready, and they race; afterwards Race again takes everybody back to the lobby. Up to eight can join. Cars are as sold, in a colour of your choice, there is no contact between them, and nothing is paid into the career. Escape or Start opens a small menu while the race goes on. It was tried on the build machine, with a copy of the race server running there and simulated second players, not yet between two homes; the picture was taken there, without a graphics card.
+
 ## Small faults fixed
 
 28 December 2026, 05:23

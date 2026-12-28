@@ -1,5 +1,6 @@
 import files from 'virtual:game-files';
 import { DownloadError, downloadFiles, forgetFiles, OfflineError, releaseFiles } from './core/download';
+import { takeInvite } from './core/invite';
 import { journey, routeAddress } from './core/journey';
 import { passNoGpu } from './core/noGpu';
 import { loadPreferences } from './core/preferences';
@@ -14,6 +15,8 @@ import './ui/menu.css';
 const FOR_PLAYERS = ['track', 'weather', 'time', 'trial'];
 /** More with `?benchmark`, which plays on a store of its own and can fake nothing: see src/benchmark/. */
 const FOR_BENCHMARK = ['benchmark', 'quality', 'size', 'seconds', 'warmup', 'settle'];
+// Before the address is cut down to what a player may set.
+takeInvite();
 if (import.meta.env.PROD) {
   const query = new URLSearchParams(location.search);
   const allowed = query.has('benchmark') ? [...FOR_PLAYERS, ...FOR_BENCHMARK] : FOR_PLAYERS;
