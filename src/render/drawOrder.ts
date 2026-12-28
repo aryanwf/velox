@@ -37,6 +37,7 @@ export function useDrawOrder(renderer: WebGLRenderer): void {
     if (found === undefined) ranks.set(item.object, (found = rankOf(item)));
     return found;
   };
+  // Depths are compared rather than subtracted: the difference would be a new number in memory for every comparison.
   renderer.setOpaqueSort(((a: Item, b: Item) =>
-    a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || rank(a) - rank(b) || a.material.id - b.material.id || a.z - b.z || a.id - b.id) as never);
+    a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || rank(a) - rank(b) || a.material.id - b.material.id || (a.z > b.z ? 1 : a.z < b.z ? -1 : 0) || a.id - b.id) as never);
 }

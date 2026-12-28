@@ -164,6 +164,10 @@ Shapes and pictures go to the graphics card when they are first drawn, and shade
 - The resolution may change in any frame, so **buffers keep the size of the full resolution** and a lower step draws into a part of them (`DrawnPart` in `src/render/drawnSize.ts`). `uResolution` is that part. A pass that reads such a buffer by a place in the picture goes through `inUse(uv)` from `drawnGlsl()`, or it reads what is left over from sharper frames; one that reads by pixel uses `texelFetch`. The road mirror alone has a buffer for every step, for its mipmaps. Graphics memory is not given back at a lower step.
 - Check with `node scripts/gpu-count.mjs`: during a race it should count no new textures, buffers, targets or programs, and with `node scripts/step-count.mjs` that changing the resolution creates none either. `NSR_SOFTWARE=1` runs it without a graphics card.
 
+## Little garbage while driving
+
+Memory that is thrown away has to be collected, and collections show as hitches. `node scripts/alloc-count.mjs` drives a race and reports the bytes allocated per frame and simulation step, by function, and the collections per minute; `NSR_SOFTWARE=1` runs it without a graphics card. In code that runs for every car or step, do not build arrays, objects or closures, and copy sample objects field by field (`Object.assign` allocates every number anew). Where an object is written over instead, check that no caller keeps it, and keep it out of the fields of the simulation, which rewind and replay copy.
+
 ## Frame order
 
 ```
@@ -359,6 +363,10 @@ Stored rows are limited per day, so the room changes its record and deadline onl
 - Over a lost line the car drives on and the room takes it back; only a page loaded anew puts it at `session.you`. A hidden page keeps the session going on a timer, and its car stands.
 - To try it on one machine: run `npm run dev` in `server/`, then the game with `VITE_ROOM_SERVER=ws://127.0.0.1:8787/room/`, and choose Online race in two windows. A development build also has `__game.online` for the console: `create(name, look('h7'), { track, laps, weather, time, max })`, `join(code, name, look('muscle'))`, `ready(true)`.
 - `node scripts/gpu-count.mjs --online ws://127.0.0.1:8787/room/ --players 8` counts what a race in a room allocates.
+
+## Quality level
+
+A new player's level is picked from what the browser tells about the device (`src/core/autoQuality.ts`): low, medium or high, once for each graphics chip. The table in it is made of estimates. `src/core/slowDrive.ts` watches live driving at a picked level and lowers it by one for the next start when the drawing is what was too slow; nothing raises it. To tell, it leaves out a few pictures on the pause or results screen, at most twice in a page load, since behind the results the cars drive on. The pick is kept in `nsr-auto-quality`, apart from the preferences, so save files do not carry it. A player with anything stored in the browser from before, a script (`navigator.webdriver`) and the benchmark keep their settings, and `?quality=` wins over all of it.
 
 ## Budgets
 
