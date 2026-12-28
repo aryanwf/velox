@@ -258,8 +258,8 @@ export function onlineRules(race: OnlineRace, configOf: (player: PlayerView) => 
       out.yaw = player.prevYaw + (player.yaw - player.prevYaw) * alpha;
     },
     results(sim, list) {
-      const standings = list.map((result, i) => ({
-        place: i + 1,
+      const standings = list.map((result) => ({
+        place: result.place,
         name: result.name,
         car: carOf(race.drivers.find((d) => d.slot === result.slot)?.car.model ?? 'h7').name,
         rating: null,
@@ -268,12 +268,14 @@ export function onlineRules(race: OnlineRace, configOf: (player: PlayerView) => 
         bestLap: null,
       }));
       const own = standings.find((s) => s.player);
-      const at = own?.place ?? standings.length;
+      // The room gives no place to a car it could not follow.
+      const at = own?.place ?? null;
       const seconds = own?.seconds ?? null;
+      const podium = at !== null && at <= 3 && at < standings.length;
       return {
         modeId: 'online',
-        title: seconds === null ? 'Not finished' : at === 1 ? 'You win' : at <= 3 ? 'On the podium' : 'Race finished',
-        place: { now: at, of: standings.length },
+        title: at === null ? 'Not classified' : seconds === null ? 'Not finished' : at === 1 ? 'You win' : podium ? 'On the podium' : 'Race finished',
+        place: at === null ? null : { now: at, of: standings.length },
         headline: seconds === null ? { label: 'Distance', value: Math.max(0, sim.player.s), unit: 'metres' } : { label: 'Race time', value: seconds, unit: 'seconds' },
         standings,
         figures: [],

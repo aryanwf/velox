@@ -234,7 +234,7 @@ export interface ResultsView {
   /** How often the player went back in time. More than zero is never a best result. */
   readonly rewinds?: number;
   /** Final order. Seconds are null for a car that did not finish. */
-  readonly standings?: readonly (Entrant & { readonly seconds: number | null; readonly bestLap: number | null })[];
+  readonly standings?: readonly (Omit<Entrant, 'place'> & { readonly place: number | null; readonly seconds: number | null; readonly bestLap: number | null })[];
   readonly figures: readonly Figure[];
   /** Credits earned, by reason. Empty until there is an economy. */
   readonly rewards: readonly Figure[];
