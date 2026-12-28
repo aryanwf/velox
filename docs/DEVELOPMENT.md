@@ -18,6 +18,6 @@ The finished game and `npm run dev` keep separate progress, because a browser st
 The website, https://veloxrace.pages.dev, is this same build as static files on Cloudflare Pages, deployed from `main` only, with `~/projects/neon/deploy.sh` on the server. `public/_headers` sets what the browser may keep and `public/404.html` answers for what is not there; the build writes `licences.txt`. Pages has every other file checked again on each visit. The address must never change: browsers keep saved games by address.
 
 `?benchmark=compare` on the website or a build drives the benchmark's scenes with each cheaper way of drawing on trial (`src/core/trials.ts`) against the game as it is, and gives one text to copy and pictures to flick between.
-`?trial=scale75,msaa2,probe2` plays with them on, any one or more; nothing is saved.
+`?trial=scale75,msaa2,probe2,simple` plays with them on, any one or more; nothing is saved.
 
 How the code fits together, and the options for the address: [ARCHITECTURE.md](ARCHITECTURE.md). The look of the city: [ART_BIBLE.md](ART_BIBLE.md).

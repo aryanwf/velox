@@ -6,6 +6,7 @@ import { distinctSizes, drawnSize, DrawnPart, scaledSize } from '../../src/rende
 import type { Particles } from '../../src/render/particles';
 import { Pipeline } from '../../src/render/pipeline';
 import { RESOLUTION_STEPS } from '../../src/render/resolution';
+import { StandIns } from '../../src/render/standIns';
 import type { RoadUniforms } from '../../src/render/surfaces';
 import { VehicleBoxes } from '../../src/render/vehicleBoxes';
 
@@ -93,7 +94,7 @@ function pipelineFor() {
     },
   } as unknown as GameContext;
   const road = { uReflectionDepth: value(null) } as unknown as RoadUniforms;
-  const pipeline = new Pipeline(renderer, ctx, road, new VehicleBoxes(), {} as Particles);
+  const pipeline = new Pipeline(renderer, ctx, road, new VehicleBoxes(), {} as Particles, new StandIns(ctx.scene));
   const resize = (step: number, scale75 = false) => {
     const all = steps(SCREEN, scale75);
     pipeline.resize(all[RESOLUTION_STEPS.indexOf(step as 1)]!, all, SCREEN.width, SCREEN.height);

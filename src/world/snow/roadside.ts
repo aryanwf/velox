@@ -2,6 +2,7 @@ import { Color, type BufferGeometry } from 'three';
 import type { Rng } from '../../core/rng';
 import { finishLine } from '../../core/finishLine';
 import { LAYER } from '../../core/stages';
+import type { MakeStandIn } from '../../core/standIns';
 import type { GameContext, SurfaceExtension } from '../../core/types';
 import { Batch, type Placed } from '../shared/batch';
 import type { SnowField } from './field';
@@ -214,8 +215,11 @@ export function createRoadside(ctx: GameContext, field: SnowField, sun: SunUnifo
     const coarse = nodes.get(`${node}_1`);
     const material = SIGNS.test(node) ? signs : node === 'lighthouse' ? landmark : plain;
     const room = Math.min(count, 260);
+    const near = new Batch(ctx, fine, material, room, LAYER.DETAIL);
+    // The reflections get by with the far shape, while that is on trial (core/standIns.ts).
+    if (coarse) near.mesh.userData['standIn'] = (() => ({ geometry: coarse })) satisfies MakeStandIn;
     batches.set(node, {
-      near: new Batch(ctx, fine, material, room, LAYER.DETAIL),
+      near,
       far: coarse ? new Batch(ctx, coarse, material, room, LAYER.DETAIL) : null,
       shade: new Batch(ctx, coarse ?? fine, material, room, LAYER.SHADOW_ONLY, depth),
     });
