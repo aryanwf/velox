@@ -33,6 +33,9 @@ const LINE = 34;
 /** How far ahead of a racer the road is kept passable. */
 const CLEAR_AHEAD = 260;
 const SIGNAL_TIME = 1.1;
+/** A car comes back no closer to a racer than so many seconds of its driving ahead of it, or so many metres behind. */
+const WARNING = 2;
+const BESIDE = 15;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -102,7 +105,7 @@ export class Traffic {
     for (const car of this.cars) {
       const ahead = car.s - player.s;
       const cleared = car.wrecked && car.stopped > 8 && ahead < -20;
-      if (cleared || ahead < -LOST_BEHIND || ahead > this.flow.lost) this.recycle(car, player);
+      if (cleared || ahead < -LOST_BEHIND || ahead > this.flow.lost) this.recycle(car, racers);
       car.remember();
       const driver = this.drivers.get(car)!;
       driver.startled = Math.max(0, driver.startled - dt);
@@ -341,16 +344,17 @@ export class Traffic {
     return taken === (1 << lanes.length) - 1;
   }
 
-  private recycle(car: TrafficCar, player: Body): void {
+  private recycle(car: TrafficCar, racers: readonly Body[]): void {
+    const player = racers[0]!;
     // Past a slow or standing player, traffic arrives from behind; otherwise it comes out of the haze.
     if (player.speed < 18) {
-      this.spawn(car, player.s - LOST_BEHIND + 5, -1);
+      this.spawn(car, player.s - LOST_BEHIND + 5, -1, racers);
       if (car.s > player.s - LOST_BEHIND) return;
     }
-    this.spawn(car, player.s + this.flow.spawn);
+    this.spawn(car, player.s + this.flow.spawn, 1, racers);
   }
 
-  private spawn(car: TrafficCar, around: number, direction: 1 | -1 = 1): void {
+  private spawn(car: TrafficCar, around: number, direction: 1 | -1 = 1, racers: readonly Body[] = []): void {
     const { rng } = this;
     const weights = this.track?.map === 'highway' ? HIGHWAY_TRAFFIC_WEIGHTS : TRAFFIC_WEIGHTS;
     let roll = rng.range(0, weights.reduce((a, b) => a + b, 0));
@@ -369,8 +373,11 @@ export class Traffic {
       const taken = this.cars.filter((o) => o !== car && Math.abs(o.s - s) < LINE).map((o) => o.lane);
       return new Set([...taken, lane]).size === lanes.length;
     };
-    // Room to every car in a narrow road, to those in the same lane on a wide one.
-    const blocked = () => this.cars.some((o) => o !== car && (!wide || o.lane === car.lane) && Math.abs(o.s - s) < Math.max(SPAWN_GAP, SPAWN_ROOM + o.halfLength + car.halfLength));
+    // Room to every car in a narrow road, to those in the same lane on a wide one. An opponent far ahead of the player
+    // is where traffic comes back, and nobody can steer around what appears in front of them.
+    const blocked = () =>
+      this.cars.some((o) => o !== car && (!wide || o.lane === car.lane) && Math.abs(o.s - s) < Math.max(SPAWN_GAP, SPAWN_ROOM + o.halfLength + car.halfLength)) ||
+      racers.some((r) => s - r.s > -BESIDE && s - r.s < r.speed * WARNING);
     while (direction > 0 && blocked()) s += SPAWN_GAP / 2;
     if (direction < 0 && blocked()) s = around - LOST_BEHIND;
     if (shuts(car.lane)) car.lane = Math.max(0, lanes.findIndex((_, lane) => !shuts(lane)));
