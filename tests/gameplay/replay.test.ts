@@ -98,8 +98,8 @@ describe('Replay', () => {
     // Into the wall with locked wheels.
     for (let i = 0; i < 12 / SIM_DT; i++) {
       if (i % 60 === 0) seen.push({ wheels: wheels(), brake: sim.player.brake });
-      const braking = i > 9 / SIM_DT;
-      sim.step(SIM_DT, { ...neutral(), throttle: braking ? 0 : 1, brake: braking ? 1 : 0, handbrake: braking, steer: i > 7 / SIM_DT ? 0.6 : 0 }, false);
+      const braking = i > 7.5 / SIM_DT;
+      sim.step(SIM_DT, { ...neutral(), throttle: braking ? 0 : 1, brake: braking ? 1 : 0, handbrake: braking, steer: i > 6 / SIM_DT ? 0.6 : 0 }, false);
       session.step(SIM_DT);
     }
     const live = heard.length;

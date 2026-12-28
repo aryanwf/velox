@@ -464,6 +464,15 @@ export class Track {
     return left + this.open[Math.min(this.open.length - 1, Math.max(0, i))]! * laneWidth + shoulderWidth;
   }
 
+  /** Offset of the solid line at the edge of the marked lanes, on the right also while a lane opens or closes. */
+  line(s: number, side: -1 | 1): number {
+    if (!this.plan) return this.edge(s, side);
+    const { lanes, laneWidth } = this.plan;
+    const left = (-lanes / 2) * laneWidth;
+    if (side < 0) return left;
+    return left + this.open[Math.min(this.open.length - 1, Math.max(0, Math.round(this.wrap(s) / TRACK_STEP)))]! * laneWidth;
+  }
+
   /** Centres of the lanes that are open here, left to right. */
   lanes(s: number): readonly number[] {
     if (!this.plan) return ROAD.lanes;

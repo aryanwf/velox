@@ -18,7 +18,10 @@ export interface GraphicsSettings {
   motionBlur: number;
   /** Raindrops on the lens. */
   lensDrops: boolean;
-  /** Lowers the resolution when frames take too long. Never active in a frozen frame. */
+  /**
+   * The automatic resolution: lowered when frames take too long (never in a frozen frame), and on a weaker computer on
+   * Automatic quality 75 % per side at most. Off is the full resolution of the quality level.
+   */
   dynamicResolution: boolean;
   weather: Weather;
   timeOfDay: TimeOfDay;

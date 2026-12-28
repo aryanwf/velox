@@ -83,7 +83,8 @@ const SAG = 0.7;
 /** Who has stopped at the services: cars in the bays and at the pumps, lorries at the back, and a patrol car with a view of the road. */
 export function parkAtServices(at: Services, rng: Rng): ParkedVehicle[] {
   const all = TRAFFIC_SPECS.map((spec, type) => ({ spec, type, weight: TRAFFIC_WEIGHTS[type] ?? 0 }));
-  const cars = all.filter(({ spec, weight }) => spec.mass <= HEAVY && weight > 0);
+  // Nothing longer than a bay is deep: the tow truck with its load stays on the road.
+  const cars = all.filter(({ spec, weight }) => spec.mass <= HEAVY && spec.length < 6 && weight > 0);
   // City buses have no business here.
   const heavy = all.filter(({ spec }) => spec.mass > HEAVY && spec.name !== 'bus').map((v) => ({ ...v, weight: v.spec.name === 'coach' ? 0.6 : 2 }));
   const parked: ParkedVehicle[] = [];

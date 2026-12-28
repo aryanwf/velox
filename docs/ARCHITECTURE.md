@@ -104,6 +104,13 @@ City roads are level, which their mirror needs.
 - **There is one racing line**, `racingLine(track)` in `src/core/racingLine.ts`, for AI racers, the braking assist and the rubber on the road: `offset(s)`, `curvature(s)`, `speed(s)` and `braking(s, speed)`. `line.for(car)` gives the speeds of another car.
 - `track.room(s, side)` is how far from the centre line content may reach before it meets the centre of a bend or another part of the route. Keep buildings within it.
 
+### Beside the motorway
+
+`src/core/motorway.ts` says what lies beyond the solid lines of a `highway` track, for Gameplay and the map alike. It follows from the track alone, so it is the same in every run and lap and keeps no state.
+
+- **Grit.** `gritShare(track, s, x, halfWidth)` is how far a car is in it, 0..1, from how far its side reaches over a solid line (`track.line(s, side)`). Gameplay takes grip, speed and engine power from it (`car/ground.ts`), alike on all four wheels, and much sooner beside the median, where no obstacle stands; beyond the lines nothing is scored.
+- **Obstacles.** `shoulderSites(track)` lists broken-down vehicles and works on the outer shoulder, clear of the lanes, ramps, tunnel, speed cameras and the start. A vehicle is a body that no impulse moves; the cones of a works zone are a wall (`game/shoulder.ts`). Drivers see both as something standing, once somebody heads out there. The map draws them, and the vehicles are at the head of `WorldModule.parked` with `hazard` set.
+
 Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb needs a radius of more than 13 m. Parts of a route need at least 24 m between centre lines. Both are checked in `tests/track.test.ts` for every listed track.
 
 ### Districts
@@ -162,6 +169,7 @@ Shapes and pictures go to the graphics card when they are first drawn, and shade
 - Whoever takes a cold object into use clears the flag and emits `scene:changed`. Dispose what goes cold.
 - Allocate render targets and use each pass material once in a `warm()` method, so that none waits for the first drive.
 - The resolution may change in any frame, so **buffers keep the size of the full resolution** and a lower step draws into a part of them (`DrawnPart` in `src/render/drawnSize.ts`). `uResolution` is that part. A pass that reads such a buffer by a place in the picture goes through `inUse(uv)` from `drawnGlsl()`, or it reads what is left over from sharper frames; one that reads by pixel uses `texelFetch`. The road mirror alone has a buffer for every step, for its mipmaps. Graphics memory is not given back at a lower step.
+- The full resolution is the quality level's share of the canvas, or 75 % per side where the picture is capped (below). A step is a share of that, never below half of the canvas per side (`src/render/drawnSize.ts`). A capped or lowered picture that is smaller than the canvas is enlarged by the sharpening pass (`src/render/upscale.ts`) in place of edge smoothing alone. Both read the same buffer, and both are built in `warm()`.
 - Check with `node scripts/gpu-count.mjs`: during a race it should count no new textures, buffers, targets or programs, and with `node scripts/step-count.mjs` that changing the resolution creates none either. `NSR_SOFTWARE=1` runs it without a graphics card.
 
 ## Little garbage while driving
@@ -278,6 +286,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - Every vehicle, traffic included, carries `roll`, `pitch` and `bob`. Apply them as `rotation.set(pitch, yaw, -roll, 'YXZ')`.
 - `TrafficCarState.type` indexes `TRAFFIC_SPECS`. `type` and `variant` change when a car is recycled, so read them every frame.
 - Traffic is instanced per type: draw calls must not grow with the number of cars.
+- **A new kind of traffic need not have a model or draw calls of its own.** It can be a style of another type's body (`STYLES` in `vehicles/traffic.ts`): the two share their instanced meshes. What a style adds in shape is built in code (`vehicles/trafficParts.ts`), appended to the body at load time and folded away on every other style by the vertex shader; what it only paints, such as a chequered band or rust, is in `vehicles/trafficMaterial.ts`. Every instance of the body pays for the vertices of all its parts, so keep them lean. A type still needs its spec, paint, weights and its shares of the oncoming lanes.
 - `VehicleConfig` (`src/core/vehicleConfig.ts`) is how a car looks: paint, lights, wear, livery, number and parts. It is plain JSON. Save it as is, load it through `parseVehicleConfig`, show it with `vehicles.applyConfig(config)`. `PART_CATALOG` lists the options with labels for the garage UI.
 - `vehicles.attachPoint(name, out)` gives exhausts, wheels, lamps, spark points and the driver's eyes (`cockpit`) on the moving body. The curve does not move anything this close to the player.
 - Gameplay sets `damage` on every vehicle, and `indicator` and `wrecked` on traffic. Heave is `bob`.
@@ -366,7 +375,7 @@ Stored rows are limited per day, so the room changes its record and deadline onl
 
 ## Quality level
 
-A new player's level is picked from what the browser tells about the device (`src/core/autoQuality.ts`): low, medium or high, once for each graphics chip. The table in it is made of estimates. `src/core/slowDrive.ts` watches live driving at a picked level and lowers it by one for the next start when the drawing is what was too slow; nothing raises it. To tell, it leaves out a few pictures on the pause or results screen, at most twice in a page load, since behind the results the cars drive on. The pick is kept in `nsr-auto-quality`, apart from the preferences, so save files do not carry it. A player with anything stored in the browser from before, a script (`navigator.webdriver`) and the benchmark keep their settings, and `?quality=` wins over all of it.
+A new player's level is picked from what the browser tells about the device (`src/core/autoQuality.ts`): low, medium or high, once for each graphics chip. The table in it is made of estimates. `src/core/slowDrive.ts` watches live driving at a picked level and lowers it by one for the next start when the drawing is what was too slow; nothing raises it. To tell, it leaves out a few pictures on the pause or results screen, at most twice in a page load, since behind the results the cars drive on. The pick is kept in `nsr-auto-quality`, apart from the preferences, so save files do not carry it. A player with anything stored in the browser from before, a script (`navigator.webdriver`) and the benchmark keep their settings, and `?quality=` wins over all of it. On Automatic, a low or mid-range device (`sharpFor`, or one that slow driving has lowered) also has its picture capped at 75 % per side and sharpened, from the first start; Settings, Graphics, Resolution, Full takes that away along with the automatic resolution.
 
 ## Budgets
 

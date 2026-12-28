@@ -6,6 +6,15 @@ export const BARRIER = ROAD.halfWidth + 0.45;
 
 /** Friction of a barrier. High, because posts and rails catch the bodywork: leaning on a wall must never be a way round a bend. */
 const BARRIER_GRIP = 1.3;
+/**
+ * What a fully soft body is spared in a hit from another car: of the turning the hit gives it, and of the bounce and
+ * the friction between the two. Bounce and friction are spared for both, so that nobody gains by it.
+ */
+const SPARED = { yaw: 0.25, bounce: 0.6, rub: 0.35 } as const;
+/** Closing speed from which a soft body counts as hit and not just leant on, m/s. */
+const JOLT = 1;
+/** Radians off the road's direction from which rotation that brings the nose back is left as it is. */
+export const TURNING_BACK = 0.1;
 
 /** A box moving in the plane. + yaw and + yawRate turn the nose left; speed is along the road, vx to the right. */
 export interface Body {
@@ -21,6 +30,12 @@ export interface Body {
   readonly halfWidth: number;
   /** Lets the suspension feel an impulse, given in the body's own directions, N s. */
   knock?(forward: number, right: number): void;
+  /** 0..1: how gently hits from other cars treat it, as the player's. Missing means as hard as they come. */
+  readonly soft?: number;
+  /** Tells a soft body that another car has hit it. */
+  jarred?(): void;
+  /** Stands there for good, as a broken-down lorry does: it is no car in traffic, and a hit on it spares nobody. */
+  readonly fixed?: boolean;
 }
 
 export interface Contact {
@@ -45,6 +60,14 @@ export function push(b: Body, pS: number, pX: number, atS: number, atX: number):
   const sin = Math.sin(b.yaw);
   const cos = Math.cos(b.yaw);
   b.knock?.(pS * cos - pX * sin, pS * sin + pX * cos);
+}
+
+/** A push from another car, which turns a soft body less than the lever would have it. */
+function pushSoftly(b: Body, pS: number, pX: number, atS: number, atX: number): void {
+  const before = b.yawRate;
+  push(b, pS, pX, atS, atX);
+  const turn = b.yawRate - before;
+  if (Math.sign(turn) * b.yaw > -TURNING_BACK) b.yawRate -= turn * SPARED.yaw * (b.soft ?? 0);
 }
 
 /** Harder hits crumple more and bounce less. */
@@ -146,6 +169,9 @@ export function collideOn(track: Track, a: Body, b: Body): Contact | null {
     halfWidth: body.halfWidth,
     // Given in the body's own directions, which are the same in both frames.
     knock: body.knock ? (forward, sideways) => body.knock!(forward, sideways) : undefined,
+    soft: body.soft,
+    jarred: body.soft ? () => body.jarred?.() : undefined,
+    fixed: body.fixed,
   });
   const localA = frame(a, 0, 0, a.yaw, a.speed, a.vx);
   const localB = frame(b, ahead, right, b.yaw - turn, b.speed * cos - b.vx * sin, b.speed * sin + b.vx * cos);
@@ -201,12 +227,20 @@ export function collide(a: Body, b: Body): Contact | null {
   const closing = -(vS * nS + vX * nX);
   const sliding = vX * nS - vS * nX;
   if (closing > 0) {
-    const normal = ((1 + bounce(closing)) * closing) / (inverseMass(a, nS, nX, aS, aX) + inverseMass(b, nS, nX, bS, bX));
-    const rub = Math.min(0.3 * normal, Math.abs(sliding) / (inverseMass(a, -nX, nS, aS, aX) + inverseMass(b, -nX, nS, bS, bX))) * -Math.sign(sliding);
+    const standing = a.fixed === true || b.fixed === true;
+    const soft = standing ? 0 : Math.max(a.soft ?? 0, b.soft ?? 0);
+    const spring = bounce(closing) * (1 - SPARED.bounce * soft);
+    const normal = ((1 + spring) * closing) / (inverseMass(a, nS, nX, aS, aX) + inverseMass(b, nS, nX, bS, bX));
+    const rub = Math.min(0.3 * (1 - SPARED.rub * soft) * normal, Math.abs(sliding) / (inverseMass(a, -nX, nS, aS, aX) + inverseMass(b, -nX, nS, bS, bX))) * -Math.sign(sliding);
     const pS = nS * normal - nX * rub;
     const pX = nX * normal + nS * rub;
-    push(a, pS, pX, aS, aX);
-    push(b, -pS, -pX, bS, bX);
+    const shove = standing ? push : pushSoftly;
+    shove(a, pS, pX, aS, aX);
+    shove(b, -pS, -pX, bS, bX);
+    if (closing > JOLT && !standing) {
+      a.jarred?.();
+      b.jarred?.();
+    }
   }
   // The impulse has stopped the closing, so what is left can separate over a few steps without a visible jump.
   const apart = Math.min(depth, 0.2);

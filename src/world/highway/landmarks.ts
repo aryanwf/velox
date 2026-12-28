@@ -1,4 +1,5 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Vector3 } from 'three';
+import { TUNNEL_SPAN } from '../../core/motorway';
 import type { Rng } from '../../core/rng';
 import type { Track } from '../../core/track';
 import { f } from './num';
@@ -8,7 +9,7 @@ import { groundHeight, type GroundAt } from './terrain';
 
 /** Both lie on straights of the motorway, within the ten kilometres of the sprint. */
 export const RIVER = { from: 5010, to: 5610, depth: 34, half: 95 } as const;
-export const TUNNEL = { from: 8810, to: 9290, height: 6.8, wall: 1.25 } as const;
+export const TUNNEL = { ...TUNNEL_SPAN, height: 6.8, wall: 1.25 } as const;
 /** Pavement outside the road on the bridge, metres. */
 const LEDGE = 4.6;
 const RIVER_MIDDLE = (RIVER.from + RIVER.to) / 2;
