@@ -7,6 +7,7 @@
 declare const __VELOX_OFFLINE__: boolean;
 
 const PREFIX = 'nsr-shell-';
+const STATE = `${PREFIX}state`;
 
 /** Says which build the player has run last: the worker offers the copy of no other one. */
 export async function noteBuild(): Promise<void> {
@@ -14,13 +15,18 @@ export async function noteBuild(): Promise<void> {
   try {
     // A build without a name has no copy, so none may be offered after it.
     if (!build) {
-      await caches.delete(`${PREFIX}state`);
+      await caches.delete(STATE);
       return;
     }
-    await (await caches.open(`${PREFIX}state`)).put('newest', new Response(build));
+    const state = await caches.open(STATE);
+    // As in offlineWorker.js: Back, Forward or a restored tab may run an old page out of the browser's memory.
+    const remembered = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'back_forward';
+    if (remembered && (!(await state.match('newest')) || (await state.match(`build-${build}`)))) return;
+    await state.put(`build-${build}`, new Response());
+    await state.put('newest', new Response(build));
   } catch {
     // What could not be written must not stay as it was.
-    await globalThis.caches?.delete(`${PREFIX}state`).catch(() => {});
+    await globalThis.caches?.delete(STATE).catch(() => {});
   }
 }
 

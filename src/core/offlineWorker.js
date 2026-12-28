@@ -7,7 +7,7 @@ const ID = '__ID__';
 const FILES = __FILES__;
 
 const PREFIX = 'nsr-shell-';
-/** Holds under 'newest' the build the player has run last, written here and by src/core/offline.ts. */
+/** Holds under 'newest' the build the player has run last, and every build seen. Written here and by src/core/offline.ts. */
 const STATE = `${PREFIX}state`;
 const COPY = `${PREFIX}${ID}`;
 const PAGE = new URL('./', self.location.href);
@@ -77,7 +77,8 @@ async function page(event) {
     if ((await newest()) !== ID || !(await complete())) throw error;
     return kept(PAGE.href, error);
   }
-  if (response.ok) event.waitUntil(note(response.clone()));
+  // 'force-cache' is Back, Forward or a restored tab: the page may come out of the browser's memory.
+  if (response.ok) event.waitUntil(note(response.clone(), event.request.cache === 'force-cache'));
   return response;
 }
 
@@ -87,15 +88,21 @@ async function newest() {
 }
 
 /** Writes down which build has just arrived, before its code has run. A page without a name is never matched. */
-async function note(response) {
+async function note(response, remembered) {
   let text;
   try {
     text = await response.text();
   } catch {
     return;
   }
+  const build = /<meta name="velox-build" content="([^"]*)"/.exec(text)?.[1] ?? '';
   try {
-    await (await caches.open(STATE)).put('newest', new Response(/<meta name="velox-build" content="([^"]*)"/.exec(text)?.[1] ?? ''));
+    const state = await caches.open(STATE);
+    // A remembered page may be an old one and says nothing about what the server gives. It counts only if its build has
+    // never been here, so that it must be new.
+    if (remembered && build && (!(await state.match('newest')) || (await state.match(`build-${build}`)))) return;
+    await state.put(`build-${build}`, new Response());
+    await state.put('newest', new Response(build));
   } catch {
     // Better no copy than the wrong one.
     await caches.delete(STATE);
