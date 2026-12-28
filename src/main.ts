@@ -130,14 +130,17 @@ await loading.step('building the road', 0.15);
 const world = createWorld(ctx);
 render.setEnvironment(world.environment ?? null);
 if (world.drawDistance !== undefined) ctx.camera.far = world.drawDistance + 200;
-await loading.step('fuelling the car', 0.22);
-const vehicles = createVehicles(ctx);
+await loading.step('fuelling the car', 0.22, 0.38);
+const breathe = () => loading.breathe();
+const vehicles = await createVehicles(ctx, breathe);
 vehicles.setParked(world.parked);
 if (world.oncoming) vehicles.setOncoming(world.oncoming);
 render.setParked(world.parked);
 render.setPlayerModel(() => vehicles.config.model);
 render.setPlayerLamps(() => vehicles.config);
+await breathe();
 const game = createGame(ctx);
+await breathe();
 const clock = new FixedClock((dt) => game.step(dt, vehicles.garage.active));
 const intent = readIntent();
 // Connects to nothing until a room is made or joined, or the page before this one was in one.
@@ -160,6 +163,7 @@ const online = createOnline(game.online, {
   show: (car) => vehicles.applyConfig(car ?? game.ui.view.garage.config),
 });
 
+await breathe();
 const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences, render.gpu, online, autoQuality, render.shown);
 const slowDrive = new SlowDriveWatch(() => autoQuality.lower(params.quality));
 for (const run of ['game:started', 'game:reset'] as const) ctx.bus.on(run, () => slowDrive.restart());
@@ -306,8 +310,9 @@ if (import.meta.env.DEV) window.__game = {
   },
 };
 
+await vehicles.prepare(breathe);
 resize();
-await loading.step('setting up the shaders', 0.32);
+await loading.step('setting up the shaders', 0.38);
 if (params.t !== null) stepTo(params.t);
 else {
   // Without this the very first picture would wait for the driver, and the page would stand still for as long.

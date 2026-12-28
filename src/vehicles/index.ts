@@ -10,12 +10,14 @@ import { createTraffic } from './traffic';
 const MAX_TRAFFIC = 64;
 const isPolice = ({ kind }: RivalState) => kind === 'police';
 
-export function createVehicles(ctx: GameContext): VehiclesModule {
+/** `pause` is awaited between the parts of the work, which together take long enough to hold up the loading screen. */
+export async function createVehicles(ctx: GameContext, pause: () => Promise<void>): Promise<VehiclesModule> {
   // First: the player's car takes its parts out of the model.
   const updateRivals = createRivals(ctx, CAR_MODELS);
   const hero = createHero(ctx);
   ctx.scene.add(hero.group);
-  const updateTraffic = createTraffic(ctx, MAX_TRAFFIC);
+  await pause();
+  const updateTraffic = await createTraffic(ctx, MAX_TRAFFIC, pause);
 
   const garage = createGarage(ctx, hero.studio, hero.carInverse, hero.pool, () => ({ eye: PLAYER_ATTACH[builtModel(hero.config.model)].cockpit, drop: hero.drop }));
   // For screenshots: ?garage=yaw,pitch,distance&car=hatch&parts=rims:mesh,tyres:rally&snow=0.8&hits=1,0.5,0,0,0,0
@@ -42,6 +44,7 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
       return hero.config;
     },
     applyConfig: hero.applyConfig,
+    prepare: hero.prepare,
     attachPoint: hero.attachPoint,
     garage,
     setParked(vehicles) {

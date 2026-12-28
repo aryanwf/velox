@@ -24,6 +24,8 @@ export interface Hero {
   /** Underglow on the showroom floor: its colour, black for none, and half the width and length of the car. */
   readonly pool: { readonly uGlow: IUniform<Color>; readonly uGlowBox: IUniform<Vector2> };
   applyConfig(config: VehicleConfig): void;
+  /** Makes the car on screen ready to be drawn, with `pause` between the steps. */
+  prepare(pause: () => Promise<void>): Promise<void>;
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
   /** Overrides the snow on the car, 0..1, for screenshots. Null lets it build up with the distance driven on snow. */
   setSnow(amount: number | null): void;
@@ -59,13 +61,17 @@ export function createHero(ctx: GameContext): Hero {
    * Makes the light lists of a car, readies it for dents and merges what it can, once per model. Left to the next frame,
    * so that a car that is chosen and left again before it is drawn costs nothing.
    */
-  const prepare = () => {
-    if (prepared.has(car)) return;
-    prepared.add(car);
-    car.lighten();
-    readyForDents(car.group.children, car.spec, LONGEST_EDGE.near);
-    car.merge();
-  };
+  function* preparing(of: FittedCar): Generator<void, void> {
+    if (prepared.has(of)) return;
+    prepared.add(of);
+    yield* of.lightening();
+    for (const node of of.group.children) {
+      yield;
+      readyForDents([node], of.spec, LONGEST_EDGE.near);
+    }
+    yield;
+    of.merge();
+  }
 
   let config = defaultVehicleConfig();
   let shapes = '';
@@ -115,6 +121,9 @@ export function createHero(ctx: GameContext): Hero {
     },
     pool,
     applyConfig,
+    async prepare(pause) {
+      for (const _ of preparing(car)) await pause();
+    },
     attachPoint(name, out) {
       return out.fromArray(attach[name]).applyQuaternion(group.quaternion).add(group.position);
     },
@@ -126,7 +135,7 @@ export function createHero(ctx: GameContext): Hero {
     },
     update(player, x, z, yaw, s, time, seconds, driving = false) {
       // Before anything of it goes to the graphics card: the shapes are still to change.
-      prepare();
+      for (const _ of preparing(car));
       const { grade, bank } = ctx.track.sample(s, road);
       standOnRoad(group, x, z, grade, bank, { yaw, pitch: player.pitch, roll: player.roll, bob: player.bob - car.drop });
       const { uStudio, uCarInverse, uZoneLight, uHits, uDentMore, uBrakeHeat, uSnow } = materials.uniforms;

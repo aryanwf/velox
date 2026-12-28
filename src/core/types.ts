@@ -442,6 +442,8 @@ export interface VehiclesModule {
   setParked(vehicles: readonly ParkedVehicle[]): void;
   /** The same for vehicles on a carriageway of their own. */
   setOncoming(vehicles: readonly OncomingVehicle[]): void;
+  /** Makes the player's car ready to be drawn, with `pause` between the steps. Otherwise the next update() does. */
+  prepare(pause: () => Promise<void>): Promise<void>;
   readonly garage: GarageShowroom;
   update(frame: FrameInfo): void;
 }

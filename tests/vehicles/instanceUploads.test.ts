@@ -86,7 +86,7 @@ describe('instance data on the graphics card', () => {
       surfaces: { standard: () => new MeshBasicMaterial() },
     } as unknown as GameContext;
     const rivals = createRivals(ctx, CAR_MODELS);
-    const traffic = createTraffic(ctx, 64);
+    const traffic = await createTraffic(ctx, 64);
     const meshes = scene.children as InstancedMesh[];
     expect(meshes.every((mesh) => mesh instanceof InstancedMesh)).toBe(true);
 

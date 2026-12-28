@@ -98,6 +98,8 @@ export interface FittedCar {
    * done once per model, and before readyForDents(), which splits that list too.
    */
   lighten(): void;
+  /** The same in steps, one shape at a time. */
+  lightening(): Generator<void, void>;
   /**
    * From now on, parts that share a material and move together are drawn at once. Call when the shapes are final, that is
    * after readyForDents().
@@ -243,9 +245,28 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
     for (const unit of merged) unit.fit((mesh) => !off.has(mesh));
   };
 
+  function* lightening() {
+    light = true;
+    const lettering: BufferGeometry[] = [];
+    // The merged sheets are still empty.
+    group.traverse((node) => node instanceof Mesh && node.material === materials.decals && node.geometry.index && lettering.push(node.geometry));
+    const covered = underLettering(lettering);
+    const painted: Mesh[] = [];
+    group.traverse((node) => {
+      // Glass mirrors the street and would show it, and the steering wheel is small.
+      if (node instanceof Mesh && node.material === materials.body && node.layers.mask === 1 << LAYER.DETAIL_NO_REFLECT && node.name !== 'steering') painted.push(node);
+    });
+    for (const node of painted) {
+      yield;
+      // Only what hangs on the car itself lies in the same space as the lettering; wheels are modelled at the origin.
+      addLight(node.geometry, node.parent === group ? covered(node.geometry) : null);
+    }
+  }
+
   return {
     group,
     spec,
+    lightening,
     get drop() {
       return drop;
     },
@@ -257,17 +278,7 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
       for (const unit of merged) unit.rest();
     },
     lighten() {
-      light = true;
-      const lettering: BufferGeometry[] = [];
-      // The merged sheets are still empty.
-      group.traverse((node) => node instanceof Mesh && node.material === materials.decals && node.geometry.index && lettering.push(node.geometry));
-      const covered = underLettering(lettering);
-      group.traverse((node) => {
-        // Glass mirrors the street and would show it, and the steering wheel is small.
-        if (!(node instanceof Mesh) || node.material !== materials.body || node.layers.mask !== 1 << LAYER.DETAIL_NO_REFLECT || node.name === 'steering') return;
-        // Only what hangs on the car itself lies in the same space as the lettering; wheels are modelled at the origin.
-        addLight(node.geometry, node.parent === group ? covered(node.geometry) : null);
-      });
+      for (const _ of lightening());
     },
     merge() {
       merging = true;
