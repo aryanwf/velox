@@ -14,6 +14,11 @@ const STYLED = [
   { body: 'sedan', type: 'taxi', style: STYLE.taxi },
   { body: 'van', type: 'icecream', style: STYLE.icecream },
   { body: 'pickup', type: 'towtruck', style: STYLE.towtruck },
+  { body: 'van', type: 'parcelvan', style: STYLE.parcel },
+  { body: 'van', type: 'camper', style: STYLE.camper },
+  { body: 'coupe', type: 'tuner', style: STYLE.tuner },
+  { body: 'suv', type: 'canoecar', style: STYLE.canoe },
+  { body: 'sedan', type: 'mattresscar', style: STYLE.mattress },
 ] as const;
 
 async function load(name: string) {
@@ -36,7 +41,7 @@ describe('parts that styles of traffic add to a body', () => {
     });
 
     it(`are lighter further away on the ${type}`, () => {
-      const [near, middle, far] = [0, 1, 2].map((level) => triangles(partsOf(body, level))) as [number, number, number];
+      const [near, middle, far] = [0, 1, 2].map((level) => triangles(partsOf(body, level).filter((p) => p.style === style))) as [number, number, number];
       // The bodies themselves have about 16,000.
       expect(near).toBeLessThan(6000);
       expect(middle).toBeLessThan(near);
@@ -45,7 +50,7 @@ describe('parts that styles of traffic add to a body', () => {
   }
 
   it('leave the other bodies alone', () => {
-    for (const body of ['coupe', 'suv', 'truck', 'lorry', 'trailer', 'police']) expect(partsOf(body, 0)).toEqual([]);
+    for (const body of ['truck', 'bus', 'coach', 'lorry', 'trailer', 'police']) expect(partsOf(body, 0)).toEqual([]);
   });
 
   it('keep the body as it was and tag what they append', async () => {
@@ -67,12 +72,13 @@ describe('parts that styles of traffic add to a body', () => {
       expect(out.getAttribute('_extra').getX(i)).toBe(source.getAttribute('_extra').getX(i));
       expect(out.getAttribute('_col').getW(i)).toBe(source.getAttribute('_col').getW(i));
     }
-    for (let i = own; i < count; i++) expect(Math.round(-out.getAttribute('_extra').getX(i) * TAGS)).toBe(STYLE.icecream);
+    const styles = new Set(added.map((p) => p.style));
+    for (let i = own; i < count; i++) expect(styles).toContain(Math.round(-out.getAttribute('_extra').getX(i) * TAGS));
     for (const index of out.index!.array) expect(index).toBeLessThan(count);
   });
 
   it('use no kind that the shader does not know', () => {
-    for (const body of ['sedan', 'van', 'pickup']) for (const { surface } of partsOf(body, 0)) expect([0, 3, 9, 12]).toContain(surface[4]);
+    for (const body of ['sedan', 'van', 'pickup', 'coupe', 'suv']) for (const { surface } of partsOf(body, 0)) expect([0, 1, 3, 7, 9, 12]).toContain(surface[4]);
   });
 
   it('can rewrite the glass of a body at the scale of its parts', async () => {
