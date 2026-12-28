@@ -29,6 +29,15 @@ export const distinctSizes = (sizes: readonly Size[]): Size[] =>
 const NUDGE = 1 / 32;
 
 /**
+ * Where the centre of a part's last pixel lies in the buffer, as a 32-bit number of the shader. Where something lies
+ * beyond, it is rounded down: rounded to the nearest, it could land past the centre and let some of that in.
+ */
+function lastCentre(part: number, whole: number): number {
+  const centre = (part - 0.5) / whole;
+  return part < whole ? Math.fround(centre * (1 - 2 ** -23)) : centre;
+}
+
+/**
  * The part of a buffer that is drawn into. A buffer keeps the size of the full resolution, so that lowering it allocates
  * nothing; what lies outside the part is left over from sharper frames and must never be read.
  */
@@ -51,7 +60,7 @@ export class DrawnPart {
     this.size.set(width, height);
     this.share.value.set(width / full.width, height / full.height);
     // Nothing lies beyond a part that is the whole buffer, and its picture stays as it was.
-    this.last.value.set((width - 0.5) / full.width, (height - 0.5) / full.height);
+    this.last.value.set(lastCentre(width, full.width), lastCentre(height, full.height));
     this.nudge.value.set(width < full.width ? NUDGE / width : 0, height < full.height ? NUDGE / height : 0);
     for (const target of targets) {
       // Sets viewport and scissor to the whole target as well.

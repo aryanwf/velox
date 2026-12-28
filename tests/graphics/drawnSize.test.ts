@@ -63,7 +63,10 @@ describe('the part of a buffer that is drawn into', () => {
     expect(target.scissor.toArray()).toEqual([0, 0, 56, 28]);
     expect(target.scissorTest).toBe(true);
     expect(part.share.value.toArray()).toEqual([0.56, 0.56]);
-    expect(part.last.value.x).toBeCloseTo(55.5 / 100, 12);
+    // Never past the centre, in the coarser numbers of a shader too.
+    expect(Math.fround(part.last.value.x)).toBe(part.last.value.x);
+    expect(part.last.value.x).toBeLessThan(55.5 / 100);
+    expect(part.last.value.x).toBeCloseTo(55.5 / 100, 6);
     expect(part.nudge.value.x).toBeCloseTo(1 / 32 / 56, 12);
   });
 });
