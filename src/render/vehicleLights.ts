@@ -38,7 +38,8 @@ export class VehicleLights {
   readonly glow = Array.from({ length: LIT_VEHICLES }, () => new Color(0));
   private readonly order: number[] = [];
   /** The colours as last worked out, so that they are not read from text every frame. */
-  private readonly shown: (string | undefined)[] = [];
+  private readonly shownHead: (string | undefined)[] = [];
+  private readonly shownGlow: (string | undefined)[] = [];
 
   /** `player` is asked for here, since the player's state does not say what the car looks like. */
   update(boxes: VehicleBoxes, player: Lamps | null = null): void {
@@ -74,10 +75,7 @@ export class VehicleLights {
   private color(slot: number, lamps: Lamps | null): void {
     const head = lamps?.head ?? FACTORY_HEAD;
     const glow = lamps?.glow ?? '#000000';
-    const key = `${head}${glow}`;
-    if (this.shown[slot] === key) return;
-    this.shown[slot] = key;
-    beamColor(head, this.head[slot]!);
-    this.glow[slot]!.set(glow);
+    if (this.shownHead[slot] !== head) beamColor((this.shownHead[slot] = head), this.head[slot]!);
+    if (this.shownGlow[slot] !== glow) this.glow[slot]!.set((this.shownGlow[slot] = glow));
   }
 }
