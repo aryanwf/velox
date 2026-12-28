@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## A choice of wheels for every car
+
+28 December 2026, 13:55
+
+![Six wheels in close-up on cars in the garage: different rim designs, gold, bronze and white rims, coloured brake calipers, and larger rims under lower tyres](images/progress/wheels.webp)
+
+The garage has a Wheels tab. Each car can have six rim designs (its own, Mesh, Deep dish and the ones the other cars are sold with), a larger rim under a lower tyre, three kinds of tyre, any rim colour and finish, and coloured brake calipers. Designs, tyres and the larger size cost 900 credits each, once for all cars; colours are free. Tyres here change the look only: grip still comes from the kits under Upgrades. Other players in an online race see your wheels once the race server has been updated too. The pictures were taken on the server, which has no graphics card, and are brightened to show the wheels.
+
 ## Online races with friends
 
 28 December 2026, 11:50
