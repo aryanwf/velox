@@ -18,7 +18,7 @@ const { LONGEST_EDGE, readyForDents } = await import('../../src/vehicles/damage'
 
 const INTACT = [0, 0, 0, 0, 0, 0];
 /** A touch on one corner, far too light to loosen anything. */
-const TOUCHED = [0, 0.05, 0, 0, 0, 0];
+const TOUCHED = [0, 0.0001, 0, 0, 0, 0];
 
 /** Triangles that a mesh draws. */
 const triangles = ({ geometry }: Mesh): number => {
@@ -102,5 +102,9 @@ describe('split dent triangles', () => {
     expect(same(held(scene), before)).toBe(true);
     // As many as the model has.
     expect(intact['rivals-h7-mid-body']).toBeLessThan(hit['rivals-h7-mid-body']! - 4000);
+    // The hit car drives off and leaves the near batch to the intact one of its model.
+    draw(TOUCHED);
+    rivals[0]!.s = rivals[0]!.prevS = drive.sim.player.s + 100;
+    expect(draw(TOUCHED)['rivals-h7-mid-body']).toBe(intact['rivals-h7-mid-body']);
   });
 });
