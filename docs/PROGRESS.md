@@ -2,6 +2,12 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## The game opens without a connection
+
+28 December 2026, 16:00
+
+Once you have played with a connection, the game now opens again without one, on every map: the browser keeps the page and its code (about 1.6 MB) next to the graphics it already kept. With a connection nothing changes, and a new version still arrives on the next visit. Online races and the benchmark still need a connection. If a newer version has been opened but not yet kept, the game does not open offline rather than go back to the older one. Tried in Chromium on the build machine, not in Firefox or Safari.
+
 ## Changing the resolution no longer rebuilds the picture buffers
 
 28 December 2026, 13:36
