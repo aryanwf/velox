@@ -93,17 +93,19 @@ export class Shoulder {
   /** Fills `near` with what is around the cars, the player's first, who looks furthest. */
   gather(cars: readonly Body[]): readonly Standing[] {
     const { all, near } = this;
-    near.length = 0;
+    // Written over and cut short, not emptied: an emptied list is allocated anew.
+    let found = 0;
     for (let i = 0; i < all.length; i++) {
       const o = all[i]!;
       for (let j = 0; j < cars.length; j++) {
         const { s } = cars[j]!;
         if (!this.within(o, s, j === 0 ? 150 : 40, j === 0 ? 900 : 260)) continue;
         o.s = o.site.box.s + this.lap(o, s);
-        near.push(o);
+        near[found++] = o;
         break;
       }
     }
+    near.length = found;
     return near;
   }
 
