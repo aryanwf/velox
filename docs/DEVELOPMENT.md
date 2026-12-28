@@ -24,8 +24,9 @@ A visit with a connection leaves a copy of the page and its code in the browser,
 
 **To switch it off for everybody**, set `OFFLINE_COPY` in `vite.config.ts` to `false` and release as usual. That build's `sw.js` removes the copy and then itself, on each player's next visit with a connection, and the page does the same; saved games and graphics stay. Leave it off for as long as players may still come who have the old one. Setting it back to `true` switches it on again.
 
+- Going back to a release from before it was switched off, by `deploy.sh` on its own or by hand, switches the copy on again.
 - Do not take `sw.js` away, by reverting or by any other means: a missing file does not remove a worker that a browser already has. It would go on keeping its old copy.
-- `VELOX_OFFLINE=off npm run build` (or `on`) says it for one build. `npm run release` builds without the copy.
+- `VELOX_OFFLINE=off npm run build` (or `on`; also `false`, `true`, `0`, `1`) says it for one build. `npm run release` builds without the copy.
 - In one browser: developer tools, Application, Service workers, Unregister.
 
 `?benchmark=compare` on the website or a build drives the benchmark's scenes with each cheaper way of drawing on trial (`src/core/trials.ts`) against the game as it is, and gives one text to copy and pictures to flick between.
