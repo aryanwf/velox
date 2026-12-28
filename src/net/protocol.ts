@@ -6,11 +6,11 @@ import { MAP_OFFERS } from '../core/maps';
 import { TRACKS } from '../core/tracks';
 import { parseVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
 import {
-  CIRCUITS, CODE_LENGTH, MAX_LAPS, MAX_PLAYERS, NAME_LENGTH, REASONS,
+  CIRCUITS, CODE_LENGTH, CODE_LETTERS, MAX_LAPS, MAX_PLAYERS, NAME_LENGTH, REASONS, cleanName, parseRoomCode,
   type PlayerView, type RaceSettings, type Reason, type Result, type RoomView,
 } from '../core/online';
 
-export { CIRCUITS, CODE_LENGTH, MAX_LAPS, MAX_PLAYERS, NAME_LENGTH, REASONS };
+export { CIRCUITS, CODE_LENGTH, MAX_LAPS, MAX_PLAYERS, NAME_LENGTH, REASONS, cleanName, parseRoomCode };
 export type { Phase, PlayerView, RaceSettings, Reason, Result, RoomView } from '../core/online';
 
 export const PROTOCOL_VERSION = 1;
@@ -37,31 +37,9 @@ export type ServerMessage =
   | { t: 'pong'; at: number; now: number }
   | { t: 'error'; code: Reason };
 
-/** A name as others may see it: no control, direction or invisible characters. */
-export function cleanName(input: unknown): string {
-  if (typeof input !== 'string') return '';
-  const shown = input
-    .slice(0, 200)
-    .normalize('NFC')
-    .replace(/\s+/gu, ' ')
-    .replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu, '')
-    .replace(/(\p{M}{2})\p{M}+/gu, '$1')
-    .replace(/ +/g, ' ')
-    .trim();
-  return [...shown].slice(0, NAME_LENGTH).join('').trim();
-}
-
-const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
 /** A new room code. `random` returns an unsigned 32-bit number. */
 export const roomCode = (random: () => number): string =>
   Array.from({ length: CODE_LENGTH }, () => CODE_LETTERS[random() >>> 27]).join('');
-
-/** What a player typed, as a code, or null. */
-export function parseRoomCode(input: string): string | null {
-  const code = input.toUpperCase().replace(/[\s-]/g, '');
-  return code.length === CODE_LENGTH && [...code].every((c) => CODE_LETTERS.includes(c)) ? code : null;
-}
 
 type Fields = Record<string, unknown>;
 

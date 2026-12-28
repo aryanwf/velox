@@ -23,7 +23,7 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/vehicles/` | Vehicles | `createVehicles(ctx): VehiclesModule` |
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
 | `src/game/` | Gameplay | `createGame(ctx): GameModule` |
-| `src/ui/` | UI | `createUi(ctx, root, game.ui, vehicles, preferences): UiModule`: HUD, menus, garage, settings |
+| `src/ui/` | UI | `createUi(ctx, root, game.ui, vehicles, preferences, gpu, online): UiModule`: HUD, menus, garage, settings |
 | `src/net/` | Multiplayer | protocol, `Session`, `RoomLink`, `createOnline`: the browser's side of a race room; imports `src/core/` only |
 | `server/` | Multiplayer | `Room`: the race room itself, and the Cloudflare code that runs it; imports `src/core/` and `src/net/` |
 | `src/core/`, `src/main.ts`, `src/benchmark/`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
@@ -306,7 +306,9 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 
 ## Multiplayer
 
-Private rooms for up to eight on the closed city circuits, without traffic or contact. Each browser simulates its own car; the room sets track, seed, grid, clock and start, checks the positions it is told, and decides the finish order. **The game can race in a room, but no menu leads there yet.**
+Private rooms for up to eight on the closed city circuits, without traffic or contact. Each browser simulates its own car; the room sets track, seed, grid, clock and start, checks the positions it is told, and decides the finish order. Nothing connects until a player creates or joins a room.
+
+**The menus** drive it through `Online` (`src/core/online.ts`), which `main.ts` gets from `src/net/online.ts`. In `src/ui/`, `roomState.ts` works out from `OnlineView` alone which screen is up and what it says, and `online.ts` is the screens. In a room the room decides the menu, so single player, the garage, photo and replay cannot be reached. The pause key opens a menu over the race without stopping anything; `UiActions.handsOff` then keeps keys and pad from the car. A link `?room=CODE` is taken out of the address by `boot.ts` (`src/core/invite.ts`) and fills in the join screen.
 
 - Plain TypeScript without DOM, three.js or host code. The room has no timers and no clock: every call gets `now`, so tests run whole races in simulated time (`tests/net/`).
 - Control messages are JSON, checked on both sides (`src/net/protocol.ts`). A car is 34 bytes, passed on with the sender's slot (`state.ts`). A change to either raises `PROTOCOL_VERSION` or `STATE_VERSION`.
@@ -338,7 +340,7 @@ Stored rows are limited per day, so the room changes its record and deadline onl
 - Everybody drives their model as sold, in their own paint. The run is a mode of its own (`game/modes/online.ts`): no pause, rewind or replay, and nothing of it reaches the career.
 - Other cars are rivals of kind `remote`: placed once per rendered frame for the frame's own time, so `FrameInfo.alpha` does not move them. They touch nothing, are see-through (`opacity`) while they overlap the player's car, and fade out once finished, gone or silent. Their models and paints are prepared in the lobby.
 - Over a lost line the car drives on and the room takes it back; only a page loaded anew puts it at `session.you`. A hidden page keeps the session going on a timer, and its car stands.
-- Without a menu: run `npm run dev` in `server/`, then the game with `VITE_ROOM_SERVER=ws://127.0.0.1:8787/room/`, and in a development build call `__game.online` from the console of two windows: `create(name, look('h7'), { track, laps, weather, time, max })`, `join(code, name, look('muscle'))`, `ready(true)`.
+- To try it on one machine: run `npm run dev` in `server/`, then the game with `VITE_ROOM_SERVER=ws://127.0.0.1:8787/room/`, and choose Online race in two windows. A development build also has `__game.online` for the console: `create(name, look('h7'), { track, laps, weather, time, max })`, `join(code, name, look('muscle'))`, `ready(true)`.
 - `node scripts/gpu-count.mjs --online ws://127.0.0.1:8787/room/ --players 8` counts what a race in a room allocates.
 
 ## Budgets

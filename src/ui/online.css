@@ -1,0 +1,82 @@
+/* The screens of an online race, in the look of the other menus: see ui.css and menu.css. */
+
+.room { justify-content: flex-start; gap: var(--s3); }
+.room .heading { font-size: calc(46 * var(--u)); }
+.room .columns { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: var(--s4) var(--s5); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.3) transparent; margin-inline: calc(-1 * var(--s3)); padding-inline: var(--s3); }
+.column { display: flex; flex-direction: column; align-items: stretch; max-width: calc(640 * var(--u)); min-width: 0; }
+.column h3 { margin: 0 0 var(--s1); font-size: calc(22 * var(--u)); line-height: 1.2; }
+.column .line + h3, .column .facts + h3 { margin-top: var(--s2); }
+.column .line { width: auto; max-width: none; min-height: calc(46 * var(--u)); margin: 0 calc(-1 * var(--s2)); padding: calc(3 * var(--u)) var(--s2); gap: var(--s2); }
+.column :is(.slider, .choice) { width: calc(270 * var(--u)); gap: var(--s1); }
+.column .choice .value { min-width: 0; }
+.column .facts { width: auto; }
+.column .facts div { padding: calc(3 * var(--u)) 0; }
+.paint output::before { content: ''; display: inline-block; width: 0.75em; height: 0.75em; margin-right: 0.45em; background: var(--chip); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5); }
+
+.room footer { display: flex; flex-direction: column; gap: var(--s2); }
+.room footer .note { margin: 0; max-width: 44em; }
+.room footer .note:empty { display: none; }
+
+.list.row { flex-direction: row; flex-wrap: wrap; gap: var(--s2); }
+/* A line of the menu as a button: in a row there is no edge of the screen for its stripe to come from. */
+.item.act { margin: 0; padding: calc(9 * var(--u)) calc(30 * var(--u)); background: rgb(255 255 255 / 0.12); }
+.item.act[data-on] { box-shadow: inset 0 calc(-4 * var(--u)) 0 var(--accent); }
+
+.name-line:focus-within { background: var(--accent); color: var(--ink); }
+.name-line input { box-sizing: border-box; flex: none; width: calc(270 * var(--u)); min-width: 0; padding: calc(4 * var(--u)) calc(10 * var(--u)); border: 0; background: rgb(255 255 255 / 0.12); color: inherit; font: inherit; text-align: center; }
+.name-line input:focus { outline: none; }
+.name-line:focus-within input { background: rgb(255 255 255 / 0.45); }
+
+.code-field { box-sizing: border-box; width: calc(420 * var(--u)); max-width: 100%; padding: calc(4 * var(--u)) 0 calc(4 * var(--u)) 0.35em; border: 0; border-bottom: max(2px, calc(4 * var(--u))) solid var(--line); background: var(--well); color: var(--text); font: inherit; font-size: calc(50 * var(--u)); font-weight: 700; letter-spacing: 0.35em; text-align: center; text-transform: uppercase; }
+.code-field:focus { outline: none; border-color: var(--accent); }
+.column .code-field + .note { margin: var(--s1) 0 var(--s2); }
+.keypad { display: grid; grid-template-columns: repeat(8, 1fr); gap: calc(6 * var(--u)); width: calc(420 * var(--u)); max-width: 100%; }
+.pad-key { height: calc(42 * var(--u)); padding: 0; border: 0; background: rgb(255 255 255 / 0.12); color: var(--text); font: inherit; font-size: calc(20 * var(--u)); font-weight: 600; cursor: pointer; }
+.pad-key:focus { outline: none; background: var(--accent); color: var(--ink); }
+.pad-key.wide-key { grid-column: span 4; }
+
+.lobby header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.lobby header > div:first-child { display: flex; align-items: baseline; gap: var(--s3); }
+.room-code { margin: 0; font-size: calc(64 * var(--u)); font-weight: 700; line-height: 0.9; letter-spacing: 0.14em; color: var(--accent); user-select: text; }
+.copied { display: flex; flex-direction: column; flex: 1 1 calc(300 * var(--u)); min-width: 0; }
+.copied .note { margin: 0; font-size: calc(16 * var(--u)); }
+.link-field { box-sizing: border-box; width: 100%; padding: calc(4 * var(--u)) calc(10 * var(--u)); border: 0; background: var(--well); color: var(--text); font: inherit; font-size: calc(16 * var(--u)); user-select: text; }
+.link-field:focus { outline: calc(3 * var(--u)) solid var(--accent); }
+.room .status { font-size: calc(22 * var(--u)); font-weight: 600; color: var(--text); }
+
+.players { display: flex; flex-direction: column; gap: calc(3 * var(--u)); margin: 0; padding: 0; list-style: none; }
+.players li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); padding: calc(3 * var(--u)) var(--s2); background: rgb(9 11 13 / 0.78); border-left: max(2px, calc(4 * var(--u))) solid transparent; line-height: 1.2; }
+.players .you { border-color: var(--accent); }
+.players i { grid-row: 1 / 3; width: calc(20 * var(--u)); height: calc(20 * var(--u)); background: var(--chip); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5); }
+.players b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 700; }
+.players small { grid-column: 2; font-size: calc(15 * var(--u)); color: var(--text-soft); }
+.players span { grid-column: 3; grid-row: 1 / 3; color: var(--text-soft); font-weight: 600; }
+.players [data-state='Ready'] span { color: var(--accent); }
+.players [data-state='Away'] span { color: var(--ember); }
+
+.race-menu .line { width: calc(520 * var(--u) + var(--edge)); }
+
+/* Over the road or any menu, and out of the way of both. */
+.net-notice { position: absolute; z-index: 3; top: 2vh; left: 50%; translate: -50% 0; box-sizing: border-box; width: max-content; max-width: calc(100vw - 4vw); margin: 0; padding: var(--s1) var(--s3); background: var(--panel); border-left: max(2px, calc(5 * var(--u))) solid var(--ember); font-weight: 600; pointer-events: none; }
+
+/* Short windows: everything closes up, so that the last line stays on the screen. */
+@media (max-height: 640px) and (orientation: landscape) {
+  .screen.room { padding-block: 4vh 10vh; gap: var(--s2); }
+  .room .heading { font-size: calc(36 * var(--u)); }
+  .room-code { font-size: calc(48 * var(--u)); }
+  .column .line { min-height: calc(40 * var(--u)); font-size: calc(19 * var(--u)); }
+  .pad-key { height: calc(36 * var(--u)); }
+  /* Eight players on one screen, without scrolling: a controller cannot scroll. */
+  .players li { grid-template-columns: auto minmax(0, 1fr) auto auto; padding-block: calc(2 * var(--u)); }
+  .players :is(i, b, small, span) { grid-row: 1; }
+  .players small { grid-column: 3; }
+  .players span { grid-column: 4; min-width: 5.2em; text-align: right; }
+  .room .item.act { padding-block: calc(5 * var(--u)); }
+}
+
+@media (orientation: portrait) {
+  .room .columns { grid-template-columns: minmax(0, 1fr); }
+  .column :is(.slider, .choice) { width: calc(330 * var(--u)); }
+  .name-line input { width: calc(330 * var(--u)); }
+}
+@media (forced-colors: active) { .pad-key:focus, .name-line:focus-within { outline: 3px solid; } }

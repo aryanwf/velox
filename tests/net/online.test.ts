@@ -63,6 +63,31 @@ afterEach(() => {
 });
 
 describe('An online race', () => {
+  it('follows the room’s car in the lobby, whatever the garage has', () => {
+    const net = new World();
+    const browsers = two(net);
+    const [a, b] = browsers as [Browser, Browser];
+    expect([a.page.session.model, b.page.session.model]).toEqual(['h7', 'muscle']);
+    b.online.setCar('Bo', b.online.look('gt'));
+    run(net, browsers, 1000);
+    expect(b.page.session.model).toBe('gt');
+    b.online.leave();
+    expect(b.page.session.model).toBe('h7');
+  });
+
+  it('does not drive the car while the race menu is up', () => {
+    const net = new World();
+    const browsers = two(net);
+    const [a] = browsers as [Browser, Browser];
+    a.page.session.actions.handsOff!(true);
+    // Only in a race: there is nothing to hold back in a lobby.
+    expect(a.page.session.idle).toBe(false);
+    ready(net, browsers);
+    expect(a.page.session.idle).toBe(true);
+    a.page.session.actions.handsOff!(false);
+    expect(a.page.session.idle).toBe(false);
+  });
+
   it('loads the room’s world, starts everybody at once, shows the others where they are and takes the room’s order', () => {
     const net = new World();
     const browsers = two(net, { delay: 40, jitter: 25 });

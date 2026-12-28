@@ -17,6 +17,10 @@ export interface Screen {
   press?(press: Press): boolean;
   /** Names its keys again, for the device in use. */
   deviceChanged?(): void;
+  /** Escape or B on a screen with nothing beneath it, where leaving must not happen by accident. */
+  back?(): void;
+  /** The room of an online race has told something new while this screen was open. */
+  changed?(): void;
   /** Every frame while it is open. `stick` is the right stick, -1..1. */
   update?(now: number, seconds: number, stick: { readonly x: number; readonly y: number }): void;
 }
@@ -108,6 +112,7 @@ export function titleScreen(host: MenuHost, ask: () => string | null, first: () 
   });
   const start = item('First race', begin, ' ');
   const list = h('nav', { class: 'list' }, drive, start);
+  if (host.has('online')) list.append(item('Online race', () => host.show('online')));
   if (host.has('garage')) list.append(item('Garage', () => host.show('garage')));
   if (host.has('settings')) list.append(item('Settings', () => host.show('settings')));
   const el = h('section', { class: 'screen title', 'aria-label': 'Title' }, h('header', {}, h('h1', {}, 'Velox'), tailLight()), h('div', {}, best, list));

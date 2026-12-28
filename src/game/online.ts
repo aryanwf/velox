@@ -22,6 +22,8 @@ export interface OnlineHost {
 export interface GameOnline extends OnlineGame {
   /** The race under way or just over, or null. */
   readonly live: OnlineRace | null;
+  /** This player's car in a lobby: the one on screen, whatever the garage has. */
+  readonly expected: VehicleModelId | null;
 }
 
 export function createOnlineGame(sim: Simulation, track: Track, host: OnlineHost): GameOnline {
@@ -29,6 +31,7 @@ export function createOnlineGame(sim: Simulation, track: Track, host: OnlineHost
   let rules: OnlineRules | null = null;
   let running = false;
   let expected = '';
+  let mine: VehicleModelId | null = null;
   /** One object per car as long as its look stays, so that its lettering is not drawn again. */
   const configs = new Map<number, { text: string; config: VehicleConfig }>();
   const configOf = ({ slot, car }: PlayerView): VehicleConfig => {
@@ -43,9 +46,13 @@ export function createOnlineGame(sim: Simulation, track: Track, host: OnlineHost
     get live() {
       return live;
     },
+    get expected() {
+      return mine;
+    },
     look: (model) => structuredClone(host.saved(model) ?? defaultVehicleConfig(model)),
     expect(drivers, slot) {
       if (live || host.busy()) return;
+      mine = drivers.find((d) => d.slot === slot)?.car.model ?? null;
       const others = drivers.filter((d) => d.slot !== slot);
       const wanted = JSON.stringify(others.map((d) => [d.slot, d.name, d.car]));
       if (wanted === expected && waiting().length === others.length) return;
@@ -79,6 +86,7 @@ export function createOnlineGame(sim: Simulation, track: Track, host: OnlineHost
     },
     end() {
       expected = '';
+      mine = null;
       if (!live) return waiting().forEach((rival) => sim.retire(rival));
       live = rules = null;
       running = false;

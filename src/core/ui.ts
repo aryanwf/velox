@@ -408,6 +408,8 @@ export interface UiActions {
   /** Held down to go back in time. */
   rewind?(on: boolean): void;
   pause(): void;
+  /** While a menu is up in a race that goes on: keys and pad do not drive the car, which rolls. */
+  handsOff?(on: boolean): void;
   /** On to another music track. */
   nextTrack?(): void;
   /** From the pause into photo mode and back. Drag and the right stick turn the camera, the wheel moves it; everything else comes from `setPhoto`. */
