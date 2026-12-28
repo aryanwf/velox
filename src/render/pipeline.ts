@@ -199,22 +199,11 @@ export class Pipeline {
     return size;
   }
 
-  /**
-   * Makes every mirror, so that none waits for its step. Their mipmaps are decided when they are made, by the same flag
-   * as at the first drawing in renderMirror().
-   */
-  private sendMirrors(stage: Stage): void {
+  /** Makes every mirror, its mipmaps included, so that none waits for its step. */
+  private sendMirrors(): void {
     if (this.mirrorsSent) return;
     this.mirrorsSent = true;
-    for (const mirror of this.mirrors) {
-      mirror.texture.generateMipmaps = !this.mirrorHaze(stage);
-      this.renderer.initRenderTarget(mirror);
-    }
-  }
-
-  /** Whether the haze is added to the mirror image after it is drawn. That of the mirror is worked out for a plane at 0. */
-  private mirrorHaze(stage: Stage): boolean {
-    return stageFeatures(stage).volumetrics && !this.environment;
+    for (const mirror of this.mirrors) this.renderer.initRenderTarget(mirror);
   }
 
   /** Call before resize(), which gives the targets their new size. */
@@ -283,7 +272,7 @@ export class Pipeline {
     if (map) this.occlusion.setShafts(map.sun.shafts, map.sun.direction);
     // Dry streets mirror nothing, which saves drawing the city twice.
     if (features.reflections && map?.mirrorY !== null && (map || this.looks(stage).reflection > 0)) {
-      this.sendMirrors(stage);
+      this.sendMirrors();
       this.renderMirror(stage, map?.mirrorY ?? 0);
     }
 
@@ -374,7 +363,8 @@ export class Pipeline {
       .multiply(mirror.matrixWorldInverse);
     this.road.uReflectionInverse.value.copy(uniforms.uReflectionMatrix.value).invert();
     this.renderer.setRenderTarget(this.mirrorTarget);
-    const volumetrics = this.mirrorHaze(stage);
+    // The haze of the mirror image is worked out for a plane at 0.
+    const volumetrics = stageFeatures(stage).volumetrics && !this.environment;
     // The blend that follows builds the mipmaps.
     this.mirrorTarget.texture.generateMipmaps = !volumetrics;
     // Vehicles read the mirror image too, but not while it is being drawn.
