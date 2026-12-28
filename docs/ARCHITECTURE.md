@@ -245,6 +245,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 - The mirror is a second render of the scene, seen from below the road, at `quality.reflectionScale` of the screen size. **Everything reflected is drawn twice.** Put small or low props on `DETAIL_NO_REFLECT`.
 - **It is one level plane.** On a road that leans, or lies above or below that plane, the image would show the wrong place, so the road shader fades it out: from a slope of 0.3 % on, gone at 1.5 %, and from 3 cm off the plane, gone at 12 cm. There, wet asphalt shows the highlights of the lights near it instead. A map without level wet ground should set `mirrorY` to null, which also saves the second render.
 - The mirror has no clipping plane: a reflected mesh that reaches below the plane can cover the reflection. Keep it above.
+- A mesh can say what the mirror and the street cube may draw instead of it: a simpler material, another geometry, or nothing (`userData.standIn`, `src/core/standIns.ts`). Only the option `simple` on trial uses this. `ctx.surfaces.plain` gives a surface with diffuse light only for it.
 - There is one puddle map (`ctx.wetness`), a 32 m tile. Shaders sample `uPuddleMap` at straight world `xz / 32`; the simulation calls `ctx.wetness.puddleAt(x, s)`. Both read the same data, so spray and grip match what is on screen.
 - `uWetness` is the overall amount, 0 on a dry map.
 
@@ -369,7 +370,7 @@ URL parameters:
 | `speed=150` | holds this speed in km/h, to compare stills |
 | `tune=1` | sliders for the driving and camera values |
 | `benchmark` | three fixed drives, measured (`src/benchmark/`), on a store of its own in place of `localStorage`; also works on the built game. `size=320x180`, `seconds=` and `warmup=` shorten it for testing, and the result says so |
-| `trial=scale75,msaa2,probe2` | cheaper ways of drawing on trial (`src/core/trials.ts`), off unless named; works on the built game. `benchmark=compare` measures them against the game as it is (`settle=` also shortens it) |
+| `trial=scale75,msaa2,probe2,simple` | cheaper ways of drawing on trial (`src/core/trials.ts`), off unless named; works on the built game. `benchmark=compare` measures them against the game as it is (`settle=` also shortens it) |
 | `hud=1`, `speed` or `0` | everything, km/h only, nothing |
 | `quality=low`, `medium`, `high` or `ultra` | preset |
 | `stage=0..6`, `wipe=0.5&wipeFrom=0` | development looks of the city, and a line between two of them; development builds only |

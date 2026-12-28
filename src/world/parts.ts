@@ -1,7 +1,7 @@
 import { ORIGIN_STEP } from '../core/config';
 import type { SurfaceExtension } from '../core/types';
 import { around, bindZones, bindMaterialLayers, CITY_NOISE, LAMP_LIGHT, MATERIAL_LAYERS } from './glsl';
-import type { SurfaceTextures } from './surfaceTextures';
+import { WALL_METALNESS, type SurfaceTextures } from './surfaceTextures';
 
 export const PART_ATTRIBUTES = ['aTint'] as const;
 
@@ -95,3 +95,45 @@ export function partExtension(look: 'clay' | 'pbr', textures: SurfaceTextures): 
     },
   };
 }
+
+const PLAIN_VERTEX = /* glsl */ `
+attribute vec2 kit;
+attribute vec4 aTint;
+varying float vPartGlow;
+varying vec3 vPartNormal;
+varying float vPartKeep;
+const float METAL[8] = float[](${WALL_METALNESS.map((n) => n.toFixed(3)).join(', ')});
+`;
+
+/** Every prop in the pictures of the mirror and the street cube: its colours, its glow and the lamps, no textures. */
+export const plainPartExtension: SurfaceExtension = {
+  key: 'city-part-plain',
+  patch(shader) {
+    bindZones(shader);
+    let vertex = around(shader.vertexShader, 'color_vertex', '', 'vColor.rgb *= aTint.rgb;');
+    vertex = around(
+      vertex,
+      'begin_vertex',
+      '',
+      /* glsl */ `
+      vPartGlow = kit.y;
+      // What grime and metal take from the colour, on average.
+      vPartKeep = kit.y > 0.0 ? 1.0 : 0.92 * (1.0 - 0.5 * METAL[int(aTint.w < 0.0 ? kit.x : aTint.w + 0.5)]);
+      vPartNormal = normalize(mat3(instanceMatrix) * (normal / vec3(
+        dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz),
+        dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz),
+        dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))));
+      `,
+    );
+    shader.vertexShader = PLAIN_VERTEX + vertex;
+    let fragment = around(shader.fragmentShader, 'color_fragment', '', 'diffuseColor.rgb *= vPartKeep;');
+    fragment = around(
+      fragment,
+      'emissivemap_fragment',
+      /* glsl */ `
+      totalEmissiveRadiance = vec3(vPartGlow);
+      if (vPartGlow <= 0.0) totalEmissiveRadiance = cityLampLight(vNsrStraight, normalize(vPartNormal), distance(vNsrWorld, cameraPosition));`,
+    );
+    shader.fragmentShader = `${FRAGMENT_HEAD.replace('flat varying float vPartLayer;', 'varying float vPartKeep;')}\n${LAMP_LIGHT}\n${fragment}`;
+  },
+};

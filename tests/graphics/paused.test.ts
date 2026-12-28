@@ -16,6 +16,7 @@ import { TrackSurface } from '../../src/game/surface';
 import type { Particles } from '../../src/render/particles';
 import { noiseTime } from '../../src/render/motionBlur';
 import { Pipeline } from '../../src/render/pipeline';
+import { StandIns } from '../../src/render/standIns';
 import type { RoadUniforms } from '../../src/render/surfaces';
 import { TyreTracks } from '../../src/render/tyreTracks';
 import { VehicleBoxes } from '../../src/render/vehicleBoxes';
@@ -87,7 +88,7 @@ function recorded() {
     },
   } as unknown as GameContext;
   const road = { uMirrorLevel: value(0), uReflectionDepth: value(null), uReflectionInverse: value(camera.matrixWorld.clone()) } as unknown as RoadUniforms;
-  const pipeline = new Pipeline(renderer, ctx, road, new VehicleBoxes(), { draw: () => {} } as unknown as Particles);
+  const pipeline = new Pipeline(renderer, ctx, road, new VehicleBoxes(), { draw: () => {} } as unknown as Particles, new StandIns(ctx.scene));
   pipeline.resize(640, 360, 640, 360);
   return { pipeline, drawn, uTime };
 }

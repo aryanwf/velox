@@ -4,6 +4,12 @@
  */
 export const SHOP_KINDS = ['grocery', 'noodles', 'repair', 'pharmacy', 'arcade', 'clothes', 'laundry', 'cafe'] as const;
 
+/** The colour of the light of each kind of shop. */
+export const SHOP_LIGHT = /* glsl */ `const vec3 SHOP_LIGHT[8] = vec3[](
+  vec3(1.0, 0.78, 0.46), vec3(1.0, 0.42, 0.14), vec3(1.0, 0.86, 0.62), vec3(0.9, 0.98, 0.9),
+  vec3(0.22, 0.34, 0.62), vec3(1.0, 0.82, 0.62), vec3(0.8, 0.9, 1.0), vec3(1.0, 0.62, 0.28));
+`;
+
 export const SHOPS = /* glsl */ `
 /** Rows of goods on a unit against a wall; q is metres along it and up. */
 vec3 shelves(vec3 c, vec2 q, float seed) {
@@ -20,10 +26,7 @@ vec3 shelves(vec3 c, vec2 q, float seed) {
   return mix(c, vec3(0.05, 0.035, 0.025), step(abs(mod(q.x, 1.15) - 0.575), 0.022));
 }
 
-const vec3 SHOP_LIGHT[8] = vec3[](
-  vec3(1.0, 0.78, 0.46), vec3(1.0, 0.42, 0.14), vec3(1.0, 0.86, 0.62), vec3(0.9, 0.98, 0.9),
-  vec3(0.22, 0.34, 0.62), vec3(1.0, 0.82, 0.62), vec3(0.8, 0.9, 1.0), vec3(1.0, 0.62, 0.28));
-
+${SHOP_LIGHT}
 float shopBox(vec2 p, vec2 centre, vec2 half_) {
   vec2 d = step(abs(p - centre), half_);
   return d.x * d.y;
