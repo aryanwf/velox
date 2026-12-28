@@ -4,7 +4,7 @@ Pictures from the game, newest first. Times are Indian time.
 
 ## The motorway's hard shoulder is no longer a free road
 
-28 December 2026, 23:25
+29 December 2026, 00:55
 
 ![Two pictures from the motorway: by day, a line of orange cones and an arrow board at works on the shoulder; at night, a broken-down lorry with its hazard lights on beside a speckled strip of loose grit](images/progress/motorway-shoulder.webp)
 
