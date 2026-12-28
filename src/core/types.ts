@@ -135,6 +135,10 @@ export interface TrafficCarState extends VehicleState {
   lane: number;
   /** Flashing side: -1 left, 1 right. */
   indicator: -1 | 0 | 1;
+  /** 1 while the driver flashes all four indicators to warn of something ahead. */
+  hazard?: 0 | 1;
+  /** Seconds left of the driver flashing the headlights. */
+  flash?: number;
   /** 0 intact .. 1. */
   damage: number;
   /** Police light bar, 0 off .. 1 full brightness. Any value above 0 strobes; Vehicles does the flashing from frame.time. */
