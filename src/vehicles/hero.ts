@@ -46,10 +46,14 @@ export function createHero(ctx: GameContext): Hero {
   for (const shadow of Object.values(shadows)) shadow.userData['cold'] = true;
 
   const prepared = new Set<FittedCar>();
-  /** Makes a car ready for dents and merges what it can, once per model. */
+  /**
+   * Makes the light lists of a car, readies it for dents and merges what it can, once per model. Left to the next frame,
+   * so that a car that is chosen and left again before it is drawn costs nothing.
+   */
   const prepare = () => {
     if (prepared.has(car)) return;
     prepared.add(car);
+    car.lighten();
     readyForDents(car.group.children, car.spec, LONGEST_EDGE.near);
     car.merge();
   };
@@ -75,8 +79,6 @@ export function createHero(ctx: GameContext): Hero {
     cockpit.choose(id, attach.cockpit);
     atlas.draw(config);
     car.choose(config);
-    // Before anything of it goes to the graphics card: the shapes are still to change.
-    prepare();
     // Paint and lettering need no new shapes.
     const fitted = `${id} ${Object.values(config.parts).join(' ')}`;
     if (fitted !== shapes) ctx.bus.emit('scene:changed', {});
@@ -107,6 +109,8 @@ export function createHero(ctx: GameContext): Hero {
       hitsFixed = hits;
     },
     update(player, x, z, yaw, s, time, seconds) {
+      // Before anything of it goes to the graphics card: the shapes are still to change.
+      prepare();
       const { grade, bank } = ctx.track.sample(s, road);
       standOnRoad(group, x, z, grade, bank, { yaw, pitch: player.pitch, roll: player.roll, bob: player.bob });
       const { uStudio, uCarInverse, uZoneLight, uHits, uDentMore, uBrakeHeat, uSnow } = materials.uniforms;
