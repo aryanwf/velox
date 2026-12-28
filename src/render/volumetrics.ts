@@ -55,6 +55,7 @@ uniform vec3 uSunDirection;
 /** Slow, tileable noise; borrowed from the puddles. */
 uniform sampler2D uNoise;
 uniform float uTime;
+uniform vec2 uNudge;
 ${drawnGlsl()}
 const float REACH = 17.0;
 
@@ -75,7 +76,7 @@ float bank(vec3 dir, float t) {
 }
 
 void main() {
-  float depth = texture2D(tDepth, inUse(vUv)).r;
+  float depth = texture2D(tDepth, inUse(vUv + uNudge)).r;
   vec4 world = uUvToWorld * vec4(vUv, depth, 1.0);
   vec3 ray = world.xyz / world.w - uCamera;
   float end = length(ray);
@@ -129,9 +130,10 @@ uniform sampler2D tOcclusion;
 uniform vec3 uShaftColor;
 uniform vec2 uSmall;
 uniform vec2 uNearFar;
+uniform vec2 uNudge;
 ${drawnGlsl()}${drawnGlsl('Small')}
 float metres(vec2 uv) {
-  float d = texture2D(tDepth, inUse(uv)).r;
+  float d = texture2D(tDepth, inUse(uv + uNudge)).r;
   return uNearFar.x * uNearFar.y / (uNearFar.y - d * (uNearFar.y - uNearFar.x));
 }
 
@@ -216,6 +218,7 @@ export class Volumetrics {
       uGlowShape: { value: new Vector2(1, 5) },
       uShare: { value: new Vector2() },
       uLast: { value: new Vector2() },
+      uNudge: { value: new Vector2() },
     },
   });
   private readonly composite = new ShaderMaterial({
@@ -233,6 +236,7 @@ export class Volumetrics {
       uNearFar: { value: new Vector2() },
       uShare: this.scene.share,
       uLast: this.scene.last,
+      uNudge: this.scene.nudge,
       uShareSmall: this.half.share,
       uLastSmall: this.half.last,
     },
@@ -319,6 +323,7 @@ export class Volumetrics {
     const u = this.scatter.uniforms as Record<string, { value: any }>;
     (u['uShare']!.value as Vector2).copy(part.share.value);
     (u['uLast']!.value as Vector2).copy(part.last.value);
+    (u['uNudge']!.value as Vector2).copy(part.nudge.value);
     u['tDepth']!.value = depth;
     (u['uUvToWorld']!.value as Matrix4).copy(uvToWorld);
     (u['uCamera']!.value as Vector3).copy(camera);

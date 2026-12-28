@@ -25,6 +25,9 @@ export const scaledSize = ({ width, height }: Size, scale: number): Size => ({
 export const distinctSizes = (sizes: readonly Size[]): Size[] =>
   sizes.filter((a, i) => sizes.findIndex((b) => a.width === b.width && a.height === b.height) === i);
 
+/** Share of a pixel, more than the coarsest rounding of a place in a picture that a graphics card may do. */
+const NUDGE = 1 / 32;
+
 /**
  * The part of a buffer that is drawn into. A buffer keeps the size of the full resolution, so that lowering it allocates
  * nothing; what lies outside the part is left over from sharper frames and must never be read.
@@ -35,6 +38,12 @@ export class DrawnPart {
   readonly share: IUniform<Vector2> = { value: new Vector2(1, 1) };
   /** Centre of the last pixel of the part, in the buffer. Filtering further out would take in what is left over. */
   readonly last: IUniform<Vector2> = { value: new Vector2(1, 1) };
+  /**
+   * To add to a place in the picture that falls exactly between two pixels of this part, with nearest filtering: after
+   * the multiplication by `share` rounding would pick now one, now the other, in bands. Zero at full size, which keeps
+   * that picture as it was.
+   */
+  readonly nudge: IUniform<Vector2> = { value: new Vector2() };
 
   /** Gives the targets the size `full`, which allocates only when that changes, and lets them draw into `drawn` of it. */
   set(drawn: Size, full: Size, ...targets: readonly WebGLRenderTarget[]): void {
@@ -42,6 +51,7 @@ export class DrawnPart {
     this.size.set(width, height);
     this.share.value.set(width / full.width, height / full.height);
     this.last.value.set((width - 0.5) / full.width, (height - 0.5) / full.height);
+    this.nudge.value.set(width < full.width ? NUDGE / width : 0, height < full.height ? NUDGE / height : 0);
     for (const target of targets) {
       // Sets viewport and scissor to the whole target as well.
       target.setSize(full.width, full.height);

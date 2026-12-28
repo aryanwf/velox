@@ -53,6 +53,8 @@ describe('the part of a buffer that is drawn into', () => {
     expect(disposed).toBe(1);
     expect(part.share.value.toArray()).toEqual([1, 1]);
     expect(part.last.value.toArray()).toEqual([0.995, 0.99]);
+    // Nothing is moved at full size.
+    expect(part.nudge.value.toArray()).toEqual([0, 0]);
     part.set({ width: 56, height: 28 }, { width: 100, height: 50 }, target);
     expect(disposed).toBe(1);
     expect([target.width, target.height]).toEqual([100, 50]);
@@ -61,6 +63,7 @@ describe('the part of a buffer that is drawn into', () => {
     expect(target.scissorTest).toBe(true);
     expect(part.share.value.toArray()).toEqual([0.56, 0.56]);
     expect(part.last.value.x).toBeCloseTo(55.5 / 100, 12);
+    expect(part.nudge.value.x).toBeCloseTo(1 / 32 / 56, 12);
   });
 });
 

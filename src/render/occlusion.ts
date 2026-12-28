@@ -27,9 +27,11 @@ uniform float uGroundY[${MAX_VEHICLES}];
 uniform float uShafts;
 uniform vec3 uSunDirection;
 uniform vec4 uWheels[${MAX_VEHICLES}];
+/** Half a pixel of this pass lies between two of the depth. */
+uniform vec2 uNudge;
 ${drawnGlsl()}
 vec3 worldAt(vec2 uv) {
-  vec4 p = uUvToWorld * vec4(uv, textureLod(tDepth, inUse(uv), 0.0).r, 1.0);
+  vec4 p = uUvToWorld * vec4(uv, textureLod(tDepth, inUse(uv + uNudge), 0.0).r, 1.0);
   return p.xyz / p.w;
 }
 
@@ -117,6 +119,7 @@ const BLUR_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tOcclusion;
 uniform vec2 uSize;
+uniform vec2 uNudge;
 ${drawnGlsl()}
 void main() {
   float here = texture2D(tOcclusion, inUse(vUv)).g;
@@ -124,7 +127,7 @@ void main() {
   float total = 0.0;
   for (int y = -2; y < 2; y++) {
     for (int x = -2; x < 2; x++) {
-      vec4 s = texture2D(tOcclusion, inUse(vUv + (vec2(float(x), float(y)) + 0.5) / uSize));
+      vec4 s = texture2D(tOcclusion, inUse(vUv + (vec2(float(x), float(y)) + 0.5) / uSize + uNudge));
       float w = max(0.0, 1.0 - abs(s.g - here) / (0.03 * here + 0.05)) + 0.0001;
       sum += s.rba * w;
       total += w;
@@ -163,6 +166,7 @@ export class Occlusion {
         uSize: { value: this.half.size },
         uShare: this.scene.share,
         uLast: this.scene.last,
+        uNudge: this.scene.nudge,
         uScale: { value: 1 },
         uCount: { value: 0 },
         uWetness: ctx.uniforms.uWetness,
@@ -177,7 +181,7 @@ export class Occlusion {
     this.blur = new ShaderMaterial({
       ...options,
       fragmentShader: BLUR_FRAGMENT,
-      uniforms: { tOcclusion: { value: this.raw.texture }, uSize: { value: this.half.size }, uShare: this.half.share, uLast: this.half.last },
+      uniforms: { tOcclusion: { value: this.raw.texture }, uSize: { value: this.half.size }, uShare: this.half.share, uLast: this.half.last, uNudge: this.half.nudge },
     });
   }
 
