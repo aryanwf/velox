@@ -7,6 +7,7 @@ import type { PartSlot, VehicleConfig, VehicleModelId } from '../core/vehicleCon
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
 import { LooseParts, mayLoosen } from './looseParts';
 import { MergedParts } from './mergedParts';
+import { createWheelShapes, factoryWheels, wheelSet, type End, type WheelLevel, type WheelSet, type WheelSlot } from './wheelShapes';
 import h7Url from './assets/h7.glb?url';
 import hatchUrl from './assets/hatch.glb?url';
 import muscleUrl from './assets/muscle.glb?url';
@@ -49,6 +50,8 @@ const load = async (url: string): Promise<Object3D> => (await loader.loadAsync(u
 // Loaded before createVehicles runs, so a frozen screenshot never misses a car.
 const [h7, hatch, muscle, rally, gt, hyper] = await Promise.all([load(h7Url), load(hatchUrl), load(muscleUrl), load(rallyUrl), load(gtUrl), load(hyperUrl)]);
 export const CAR_MODELS: Readonly<Record<BuiltModel, Object3D>> = { h7, hatch, muscle, rally, gt, hyper };
+/** Every car's wheel parts stay in CAR_MODELS, so that any car can be given another's. */
+const WHEELS = createWheelShapes(CAR_MODELS);
 
 /** One corner: the hub steers and rides up and down, the spinner turns, the caliper does not. */
 interface Corner {
@@ -134,6 +137,8 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
     if (name === 'glass') node.renderOrder = 2;
     else if (name.startsWith('decal')) node.renderOrder = 1;
     const wheel = WHEEL_PART.exec(name);
+    // One rim and one tyre to a corner are made below, whatever is chosen.
+    if (wheel?.[1] === 'rims' || wheel?.[1] === 'tyres') continue;
     if (wheel) {
       corners.forEach(({ hub, spinner, flap }, i) => {
         if ((i < 2 ? 'F' : 'R') !== wheel[3]) return;
@@ -153,6 +158,33 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
       remember(name, node);
     }
   }
+
+  /** Rims and tyres keep their meshes; a choice only gives them other shapes. */
+  const wheels: { readonly mesh: Mesh; readonly level: WheelLevel; readonly slot: WheelSlot; readonly end: End }[] = [];
+  const factory = factoryWheels(id);
+  for (const level of ['', 'far_'] as const) {
+    for (const slot of ['rims', 'tyres'] as const) {
+      corners.forEach(({ spinner }, i) => {
+        const end = i < 2 ? 'F' : 'R';
+        const shape = WHEELS.get(id, level, slot, end, factory);
+        if (!shape) return;
+        const mesh = new Mesh(shape, materials.body);
+        mesh.name = `${level}${slot}_${end}`;
+        mesh.layers.set(level === 'far_' ? LAYER.REFLECTION_ONLY : LAYER.DETAIL_NO_REFLECT);
+        spinner.add(mesh);
+        wheels.push({ mesh, level, slot, end });
+      });
+    }
+  }
+  const fitWheels = (set: WheelSet) => {
+    for (const { mesh, level, slot, end } of wheels) {
+      const shape = WHEELS.get(id, level, slot, end, set);
+      if (!shape || shape === mesh.geometry) continue;
+      // Only what is chosen stays in the memory of the graphics card.
+      mesh.geometry.dispose();
+      mesh.geometry = shape;
+    }
+  };
 
   const looseParts = new LooseParts(parts);
 
@@ -194,6 +226,7 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
       fit();
     },
     choose(config) {
+      fitWheels(wheelSet(config));
       for (const [name, nodes] of parts) {
         const [, slot, option] = /^(?:decal_)?([a-zA-Z]+)_([a-z]+)/.exec(name) ?? [];
         if (!slot || !(slot in config.parts)) continue;

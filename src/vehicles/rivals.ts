@@ -28,6 +28,7 @@ import { drawDecals } from './heroDecals';
 import { plain } from './plainGeometry';
 import { createRivalMaterials, FLEET, liveryIndex, paintZones, type RivalMaterials } from './heroMaterial';
 import { TrackedAttribute } from './trackedAttribute';
+import { createWheelShapes, factoryWheels, wheelKey, wheelSet, type End, type WheelSet } from './wheelShapes';
 
 /** Tiles in the shared lettering atlas, and so the largest grid. */
 const COLUMNS = 4;
@@ -40,20 +41,20 @@ const NEAR = 20;
 
 /** Meshes of the model that move with a wheel; the rest is one piece. */
 const WHEEL = /^(rims|tyres|disc|caliper|flap)_(?:[a-z]+_)?([FR])$/;
-/** Tyres each car comes with; every other slot is stock. */
-const TYRES: Readonly<Record<BuiltModel, string>> = { h7: 'stock', hatch: 'rally', muscle: 'stock', rally: 'rally', gt: 'stock', hyper: 'stock' };
 type Level = 'mid' | 'far';
 
-/** The stock parts of one level, sorted into what is drawn together. */
-function pieces(id: BuiltModel, model: Object3D, level: Level) {
+/** The stock body parts, brake calipers and mud flaps of one level, sorted into what is drawn together. */
+function pieces(model: Object3D, level: Level) {
   const sorted: Record<string, BufferGeometry[]> = {};
   for (const node of model.children) {
     if (!(node instanceof Mesh) || !node.name.startsWith(`${level}_`)) continue;
     const name = node.name.slice(level.length + 1);
     const wheel = WHEEL.exec(name);
-    const [, slot, option] = /^(?:decal_)?(rims|tyres|spoiler|hood|frontBumper|rearBumper|sideSkirts)_([a-z]+)/.exec(name) ?? [];
-    if (option && option !== (slot === 'tyres' ? TYRES[id] : 'stock')) continue;
-    const key = wheel ? `${wheel[1] === 'caliper' || wheel[1] === 'flap' ? wheel[1] : 'wheel'}${wheel[2]}` : name === 'glass' ? 'glass' : name.startsWith('decal') ? 'decals' : 'body';
+    // Rims, tyres and discs turn as one, and are put together for each choice of wheels.
+    if (wheel && wheel[1] !== 'caliper' && wheel[1] !== 'flap') continue;
+    const [, option] = /^(?:decal_)?(?:spoiler|hood|frontBumper|rearBumper|sideSkirts)_([a-z]+)/.exec(name) ?? [];
+    if (option && option !== 'stock') continue;
+    const key = wheel ? `${wheel[1]}${wheel[2]}` : name === 'glass' ? 'glass' : name.startsWith('decal') ? 'decals' : 'body';
     (sorted[key] ??= []).push(plain(node));
   }
   return Object.fromEntries(Object.entries(sorted).map(([key, list]) => [key, mergeGeometries(list) as BufferGeometry]));
@@ -125,61 +126,123 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   atlas.anisotropy = 4;
   const materials: RivalMaterials = createRivalMaterials(ctx, fleet, atlas, [COLUMNS, ROWS]);
 
-  const fleetOf = (id: BuiltModel) => {
-    // Merged once per level. Each place takes a copy, so that freeing its buffers leaves the others alone.
-    const merged: Record<Level, Record<string, BufferGeometry>> = { mid: pieces(id, models[id], 'mid'), far: pieces(id, models[id], 'far') };
-    const batches = {} as Record<Level | 'mirror' | 'ghost' | 'ghostDepth', Record<string, Batch>>;
-    for (const [place, level, layer] of [
-      ['mid', 'mid', LAYER.DETAIL_NO_REFLECT],
-      ['far', 'far', LAYER.DETAIL_NO_REFLECT],
-      ['mirror', 'far', LAYER.REFLECTION_ONLY],
-      ['ghostDepth', 'mid', LAYER.DETAIL_NO_REFLECT],
-      ['ghost', 'mid', LAYER.DETAIL_NO_REFLECT],
-    ] as const) {
+  const PLACES = [
+    ['mid', 'mid', LAYER.DETAIL_NO_REFLECT],
+    ['far', 'far', LAYER.DETAIL_NO_REFLECT],
+    ['mirror', 'far', LAYER.REFLECTION_ONLY],
+    ['ghostDepth', 'mid', LAYER.DETAIL_NO_REFLECT],
+    ['ghost', 'mid', LAYER.DETAIL_NO_REFLECT],
+  ] as const;
+  type Place = (typeof PLACES)[number][0];
+  type Batches = Record<Place, Record<string, Batch>>;
+
+  /** One batch of each of the `geometries` in every place where it is drawn. */
+  const batchesOf = (name: string, geometries: Record<Level, Record<string, BufferGeometry>>): Batches => {
+    const batches = {} as Batches;
+    for (const [place, level, layer] of PLACES) {
       batches[place] = {};
-      for (const [key, source] of Object.entries(merged[level])) {
+      for (const [key, source] of Object.entries(geometries[level])) {
         if (place !== 'mid' && place !== 'far' && (key === 'glass' || key === 'decals')) continue;
         const material = place === 'ghost' || place === 'ghostDepth' ? materials[place] : key === 'glass' ? materials.glass : key === 'decals' ? materials.decals : level === 'far' ? materials.light : materials.body;
-        const batch = new Batch(source.clone(), material, /^(wheel|caliper|flap)/.test(key) ? MAX_RIVALS * 2 : MAX_RIVALS, `rivals-${id}-${place}-${key}`);
+        // Each place takes a copy, so that freeing its buffers leaves the others alone.
+        const batch = new Batch(source.clone(), material, /^(wheel|caliper|flap)/.test(key) ? MAX_RIVALS * 2 : MAX_RIVALS, `rivals-${name}-${place}-${key}`);
         batch.mesh.layers.set(layer);
         if (key === 'glass' || place === 'ghostDepth') batch.mesh.renderOrder = 2;
         else if (place === 'ghost') batch.mesh.renderOrder = 3;
         else if (key === 'decals') batch.mesh.renderOrder = 1;
+        batch.mesh.userData['cold'] = true;
         ctx.scene.add(batch.mesh);
         batches[place][key] = batch;
       }
     }
     return batches;
   };
-  const fleets = perModel(fleetOf);
-  const all = Object.values(fleets).flatMap((batches) => Object.values(batches).flatMap((group) => Object.values(group)));
+  const listed = (batches: Batches): Batch[] => Object.values(batches).flatMap((group) => Object.values(group));
+
+  const shapes = createWheelShapes(models);
+  /** Rim, tyre and brake disc of each axle in one piece: they turn together. */
+  const wheelPieces = (id: BuiltModel, level: Level, set: WheelSet): Record<string, BufferGeometry> => {
+    const out: Record<string, BufferGeometry> = {};
+    for (const end of ['F', 'R'] as End[]) {
+      const disc = models[id].children.find((node) => node.name === `${level}_disc_${end}`);
+      const list = [shapes.get(id, `${level}_`, 'rims', end, set), shapes.get(id, `${level}_`, 'tyres', end, set)].flatMap((shape) => (shape ? [plain(new Mesh(shape))] : []));
+      if (disc instanceof Mesh) list.push(plain(disc));
+      if (list.length > 0) out[`wheel${end}`] = mergeGeometries(list) as BufferGeometry;
+    }
+    return out;
+  };
+  const wheelsOf = (id: BuiltModel, set: WheelSet, name: string) => batchesOf(name, { mid: wheelPieces(id, 'mid', set), far: wheelPieces(id, 'far', set) });
+
+  const fleets = perModel((id) => batchesOf(id, { mid: pieces(models[id], 'mid'), far: pieces(models[id], 'far') }));
+  /** Wheel batches by car and choice of wheels. Those of the factory's stay, others are made when a car wants them. */
+  const factory = perModel((id) => `${id} ${wheelKey(factoryWheels(id))}`);
+  const wheelFleets = new Map<string, { readonly id: BuiltModel; readonly batches: Batches }>(
+    Object.values(perModel((id) => [factory[id], { id, batches: wheelsOf(id, factoryWheels(id), id) }] as const)),
+  );
+  const all = [...Object.values(fleets), ...[...wheelFleets.values()].map(({ batches }) => batches)].flatMap(listed);
   // At load: splitting the long triangles takes too long for the start of a race.
   for (const [id, { mid }] of Object.entries(fleets)) {
     const meshes = [mid['body'], mid['glass'], mid['decals']].flatMap((batch) => (batch ? [batch.mesh] : []));
     readyForDents(meshes, PLAYER_SPECS[id as BuiltModel], LONGEST_EDGE.rival);
   }
-  for (const batch of all) batch.mesh.userData['cold'] = true;
+
+  /** Numbers the batches made later, for their names. */
+  let added = 0;
+  const keys = new WeakMap<VehicleConfig, string>();
+  /** Which wheel batches a car is drawn with. */
+  const wheelsKey = (config: VehicleConfig): string => {
+    let key = keys.get(config);
+    if (key === undefined) keys.set(config, (key = `${builtModel(config.model)} ${wheelKey(wheelSet(config))}`));
+    return key;
+  };
+
+  const warm = (batches: Batches, wanted: (place: Place) => boolean) => {
+    for (const [place, group] of Object.entries(batches)) {
+      const cold = !wanted(place as Place);
+      for (const { mesh } of Object.values(group)) {
+        if (cold && !mesh.userData['cold']) mesh.geometry.dispose();
+        mesh.userData['cold'] = cold;
+      }
+    }
+  };
 
   /**
-   * Only the cars in the field are in the memory of the graphics card, and those a ghost may be: the player's, and the
-   * stock car, in which the first best lap of a time trial appears in the middle of a run.
+   * Only the cars in the field are in the memory of the graphics card, with the wheels they are on, and those a ghost may
+   * be: the player's, and the stock car, in which the first best lap of a time trial appears in the middle of a run.
    */
   let chosen = '';
   function choose(rivals: readonly RivalState[], player: VehicleModelId): void {
-    const racing = new Set(rivals.filter(({ kind }) => kind !== 'ghost').map(({ config }) => builtModel(config.model)));
+    const others = rivals.filter(({ kind }) => kind !== 'ghost');
+    const racing = new Set(others.map(({ config }) => builtModel(config.model)));
     // The car of another player turns see-through beside this one, so it needs both.
-    const ghosts = new Set([builtModel(player), builtModel(defaultVehicleConfig().model), ...rivals.filter(({ kind }) => kind === 'ghost' || kind === 'remote').map(({ config }) => builtModel(config.model))]);
-    const next = `${[...racing].sort()} ${[...ghosts].sort()}`;
+    const seeThrough = rivals.filter(({ kind }) => kind === 'ghost' || kind === 'remote');
+    const stock = [builtModel(player), builtModel(defaultVehicleConfig().model)];
+    const ghosts = new Set([...stock, ...seeThrough.map(({ config }) => builtModel(config.model))]);
+    const onRacing = new Set(others.map(({ config }) => wheelsKey(config)));
+    const onGhosts = new Set([...stock.map((id) => factory[id]), ...seeThrough.map(({ config }) => wheelsKey(config))]);
+    const next = [racing, ghosts, onRacing, onGhosts].map((set) => [...set].sort()).join(';');
     if (next === chosen) return;
     chosen = next;
-    for (const [id, batches] of Object.entries(fleets)) {
-      for (const [place, group] of Object.entries(batches)) {
-        const cold = !(place.startsWith('ghost') ? ghosts : racing).has(id as BuiltModel);
-        for (const { mesh } of Object.values(group)) {
-          if (cold && !mesh.userData['cold']) mesh.geometry.dispose();
-          mesh.userData['cold'] = cold;
+    for (const [id, batches] of Object.entries(fleets)) warm(batches, (place) => (place.startsWith('ghost') ? ghosts : racing).has(id as BuiltModel));
+    for (const { config } of rivals) {
+      const key = wheelsKey(config);
+      if (wheelFleets.has(key)) continue;
+      const id = builtModel(config.model);
+      const batches = wheelsOf(id, wheelSet(config), `${id}-${++added}`);
+      wheelFleets.set(key, { id, batches });
+      all.push(...listed(batches));
+    }
+    for (const [key, { id, batches }] of wheelFleets) {
+      if (key !== factory[id] && !onRacing.has(key) && !onGhosts.has(key)) {
+        // Nobody is on them any more: they go altogether.
+        for (const batch of listed(batches)) {
+          ctx.scene.remove(batch.mesh);
+          batch.mesh.geometry.dispose();
+          batch.mesh.dispose();
+          all.splice(all.indexOf(batch), 1);
         }
-      }
+        wheelFleets.delete(key);
+      } else warm(batches, (place) => (place.startsWith('ghost') ? onGhosts : onRacing).has(key));
     }
     ctx.bus.emit('scene:changed', {});
   }
@@ -221,6 +284,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   function add(rival: RivalState, car: number, alpha: number, playerS: number, playerX: number, time: number): void {
     const id = builtModel(rival.config.model);
     const batches = fleets[id];
+    const wheels = wheelFleets.get(wheelsKey(rival.config))!.batches;
     // Painted even while it is not there, so that nothing is left to do when it appears.
     dress(car, rival.config);
     const opacity = rival.opacity ?? 1;
@@ -231,7 +295,8 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     matrix.compose(position.set(x, rival.bob, ctx.space.toZ(s)), rotation.setFromEuler(euler.set(rival.pitch, yaw, -rival.roll, 'YXZ')), one);
     const level: Level = Math.hypot(s - playerS, x - playerX) < NEAR ? 'mid' : 'far';
     let heat = 0;
-    for (const group of seeThrough ? [batches.ghostDepth, batches.ghost] : [batches[level], batches.mirror]) {
+    for (const place of seeThrough ? (['ghostDepth', 'ghost'] as const) : ([level, 'mirror'] as const)) {
+      const group = batches[place];
       group['body']!.add(car, matrix, NO_WHEEL, STILL);
       group['glass']?.add(car, matrix, NO_WHEEL, STILL);
       group['decals']?.add(car, matrix, NO_WHEEL, STILL);
@@ -241,7 +306,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
         const end = i < 2 ? 'F' : 'R';
         const turn = [wheel.steer, wheel.camber, wheel.spin % (2 * Math.PI)];
         heat = Math.max(heat, wheel.brakeHeat);
-        group[`wheel${end}`]!.add(car, matrix, [at[0], at[1] + wheel.travel, at[2], side], turn);
+        wheels[place][`wheel${end}`]?.add(car, matrix, [at[0], at[1] + wheel.travel, at[2], side], turn);
         group[`caliper${end}`]?.add(car, matrix, [at[0], at[1] + wheel.travel, at[2], side * 2], turn);
         group[`flap${end}`]?.add(car, matrix, [...flapPlace(at, radius), 3], [0, 0, flapSwing(rival.speed, time, i + car)]);
       });
