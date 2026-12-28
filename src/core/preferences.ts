@@ -93,6 +93,8 @@ export interface Preferences {
   assists: Assists;
   cameraView: CameraView;
   frameRate: FrameRateShown;
+  /** Saved since the frame rate is shown by default. Without it an `off` in a save was never anybody's choice. */
+  frameRateByDefault: true;
   /** 0..1; 0.5 is standard. */
   steeringSensitivity: number;
   /** 0 straight .. 1 gentle around the centre. */
@@ -131,7 +133,8 @@ export function defaultPreferences(): Preferences {
       abs: 'on', traction: 'on', stability: 'on', braking: 'off', steering: 'assisted', line: 'braking', gearbox: 'automatic', damage: 'looks', rewind: 'on',
     },
     cameraView: 'chase',
-    frameRate: 'off',
+    frameRate: 'short',
+    frameRateByDefault: true,
     steeringSensitivity: 0.5,
     steeringCurve: 0.5,
     vibration: 1,
@@ -173,6 +176,8 @@ export function parsePreferences(input: unknown): Preferences {
   for (const key of ['steeringSensitivity', 'steeringCurve', 'vibration'] as const) out[key] = between(raw[key], 1, out[key]);
   out.cameraView = oneOf(raw['cameraView'], CAMERA_VIEWS, out.cameraView);
   out.frameRate = oneOf(raw['frameRate'], FRAME_RATES, out.frameRate);
+  // Until then every save said `off`, so such an `off` is turned on once. What is chosen afterwards is kept.
+  if (raw['frameRateByDefault'] !== true && out.frameRate === 'off') out.frameRate = 'short';
   out.music = oneOf(raw['music'], MUSIC_CHOICES, out.music);
   const assists = record(raw['assists']);
   for (const name of Object.keys(ASSISTS) as Assist[]) {
