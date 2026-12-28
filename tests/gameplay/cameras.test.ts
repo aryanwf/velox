@@ -14,13 +14,13 @@ import { TrackSurface } from '../../src/game/surface';
 const track = loadTrack('copperyard');
 
 /** The camera beside a standing car, with the car in view space. */
-function look(view: CameraView, { yaw = 0, lift = 0, back = false, x = 0, s = 200, model = 'h7' as VehicleModelId } = {}) {
+function look(view: CameraView, { yaw = 0, lift = 0, back = false, x = 0, s = 200, model = 'h7' as VehicleModelId, drop = 0 } = {}) {
   const sim = new Simulation(1, new EventBus(), new TrackSurface(track, () => 0));
   sim.reset(1, { s, x, speed: 0, traffic: 0 });
   const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 1000);
   const space = new RoadSpace(track);
   space.follow(s);
-  updateCamera({ camera, space, track } as unknown as GameContext, { time: 0, dt: 0, alpha: 1, sim } as FrameInfo, sim.camera, { shake: 1, fov: 1 }, { view, model, yaw, lift, back });
+  updateCamera({ camera, space, track } as unknown as GameContext, { time: 0, dt: 0, alpha: 1, sim } as FrameInfo, sim.camera, { shake: 1, fov: 1 }, { view, model, drop, yaw, lift, back });
   camera.updateMatrixWorld();
   const car = new Vector3(sim.player.x, 0.6, space.toZ(s));
   return { camera, sim, car, seen: car.clone().project(camera), distance: camera.position.distanceTo(car) };
@@ -96,5 +96,14 @@ describe('Cameras', () => {
       }
     }
     expect(look('cockpit', { model: 'hatch' }).camera.position.y).toBeGreaterThan(look('cockpit').camera.position.y + 0.1);
+  });
+});
+
+describe('A lowered car', () => {
+  it('takes the cameras that are fixed to it down with it, and no other', () => {
+    for (const view of CAMERA_VIEWS) {
+      const height = (drop: number) => look(view, { drop }).camera.position.y;
+      expect(height(0) - height(0.045), view).toBeCloseTo(view === 'chase' || view === 'far' ? 0 : 0.045);
+    }
   });
 });

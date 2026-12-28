@@ -1,7 +1,7 @@
 import { isWet, roadCondition, type RoadCondition } from '../core/roadCondition';
 import type { MapId } from '../core/track';
 import type { GameContext } from '../core/types';
-import type { VehicleModelId } from '../core/vehicleConfig';
+import { RIDE_DROP, type VehicleModelId } from '../core/vehicleConfig';
 import { SIM_DT } from '../core/config';
 import { CAMERA_VIEWS, type Assists } from '../core/preferences';
 import { TRACKS } from '../core/tracks';
@@ -45,6 +45,8 @@ export interface Session extends GameUi {
   readonly online: GameOnline;
   /** The car on screen: that of the garage, or the one of a race room. */
   readonly model: VehicleModelId;
+  /** How far the body of that car sits below its factory height, metres. */
+  readonly drop: number;
   /** A menu is up in a race that goes on: the car is not to be driven. */
   readonly idle: boolean;
 }
@@ -331,6 +333,11 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     get model() {
       const { live } = online;
       return live?.player(live.slot)?.car.model ?? online.expected ?? garage.view.config.model;
+    },
+    get drop() {
+      const { live } = online;
+      const car = live?.player(live.slot)?.car ?? save.cars[session.model]?.config;
+      return RIDE_DROP[car?.parts.ride ?? 'stock'];
     },
     get idle() {
       return idle && online.live !== null;

@@ -31,6 +31,9 @@ import type { Track } from './track';
 import type { Trials } from './trials';
 import type { GameUi } from './ui';
 import type { VehicleConfig, VehicleModelId } from './vehicleConfig';
+
+/** The colours of a car's lamps that fall on what is around it. */
+export type Lamps = Pick<VehicleConfig, 'head' | 'glow'>;
 import type { WetnessField } from './wetness';
 
 /* ---------- Simulation state: written by game, read by everyone ---------- */
@@ -260,6 +263,8 @@ export interface GarageShowroom {
   exit(): void;
   /** Camera around the car: radians, and metres from its centre. Yaw 0 looks at the tail, PI at the nose. */
   orbit(yaw: number, pitch: number, distance: number): void;
+  /** Camera in the driver's seat instead, turned from straight ahead by `yaw` (+ left) and down by `pitch`. Until the next orbit(). */
+  sit(yaw: number, pitch: number): void;
   /** Places the camera while active. main.ts calls it after the game has placed its own. */
   aim(camera: PerspectiveCamera): void;
 }
@@ -474,6 +479,8 @@ export interface RenderModule {
   setParked(vehicles: readonly ParkedVehicle[]): void;
   /** Asked every frame for the model that the player drives, which sets the size of shade, spray and tracks. Call once. */
   setPlayerModel(model: () => VehicleModelId): void;
+  /** Asked every frame for the player's headlamp and underglow colours, which fall on the road. Call once. */
+  setPlayerLamps(lamps: () => Lamps): void;
   /** `pixelRatio` sets the drawing resolution outright, whatever the screen's scaling. */
   resize(width: number, height: number, pixelRatio?: number): void;
   render(frame: FrameInfo): void;

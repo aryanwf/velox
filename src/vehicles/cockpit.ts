@@ -107,7 +107,7 @@ void dial(vec2 p, float value, float pixel, bool tick, bool print, inout vec3 ba
 export const cockpitPaint = (zone: ZoneIndex): string => /* glsl */ `
 vec3 behind = vec3(0.0);
 vec3 eye = (uCarInverse * vec4(cameraPosition, 1.0)).xyz;
-if (uStudio < 0.5 && distance(eye, uSeat) < 0.35) {
+if (distance(eye, uSeat) < 0.35) {
   float pixel = max(length(dFdx(vPlace)), length(dFdy(vPlace)));
   vec3 at = vPlace - uDash;
   bool print = zone == ${zone('screen')} || zone == ${zone('tail')};

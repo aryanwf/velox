@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LAYER } from '../core/stages';
 import type { PlayerState, Vec3, VehicleSpec } from '../core/types';
-import type { PartSlot, VehicleConfig, VehicleModelId } from '../core/vehicleConfig';
+import { RIDE_DROP, type PartSlot, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
 import { showDents } from './damage';
 import { moveInsideMirror, MOVES } from './insideMirror';
@@ -43,6 +43,15 @@ export const tailOf = (id: BuiltModel): [number, number, number, number] => {
 
 /** Mud flaps hang behind the wheel. The wind pushes them back and shakes them; radians. */
 export const flapPlace = ([x, y, z]: Vec3, radius: number): [number, number, number] => [x, y + 0.08, z + radius + 0.055];
+/** About the gap between a tyre and its arch at the factory's height, metres. */
+const ARCH_ROOM = 0.05;
+/**
+ * How far a wheel stands above its place in the body. The body's drop comes on top of the suspension's travel only as far
+ * as the arch has room: a lowered car never takes a wheel further into its arch than the factory's does.
+ */
+export const wheelRise = (travel: number, drop: number): number => Math.min(travel + drop, Math.max(travel, ARCH_ROOM));
+/** A lowered body leaves its mud flaps where they are, clear of the road. */
+export const flapLift = (drop: number): number => Math.max(drop, 0);
 export function flapSwing(speed: number, time: number, seed: number): number {
   const wind = Math.min(1, Math.abs(speed) / 45);
   return -(0.55 * wind + 0.09 * wind * Math.sin(time * 31 + seed * 1.9) + 0.05 * wind * Math.sin(time * 47 + seed));
@@ -82,6 +91,8 @@ export interface FittedCar {
   readonly group: Group;
   readonly spec: VehicleSpec;
   choose(config: VehicleConfig): void;
+  /** How far the body sits below its factory height, metres. The caller lowers the group; the wheels stay put. */
+  readonly drop: number;
   /**
    * From now on the painted shapes carry a light list of triangles as well: see lightShapes.ts. Takes a while, so it is
    * done once per model, and before readyForDents(), which splits that list too.
@@ -202,6 +213,7 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
   };
 
   const looseParts = new LooseParts(parts);
+  let drop = 0;
 
   // Made now, so that they are there when render decides what casts shadows. They stay empty until merge().
   const merged: MergedParts[] = [];
@@ -234,8 +246,11 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
   return {
     group,
     spec,
+    get drop() {
+      return drop;
+    },
     loosen(hits, speed, time) {
-      looseParts.update(hits, speed, time);
+      looseParts.update(hits, speed, time, drop);
       // As the shaders do: only a car that was hit has anything to bend.
       const hit = hits.some((value) => value > 0);
       for (const node of group.children) if (node instanceof Mesh) showDents(node.geometry, hit);
@@ -259,13 +274,14 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
       fit();
     },
     choose(config) {
+      drop = RIDE_DROP[config.parts.ride];
       fitWheels(wheelSet(config));
       for (const [name, nodes] of parts) {
         const [, slot, option] = /^(?:decal_)?([a-zA-Z]+)_([a-z]+)/.exec(name) ?? [];
         if (!slot || !(slot in config.parts)) continue;
-        // Until an option is modelled, the stock part stays on.
+        // Until an option is modelled, the stock part stays on. 'none' needs no model.
         const wanted = config.parts[slot as PartSlot];
-        const exists = [...parts.keys()].some((key) => key.startsWith(`${slot}_${wanted}`));
+        const exists = wanted === 'none' || [...parts.keys()].some((key) => key.startsWith(`${slot}_${wanted}`));
         for (const node of nodes) {
           node.visible = option === (exists ? wanted : 'stock');
           node.userData['cold'] = !node.visible;
@@ -283,12 +299,15 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
         const steer = wheel?.steer ?? (steered ? player.podSteer : 0);
         const spin = wheel?.spin ?? s / radius;
         const side = position[0] < 0 ? -1 : 1;
-        hub.position.y = position[1] + (wheel?.travel ?? 0);
+        hub.position.y = position[1] + wheelRise(wheel?.travel ?? 0, drop);
         hub.rotation.set(0, -steer, -side * (wheel?.camber ?? -0.018), 'YXZ');
         // Turns about the axle of the hub, which points right on both sides, so the sign is the same.
         spinner.rotation.set(-(spin % (2 * Math.PI)), side < 0 ? Math.PI : 0, 0, 'XYZ');
         heat = Math.max(heat, wheel?.brakeHeat ?? 0);
-        if (flap) flap.rotation.x = flapSwing(player.speed, time, i);
+        if (flap) {
+          flap.position.y = flapPlace(position, radius)[1] + flapLift(drop);
+          flap.rotation.x = flapSwing(player.speed, time, i);
+        }
       });
       column.rotation.z = -(player.wheels?.[0]?.steer ?? player.podSteer) * 7;
       return heat;

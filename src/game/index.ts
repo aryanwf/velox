@@ -116,7 +116,7 @@ export function createGame(ctx: GameContext): GameModule {
         if (Math.abs(dynamics.s - followed) > 30) following.reset();
         followed = dynamics.s;
         const room = (turn: number, arm: number, height: number) => following.update(frame.dt, tooLong(ctx.track, dynamics, sim.obstacles, turn, arm, height));
-        updateCamera(ctx, frame, sim.camera, comfort(), { view, retreat, room, model: session.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
+        updateCamera(ctx, frame, sim.camera, comfort(), { view, retreat, room, model: session.model, drop: session.drop, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
       }
       placeFinish(session.finish);
       audio.update(frame);

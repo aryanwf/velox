@@ -261,11 +261,19 @@ kbd {
 .garage .heading { font-size: calc(46 * var(--u)); }
 .garage header, .garage .tabs { width: calc(610 * var(--u)); max-width: 100%; }
 .garage .tabs { gap: var(--s1) calc(22 * var(--u)); }
+/* The last tabs reach past the panel's shade, where a lamp of the showroom would swallow them. */
+@media (orientation: landscape) {
+  .garage header { position: relative; }
+  .garage header::before { content: ''; position: absolute; z-index: -1; inset: -7vh calc(-150 * var(--u)) calc(-20 * var(--u)) calc(-1 * var(--edge)); background: linear-gradient(90deg, rgb(5 7 9 / 0.8) calc(100% - 170 * var(--u)), transparent); mask: linear-gradient(#000 80%, transparent); pointer-events: none; }
+}
 .garage-body { flex: 1; min-height: 0; display: flex; margin-left: calc(-1 * var(--edge)); width: calc(610 * var(--u) + var(--edge)); max-width: calc(100% + var(--edge)); cursor: default; }
 .garage-body .pages { margin-left: 0; scroll-padding-bottom: calc(28 * var(--u)); }
-/* Too narrow a window for the price to stand beside the list: the list ends above it. */
+/* In a small window the figures and the price take what is left beside the list, each bar under its name. */
 @media (max-width: 1199px) and (orientation: landscape) {
-  .garage:has(.buy:not([hidden])) .garage-body { margin-bottom: calc(64 * var(--u)); }
+  .garage .garage-side { width: max(240px, 100vw - 2 * var(--edge) - 626 * var(--u)); }
+  .garage .garage-side .stats { padding-inline: var(--s2); }
+  .garage .garage-side .stats > div { grid-template-columns: 1fr auto; row-gap: 0; padding-block: calc(2 * var(--u)); }
+  .garage .garage-side .stats .ticks { grid-area: 2 / 1 / 3 / -1; }
 }
 .garage .line { width: calc(100% + var(--edge)); gap: var(--s2); }
 .garage .slider, .garage .choice { width: calc(312 * var(--u)); gap: var(--s2); }

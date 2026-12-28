@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, type Matrix4, type Object3D } from 'three';
+import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector2, type Matrix4, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { trackPoint } from '../../src/core/track';
 import { lerpState, type GameContext } from '../../src/core/types';
@@ -43,7 +43,8 @@ function stage(space: GameContext['space'], track: GameContext['track']) {
     scene.add(mesh);
     return mesh;
   });
-  const garage = createGarage(ctx, { value: 0 }, { value: hero.matrix.clone() });
+  const pool = { uGlow: { value: new Color(0) }, uGlowBox: { value: new Vector2(1, 2.3) } };
+  const garage = createGarage(ctx, { value: 0 }, { value: hero.matrix.clone() }, pool, () => ({ eye: [-0.3, 1, 0.2], drop: 0 }));
   const road = trackPoint();
   const list = new InstanceList(0);
 
