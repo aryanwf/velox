@@ -58,10 +58,26 @@ const dishOut = (width: number): number => Math.max(0, 0.058 - 0.2 * width);
 /** The pieces of a rim that end this far inside its radius are hub and spokes. */
 const CENTRE = 0.025;
 
+/**
+ * A copy to move points of, with the model's triangles only: a light list behind them (lightShapes.ts) holds for the
+ * points as they were, so the copy gets its own. Its userData is its own too, which clone() would share.
+ */
+function copyOf(source: BufferGeometry): BufferGeometry {
+  const out = source.clone();
+  out.userData = {};
+  const light = source.userData['light'] as readonly number[] | undefined;
+  if (light) {
+    out.setIndex(new BufferAttribute(source.index!.array.slice(0, light[0]), 1));
+    out.setDrawRange(0, Infinity);
+  }
+  return out;
+}
+
 /** A copy with the pieces that stay within `within` of the axle moved `by` along it. A piece is what hangs together. */
 function raised(source: BufferGeometry, within: number, by: number): BufferGeometry {
+  const out = copyOf(source);
   const at = source.getAttribute('position');
-  const index = source.index!;
+  const index = out.index!;
   const parent: number[] = [];
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
   // Vertices in one place are one, or every sharp edge would part a piece.
@@ -86,7 +102,6 @@ function raised(source: BufferGeometry, within: number, by: number): BufferGeome
     const piece = find(place[i]!);
     reach[piece] = Math.max(reach[piece] ?? 0, Math.hypot(at.getY(i), at.getZ(i)));
   }
-  const out = source.clone();
   const position = out.getAttribute('position') as BufferAttribute;
   for (let i = 0; i < at.count; i++) {
     if (reach[find(place[i]!)]! < within) position.setX(i, at.getX(i) + by);
@@ -120,7 +135,7 @@ export const tyreRemap = (rim: number, radius: number, grow: number): Remap => (
 
 /** A copy with other points and normals, and everything else as it was. */
 function reshaped(source: BufferGeometry, move: (point: Vector3, normal: Vector3) => void): BufferGeometry {
-  const out = source.clone();
+  const out = copyOf(source);
   const position = out.getAttribute('position') as BufferAttribute;
   const normal = out.getAttribute('normal') as BufferAttribute | undefined;
   const point = new Vector3();
