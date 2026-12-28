@@ -65,6 +65,23 @@ export function tailLight(): HTMLElement {
   return h('div', { class: 'tail-light', 'aria-hidden': 'true' }, ...banks.map((bank) => bank.el));
 }
 
+const CREDITS = 'Credits and licences';
+
+/**
+ * A gamepad button is no gesture to the browser, so the click that it makes may not open a tab, and nothing says so.
+ * The link then asks for a key or the mouse, which may.
+ */
+function creditsLink(): HTMLElement {
+  const link = h('a', { class: 'credits-link', href: 'licences.txt', target: '_blank', rel: 'noopener', 'data-corner': '' }, CREDITS);
+  link.addEventListener('click', (e) => {
+    const blocked = navigator.userActivation?.isActive === false;
+    if (blocked) e.preventDefault();
+    link.textContent = blocked ? 'Press Enter or click to open the credits' : CREDITS;
+  });
+  link.addEventListener('blur', () => (link.textContent = CREDITS));
+  return link;
+}
+
 /** Events that reputation above `from` and up to `to` opens, the next one first. */
 const opens = (view: UiView, from: number, to: number) =>
   (view.events ?? []).filter((e) => (e.reputation ?? 0) > from && (e.reputation ?? 0) <= to).sort((a, b) => a.reputation! - b.reputation!);
@@ -94,7 +111,7 @@ export function titleScreen(host: MenuHost, ask: () => string | null, first: () 
   if (host.has('garage')) list.append(item('Garage', () => host.show('garage')));
   if (host.has('settings')) list.append(item('Settings', () => host.show('settings')));
   const el = h('section', { class: 'screen title', 'aria-label': 'Title' }, h('header', {}, h('h1', {}, 'Velox'), tailLight()), h('div', {}, best, list));
-  el.append(h('a', { class: 'credits-link', href: 'licences.txt', target: '_blank', rel: 'noopener', 'data-corner': '' }, 'Credits and licences'));
+  el.append(creditsLink());
   // Outside the list and after it, so that it is not highlighted by itself; Up from the first line reaches it.
   if (warning) el.append(warning.el);
   return {

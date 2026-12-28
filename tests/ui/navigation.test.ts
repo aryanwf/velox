@@ -61,7 +61,7 @@ class Fake extends EventTarget {
     (document as unknown as { activeElement: Fake }).activeElement = this;
   }
   click() {
-    this.dispatchEvent(new Event('click'));
+    this.dispatchEvent(new Event('click', { cancelable: true }));
   }
   scrollIntoView() {}
 }
@@ -133,5 +133,34 @@ describe('The credits link on the title screen', () => {
     pages.poll((time += 1000));
     axes[1] = 0;
     expect(active()).toBe(link);
+  });
+
+  it('asks for Enter or a click when a gamepad press cannot open it', () => {
+    const activation = { isActive: false };
+    Object.assign(navigator, { userActivation: activation });
+    const { pages, items, link, active } = title();
+    let time = 0;
+    const tap = (button: number) => {
+      buttons[button]!.value = 1;
+      pages.poll((time += 1000));
+      buttons[button]!.value = 0;
+      pages.poll((time += 16));
+    };
+    let followed: boolean | null = null;
+    link.addEventListener('click', (e) => (followed = !e.defaultPrevented));
+    for (let i = 0; i < items.length; i++) tap(13);
+    expect(active()).toBe(link);
+    tap(0);
+    expect(followed).toBe(false);
+    expect(link.textContent).toBe('Press Enter or click to open the credits');
+    // Enter and the mouse are gestures: the browser follows the link by itself.
+    activation.isActive = true;
+    link.click();
+    expect(followed).toBe(true);
+    expect(link.textContent).toBe('Credits and licences');
+    activation.isActive = false;
+    link.click();
+    link.dispatchEvent(new Event('blur'));
+    expect(link.textContent).toBe('Credits and licences');
   });
 });
