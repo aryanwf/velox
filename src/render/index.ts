@@ -46,7 +46,7 @@ import { SnowSpray } from './snowSpray';
 import { shutterAt } from './motionBlur';
 import { StreetProbe } from './streetProbe';
 import { StageManager } from './stageManager';
-import { ResolutionGovernor } from './resolution';
+import { RESOLUTION_STEPS, ResolutionGovernor } from './resolution';
 import { createSplashes } from './splashes';
 import { createSpray } from './spray';
 import { createSurfaces, type RoadUniforms, type StreetUniforms } from './surfaces';
@@ -171,9 +171,10 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   function sizeTargets(): void {
     const canvas = renderer.getDrawingBufferSize(new Vector2());
     const governed = ctx?.settings.dynamicResolution === false ? 1 : governor.scale;
-    const { width, height } = drawnSize({ width: canvas.x, height: canvas.y }, quality.name, trials.has('scale75'), governed);
-    const size = uniforms.uResolution.value.set(width, height);
-    pipeline?.resize(size.x, size.y, canvas.x, canvas.y);
+    const at = (step: number) => drawnSize({ width: canvas.x, height: canvas.y }, quality.name, trials.has('scale75'), step);
+    const drawn = at(governed);
+    uniforms.uResolution.value.set(drawn.width, drawn.height);
+    pipeline?.resize(drawn, RESOLUTION_STEPS.map(at), canvas.x, canvas.y);
   }
 
   /** The one place that looks at the clock: how sharp the picture is may depend on the machine, what it shows may not. */

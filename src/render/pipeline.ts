@@ -19,6 +19,7 @@ import type { Trials } from '../core/trials';
 import type { FrameInfo, GameContext, PassTimer } from '../core/types';
 import { ANTIALIAS_FRAGMENT } from './antialias';
 import { Bloom, BLOOM_TIGHT, BLOOM_WIDE } from './bloom';
+import { distinctSizes, scaledSize, type Size } from './drawnSize';
 import type { RoadUniforms } from './surfaces';
 import { GRADES, withLook } from './grades';
 import { STAGE_LOOKS, type StageLook } from './looks';
@@ -53,13 +54,14 @@ export class Pipeline {
   private readonly sceneTarget: WebGLRenderTarget;
   private readonly postTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
   private readonly blurTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
-  private readonly mirrorTarget = new WebGLRenderTarget(1, 1, {
-    type: HalfFloatType,
-    generateMipmaps: true,
-    minFilter: LinearMipmapLinearFilter,
-    anisotropy: 16,
-    depthTexture: new DepthTexture(1, 1, UnsignedIntType),
-  });
+  /**
+   * A mirror for every size that the resolution can give it, sharpest first: mipmaps and the road's anisotropic reading
+   * cannot be held to a part of a buffer. All are small.
+   */
+  private readonly mirrors = [mirrorTarget()];
+  /** The one that fits the resolution. */
+  private mirrorTarget = this.mirrors[0]!;
+  private mirrorsSent = false;
   private readonly mirrorCamera = new PerspectiveCamera();
   private readonly bloom = new Bloom();
   private readonly quad = new FullScreenQuad();
@@ -131,16 +133,24 @@ export class Pipeline {
     this.windscreen = new Windscreen(renderer, ctx);
     this.output.uniforms['uDrops']!.value = this.lens.drops;
     this.motionBlur = new MotionBlur(renderer, ctx, boxes);
-    ctx.uniforms.uReflectionMap.value = this.mirrorTarget.texture;
-    road.uReflectionDepth.value = this.mirrorTarget.depthTexture;
+    this.showMirror(this.mirrors[0]!);
+  }
+
+  private showMirror(mirror: WebGLRenderTarget): void {
+    this.ctx.uniforms.uReflectionMap.value = mirror.texture;
+    this.road.uReflectionDepth.value = mirror.depthTexture;
   }
 
   setShadows(shadows: MapShadows): void {
     this.occlusion.useSun(shadows.uniforms);
   }
 
-  /** Size of the picture, and of the canvas that it is enlarged to. */
-  resize(width: number, height: number, canvasWidth: number, canvasHeight: number): void {
+  /**
+   * Size of the picture, the sizes that it has at every step of the resolution (sharpest first), and the size of the
+   * canvas that it is enlarged to.
+   */
+  resize(drawn: Size, steps: readonly Size[], canvasWidth: number, canvasHeight: number): void {
+    const { width, height } = drawn;
     this.size.set(width, height);
     this.canvas.set(canvasWidth, canvasHeight);
     this.sceneTarget.setSize(width, height);
@@ -150,13 +160,48 @@ export class Pipeline {
     this.occlusion.setSize(width, height);
     this.motionBlur.setSize(width, height);
     this.windscreen.setSize(width, height);
-    const scale = this.ctx.quality.reflectionScale;
-    this.mirrorTarget.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
-    this.volumetrics.setSize(width, height, this.mirrorTarget.width, this.mirrorTarget.height);
+    const mirror = this.resizeMirrors(drawn, steps);
+    this.volumetrics.setSize(width, height, mirror.width, mirror.height);
     this.bloom.setSize(width, height);
     // three.js leaves the old size in the depth texture. The road reads the mirror's before the mirror is drawn again, which
     // would allocate it too small or too large for good, and the street would lose its reflections.
-    for (const { depthTexture, width: w, height: h } of [this.sceneTarget, this.mirrorTarget]) Object.assign(depthTexture!.image, { width: w, height: h });
+    for (const { depthTexture, width: w, height: h } of [this.sceneTarget, ...this.mirrors]) Object.assign(depthTexture!.image, { width: w, height: h });
+  }
+
+  /** Returns the size of the mirror for `drawn`. Another step only picks another mirror; nothing is allocated for it. */
+  private resizeMirrors(drawn: Size, steps: readonly Size[]): Size {
+    const { reflectionScale } = this.ctx.quality;
+    const sizes = distinctSizes(steps.map((step) => scaledSize(step, reflectionScale)));
+    const { mirrors } = this;
+    if (sizes.length !== mirrors.length || sizes.some(({ width, height }, i) => width !== mirrors[i]!.width || height !== mirrors[i]!.height)) {
+      for (const extra of mirrors.splice(sizes.length)) extra.dispose();
+      sizes.forEach(({ width, height }, i) => (mirrors[i] ??= mirrorTarget()).setSize(width, height));
+      this.mirrorsSent = false;
+      // Until the mirror is drawn again, which maps without one never do, everything reads the first.
+      this.mirrorTarget = mirrors[0]!;
+      this.showMirror(this.mirrorTarget);
+    }
+    const size = scaledSize(drawn, reflectionScale);
+    this.mirrorTarget = mirrors.find(({ width, height }) => width === size.width && height === size.height)!;
+    return size;
+  }
+
+  /**
+   * Makes every mirror, so that none waits for its step. Their mipmaps are decided when they are made, by the same flag
+   * as at the first drawing in renderMirror().
+   */
+  private sendMirrors(stage: Stage): void {
+    if (this.mirrorsSent) return;
+    this.mirrorsSent = true;
+    for (const mirror of this.mirrors) {
+      mirror.texture.generateMipmaps = !this.mirrorHaze(stage);
+      this.renderer.initRenderTarget(mirror);
+    }
+  }
+
+  /** Whether the haze is added to the mirror image after it is drawn. That of the mirror is worked out for a plane at 0. */
+  private mirrorHaze(stage: Stage): boolean {
+    return stageFeatures(stage).volumetrics && !this.environment;
   }
 
   /** Call before resize(), which gives the targets their new size. */
@@ -224,7 +269,10 @@ export class Pipeline {
     if (features.volumetrics) this.volumetrics.prepare(this.looks(stage), map);
     if (map) this.occlusion.setShafts(map.sun.shafts, map.sun.direction);
     // Dry streets mirror nothing, which saves drawing the city twice.
-    if (features.reflections && map?.mirrorY !== null && (map || this.looks(stage).reflection > 0)) this.renderMirror(stage, map?.mirrorY ?? 0);
+    if (features.reflections && map?.mirrorY !== null && (map || this.looks(stage).reflection > 0)) {
+      this.sendMirrors(stage);
+      this.renderMirror(stage, map?.mirrorY ?? 0);
+    }
 
     this.sceneTarget.scissorTest = true;
     this.sceneTarget.scissor.set(slice.x, 0, slice.width, size.y);
@@ -313,8 +361,7 @@ export class Pipeline {
       .multiply(mirror.matrixWorldInverse);
     this.road.uReflectionInverse.value.copy(uniforms.uReflectionMatrix.value).invert();
     this.renderer.setRenderTarget(this.mirrorTarget);
-    // The haze of the mirror image is worked out for a plane at 0.
-    const volumetrics = stageFeatures(stage).volumetrics && !this.environment;
+    const volumetrics = this.mirrorHaze(stage);
     // The blend that follows builds the mipmaps.
     this.mirrorTarget.texture.generateMipmaps = !volumetrics;
     // Vehicles read the mirror image too, but not while it is being drawn.
@@ -324,11 +371,20 @@ export class Pipeline {
     this.road.uReflectionDepth.value = null;
     this.renderer.render(scene, mirror);
     uniforms.uReflectionStrength.value = strength;
-    uniforms.uReflectionMap.value = this.mirrorTarget.texture;
-    this.road.uReflectionDepth.value = this.mirrorTarget.depthTexture;
+    this.showMirror(this.mirrorTarget);
     if (volumetrics) {
       this.mirrorTarget.texture.generateMipmaps = true;
       this.volumetrics.addToMirror(this.mirrorTarget, this.road.uReflectionInverse.value, mirror.position);
     }
   }
+}
+
+function mirrorTarget(): WebGLRenderTarget {
+  return new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    generateMipmaps: true,
+    minFilter: LinearMipmapLinearFilter,
+    anisotropy: 16,
+    depthTexture: new DepthTexture(1, 1, UnsignedIntType),
+  });
 }

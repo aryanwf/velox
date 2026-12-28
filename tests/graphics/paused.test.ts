@@ -88,7 +88,8 @@ function recorded() {
   } as unknown as GameContext;
   const road = { uMirrorLevel: value(0), uReflectionDepth: value(null), uReflectionInverse: value(camera.matrixWorld.clone()) } as unknown as RoadUniforms;
   const pipeline = new Pipeline(renderer, ctx, road, new VehicleBoxes(), { draw: () => {} } as unknown as Particles);
-  pipeline.resize(640, 360, 640, 360);
+  const size = { width: 640, height: 360 };
+  pipeline.resize(size, [size], 640, 360);
   return { pipeline, drawn, uTime };
 }
 
