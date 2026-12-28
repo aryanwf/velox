@@ -6,7 +6,9 @@ import { Track } from '../../src/core/track';
 import { loadTrack, TRACKS } from '../../src/core/tracks';
 import { TRAFFIC_SPECS } from '../../src/core/vehicleSpecs';
 import { H7, HYPER } from '../../src/game/car/cars';
+import { collideOn, type Body } from '../../src/game/contact';
 import { neutral } from '../../src/game/controls';
+import { Standing } from '../../src/game/shoulder';
 import { Simulation } from '../../src/game/simulation';
 import { TrackSurface } from '../../src/game/surface';
 
@@ -164,6 +166,31 @@ describe('The shoulder of the motorway', () => {
     expect(sim.player.x).toBeCloseTo(OUTER);
     hold(3, OUTER);
     expect(sim.player.s).toBeGreaterThan(breakdown.to);
+  });
+
+  it('is not made soft by what eases a hit from another car', () => {
+    const hit = (soft: number, what: 'standing' | 'traffic') => {
+      const { sim } = drive(0, breakdown.from - 100, 40);
+      const car = sim.dynamics;
+      const { vehicle, box } = breakdown;
+      let other: Body = new Standing(breakdown);
+      if (what === 'traffic') {
+        const traffic = sim.street.add(0);
+        traffic.type = vehicle.type;
+        traffic.place(box.s, box.x, 0);
+        other = traffic;
+      }
+      // Into its rear with one corner of the nose.
+      sim.player.s = box.s - box.halfLength - car.halfLength + 0.2;
+      sim.player.x = box.x - box.halfWidth - car.halfWidth + 0.5;
+      car.soft = soft;
+      expect(collideOn(track, car, other)!.impact).toBeGreaterThan(20);
+      return { speed: car.speed, vx: car.vx, yawRate: car.yawRate, settling: car.settling };
+    };
+    expect(hit(1, 'standing')).toEqual(hit(0, 'standing'));
+    const soft = hit(1, 'traffic');
+    expect(Math.abs(soft.yawRate)).toBeLessThan(Math.abs(hit(0, 'traffic').yawRate));
+    expect(soft.settling).toBeGreaterThan(0);
   });
 
   it('leads a car back to the lanes along the cones, which nothing passes', () => {
