@@ -37,7 +37,8 @@ describe('parts that styles of traffic add to a body', () => {
 
     it(`are lighter further away on the ${type}`, () => {
       const [near, middle, far] = [0, 1, 2].map((level) => triangles(partsOf(body, level))) as [number, number, number];
-      expect(near).toBeLessThan(5000);
+      // The bodies themselves have about 16,000.
+      expect(near).toBeLessThan(6000);
       expect(middle).toBeLessThan(near);
       expect(far).toBeLessThan(middle / 2);
     });

@@ -73,7 +73,8 @@ class Kit {
   box(size: Vec3, at: Vec3, surf: Surface, round = 0.012, turn?: Vec3): void {
     const radius = Math.min(round, 0.45 * Math.min(...size));
     let geometry: BufferGeometry = new BoxGeometry(...size);
-    if (this.level < 2 && radius > 0.004) {
+    // Too small an edge to see is not worth a hundred triangles.
+    if (this.level < 2 && radius > 0.01) {
       geometry = new RoundedBoxGeometry(...size, this.level === 0 && radius > 0.025 ? 2 : 1, radius);
       geometry.deleteAttribute('uv');
       geometry = mergeVertices(geometry);
@@ -88,13 +89,13 @@ class Kit {
   }
 
   ball(radius: number, at: Vec3, surf: Surface, stretch = 1): void {
-    const around = [20, 12, 8][this.level]!;
+    const around = Math.max(6, Math.round([18, 12, 8][this.level]! * (radius < 0.12 ? 0.5 : 1)));
     this.add(new SphereGeometry(radius, around, Math.ceil(around * 0.65)).scale(1, stretch, 1), surf, { at });
   }
 
   tube(path: readonly Vec3[], radius: number, surf: Surface, sides = 8): void {
     const curve = new CatmullRomCurve3(path.map((p) => new Vector3(...p)), false, 'catmullrom', 0.05);
-    const steps = path.length > 2 ? (path.length - 1) * (this.level === 0 ? 4 : 2) : 1;
+    const steps = path.length > 2 ? (path.length - 1) * (this.level === 0 ? 3 : 2) : 1;
     this.add(new TubeGeometry(curve, steps, radius, Math.max(3, sides >> this.level), false), surf);
   }
 
@@ -170,15 +171,15 @@ function iceCream(kit: Kit): void {
   kit.lathe([[0.355, 3.09], [0.39, 3.11], [0.395, 3.16], [0.37, 3.19], [0, 3.19]], [0, 0, z], M.waffle, 28);
   if (level < 2) {
     // The crossed ridges of the waffle.
-    const count = level === 0 ? 9 : 6;
+    const count = level === 0 ? 7 : 5;
     for (const way of [-1, 1]) {
       for (let i = 0; i < count; i++) {
-        const path = [0, 1, 2, 3, 4].map((k): Vec3 => {
-          const y = 2.56 + (k / 4) * 0.52;
-          const a = (i / count) * 2 * Math.PI + way * (k / 4) * 2.2;
+        const path = [0, 1, 2, 3].map((k): Vec3 => {
+          const y = 2.56 + (k / 3) * 0.52;
+          const a = (i / count) * 2 * Math.PI + way * (k / 3) * 2.2;
           return [Math.cos(a) * radius(y), y, z + Math.sin(a) * radius(y)];
         });
-        kit.tube(path, 0.012, M.waffleDark, 6);
+        kit.tube(path, 0.012, M.waffleDark, 4);
       }
     }
   }
@@ -186,8 +187,8 @@ function iceCream(kit: Kit): void {
   kit.ball(0.27, [0.02, 3.67, z + 0.01], M.vanilla, 0.9);
   if (level < 2) {
     // Melted rim of the lower scoop.
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * 2 * Math.PI + 0.3;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * 2 * Math.PI + 0.3;
       const drop = 0.04 + 0.05 * ((i * 5) % 3) * 0.5;
       kit.ball(0.085, [Math.cos(a) * 0.31, 3.22 - drop / 2, z + Math.sin(a) * 0.31], M.strawberry, 0.8 + drop * 5);
     }
@@ -218,19 +219,12 @@ function iceCream(kit: Kit): void {
     }
   }
   kit.box([0.16, 0.04, 1.5], [flank(1.13) + 0.05, 1.13, 0.95], M.chrome, 0.014);
-  if (level === 0) {
-    // Cones in a rack on the counter.
-    for (const dz of [-0.45, -0.32, -0.19]) {
-      kit.lathe([[0, 1.15], [0.045, 1.27], [0, 1.27]], [1.08, 0, 0.95 + dz], M.waffle, 12);
-      kit.ball(0.05, [1.08, 1.3, 0.95 + dz], dz === -0.32 ? M.vanilla : M.strawberry);
-    }
-  }
   const slats = 8;
   for (let i = 0; i < slats; i++) {
     const at = 0.95 - 0.76 + (i + 0.5) * (1.52 / slats);
     const color = i % 2 ? M.cream : M.pink;
-    kit.box([0.34, 0.03, 1.52 / slats - 0.004], [flank(1.96) + 0.11, 1.965, at], color, 0.012, [0, 0, -0.42]);
-    if (level < 2) kit.box([0.025, 0.09, 1.52 / slats - 0.02], [flank(1.96) + 0.265, 1.86, at], color, 0.012);
+    kit.box([0.34, 0.03, 1.52 / slats - 0.004], [flank(1.96) + 0.11, 1.965, at], color, 0.008, [0, 0, -0.42]);
+    if (level < 2) kit.box([0.025, 0.09, 1.52 / slats - 0.02], [flank(1.96) + 0.265, 1.86, at], color, 0.008);
   }
 
   // A picture of what is sold, on the other flank.

@@ -180,7 +180,11 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
     matrix.copy(body).scale(type.scale);
     show(type, distance, limit);
     if (distance >= limit + BLEND) return;
-    type.spec.wheels.forEach((wheel, i) => (dragged[i]!.spin = wheel.steered ? 0 : (s % (2 * Math.PI * wheel.radius)) / wheel.radius));
+    const { wheels: axles } = type.spec;
+    for (let i = 0; i < axles.length; i++) {
+      const { steered, radius } = axles[i]!;
+      dragged[i]!.spin = steered ? 0 : (s % (2 * Math.PI * radius)) / radius;
+    }
     wheels.addDriven(type.spec, body, dragged, speed, look, inside(distance, limit));
   }
 
