@@ -91,17 +91,42 @@ export class RoadView {
   private readonly shift = new Matrix4();
   private readonly ball = new Sphere();
   private readonly point = { x: 0, y: 0, z: 0 };
+  /** What the frustum in use was made from: the two matrices of the camera, the road, and which of the two it is. */
+  private readonly made = new Float64Array(35);
 
   constructor(private readonly space: RoadSpace) {}
 
+  /**
+   * Whether the frustum has to be made anew: the meshes of a pass all ask with the same camera, and working it out for
+   * each would cost time and leave garbage behind.
+   */
+  private changed(camera: Camera, onMap: number): boolean {
+    const { made, space } = this;
+    const projection = camera.projectionMatrix.elements;
+    const view = camera.matrixWorldInverse.elements;
+    let same = made[32] === space.pivotZ && made[33] === space.originS && made[34] === onMap;
+    for (let i = 0; same && i < 16; i++) same = made[i] === projection[i] && made[16 + i] === view[i];
+    if (same) return false;
+    for (let i = 0; i < 16; i++) {
+      made[i] = projection[i]!;
+      made[16 + i] = view[i]!;
+    }
+    made[32] = space.pivotZ;
+    made[33] = space.originS;
+    made[34] = onMap;
+    return true;
+  }
+
   /** Call with the camera of a pass before seesAround(). */
   look(camera: Camera): void {
+    if (!this.changed(camera, 0)) return;
     this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.matrix, camera.coordinateSystem, camera.reversedDepth);
   }
 
   /** Call with the camera of a pass before sees(): the same view, of the map. */
   lookOnMap(camera: Camera): void {
+    if (!this.changed(camera, 1)) return;
     const { space, matrix, fromMap, shift } = this;
     // As RoadSpace.follow() moves the map so that the player is at pivotZ, heading along -z.
     fromMap.makeRotationY(space.heading).multiply(shift.makeTranslation(-space.x, -space.height, -space.z));

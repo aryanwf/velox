@@ -158,7 +158,10 @@ export class Pool {
       const d = Math.abs(m[o + 2]!) * hx + Math.abs(m[o + 6]!) * hy + Math.abs(m[o + 10]!) * hz;
       const ox = m[o + 12]!;
       const oz = m[o + 14]!;
-      const turned = turns ? Math.hypot(Math.abs(x - ox) + w, Math.abs(z - oz) + d) : 0;
+      // Not Math.hypot, which leaves garbage behind.
+      const tx = Math.abs(x - ox) + w;
+      const tz = Math.abs(z - oz) + d;
+      const turned = turns ? Math.sqrt(tx * tx + tz * tz) : 0;
       // The origin belongs in the box: it is what the road turns the thing about.
       box.add(Math.min(x - w, ox), y - h, Math.min(z - d, oz), Math.max(x + w, ox), y + h, Math.max(z + d, oz), turned);
     }
