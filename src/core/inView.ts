@@ -1,6 +1,6 @@
 import { Box3, Frustum, Matrix4, Sphere, type Camera, type InstancedMesh } from 'three';
-import type { RoadSpace } from './space';
-import { drawnOffset } from './track';
+import { PATH_SAMPLES, type RoadSpace } from './space';
+import { drawnOffset, TRACK_STEP } from './track';
 
 /** Metres between the places at which the road is looked at. */
 const STEP = 4;
@@ -54,6 +54,7 @@ export class StreetBox {
     let high = -Infinity;
     let far = Infinity;
     let near = -Infinity;
+    view.guessed = false;
     const last = Math.ceil((base - this.z0) / STEP);
     for (let k = Math.floor((base - this.z1) / STEP); k <= last; k++) {
       const o = view.sample(k);
@@ -76,13 +77,16 @@ export class StreetBox {
     const round = this.turned + 2 + 0.015 * Math.max(Math.abs(x0), Math.abs(x1));
     this.drawn.min.set(left - round, low + y0 - 1, far - round);
     this.drawn.max.set(right + round, high + y1 + 1, near + round);
-    this.laid = true;
+    // Laid again next time if the road was not all known.
+    this.laid = !view.guessed;
   }
 }
 
 /** What a camera can see of things along the road, which the vertex shader bends away from where they are built. */
 export class RoadView {
   readonly samples = new Float64Array(KEPT * EACH);
+  /** Set when a sample() lay outside the stretch of road that RoadSpace holds, which goes on straight from its ends. */
+  guessed = false;
   private readonly of = new Float64Array(KEPT).fill(Number.NaN);
   private readonly frustum = new Frustum();
   private readonly onMap = new Frustum();
@@ -152,16 +156,19 @@ export class RoadView {
     return this.frustum.intersectsSphere(ball);
   }
 
-  /** Where in `samples` the road is on the map at k * STEP metres along it. It does not move, so it is kept. */
+  /** Where in `samples` the road is on the map at k * STEP metres along it. It does not move, so it is kept, if known. */
   sample(k: number): number {
     const i = ((k % KEPT) + KEPT) % KEPT;
     const o = i * EACH;
     if (this.of[i] === k) return o;
-    this.of[i] = k;
     const { space, point, samples } = this;
     const sin = Math.sin(space.heading);
     const cos = Math.cos(space.heading);
     const z = space.toZ(k * STEP);
+    const at = (space.pathZ - z) / TRACK_STEP;
+    const known = at >= 0 && at <= PATH_SAMPLES - 1;
+    this.of[i] = known ? k : Number.NaN;
+    if (!known) this.guessed = true;
     point.x = point.y = 0;
     point.z = z;
     const heading = space.place(point) + space.heading;
