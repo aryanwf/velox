@@ -5,7 +5,7 @@ import { defaultPreferences, parsePreferences } from '../../src/core/preferences
 import { defaultVehicleConfig } from '../../src/core/vehicleConfig';
 import { parseSettings } from '../../src/net/protocol';
 import {
-  baseScreen, codeFrom, defaultName, defaultSettings, headline, inviteLink, lobbyStatus, noticeOf, raceFacts, roomPlace, standings,
+  baseScreen, codeFrom, defaultName, defaultSettings, headline, inviteLink, lobbyStatus, noticeOf, raceFacts, roomPlace, standings, toApply,
 } from '../../src/ui/roomState';
 
 const view = (part: Partial<OnlineView> = {}): OnlineView => ({
@@ -61,6 +61,14 @@ describe('The lobby', () => {
     expect(lobbyStatus(room([player(0, { ready: true }), player(1)]), 0)).toBe('Waiting for P1 to press Ready.');
     expect(lobbyStatus(room([player(0, { ready: true }), player(1), player(2)]), 0)).toBe('Waiting for 2 players to press Ready.');
     expect(lobbyStatus(room([player(0, { ready: true }), player(1, { ready: true })]), 0)).toBe('Everybody is ready.');
+  });
+
+  it('applies no fewer places than there are players, and nothing over a lost line', () => {
+    const three = room([player(0), player(1), player(2)]);
+    const draft = { ...defaultSettings(), max: 2 };
+    expect(toApply(draft, view({ room: three }))).toEqual({ ...draft, max: 3 });
+    expect(toApply({ ...draft, max: 5 }, view({ room: three }))?.max).toBe(5);
+    expect(toApply(draft, view({ room: three, reconnecting: true }))).toBeNull();
   });
 
   it('offers settings that the room accepts, on every circuit', () => {

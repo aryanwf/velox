@@ -75,6 +75,15 @@ export function lobbyStatus({ players }: RoomView, slot: number | null): string 
   return waiting.length === 1 ? `Waiting for ${waiting[0]!.name} to press Ready.` : `Waiting for ${waiting.length} players to press Ready.`;
 }
 
+/**
+ * What Apply sends, or null while nothing would arrive. More may have joined since the places were chosen, and the
+ * room ignores settings without one for each of them.
+ */
+export function toApply(draft: RaceSettings, { room, reconnecting }: OnlineView): RaceSettings | null {
+  if (reconnecting) return null;
+  return { ...draft, max: Math.max(draft.max, room?.players.length ?? 0) };
+}
+
 export const playerState = (player: PlayerView): 'Ready' | 'Not ready' | 'Away' => (!player.online ? 'Away' : player.ready ? 'Ready' : 'Not ready');
 
 /* What a room can race on: the closed circuits, all of them in the city. */

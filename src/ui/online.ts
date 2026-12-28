@@ -17,7 +17,7 @@ import { COLORS } from './garage';
 import { padLabel } from './labels';
 import {
   CIRCUIT_NAMES, TIMES, WAY_LABELS, WEATHERS,
-  codeFrom, defaultName, defaultSettings, headline, inviteLink, lobbyStatus, noticeOf, playerState, raceFacts, roomPlace, standings,
+  codeFrom, defaultName, defaultSettings, headline, inviteLink, lobbyStatus, noticeOf, playerState, raceFacts, roomPlace, standings, toApply,
   type Way,
 } from './roomState';
 import { heading, item, type MenuHost, type Screen } from './screens';
@@ -376,7 +376,9 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
   let draft = defaultSettings();
   const roomRace = raceControls(() => draft, (next) => (draft = next), () => online.view.room?.players.length ?? 1);
   const apply = act('Apply', () => {
-    online.setSettings(draft);
+    const settings = toApply(draft, online.view);
+    if (!settings) return;
+    online.setSettings(settings);
     host.back();
   });
   const settingsScreen: Screen = {
@@ -387,6 +389,10 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
     open() {
       draft = online.view.room?.settings ?? draft;
       roomRace.forEach((c) => c.refresh());
+      this.changed!();
+    },
+    changed() {
+      apply.toggleAttribute('disabled', toApply(draft, online.view) === null);
     },
     focus: () => roomRace[0]!.el.focus(),
   };
