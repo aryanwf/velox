@@ -4,12 +4,19 @@ Pictures from the game, newest first. Times are Indian time.
 
 ## Traffic with a character
 
-29 December 2026, 01:53
+29 December 2026, 02:33
 
 ![The motorway at night: a crashed car in a lane, the cars behind it with their hazard lights on, one of them signalling to go round](images/progress/traffic-drivers.webp)
 
-The drivers now differ. Some are in a hurry and weave past, some crawl along far behind the car in front, lorries take their time passing each other, some wander in their lane and dab the brakes, and two coupes race each other. Many move over when you come up fast from far behind; nobody pulls out in front of you. Before something that stands on the road they switch their hazard lights on and signal their way round, brake lights run back through a queue, and whoever you cut up flashes the headlights or honks. Traffic now comes in groups with open road between. Limits: the vehicles are the same as before; headlights flashed at you after cutting in show only in the mirrors and the rear view. The scene in the picture was set up for the shot, on the server, which has no graphics card; how it all reads at speed has to be judged by playing.
+The drivers now differ. Some are in a hurry and weave past, some crawl along far behind the car in front, lorries take their time passing each other, some wander in their lane and dab the brakes, and two coupes race each other. Many move over when you come up fast from far behind; nobody pulls out in front of you. Before something that stands on the road they switch their hazard lights on and signal their way round, brake lights run back through a queue, and whoever you cut up flashes the headlights or honks. Traffic now comes in groups with open road between. Limit: headlights flashed at you after cutting in show only in the mirrors and the rear view. The scene in the picture was set up for the shot, on the server, which has no graphics card; how it all reads at speed has to be judged by playing.
 
+## Traffic worth looking at
+
+29 December 2026, 02:01
+
+![A wet city street at dusk: a yellow taxi with a lit roof sign, a pink ice cream van with a giant cone on its roof, and a tow truck with a rusty car on its hook](images/progress/traffic-characters-on-wheels.webp)
+
+Four new vehicles drive in the city and on the motorway: taxis with a lit sign, a rare ice cream van with a giant cone, tow trucks with an amber light and a car on the hook, and rusty old cars with a door from another car and a tired lamp. The other cars come in more cheerful colours. Taken on the server, which has no graphics card, with the vehicles placed for the picture.
 ## The motorway's hard shoulder is no longer a free road
 
 29 December 2026, 01:46

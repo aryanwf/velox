@@ -64,7 +64,7 @@ export interface ShoulderSite {
 
 const type = (name: string) => TRAFFIC_SPECS.findIndex((spec) => spec.name === name);
 /** Who breaks down: often a sedan or a lorry. */
-const BROKEN = ['sedan', 'sedan', 'sedan', 'coupe', 'coupe', 'suv', 'suv', 'van', 'van', 'pickup', 'lorry', 'lorry'];
+const BROKEN = ['rustbucket', 'rustbucket', 'sedan', 'coupe', 'coupe', 'suv', 'suv', 'van', 'van', 'pickup', 'lorry', 'lorry'];
 
 /** Metres between two sites, where nothing else is in the way. */
 const GAP = [250, 650] as const;
