@@ -27,6 +27,8 @@ export interface Options {
   readonly model?: VehicleModelId;
   /** Share of the grip the autopilot uses. */
   readonly skill?: number;
+  /** A page that cannot be had in any world but the one it starts in. */
+  readonly stuck?: boolean;
 }
 
 /** One load of the page. */
@@ -73,8 +75,14 @@ export class Browser {
     return this.page.online;
   }
 
+  /** A link `?room=CODE` opened in this tab: the page is left, and loaded on the game's own address. */
+  follow(code: string): void {
+    this.unload();
+    this.load(HOME, code);
+  }
+
   /** As the page is loaded anew: everything but the session's storage starts again. */
-  load(world: Place = this.page.world): void {
+  load(world: Place = this.page.world, invited: string | null = null): void {
     const seat = storedRoom(this.storage());
     const at = { ...world, seed: seat?.world.seed ?? HOME.seed };
     const track = loadTrack(at.track);
@@ -89,9 +97,10 @@ export class Browser {
     const life = (this.gone = { yes: false });
     const online = createOnline(session.online, {
       world: at,
+      invited,
       address: `/?track=${at.track}`,
       storage: this.storage(),
-      travel: (to) => (this.pending = to),
+      travel: (to) => (this.pending = this.options.stuck ? HOME : to),
       home: (address) => this.homes.push(address),
       show: (car) => (this.shown = car),
     }, {

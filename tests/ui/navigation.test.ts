@@ -1,70 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Navigator } from '../../src/ui/navigation';
 import { titleScreen, type MenuHost } from '../../src/ui/screens';
-
-/** Just enough of an element for the menus: a tree, attributes, the focus and a place on the page. */
-class Fake extends EventTarget {
-  readonly children: Fake[] = [];
-  private readonly attributes = new Map<string, string>();
-  readonly style = { setProperty() {} };
-  readonly dataset = {};
-  hidden = false;
-  textContent = '';
-  offsetParent: object | null = {};
-  rect = { left: 0, top: 0, width: 0, height: 0 };
-
-  constructor(readonly tag: string) {
-    super();
-  }
-  setAttribute(name: string, value: string) {
-    this.attributes.set(name, value);
-    if (name === 'hidden') this.hidden = true;
-  }
-  toggleAttribute(name: string, on: boolean) {
-    if (on) this.setAttribute(name, '');
-    else this.attributes.delete(name);
-  }
-  hasAttribute(name: string) {
-    return this.attributes.has(name);
-  }
-  getAttribute(name: string) {
-    return this.attributes.get(name) ?? null;
-  }
-  append(...children: unknown[]) {
-    this.children.push(...children.filter((c) => c instanceof Fake));
-  }
-  get lastElementChild(): Fake | null {
-    return this.children.at(-1) ?? null;
-  }
-  get all(): Fake[] {
-    return this.children.flatMap((c) => [c, ...c.all]);
-  }
-  /** Lists of `tag`, `[name]`, `[name="value"]` and `:not([name])`, as the menus use them. */
-  matches(selector: string) {
-    return selector.split(',').some((part) => {
-      const [, tag = '', rest = ''] = /^\s*([a-z]*)(.*?)\s*$/.exec(part)!;
-      if (tag && tag !== this.tag) return false;
-      return [...rest.matchAll(/(:not\()?\[([a-z-]+)(?:="([^"]*)")?\]\)?/g)].every(([, not, name, value]) => {
-        const has = value === undefined ? this.hasAttribute(name!) : this.getAttribute(name!) === value;
-        return not ? !has : has;
-      });
-    });
-  }
-  querySelectorAll(selector: string) {
-    return this.all.filter((el) => el.matches(selector));
-  }
-  getBoundingClientRect() {
-    const { left, top, width, height } = this.rect;
-    return { left, top, width, height, right: left + width, bottom: top + height };
-  }
-  focus() {
-    (document as unknown as { activeElement: Fake }).activeElement = this;
-  }
-  click() {
-    this.dispatchEvent(new Event('click', { cancelable: true }));
-  }
-  scrollIntoView() {}
-}
+import { Fake } from './page';
 
 const buttons = Array.from({ length: 17 }, () => ({ value: 0 }));
 const axes = [0, 0, 0, 0];

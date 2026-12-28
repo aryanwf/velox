@@ -5,6 +5,8 @@ import { LAYER } from '../core/stages';
 import type { PlayerState, Vec3, VehicleSpec } from '../core/types';
 import { RIDE_DROP, type PartSlot, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
+import { showDents } from './damage';
+import { moveInsideMirror, MOVES } from './insideMirror';
 import { LooseParts, mayLoosen } from './looseParts';
 import { MergedParts } from './mergedParts';
 import { createWheelShapes, factoryWheels, wheelSet, type End, type WheelLevel, type WheelSet, type WheelSlot } from './wheelShapes';
@@ -59,6 +61,8 @@ const load = async (url: string): Promise<Object3D> => (await loader.loadAsync(u
 // Loaded before createVehicles runs, so a frozen screenshot never misses a car.
 const [h7, hatch, muscle, rally, gt, hyper] = await Promise.all([load(h7Url), load(hatchUrl), load(muscleUrl), load(rallyUrl), load(gtUrl), load(hyperUrl)]);
 export const CAR_MODELS: Readonly<Record<BuiltModel, Object3D>> = { h7, hatch, muscle, rally, gt, hyper };
+moveInsideMirror(rally, MOVES.rally);
+moveInsideMirror(gt, MOVES.gt);
 /** Every car's wheel parts stay in CAR_MODELS, so that any car can be given another's. */
 const WHEELS = createWheelShapes(CAR_MODELS);
 
@@ -95,7 +99,10 @@ export interface FittedCar {
   merge(): void;
   /** Moves wheels, flaps and steering wheel. `s` is the distance driven. Returns the heat of the hottest brake disc. */
   move(player: PlayerState, s: number, time: number): number;
-  /** Bumpers and wing come loose where `hits`, as in PlayerState, are bad enough. */
+  /**
+   * Shows what `hits`, as in PlayerState, do to the shapes: after any hit the split triangles, which can bend, and where
+   * it is bad enough bumpers and wing come loose.
+   */
   loosen(hits: readonly number[], speed: number, time: number): void;
 }
 
@@ -236,6 +243,9 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
     },
     loosen(hits, speed, time) {
       looseParts.update(hits, speed, time, drop);
+      // As the shaders do: only a car that was hit has anything to bend.
+      const hit = hits.some((value) => value > 0);
+      for (const node of group.children) if (node instanceof Mesh) showDents(node.geometry, hit);
       for (const unit of merged) unit.rest();
     },
     merge() {

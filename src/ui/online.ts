@@ -39,8 +39,8 @@ export interface Rooms {
 }
 
 /** A button of the online screens, for a row of them. */
-const act = (label: string, run: () => void): HTMLButtonElement => {
-  const el = item(label, run);
+const act = (text: string, run: () => void): HTMLButtonElement => {
+  const el = item(text, run);
   el.classList.add('act');
   return el;
 };
@@ -48,6 +48,36 @@ const label = (button: HTMLElement, text: string) => {
   const span = button.firstElementChild!;
   if (span.textContent !== text) span.textContent = text;
 };
+/**
+ * A button that leaves only on its second press. The first, which B and then A on a controller can give by accident,
+ * only changes what it says, until the highlight moves on.
+ */
+function leaving(make: (text: string, run: () => void) => HTMLButtonElement, text: string, run: () => void) {
+  let sure = false;
+  const disarm = () => {
+    sure = false;
+    label(el, text);
+  };
+  const el = make(text, () => {
+    if (sure) return run();
+    sure = true;
+    label(el, 'Press again to leave');
+  });
+  el.addEventListener('blur', disarm);
+  return {
+    el,
+    disarm,
+    get armed() {
+      return sure;
+    },
+    /** For Screen.back: to the button, and from it once it asks, back to `stay`. */
+    back(stay: HTMLElement) {
+      if (!sure) return el.focus();
+      disarm();
+      stay.focus();
+    },
+  };
+}
 const note = (text = '') => h('p', { class: 'note' }, text);
 const column = (title: string, ...children: (Node | string)[]) => h('div', { class: 'column' }, h('h3', {}, title), ...children);
 
@@ -196,6 +226,8 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
     remember(name);
     unmade = false;
     cars.clear();
+    // The invitation is used up: the page that the room may have loaded must not take it for one to another room.
+    keepIntent(null);
     online.join(code.value, name, joinYou.car());
   });
   const complete = () => join.toggleAttribute('disabled', code.value.length !== CODE_LENGTH);
@@ -328,7 +360,7 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
     send();
     online.ready(!own.ready);
   });
-  const quit = act('Leave the room', () => leave());
+  const quit = leaving(act, 'Leave the room', () => leave());
 
   const row = (player: PlayerView, hostSlot: number) => {
     const you = player.slot === online.view.slot;
@@ -337,7 +369,7 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
       h('i', { style: `--chip:${player.car.paint.primary.color}`, 'aria-hidden': 'true' }),
       // As text: a name is whatever its owner typed.
       h('b', {}, player.name),
-      h('small', {}, [carName(player.car.model), ...(you ? ['you'] : []), ...(player.slot === hostSlot ? ['host'] : [])].join(', ')),
+      h('small', {}, h('em', {}, carName(player.car.model)), ...(you ? [h('em', { 'data-you': '' }, ', you')] : []), ...(player.slot === hostSlot ? [', host'] : [])),
       h('span', {}, state));
   };
 
@@ -347,8 +379,9 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
       h('div', { class: 'columns' },
         column('Players', list),
         column('You', ...lobbyYou.el, h('h3', {}, 'The race'), facts)),
-      h('footer', {}, status, h('nav', { class: 'list row' }, ready, change, quit))),
+      h('footer', {}, status, h('nav', { class: 'list row' }, ready, change, quit.el))),
     open() {
+      quit.disarm();
       label(copy, 'Copy link');
       linkField.hidden = true;
       copyNote.textContent = '';
@@ -370,7 +403,7 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
       ready.toggleAttribute('disabled', reconnecting);
     },
     focus: () => ready.focus(),
-    back: () => quit.focus(),
+    back: () => quit.back(ready),
   };
 
   let draft = defaultSettings();
@@ -405,23 +438,13 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
         }))
     : [];
   const resume = item('Continue', () => host.back());
-  let sure = false;
-  const giveUp = item('Leave the race', () => {
-    if (sure) return leave();
-    sure = true;
-    label(giveUp, 'Press again to leave');
-  });
-  giveUp.addEventListener('blur', () => {
-    sure = false;
-    label(giveUp, 'Leave the race');
-  });
+  const giveUp = leaving(item, 'Leave the race', () => leave());
   const raceMenu: Screen = {
     el: h('section', { class: 'screen race-menu', 'aria-label': 'Online race' }, heading('Online race'), h('div', {},
       note('The race goes on. Your car is not being driven while this is open.'),
-      h('nav', { class: 'list' }, resume, ...volumes.map((c) => c.el), giveUp))),
+      h('nav', { class: 'list' }, resume, ...volumes.map((c) => c.el), giveUp.el))),
     open() {
-      sure = false;
-      label(giveUp, 'Leave the race');
+      giveUp.disarm();
       volumes.forEach((c) => c.refresh());
     },
     focus: () => resume.focus(),
@@ -432,7 +455,7 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
   const again = act('Race again', () => {
     if (performance.now() - opened >= ARMED) online.rematch();
   });
-  const leaveResults = act('Leave the room', () => leave());
+  const leaveResults = leaving(act, 'Leave the room', () => leave());
   const carOf = (result: Result) => {
     const known = cars.get(result.slot);
     const model = known?.name === result.name ? known.model : online.view.room?.players.find((p) => p.slot === result.slot && p.name === result.name)?.car.model;
@@ -440,8 +463,9 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
   };
   const results: Screen = {
     el: h('section', { class: 'screen room', 'aria-label': 'Results' }, order,
-      h('footer', {}, note('Race again takes everybody back to the lobby.'), h('nav', { class: 'list row' }, again, leaveResults))),
+      h('footer', {}, note('Race again takes everybody back to the lobby.'), h('nav', { class: 'list row' }, again, leaveResults.el))),
     open() {
+      leaveResults.disarm();
       opened = performance.now();
       this.changed!();
     },
@@ -459,7 +483,7 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
       );
     },
     focus: () => again.focus(),
-    back: () => leaveResults.focus(),
+    back: () => leaveResults.back(again),
   };
 
   const messageTitle = heading('');
@@ -497,10 +521,8 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
   // Invited by a link, or on the way on from a message on the page before this one.
   const intent = readIntent();
   if (intent) {
-    const place = roomPlace(online.view);
-    const invited = 'join' in intent ? codeFrom(intent.join) : '';
-    if (place === null) wanted = ['online', 'join' in intent ? 'online-join' : 'online-create'];
-    else if (invited && online.view.code && invited !== online.view.code) leave(intent);
+    // Whoever still has a seat stays in it: createOnline has given it back already if the link was to another room.
+    if (roomPlace(online.view) === null) wanted = ['online', 'join' in intent ? 'online-join' : 'online-create'];
     else keepIntent(null);
   }
 
