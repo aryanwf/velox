@@ -1,5 +1,6 @@
 import { BoxGeometry, Color, Vector3, type Material } from 'three';
 import { CHUNK_LENGTH } from '../core/config';
+import { RoadView } from '../core/inView';
 import type { LightEmitter } from '../core/lights';
 import type { MakeStandIn } from '../core/standIns';
 import { LAYER } from '../core/stages';
@@ -128,6 +129,7 @@ export function createWorld(ctx: GameContext): WorldModule {
   const { surfaces, scene, quality } = ctx;
   const count = Math.ceil((quality.drawDistance + BEHIND) / CHUNK_LENGTH) + 1;
   const reach = (metres: number) => Math.min(count, Math.ceil((metres + BEHIND) / CHUNK_LENGTH) + 1);
+  const view = new RoadView(ctx.space);
   // Cut along the road, so that long pieces follow a bend.
   const box = () => new BoxGeometry(1, 1, 1, 1, 1, SLICES);
 
@@ -136,7 +138,7 @@ export function createWorld(ctx: GameContext): WorldModule {
     clay: surfaces.standard({ roughness: 1 }, 'none', facadeExtension('clay', textures)),
     pbr: surfaces.standard({ roughness: 1 }, 'surface', facadeExtension('pbr', textures)),
   };
-  const facades = new Pool(scene, box(), facadeMaterials.pbr, LAYER.SHARED, 24, count, FACADE_ATTRIBUTES);
+  const facades = new Pool(scene, box(), facadeMaterials.pbr, LAYER.SHARED, 24, count, FACADE_ATTRIBUTES, view);
   ctx.stageMaterials.bind(facades.mesh, facadeMaterials);
   // What the mirror and the street cube draw instead while that is on trial, see core/standIns.ts.
   facades.mesh.userData['standIn'] = (() => ({ material: surfaces.plain({}, plainFacadeExtension()) })) satisfies MakeStandIn;
@@ -146,7 +148,7 @@ export function createWorld(ctx: GameContext): WorldModule {
     clay: surfaces.standard({ roughness: 1 }, 'none', signExtension(glyphs, 'clay'), 'rigid'),
     pbr: surfaces.standard({ roughness: 0.45 }, 'none', signExtension(glyphs, 'pbr'), 'rigid'),
   };
-  const signs = new Pool(scene, box(), signMaterials.pbr, LAYER.DETAIL, 48, count, SIGN_ATTRIBUTES);
+  const signs = new Pool(scene, box(), signMaterials.pbr, LAYER.DETAIL, 48, count, SIGN_ATTRIBUTES, view);
   ctx.stageMaterials.bind(signs.mesh, signMaterials);
 
   const partMaterials = (placement: Placement) => ({
@@ -167,7 +169,7 @@ export function createWorld(ctx: GameContext): WorldModule {
   for (const [name, setup] of Object.entries(PARTS) as [KitName, PartSetup][]) {
     const layer = setup.reflect && (fine || name !== 'orrery') ? LAYER.DETAIL : LAYER.DETAIL_NO_REFLECT;
     const set = ALONG.has(name) ? along : upright;
-    const pool = new Pool(scene, kit[name], set.pbr, layer, setup.max, reach(setup.reach), PART_ATTRIBUTES);
+    const pool = new Pool(scene, kit[name], set.pbr, layer, setup.max, reach(setup.reach), PART_ATTRIBUTES, view);
     pool.mesh.name = name;
     // Render lets everything cast that has not chosen for itself.
     if (setup.shadeless) pool.mesh.receiveShadow = true;
