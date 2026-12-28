@@ -399,12 +399,12 @@ function tow(kit: Kit): void {
 function parcel(kit: Kit): void {
   const { level } = kit;
   const z = 1.0;
-  if (level < 2) for (const at of [0.2, 1.8]) kit.box([0.22, 0.14, 0.14], [0, 2.63, at], M.black, 0.03);
-  if (level < 2) kit.box([1.5, 0.04, 0.09], [0, 2.585, 0.2], M.metal, 0.012);
-  if (level < 2) kit.box([1.5, 0.04, 0.09], [0, 2.585, 1.8], M.metal, 0.012);
-  kit.box([0.15, 0.58, 2.22], [0, 2.93, z], M.gloss, 0.05);
-  for (const x of [-0.078, 0.078]) kit.box([0.012, 0.5, 2.1], [x, 2.93, z], M.sign, 0.004);
-  if (level < 2) kit.box([0.17, 0.035, 2.26], [0, 3.225, z], M.chrome, 0.012);
+  if (level < 2) for (const at of [0.2, 1.8]) kit.box([0.22, 0.14, 0.14], [0, 2.47, at], M.black, 0.03);
+  if (level < 2) kit.box([1.5, 0.04, 0.09], [0, 2.425, 0.2], M.metal, 0.012);
+  if (level < 2) kit.box([1.5, 0.04, 0.09], [0, 2.425, 1.8], M.metal, 0.012);
+  kit.box([0.15, 0.58, 2.22], [0, 2.77, z], M.gloss, 0.05);
+  for (const x of [-0.078, 0.078]) kit.box([0.012, 0.5, 2.1], [x, 2.77, z], M.sign, 0.004);
+  if (level < 2) kit.box([0.17, 0.035, 2.26], [0, 3.065, z], M.chrome, 0.012);
   if (level < 2) kit.box([1.3, 0.38, 0.06], [0, 2.28, 2.67], M.gloss, 0.03);
   kit.box([1.2, 0.3, 0.02], [0, 2.28, 2.705], M.sign, 0.006);
   if (level === 0) for (const x of [-0.52, 0.52]) kit.box([0.06, 0.06, 0.1], [x, 2.47, 2.62], M.black);
@@ -414,8 +414,8 @@ function parcel(kit: Kit): void {
 function tuned(kit: Kit): void {
   const { level } = kit;
   for (const x of [-0.5, 0.5]) {
-    kit.girder([x, 0.99, 1.93], [x, 1.27, 2.08], 0.045, 0.1, M.black);
-    if (level === 0) kit.box([0.1, 0.025, 0.2], [x, 1.035, 1.93], M.black, 0.01);
+    kit.girder([x, 0.89, 1.93], [x, 1.27, 2.08], 0.045, 0.1, M.black);
+    if (level === 0) kit.box([0.1, 0.025, 0.2], [x, 0.915, 1.93], M.black, 0.01);
   }
   kit.box([1.68, 0.04, 0.32], [0, 1.29, 2.11], M.gloss, 0.018, [-0.12, 0, 0]);
   if (level < 2) kit.box([1.68, 0.02, 0.04], [0, 1.318, 2.27], M.paint, 0.008);
@@ -471,8 +471,8 @@ function hull(level: number, out: boolean): BufferGeometry {
 const CANOE = {
   middle: 0.45,
   half: 1.82,
-  gunwale: (t: number) => 1.975 - 0.09 * Math.abs(t) ** 5,
-  keel: (t: number) => 2.37 - 0.11 * Math.abs(t) ** 4,
+  gunwale: (t: number) => 1.805 - 0.09 * Math.abs(t) ** 5,
+  keel: (t: number) => 2.2 - 0.11 * Math.abs(t) ** 4,
 };
 
 /** On the SUV: a canoe on two bars across the roof rails, strapped down and tied to the bonnet, with its paddle. */
@@ -480,8 +480,10 @@ function canoe(kit: Kit): void {
   const { level } = kit;
   const { middle, half, gunwale, keel } = CANOE;
   for (const z of [-0.02, 1.34]) {
-    kit.box([1.56, 0.04, 0.09], [0, 1.945, z], M.black, 0.015);
-    if (level < 2) for (const x of [-0.665, 0.665]) kit.box([0.08, 0.07, 0.11], [x, 1.91, z], M.black, 0.015);
+    kit.box([1.56, 0.04, 0.09], [0, 1.775, z], M.black, 0.015);
+    // The roof falls to the front, so those feet are longer.
+    const roof = z < 0.5 ? 1.595 : 1.685;
+    if (level < 2) for (const x of [-0.665, 0.665]) kit.box([0.08, 1.77 - roof, 0.11], [x, (roof + 1.77) / 2, z], M.black, 0.015);
     // Over the hull and down to the bar.
     const t = (z - middle) / half;
     const wide = 0.45 * (1 - Math.abs(t) ** 2.4) ** 0.8 + 0.018;
@@ -490,8 +492,8 @@ function canoe(kit: Kit): void {
       const a = (i / (points - 1)) * Math.PI;
       return [-Math.cos(a) * wide, gunwale(t) + Math.sin(a) ** 0.75 * (keel(t) - gunwale(t) + 0.012)];
     });
-    kit.strap([[-wide - 0.05, 1.95], ...over, [wide + 0.05, 1.95]], z, 0.05, M.strap);
-    if (level === 0) kit.box([0.025, 0.07, 0.07], [wide + 0.035, 1.985, z], M.buckle, 0.008);
+    kit.strap([[-wide - 0.05, 1.78], ...over, [wide + 0.05, 1.78]], z, 0.05, M.strap);
+    if (level === 0) kit.box([0.025, 0.07, 0.07], [wide + 0.035, 1.815, z], M.buckle, 0.008);
   }
   kit.add(hull(level, true), M.hull);
   kit.add(hull(level, false), M.inside);
@@ -506,20 +508,20 @@ function canoe(kit: Kit): void {
   // Both stems, from the keel down to the gunwales.
   for (const t of [-1, 1]) kit.rod([0, keel(t) + 0.004, middle + t * half], [0, gunwale(t), middle + t * half], 0.018, M.wood, 6);
   // The paddle beside it.
-  kit.rod([0.62, 1.99, -0.35], [0.62, 1.99, 1.35], 0.017, M.wood, 8);
-  kit.box([0.15, 0.028, 0.46], [0.63, 1.99, 1.56], M.blade, 0.012);
-  if (level < 2) kit.box([0.09, 0.03, 0.04], [0.62, 1.99, -0.37], M.wood, 0.012);
+  kit.rod([0.62, 1.815, -0.35], [0.62, 1.815, 1.35], 0.017, M.wood, 8);
+  kit.box([0.15, 0.028, 0.46], [0.63, 1.815, 1.56], M.blade, 0.012);
+  if (level < 2) kit.box([0.09, 0.03, 0.04], [0.62, 1.815, -0.37], M.wood, 0.012);
   // The bow line.
   if (level < 2) {
-    for (const x of [-0.6, 0.6]) kit.rod([0, gunwale(-1) + 0.06, middle - half], [x, 1.09, -2.02], 0.008, M.blade, 4);
-    for (const x of [-0.6, 0.6]) kit.box([0.08, 0.05, 0.08], [x, 1.08, -2.02], M.black, 0.015);
+    for (const x of [-0.6, 0.6]) kit.rod([0, gunwale(-1) + 0.06, middle - half], [x, 0.96, -2.02], 0.008, M.blade, 4);
+    for (const x of [-0.6, 0.6]) kit.box([0.08, 0.05, 0.08], [x, 0.955, -2.02], M.black, 0.015);
   }
 }
 
 /** On the sedan: a mattress that sags over both ends of the roof, strapped through the windows. */
 function mattress(kit: Kit): void {
   const { level } = kit;
-  const [y, z] = [1.805, 0.22];
+  const [y, z] = [1.615, 0.22];
   const droop = (x: number, along: number) => 0.13 * Math.abs(along / 1.02) ** 2.4 + 0.05 * Math.abs(x / 0.74) ** 3;
   kit.soft([1.48, 0.27, 2.04], [0, y, z], M.ticking, 0.075, (v) => {
     v.y -= droop(v.x, v.z);
@@ -540,10 +542,10 @@ function mattress(kit: Kit): void {
   for (const at of [-0.38, 0.86]) {
     const along = at - z;
     const top = (x: number): readonly [number, number] => [x, y + 0.14 - droop(x, along)];
-    const roof = at < 0 ? 1.42 : 1.5;
+    const roof = at < 0 ? 1.2 : 1.27;
     const over = level < 2 ? [-0.71, -0.45, 0, 0.45, 0.71] : [-0.71, 0.71];
     const under = y - 0.09 - droop(0.74, along);
-    kit.strap([[-0.655, roof], [-0.748, under], ...over.map(top), [0.748, under], [0.655, roof]], at, 0.06, M.strap);
+    kit.strap([[-0.665, roof], [-0.748, under], ...over.map(top), [0.748, under], [0.665, roof]], at, 0.06, M.strap);
     if (level < 2) kit.box([0.09, 0.025, 0.08], [0.3, y + 0.148 - droop(0.3, along), at], M.buckle, 0.008);
   }
 }
@@ -553,7 +555,7 @@ function camper(kit: Kit): void {
   const { level } = kit;
   const side = 1.11;
   kit.extrude(
-    [[-0.44, 1.14], [2.74, 1.14], [2.84, 1.24], [2.84, 2.92], [2.72, 3.04], [-1.35, 3.04], [-1.66, 2.94], [-1.77, 2.7], [-1.66, 2.5], [-1.42, 2.4], [-0.44, 2.4]],
+    [[-0.44, 1.14], [2.64, 1.14], [2.74, 1.24], [2.74, 2.92], [2.62, 3.04], [-1.35, 3.04], [-1.66, 2.94], [-1.77, 2.68], [-1.66, 2.44], [-1.42, 2.31], [-0.44, 2.29]],
     2 * side,
     M.paint,
     0.075,
@@ -581,18 +583,18 @@ function camper(kit: Kit): void {
   kit.rod([side + 0.035, 2.82, -0.2], [side + 0.035, 2.82, 2.5], 0.07, M.white, 12);
   if (level < 2) for (const z of [-0.2, 2.5]) kit.box([0.16, 0.17, 0.07], [side + 0.035, 2.82, z], M.black, 0.025);
   // Rear window, lamps high up, ladder and spare wheel.
-  if (level < 2) kit.box([0.82, 0.48, 0.04], [-0.26, 2.3, 2.845], M.black, 0.02);
-  kit.box([0.74, 0.40, 0.02], [-0.26, 2.3, 2.868], M.hatch, 0.006);
-  if (level < 2) kit.box([0.025, 0.4, 0.012], [-0.26, 2.3, 2.882], M.black, 0);
+  if (level < 2) kit.box([0.82, 0.48, 0.04], [-0.26, 2.3, 2.745], M.black, 0.02);
+  kit.box([0.74, 0.40, 0.02], [-0.26, 2.3, 2.768], M.hatch, 0.006);
+  if (level < 2) kit.box([0.025, 0.4, 0.012], [-0.26, 2.3, 2.782], M.black, 0);
   for (const x of [-0.94, 0.94]) {
-    if (level < 2) kit.box([0.09, 0.16, 0.035], [x, 2.78, 2.85], M.black, 0.012);
-    kit.box([0.06, 0.12, 0.02], [x, 2.78, 2.872], M.lamp, 0.006);
+    if (level < 2) kit.box([0.09, 0.16, 0.035], [x, 2.78, 2.75], M.black, 0.012);
+    kit.box([0.06, 0.12, 0.02], [x, 2.78, 2.772], M.lamp, 0.006);
   }
-  for (const x of [0.46, 0.8]) kit.tube([[x, 1.24, 2.9], [x, 2.92, 2.9], [x, 3.12, 2.82], [x, 3.12, 2.66]], 0.018, M.chrome, 6);
-  if (level < 2) for (let i = 0; i < 6; i++) kit.rod([0.46, 1.36 + i * 0.29, 2.9], [0.8, 1.36 + i * 0.29, 2.9], 0.014, M.chrome, 6);
+  for (const x of [0.46, 0.8]) kit.tube([[x, 1.24, 2.8], [x, 2.92, 2.8], [x, 3.12, 2.72], [x, 3.12, 2.56]], 0.018, M.chrome, 6);
+  if (level < 2) for (let i = 0; i < 6; i++) kit.rod([0.46, 1.36 + i * 0.29, 2.8], [0.8, 1.36 + i * 0.29, 2.8], 0.014, M.chrome, 6);
   const tyre: [number, number][] = [[0.14, -0.08], [0.27, -0.09], [0.32, -0.04], [0.32, 0.04], [0.27, 0.09], [0.14, 0.08]];
-  kit.lathe(tyre, [-0.45, 1.56, 2.94], M.black, 24, [Math.PI / 2, 0, 0]);
-  kit.lathe([[0, -0.02], [0.17, -0.02], [0.17, 0.06], [0.09, 0.09], [0, 0.09]], [-0.45, 1.56, 2.9], M.metal, 16, [Math.PI / 2, 0, 0]);
+  kit.lathe(tyre, [-0.45, 1.56, 2.82], M.black, 24, [Math.PI / 2, 0, 0]);
+  kit.lathe([[0, -0.02], [0.17, -0.02], [0.17, 0.06], [0.09, 0.09], [0, 0.09]], [-0.45, 1.56, 2.78], M.metal, 16, [Math.PI / 2, 0, 0]);
   // On the roof: hatches, a solar panel, a box.
   for (const z of [0.0, 1.55]) kit.box([0.52, 0.08, 0.5], [0, 3.07, z], M.white, 0.035);
   if (level < 2) kit.box([1.3, 0.035, 0.66], [0, 3.075, 2.3], M.solar, 0.01);

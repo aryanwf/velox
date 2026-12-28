@@ -24,7 +24,7 @@ export interface Firm {
 export const FIRMS: readonly Firm[] = [
   // Vans.
   { name: 'PIPKIN', line: 'PARCELS  •  WE KNOCK TWICE', paint: 0xe9ab12, ink: 0x1c1b22, accent: 0xb3261c, mark: 'box' },
-  { name: 'MOONCRUMB', line: 'BAKERY  •  WARM BEFORE DAWN', paint: 0xe9e0c6, ink: 0x5a2f16, accent: 0xc8702a, mark: 'loaf' },
+  { name: 'PROOFWOBBLE', line: 'BAKERY  •  WARM BEFORE DAWN', paint: 0xe9e0c6, ink: 0x5a2f16, accent: 0xc8702a, mark: 'loaf' },
   { name: 'QUICKSTOAT', line: 'COURIERS  •  SAME DAY, MOSTLY', paint: 0x0f7d80, ink: 0xf4f1e4, accent: 0xf2b41c, mark: 'bolt' },
   // Freight.
   { name: 'TUMBLEGOAT', line: 'MOVERS  •  WE DROP NOTHING', paint: 0x1e5b3a, ink: 0xf0ead2, accent: 0xe8a21a, mark: 'goat' },
@@ -63,7 +63,7 @@ export function firmOf(livery: Livery, variant: number): number {
 }
 
 /** The seed that tells the shader which firm it is, and still varies dirt and plate. */
-export const firmSeed = (firm: number, variant: number) => (firm + 0.02 + 0.96 * fraction(variant * 61.7)) / 16;
+export const firmSeed = (firm: number, variant: number) => (firm + 0.02 + 0.96 * fraction(variant * 61.7)) / FIRMS.length;
 
 const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
 

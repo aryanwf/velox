@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DynamicDrawUsage
 import type { GameContext, SurfaceExtension, Vec3 } from '../core/types';
 import { GLOWS } from '../core/vehicleSpecs';
 import { TrackedAttribute } from './trackedAttribute';
-import { ATLAS, drawFirms, PANEL } from './liveries';
+import { ATLAS, drawFirms, FIRMS, PANEL } from './liveries';
 import { BEACON, STYLE, SURFACE_COLORS, TAGS, type Style } from './trafficParts';
 
 /**
@@ -329,7 +329,7 @@ if (carStyle == ${STYLE.taxi}) {
 vec3 carDx = dFdx(vCarPos);
 vec3 carDy = dFdy(vCarPos);
 float carPaintwork = step(0.5, carMask);
-float carFirm = floor(vCarState.y * 16.0);
+float carFirm = floor(vCarState.y * ${FIRMS.length}.0);
 /** How much of the surface is a sign lit from behind. */
 float carBacklit = 0.0;
 if (carStyle == ${STYLE.parcel}) {
@@ -340,9 +340,9 @@ if (carStyle == ${STYLE.parcel}) {
   vec2 dy = vec2(carDy.z, carDy.y) / size;
   if (carKind == 9) {
     // The sign along the roof, and the one over the back doors.
-    bool back = vCarPos.z > 2.7;
+    bool back = vCarPos.z > 2.6;
     size = back ? vec2(1.2, 0.3) : vec2(2.1, 0.5);
-    uv = back ? (vCarPos.xy - vec2(-0.6, 2.13)) / size : carFlank(vCarPos, vec2(-0.05, 2.68), vec2(2.05, 3.18));
+    uv = back ? (vCarPos.xy - vec2(-0.6, 2.13)) / size : carFlank(vCarPos, vec2(-0.05, 2.52), vec2(2.05, 3.02));
     dx = vec2(back ? carDx.x : carDx.z, carDx.y) / size;
     dy = vec2(back ? carDy.x : carDy.z, carDy.y) / size;
     on = 1.0;
