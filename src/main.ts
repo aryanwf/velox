@@ -7,6 +7,7 @@ import { SIM_DT } from './core/config';
 import { captureErrors, type DebugState } from './core/debug';
 import { fileUrl } from './core/download';
 import { EventBus } from './core/events';
+import { readIntent } from './core/invite';
 import { depart } from './core/journey';
 import { LightRegistry } from './core/lights';
 import { FixedClock } from './core/loop';
@@ -106,9 +107,11 @@ render.setParked(world.parked);
 render.setPlayerModel(() => vehicles.config.model);
 const game = createGame(ctx);
 const clock = new FixedClock((dt) => game.step(dt, vehicles.garage.active));
+const intent = readIntent();
 // Connects to nothing until a room is made or joined, or the page before this one was in one.
 const online = createOnline(game.online, {
   world: { track: track.id, weather: ctx.settings.weather, time: ctx.settings.timeOfDay, seed: params.seed },
+  invited: intent && 'join' in intent ? intent.join : null,
   address: location.pathname + location.search,
   storage: seats,
   travel({ track: id, weather, time }) {

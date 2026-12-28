@@ -196,6 +196,8 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
     remember(name);
     unmade = false;
     cars.clear();
+    // The invitation is used up: the page that the room may have loaded must not take it for one to another room.
+    keepIntent(null);
     online.join(code.value, name, joinYou.car());
   });
   const complete = () => join.toggleAttribute('disabled', code.value.length !== CODE_LENGTH);
@@ -497,10 +499,8 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
   // Invited by a link, or on the way on from a message on the page before this one.
   const intent = readIntent();
   if (intent) {
-    const place = roomPlace(online.view);
-    const invited = 'join' in intent ? codeFrom(intent.join) : '';
-    if (place === null) wanted = ['online', 'join' in intent ? 'online-join' : 'online-create'];
-    else if (invited && online.view.code && invited !== online.view.code) leave(intent);
+    // Whoever still has a seat stays in it: createOnline has given it back already if the link was to another room.
+    if (roomPlace(online.view) === null) wanted = ['online', 'join' in intent ? 'online-join' : 'online-create'];
     else keepIntent(null);
   }
 
