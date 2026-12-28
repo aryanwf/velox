@@ -10,7 +10,7 @@ const BARRIER_GRIP = 1.3;
  * What a fully soft body is spared in a hit from another car: of the turning the hit gives it, and of the bounce and
  * the friction between the two. Bounce and friction are spared for both, so that nobody gains by it.
  */
-const SPARED = { yaw: 0.35, bounce: 0.6, rub: 0.35 } as const;
+const SPARED = { yaw: 0.25, bounce: 0.6, rub: 0.35 } as const;
 /** Closing speed from which a soft body counts as hit and not just leant on, m/s. */
 const JOLT = 1;
 /** Radians off the road's direction from which rotation that brings the nose back is left as it is. */

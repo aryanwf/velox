@@ -6,11 +6,11 @@ export const SETTLE_TIME = 1.5;
 const FADE = 0.5;
 /** Angle between nose and travel that is left alone, radians, and the turn rate per radian beyond it that brings the nose round. */
 const FREE = 0.06;
-const ALIGN = 2.5;
+const ALIGN = 1.5;
 /** Share of what the tyres can hold that the driver may still turn the car with, on top of the road's own bend. */
 const STEERED = 0.6;
 /** How fast rotation beyond that dies away, 1/s. */
-const RATE = 8;
+const RATE = 4;
 
 /**
  * The turn rate of a car that was hit `SETTLE_TIME - left` seconds ago: rotation that neither the road nor the driver
