@@ -377,8 +377,15 @@ export class Track {
   stored(index: number, out: TrackPoint): TrackPoint {
     const n = this.points.length - 1;
     if (this.closed) {
-      Object.assign(out, this.points[mod(index, n)]);
-      out.heading += Math.floor(index / n) * this.turn;
+      // Field by field: Object.assign would make a new number for each, thousands of times a frame.
+      const point = this.points[mod(index, n)]!;
+      out.x = point.x;
+      out.z = point.z;
+      out.heading = point.heading + Math.floor(index / n) * this.turn;
+      out.curvature = point.curvature;
+      out.height = point.height;
+      out.grade = point.grade;
+      out.bank = point.bank;
       return out;
     }
     const end = this.points[Math.min(n, Math.max(0, index))]!;
