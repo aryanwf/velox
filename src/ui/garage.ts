@@ -120,7 +120,13 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   const { view, actions } = host;
   const stats = new Stats(() => host.preferences.units);
   const credits = h('p', { class: 'credits' });
-  const buy = h('button', { type: 'button', class: 'item buy' });
+  const buy = h('button', { type: 'button', class: 'item buy', 'data-enter': 'Buy' });
+  /** The offer in words, with the key that takes it where the line in hand is the one it can be taken from. */
+  const wording = h('span');
+  let words = '';
+  /** The line on which Enter buys what is on offer. */
+  let seller: HTMLElement | null = null;
+  const partLines = new Map<PartSlot, HTMLElement>();
   const header = h('header', {});
   const aside = h('aside', { class: 'garage-side' }, credits, stats.el, buy);
   const body = h('div', { class: 'garage-body' });
@@ -155,18 +161,26 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     turning = false;
   };
 
-  const offer = (price: number | null, name: string, run: (() => boolean) | null) => {
+  const writeOffer = () => {
+    const here = !buy.hasAttribute('disabled') && (document.activeElement === seller || document.activeElement === buy);
+    wording.replaceChildren(...(here ? [h('kbd', {}, host.selectKey), ' '] : []), words);
+  };
+
+  const offer = (price: number | null, name: string, run: (() => boolean) | null, line: HTMLElement | null = null) => {
     purchase = run;
     buy.hidden = run === null;
+    seller?.removeAttribute('data-enter');
+    seller = run && line;
+    if (run !== null) {
+      const short = price !== null && view.garage.credits !== null && price > view.garage.credits;
+      words = short ? `Need ${thousands(price - view.garage.credits!)} cr more` : `Buy ${name}`;
+      buy.replaceChildren(wording, h('span', {}, `${thousands(price ?? 0)} cr`));
+      buy.toggleAttribute('disabled', short);
+      seller?.setAttribute('data-enter', short ? '' : 'Buy');
+      writeOffer();
+    }
     host.refreshHints();
     if (run === null) return;
-    const short = price !== null && view.garage.credits !== null && price > view.garage.credits;
-    const missing = short ? price - view.garage.credits! : 0;
-    buy.replaceChildren(
-      h('span', {}, ...(short ? [`Need ${thousands(missing)} cr more`] : [h('kbd', {}, host.selectKey), ` Buy ${name}`])),
-      h('span', {}, `${thousands(price ?? 0)} cr`),
-    );
-    buy.toggleAttribute('disabled', short);
     // The list may have just got shorter under the line in hand.
     if (body.contains(document.activeElement)) document.activeElement!.scrollIntoView({ block: 'nearest' });
   };
@@ -216,7 +230,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       showCredits();
       // The page stays as it is, with anything else that is being looked at.
       return false;
-    });
+    }, partLines.get(open.slot));
   };
   const edit = <T>(set: (value: T) => void) => (value: T) => {
     set(value);
@@ -311,6 +325,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       lastSlot = slot;
       if (unpaid()) apply();
     });
+    partLines.set(slot, control.el);
     return control;
   }
 
@@ -360,7 +375,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       let shown = track.options.find((o) => o.fitted) ?? track.options[0]!;
       const show = () => {
         showStats(shown.fitted ? null : shown);
-        if (shown.price !== null) offer(shown.price, shown.label, () => actions.fitUpgrade?.(track.id, shown.id) ?? false);
+        if (shown.price !== null) offer(shown.price, shown.label, () => actions.fitUpgrade?.(track.id, shown.id) ?? false, control.el);
         else offer(null, '', null);
       };
       const control = choice(track.label, track.options.map((o) => [o.id, o.label] as const), () => shown.id, (id) => {
@@ -430,7 +445,14 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       showStats();
       if (previewing) vehicles.applyConfig(draft);
       previewing = null;
-      if (unpaid()) apply();
+      if (!unpaid()) return;
+      if (name === 'Wheels' || name === 'Parts') apply();
+      else {
+        // Elsewhere nothing sells it, and Enter does something else: what is not paid for comes off.
+        draft = paid();
+        vehicles.applyConfig(draft);
+        controls.forEach((c) => c.refresh());
+      }
     });
     page('Cars', carPage());
     page('Paint', paintPage());
@@ -493,6 +515,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       vehicles.applyConfig(view.garage.config);
     },
     tab: (step) => tabs.step(step),
+    deviceChanged: writeOffer,
     update(now, seconds, stick) {
       if (Math.abs(stick.x) > 0.15 || Math.abs(stick.y) > 0.15) {
         hold(now);
