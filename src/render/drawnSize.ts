@@ -27,6 +27,8 @@ export const distinctSizes = (sizes: readonly Size[]): Size[] =>
 
 /** Share of a pixel, more than the coarsest rounding of a place in a picture that a graphics card may do. */
 const NUDGE = 1 / 32;
+/** How far short of the last pixel's centre reading stops: twice the step of a card that places it to 1/256 of a pixel. */
+const SHORT = 1 / 128;
 
 /**
  * The part of a buffer that is drawn into. A buffer keeps the size of the full resolution, so that lowering it allocates
@@ -54,10 +56,10 @@ export class DrawnPart {
     this.size.set(width, height);
     this.share.value.set(width / full.width, height / full.height);
     // Nothing lies beyond a part that is the whole buffer, and its picture stays as it was.
-    const shortX = width < full.width ? NUDGE : 0;
-    const shortY = height < full.height ? NUDGE : 0;
-    this.last.value.set((width - 0.5 - shortX) / full.width, (height - 0.5 - shortY) / full.height);
-    this.nudge.value.set(shortX / width, shortY / height);
+    const lowerX = width < full.width;
+    const lowerY = height < full.height;
+    this.last.value.set((width - 0.5 - (lowerX ? SHORT : 0)) / full.width, (height - 0.5 - (lowerY ? SHORT : 0)) / full.height);
+    this.nudge.value.set(lowerX ? NUDGE / width : 0, lowerY ? NUDGE / height : 0);
     for (const target of targets) {
       // Sets viewport and scissor to the whole target as well.
       target.setSize(full.width, full.height);

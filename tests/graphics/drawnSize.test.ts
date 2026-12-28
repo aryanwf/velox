@@ -63,7 +63,7 @@ describe('the part of a buffer that is drawn into', () => {
     expect(target.scissor.toArray()).toEqual([0, 0, 56, 28]);
     expect(target.scissorTest).toBe(true);
     expect(part.share.value.toArray()).toEqual([0.56, 0.56]);
-    expect(part.last.value.x).toBeCloseTo((55.5 - 1 / 32) / 100, 12);
+    expect(part.last.value.x).toBeCloseTo((55.5 - 1 / 128) / 100, 12);
     expect(part.nudge.value.x).toBeCloseTo(1 / 32 / 56, 12);
   });
 });
