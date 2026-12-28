@@ -1,3 +1,5 @@
+import { drawnGlsl } from './drawnSize';
+
 /**
  * Edge smoothing on the finished picture, after Timothy Lottes' FXAA 3.11. Multisampling averages light before tone
  * mapping, so the edge of a lamp is still a staircase afterwards; this finds those edges and blends along them.
@@ -8,12 +10,12 @@ uniform sampler2D tColor;
 uniform vec2 uSize;
 uniform float uTime;
 uniform float uGrain;
-
-float luma(vec2 uv) { return dot(textureLod(tColor, uv, 0.0).rgb, vec3(0.299, 0.587, 0.114)); }
+${drawnGlsl()}
+float luma(vec2 uv) { return dot(textureLod(tColor, inUse(uv), 0.0).rgb, vec3(0.299, 0.587, 0.114)); }
 
 vec3 smoothed() {
   vec2 px = 1.0 / uSize;
-  vec3 centre = textureLod(tColor, vUv, 0.0).rgb;
+  vec3 centre = textureLod(tColor, inUse(vUv), 0.0).rgb;
   float m = dot(centre, vec3(0.299, 0.587, 0.114));
   float n = luma(vUv + vec2(0.0, px.y)), s = luma(vUv - vec2(0.0, px.y));
   float e = luma(vUv + vec2(px.x, 0.0)), w = luma(vUv - vec2(px.x, 0.0));
@@ -51,7 +53,7 @@ vec3 smoothed() {
   float around = (2.0 * (n + s + e + w) + ne + nw + se + sw) / 12.0;
   float lone = smoothstep(0.0, 1.0, clamp(abs(around - m) / range, 0.0, 1.0));
   shift = max(shift, lone * lone * 0.55);
-  return textureLod(tColor, vUv + (horizontal ? vec2(0.0, shift * stride) : vec2(shift * stride, 0.0)), 0.0).rgb;
+  return textureLod(tColor, inUse(vUv + (horizontal ? vec2(0.0, shift * stride) : vec2(shift * stride, 0.0))), 0.0).rgb;
 }
 
 void main() {

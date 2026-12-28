@@ -17,6 +17,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { LightEmitter } from '../core/lights';
 import type { MapEnvironment } from '../core/environment';
 import type { GameContext } from '../core/types';
+import { drawnGlsl, DrawnPart, scaledSize, type Size } from './drawnSize';
 import { selectFaded, type PooledLight } from './lightPool';
 import { FULLSCREEN_VERTEX } from './postShaders';
 
@@ -54,7 +55,7 @@ uniform vec3 uSunDirection;
 /** Slow, tileable noise; borrowed from the puddles. */
 uniform sampler2D uNoise;
 uniform float uTime;
-
+${drawnGlsl()}
 const float REACH = 17.0;
 
 /** Metres of full-density haze between t0 and t1 for a layer that thins out with height. */
@@ -74,7 +75,7 @@ float bank(vec3 dir, float t) {
 }
 
 void main() {
-  float depth = texture2D(tDepth, vUv).r;
+  float depth = texture2D(tDepth, inUse(vUv)).r;
   vec4 world = uUvToWorld * vec4(vUv, depth, 1.0);
   vec3 ray = world.xyz / world.w - uCamera;
   float end = length(ray);
@@ -128,9 +129,9 @@ uniform sampler2D tOcclusion;
 uniform vec3 uShaftColor;
 uniform vec2 uSmall;
 uniform vec2 uNearFar;
-
+${drawnGlsl()}${drawnGlsl('Small')}
 float metres(vec2 uv) {
-  float d = texture2D(tDepth, uv).r;
+  float d = texture2D(tDepth, inUse(uv)).r;
   return uNearFar.x * uNearFar.y / (uNearFar.y - d * (uNearFar.y - uNearFar.x));
 }
 
@@ -150,8 +151,8 @@ void main() {
     vec2 uv = (base + o + 0.5) / uSmall;
     vec2 side = mix(1.0 - f, f, o);
     float w = (side.x * side.y + 0.001) / (0.02 + abs(metres(uv) - here) / here);
-    sum += texture2D(tScatter, uv) * w;
-    vec4 air = texture2D(tOcclusion, uv);
+    sum += texture2D(tScatter, inUseSmall(uv)) * w;
+    vec4 air = texture2D(tOcclusion, inUseSmall(uv));
     open_ += air.r * w;
     under += air.a * w;
     shaft += air.b * w;
@@ -159,7 +160,7 @@ void main() {
   }
   sum /= total;
   // Also stops a single invalid pixel from spreading through the bloom.
-  vec3 scene = clamp(texture2D(tScene, vUv).rgb, 0.0, 200.0);
+  vec3 scene = clamp(texture2D(tScene, inUse(vUv)).rgb, 0.0, 200.0);
   // Things that shine by themselves are not shaded.
   float shine = smoothstep(0.5, 1.5, max(scene.r, max(scene.g, scene.b)));
   // Under a car it is dark, however brightly the road around it is lit.
@@ -185,6 +186,12 @@ export class Volumetrics {
   private readonly quad = new FullScreenQuad();
   private readonly candidates: LightEmitter[] = [];
   private readonly selected: PooledLight[] = [];
+  /** The parts in use: of the scene, of the half-size buffer for it, and of the one for the mirror. */
+  private readonly scene = new DrawnPart();
+  private readonly half = new DrawnPart();
+  private readonly halfMirror = new DrawnPart();
+  /** The mirror has buffers of exactly its size. */
+  private readonly whole = new DrawnPart();
   private readonly scatter = new ShaderMaterial({
     vertexShader: FULLSCREEN_VERTEX,
     fragmentShader: SCATTER_FRAGMENT,
@@ -207,6 +214,8 @@ export class Volumetrics {
       uGlowSun: { value: new Color(0, 0, 0) },
       uSunDirection: { value: new Vector3() },
       uGlowShape: { value: new Vector2(1, 5) },
+      uShare: { value: new Vector2() },
+      uLast: { value: new Vector2() },
     },
   });
   private readonly composite = new ShaderMaterial({
@@ -220,8 +229,12 @@ export class Volumetrics {
       tScatter: { value: null },
       tOcclusion: { value: null },
       uShaftColor: { value: new Color(0) },
-      uSmall: { value: new Vector2() },
+      uSmall: { value: this.half.size },
       uNearFar: { value: new Vector2() },
+      uShare: this.scene.share,
+      uLast: this.scene.last,
+      uShareSmall: this.half.share,
+      uLastSmall: this.half.last,
     },
   });
   /** Adds the scattering straight onto the mirror image, which is blurred by the road anyway. */
@@ -230,7 +243,8 @@ export class Volumetrics {
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
       uniform sampler2D tScatter;
-      void main() { gl_FragColor = texture2D(tScatter, vUv); }
+      ${drawnGlsl()}
+      void main() { gl_FragColor = texture2D(tScatter, inUse(vUv)); }
     `,
     depthTest: false,
     depthWrite: false,
@@ -238,7 +252,7 @@ export class Volumetrics {
     blending: CustomBlending,
     blendSrc: OneFactor,
     blendDst: SrcAlphaFactor,
-    uniforms: { tScatter: { value: null } },
+    uniforms: { tScatter: { value: null }, uShare: this.halfMirror.share, uLast: this.halfMirror.last },
   });
 
   constructor(
@@ -249,10 +263,10 @@ export class Volumetrics {
     this.scatter.uniforms['uTime'] = ctx.uniforms.uTime;
   }
 
-  setSize(width: number, height: number, mirrorWidth: number, mirrorHeight: number): void {
-    const half = (v: number) => Math.max(1, Math.round(v / 2));
-    this.main.setSize(half(width), half(height));
-    this.mirror.setSize(half(mirrorWidth), half(mirrorHeight));
+  setSize(drawn: Size, full: Size, drawnMirror: Size, fullMirror: Size): void {
+    this.scene.set(drawn, full);
+    this.half.set(scaledSize(drawn, 0.5), scaledSize(full, 0.5), this.main);
+    this.halfMirror.set(scaledSize(drawnMirror, 0.5), scaledSize(fullMirror, 0.5), this.mirror);
   }
 
   /** Once per stage, before the two calls below. */
@@ -284,26 +298,27 @@ export class Volumetrics {
   }
 
   addToMirror(target: WebGLRenderTarget, uvToWorld: Matrix4, camera: Vector3): void {
-    this.solve(this.mirror, target.depthTexture, uvToWorld, camera);
+    this.solve(this.mirror, this.whole, target.depthTexture, uvToWorld, camera);
     this.blend.uniforms['tScatter']!.value = this.mirror.texture;
     this.draw(this.blend, target);
   }
 
   apply(scene: WebGLRenderTarget, occlusion: Texture, uvToWorld: Matrix4, output: WebGLRenderTarget): void {
     const { camera } = this.ctx;
-    this.solve(this.main, scene.depthTexture, uvToWorld, camera.position);
+    this.solve(this.main, this.scene, scene.depthTexture, uvToWorld, camera.position);
     const c = this.composite.uniforms as Record<string, { value: any }>;
     c['tScene']!.value = scene.texture;
     c['tDepth']!.value = scene.depthTexture;
     c['tScatter']!.value = this.main.texture;
     c['tOcclusion']!.value = occlusion;
-    (c['uSmall']!.value as Vector2).set(this.main.width, this.main.height);
     (c['uNearFar']!.value as Vector2).set(camera.near, camera.far);
     this.draw(this.composite, output);
   }
 
-  private solve(target: WebGLRenderTarget, depth: Texture | null, uvToWorld: Matrix4, camera: Vector3): void {
+  private solve(target: WebGLRenderTarget, part: DrawnPart, depth: Texture | null, uvToWorld: Matrix4, camera: Vector3): void {
     const u = this.scatter.uniforms as Record<string, { value: any }>;
+    (u['uShare']!.value as Vector2).copy(part.share.value);
+    (u['uLast']!.value as Vector2).copy(part.last.value);
     u['tDepth']!.value = depth;
     (u['uUvToWorld']!.value as Matrix4).copy(uvToWorld);
     (u['uCamera']!.value as Vector3).copy(camera);

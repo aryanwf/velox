@@ -1,6 +1,7 @@
-import { HalfFloatType, Matrix4, NearestFilter, RGBAFormat, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three';
+import { HalfFloatType, Matrix4, NearestFilter, RGBAFormat, ShaderMaterial, Vector3, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { GameContext } from '../core/types';
+import { drawnGlsl, DrawnPart, scaledSize, type Size } from './drawnSize';
 import { FULLSCREEN_VERTEX } from './postShaders';
 import { SUNLIT_GLSL, type ShadowUniforms } from './mapShadows';
 import { MAX_VEHICLES, type VehicleBoxes } from './vehicleBoxes';
@@ -26,9 +27,9 @@ uniform float uGroundY[${MAX_VEHICLES}];
 uniform float uShafts;
 uniform vec3 uSunDirection;
 uniform vec4 uWheels[${MAX_VEHICLES}];
-
+${drawnGlsl()}
 vec3 worldAt(vec2 uv) {
-  vec4 p = uUvToWorld * vec4(uv, textureLod(tDepth, uv, 0.0).r, 1.0);
+  vec4 p = uUvToWorld * vec4(uv, textureLod(tDepth, inUse(uv), 0.0).r, 1.0);
   return p.xyz / p.w;
 }
 
@@ -116,13 +117,14 @@ const BLUR_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tOcclusion;
 uniform vec2 uSize;
+${drawnGlsl()}
 void main() {
-  float here = texture2D(tOcclusion, vUv).g;
+  float here = texture2D(tOcclusion, inUse(vUv)).g;
   vec3 sum = vec3(0.0);
   float total = 0.0;
   for (int y = -2; y < 2; y++) {
     for (int x = -2; x < 2; x++) {
-      vec4 s = texture2D(tOcclusion, vUv + (vec2(float(x), float(y)) + 0.5) / uSize);
+      vec4 s = texture2D(tOcclusion, inUse(vUv + (vec2(float(x), float(y)) + 0.5) / uSize));
       float w = max(0.0, 1.0 - abs(s.g - here) / (0.03 * here + 0.05)) + 0.0001;
       sum += s.rba * w;
       total += w;
@@ -137,7 +139,9 @@ export class Occlusion {
   private readonly raw = target();
   private readonly smooth = target();
   private readonly quad = new FullScreenQuad();
-  private readonly size = new Vector2();
+  /** The part of the scene's depth that is read, and of the half-size buffers that is drawn into. */
+  private readonly scene = new DrawnPart();
+  private readonly half = new DrawnPart();
   private readonly solve: ShaderMaterial;
   private readonly blur: ShaderMaterial;
 
@@ -156,7 +160,9 @@ export class Occlusion {
         tDepth: { value: null },
         uUvToWorld: { value: new Matrix4() },
         uCamera: { value: new Vector3() },
-        uSize: { value: this.size },
+        uSize: { value: this.half.size },
+        uShare: this.scene.share,
+        uLast: this.scene.last,
         uScale: { value: 1 },
         uCount: { value: 0 },
         uWetness: ctx.uniforms.uWetness,
@@ -171,14 +177,13 @@ export class Occlusion {
     this.blur = new ShaderMaterial({
       ...options,
       fragmentShader: BLUR_FRAGMENT,
-      uniforms: { tOcclusion: { value: this.raw.texture }, uSize: { value: this.size } },
+      uniforms: { tOcclusion: { value: this.raw.texture }, uSize: { value: this.half.size }, uShare: this.half.share, uLast: this.half.last },
     });
   }
 
-  setSize(width: number, height: number): void {
-    this.size.set(Math.max(1, Math.round(width / 2)), Math.max(1, Math.round(height / 2)));
-    this.raw.setSize(this.size.x, this.size.y);
-    this.smooth.setSize(this.size.x, this.size.y);
+  setSize(drawn: Size, full: Size): void {
+    this.scene.set(drawn, full);
+    this.half.set(scaledSize(drawn, 0.5), scaledSize(full, 0.5), this.raw, this.smooth);
   }
 
   /** Shafts of sunlight between trees and houses, for maps whose sun casts shadows. Call before the first frame. */
@@ -200,7 +205,7 @@ export class Occlusion {
     u['tDepth']!.value = depth;
     (u['uUvToWorld']!.value as Matrix4).copy(uvToWorld);
     (u['uCamera']!.value as Vector3).copy(camera.position);
-    u['uScale']!.value = (camera.projectionMatrix.elements[5]! * this.size.y) / 2;
+    u['uScale']!.value = (camera.projectionMatrix.elements[5]! * this.half.size.y) / 2;
     u['uCount']!.value = this.boxes.count;
     this.draw(this.solve, this.raw);
     this.draw(this.blur, this.smooth);

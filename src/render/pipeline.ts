@@ -19,7 +19,7 @@ import type { Trials } from '../core/trials';
 import type { FrameInfo, GameContext, PassTimer } from '../core/types';
 import { ANTIALIAS_FRAGMENT } from './antialias';
 import { Bloom, BLOOM_TIGHT, BLOOM_WIDE } from './bloom';
-import { distinctSizes, scaledSize, type Size } from './drawnSize';
+import { distinctSizes, DrawnPart, scaledSize, type Size } from './drawnSize';
 import type { RoadUniforms } from './surfaces';
 import { GRADES, withLook } from './grades';
 import { STAGE_LOOKS, type StageLook } from './looks';
@@ -49,7 +49,9 @@ const MIRROR_MARGIN = 1.12;
 
 /** Mirror pass, scene, volumetrics, bloom, output. One call draws one stage into one slice of the canvas. */
 export class Pipeline {
-  private readonly size = new Vector2(1, 1);
+  /** The part of the buffers that the picture is drawn into, and its size in pixels. */
+  private readonly part = new DrawnPart();
+  private readonly size = this.part.size;
   private readonly canvas = new Vector2(1, 1);
   private readonly sceneTarget: WebGLRenderTarget;
   private readonly postTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
@@ -92,6 +94,11 @@ export class Pipeline {
       uWipeX: { value: -1 },
       uBoost: { value: 0 },
       uDrops: { value: null as unknown },
+      uShare: this.part.share,
+      uLast: this.part.last,
+      // The bloom's, set where it is made.
+      uShareBloom: { value: null as unknown },
+      uLastBloom: { value: null as unknown },
     },
   });
   /** The finished picture before edge smoothing. */
@@ -101,7 +108,14 @@ export class Pipeline {
     fragmentShader: ANTIALIAS_FRAGMENT,
     depthTest: false,
     depthWrite: false,
-    uniforms: { tColor: { value: this.finalTarget.texture }, uSize: { value: this.size }, uTime: { value: 0 }, uGrain: { value: 0 } },
+    uniforms: {
+      tColor: { value: this.finalTarget.texture },
+      uSize: { value: this.size },
+      uShare: this.part.share,
+      uLast: this.part.last,
+      uTime: { value: 0 },
+      uGrain: { value: 0 },
+    },
   });
   /** Made when the trial `scale75` is first asked for, in place of `antialias`. */
   private upscale: ShaderMaterial | null = null;
@@ -132,6 +146,8 @@ export class Pipeline {
     this.lens = new LensDrops(ctx);
     this.windscreen = new Windscreen(renderer, ctx);
     this.output.uniforms['uDrops']!.value = this.lens.drops;
+    this.output.uniforms['uShareBloom'] = this.bloom.result.share;
+    this.output.uniforms['uLastBloom'] = this.bloom.result.last;
     this.motionBlur = new MotionBlur(renderer, ctx, boxes);
     this.showMirror(this.mirrors[0]!);
   }
@@ -150,19 +166,16 @@ export class Pipeline {
    * canvas that it is enlarged to.
    */
   resize(drawn: Size, steps: readonly Size[], canvasWidth: number, canvasHeight: number): void {
-    const { width, height } = drawn;
-    this.size.set(width, height);
+    // Buffers have the size of the full resolution, so that a step allocates nothing.
+    const full = steps[0]!;
     this.canvas.set(canvasWidth, canvasHeight);
-    this.sceneTarget.setSize(width, height);
-    this.postTarget.setSize(width, height);
-    this.blurTarget.setSize(width, height);
-    this.finalTarget.setSize(width, height);
-    this.occlusion.setSize(width, height);
-    this.motionBlur.setSize(width, height);
-    this.windscreen.setSize(width, height);
+    this.part.set(drawn, full, this.sceneTarget, this.postTarget, this.blurTarget, this.finalTarget);
+    this.occlusion.setSize(drawn, full);
+    this.motionBlur.setSize(drawn, full);
+    this.windscreen.setSize(drawn, full);
     const mirror = this.resizeMirrors(drawn, steps);
-    this.volumetrics.setSize(width, height, mirror.width, mirror.height);
-    this.bloom.setSize(width, height);
+    this.volumetrics.setSize(drawn, full, mirror, this.mirrors[0]!);
+    this.bloom.setSize(drawn, full);
     // three.js leaves the old size in the depth texture. The road reads the mirror's before the mirror is drawn again, which
     // would allocate it too small or too large for good, and the street would lose its reflections.
     for (const { depthTexture, width: w, height: h } of [this.sceneTarget, ...this.mirrors]) Object.assign(depthTexture!.image, { width: w, height: h });

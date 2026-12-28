@@ -1,5 +1,6 @@
 import { HalfFloatType, ShaderMaterial, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { drawnGlsl, DrawnPart, type Size } from './drawnSize';
 import { FULLSCREEN_VERTEX } from './postShaders';
 
 /** Share of each level, from the tight glow at half resolution to the halo that spans much of the screen. */
@@ -13,11 +14,11 @@ uniform vec2 uTexel;
 /** Left and right edge of this half of a wipe, so that the other stage does not glow into it. */
 uniform vec2 uClamp;
 uniform float uThreshold;
-
+${drawnGlsl()}
 vec3 tap(float x, float y) {
   vec2 uv = vUv + vec2(x, y) * uTexel;
   uv.x = clamp(uv.x, uClamp.x, uClamp.y);
-  return min(texture2D(tSource, uv).rgb, vec3(64.0));
+  return min(texture2D(tSource, inUse(uv)).rgb, vec3(64.0));
 }
 
 vec3 prefilter(vec3 c) {
@@ -60,12 +61,13 @@ uniform sampler2D tSmaller;
 uniform vec2 uTexel;
 uniform float uLevel;
 uniform float uSmaller;
-vec3 tap(float x, float y) { return texture2D(tSmaller, vUv + vec2(x, y) * uTexel).rgb; }
+${drawnGlsl()}${drawnGlsl('Smaller')}
+vec3 tap(float x, float y) { return texture2D(tSmaller, inUseSmaller(vUv + vec2(x, y) * uTexel)).rgb; }
 void main() {
   vec3 wide = 4.0 * tap(0.0, 0.0)
     + 2.0 * (tap(-1.0, 0.0) + tap(1.0, 0.0) + tap(0.0, -1.0) + tap(0.0, 1.0))
     + tap(-1.0, -1.0) + tap(1.0, -1.0) + tap(-1.0, 1.0) + tap(1.0, 1.0);
-  gl_FragColor = vec4(texture2D(tLevel, vUv).rgb * uLevel + wide * uSmaller / 16.0, 1.0);
+  gl_FragColor = vec4(texture2D(tLevel, inUse(vUv)).rgb * uLevel + wide * uSmaller / 16.0, 1.0);
 }
 `;
 
@@ -74,7 +76,9 @@ export class Bloom {
   private readonly down = BLOOM_TIGHT.map(() => target());
   private readonly up = BLOOM_TIGHT.slice(1).map(() => target());
   private readonly quad = new FullScreenQuad();
-  private readonly source = new Vector2();
+  /** The part of the picture that the first level reads, and of each level that is drawn into. */
+  private readonly source = new DrawnPart();
+  private readonly levels = BLOOM_TIGHT.map(() => new DrawnPart());
   private readonly downMaterial = new ShaderMaterial({
     vertexShader: FULLSCREEN_VERTEX,
     fragmentShader: DOWN_FRAGMENT,
@@ -85,6 +89,8 @@ export class Bloom {
       uTexel: { value: new Vector2() },
       uClamp: { value: new Vector2(0, 1) },
       uThreshold: { value: 0 },
+      uShare: { value: new Vector2() },
+      uLast: { value: new Vector2() },
     },
   });
   private readonly upMaterial = new ShaderMaterial({
@@ -98,14 +104,22 @@ export class Bloom {
       uTexel: { value: new Vector2() },
       uLevel: { value: 1 },
       uSmaller: { value: 1 },
+      uShare: { value: new Vector2() },
+      uLast: { value: new Vector2() },
+      uShareSmaller: { value: new Vector2() },
+      uLastSmaller: { value: new Vector2() },
     },
   });
 
-  setSize(width: number, height: number): void {
-    this.source.set(width, height);
-    const size = (i: number) => [Math.max(1, width >> (i + 1)), Math.max(1, height >> (i + 1))] as const;
-    this.down.forEach((t, i) => t.setSize(...size(i)));
-    this.up.forEach((t, i) => t.setSize(...size(i)));
+  setSize(drawn: Size, full: Size): void {
+    this.source.set(drawn, full);
+    const level = ({ width, height }: Size, i: number) => ({ width: Math.max(1, width >> (i + 1)), height: Math.max(1, height >> (i + 1)) });
+    this.levels.forEach((part, i) => part.set(level(drawn, i), level(full, i), this.down[i]!, ...this.up.slice(i, i + 1)));
+  }
+
+  /** The part of the result that is drawn. */
+  get result(): DrawnPart {
+    return this.levels[0]!;
   }
 
   /** `left` and `right` bound the slice being drawn, 0..1. */
@@ -115,8 +129,11 @@ export class Bloom {
     this.down.forEach((level, i) => {
       const from = this.down[i - 1];
       d['tSource']!.value = from ? from.texture : scene;
-      (d['uTexel']!.value as Vector2).set(1 / (from?.width ?? this.source.x), 1 / (from?.height ?? this.source.y));
-      const half = 0.5 / this.source.x;
+      const part = from ? this.levels[i - 1]! : this.source;
+      (d['uTexel']!.value as Vector2).set(1 / part.size.x, 1 / part.size.y);
+      (d['uShare']!.value as Vector2).copy(part.share.value);
+      (d['uLast']!.value as Vector2).copy(part.last.value);
+      const half = 0.5 / this.source.size.x;
       if (from) (d['uClamp']!.value as Vector2).set(0, 1);
       else (d['uClamp']!.value as Vector2).set(left + half, Math.max(left + half, right - half));
       d['uThreshold']!.value = from ? 0 : 0.8;
@@ -130,7 +147,12 @@ export class Bloom {
       const smaller = smallest ? this.down[i + 1]! : this.up[i + 1]!;
       u['tLevel']!.value = this.down[i]!.texture;
       u['tSmaller']!.value = smaller.texture;
-      (u['uTexel']!.value as Vector2).set(1 / smaller.width, 1 / smaller.height);
+      const part = this.levels[i + 1]!;
+      (u['uTexel']!.value as Vector2).set(1 / part.size.x, 1 / part.size.y);
+      (u['uShare']!.value as Vector2).copy(this.levels[i]!.share.value);
+      (u['uLast']!.value as Vector2).copy(this.levels[i]!.last.value);
+      (u['uShareSmaller']!.value as Vector2).copy(part.share.value);
+      (u['uLastSmaller']!.value as Vector2).copy(part.last.value);
       u['uLevel']!.value = weights[i];
       u['uSmaller']!.value = smallest ? weights[i + 1] : 1;
       renderer.setRenderTarget(this.up[i]!);
