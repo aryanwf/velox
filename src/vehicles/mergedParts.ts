@@ -28,7 +28,9 @@ export function joined(parts: readonly BufferGeometry[]): BufferGeometry | null 
     }
     out.setAttribute(name, new BufferAttribute(array, itemSize, first.normalized));
   }
-  const index = new Uint32Array(parts.reduce((sum, part) => sum + part.index!.count, 0));
+  const indices = parts.reduce((sum, part) => sum + part.index!.count, 0);
+  // As small as it can be, so that the whole takes no more of the graphics card than the parts did.
+  const index = count > 0xffff ? new Uint32Array(indices) : new Uint16Array(indices);
   let at = 0;
   let base = 0;
   for (const part of parts) {
@@ -53,6 +55,19 @@ function within(whole: BufferGeometry, own: BufferGeometry, start: number): Buff
   return view;
 }
 
+/**
+ * No points, but the attributes of `like`. three.js builds shaders for every mesh of the scene, hidden ones too, and for
+ * one without normals it would build another kind, which nothing ever draws.
+ */
+function blank(like: BufferGeometry): BufferGeometry {
+  const out = new BufferGeometry();
+  for (const [name, attribute] of Object.entries(like.attributes)) {
+    const { array, itemSize, normalized } = attribute as BufferAttribute;
+    out.setAttribute(name, new BufferAttribute(new (array.constructor as new (length: number) => Float32Array)(0), itemSize, normalized));
+  }
+  return out;
+}
+
 const isLoose = (part: Mesh): boolean => part.userData['loose'] === true;
 
 /**
@@ -73,7 +88,7 @@ export class MergedParts {
     private readonly made: Map<string, BufferGeometry>,
   ) {
     const [first] = parts;
-    this.mesh = new Mesh(new BufferGeometry(), first!.material);
+    this.mesh = new Mesh(blank(first!.geometry), first!.material);
     this.mesh.name = `merged-${first!.name}`;
     this.mesh.layers.mask = first!.layers.mask;
     this.mesh.renderOrder = first!.renderOrder;
