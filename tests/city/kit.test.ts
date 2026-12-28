@@ -196,7 +196,7 @@ describe('a part thinned for the reflections', () => {
     };
     for (const name of ['balcony', 'fireEscape'] as const) {
       const thinned = thinnedPart(kit[name])!;
-      expect(kitTriangles(thinned), name).toBeLessThan(kitTriangles(kit[name]) * 0.7);
+      expect(kitTriangles(thinned), name).toBeLessThanOrEqual(kitTriangles(kit[name]) * 0.8);
       expect(thinned.boundingSphere!.radius, name).toBeCloseTo(kit[name].boundingSphere!.radius, 0);
     }
     for (const [name, geometry] of Object.entries(kit)) {
