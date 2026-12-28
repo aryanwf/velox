@@ -1,5 +1,6 @@
 import { Color, InstancedBufferAttribute, PlaneGeometry, type IUniform, type MeshDepthMaterial, type Vector3 } from 'three';
 import { LAYER } from '../../../core/stages';
+import type { MakeStandIn } from '../../../core/standIns';
 import type { GameContext } from '../../../core/types';
 import { Batch, type Placed } from '../batch';
 import { impostorMaterials, treeMaterials } from './materials';
@@ -46,6 +47,10 @@ export function createConifers(ctx: GameContext, models: ConiferModels, trees: r
     return models.nodes.get(lods[Math.min(lod, lods.length - 1)]!.node)!;
   };
   const near = TREE_NAMES.map((name) => [60, 260, 700].map((room, lod) => new Batch(ctx, geometry(name, lod), material, room, LAYER.DETAIL)));
+  // In the reflections the nearer two levels are one step simpler, while that is on trial (core/standIns.ts).
+  TREE_NAMES.forEach((name, i) => {
+    for (const lod of [0, 1]) near[i]![lod]!.mesh.userData['standIn'] = (() => ({ geometry: geometry(name, lod + 1) })) satisfies MakeStandIn;
+  });
   const shade = shadows
     ? TREE_NAMES.map((name) => [60, 300].map((room, i) => new Batch(ctx, geometry(name, i + 1), material, room, LAYER.SHADOW_ONLY, depth)))
     : [];

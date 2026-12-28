@@ -1,5 +1,4 @@
 import {
-  BufferAttribute,
   BufferGeometry,
   CanvasTexture,
   Color,
@@ -26,6 +25,7 @@ import { PLAYER_SPECS } from '../core/vehicleSpecs';
 import { builtModel, flapSwing, flapPlace, perModel, snowAfter, tailOf, type BuiltModel } from './carModels';
 import { dentShape, LONGEST_EDGE, readyForDents } from './damage';
 import { drawDecals } from './heroDecals';
+import { plain } from './plainGeometry';
 import { createRivalMaterials, FLEET, liveryIndex, paintZones, type RivalMaterials } from './heroMaterial';
 import { TrackedAttribute } from './trackedAttribute';
 
@@ -43,21 +43,6 @@ const WHEEL = /^(rims|tyres|disc|caliper|flap)_(?:[a-z]+_)?([FR])$/;
 /** Tyres each car comes with; every other slot is stock. */
 const TYRES: Readonly<Record<BuiltModel, string>> = { h7: 'stock', hatch: 'rally', muscle: 'stock', rally: 'rally', gt: 'stock', hyper: 'stock' };
 type Level = 'mid' | 'far';
-
-/** One geometry as plain floats, with exactly the attributes the paint reads. Compressed files store them packed. */
-function plain(mesh: Mesh): BufferGeometry {
-  mesh.updateMatrix();
-  const out = new BufferGeometry();
-  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2], ['uv2', 2]] as const) {
-    const from = mesh.geometry.getAttribute(name);
-    const count = mesh.geometry.getAttribute('position').count;
-    const data = new Float32Array(count * size);
-    if (from) for (let i = 0; i < count; i++) for (let k = 0; k < size; k++) data[i * size + k] = from.getComponent(i, k);
-    out.setAttribute(name, new BufferAttribute(data, size));
-  }
-  out.setIndex(mesh.geometry.index!.clone());
-  return out.applyMatrix4(mesh.matrix);
-}
 
 /** The stock parts of one level, sorted into what is drawn together. */
 function pieces(id: BuiltModel, model: Object3D, level: Level) {
@@ -141,6 +126,8 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   const materials: RivalMaterials = createRivalMaterials(ctx, fleet, atlas, [COLUMNS, ROWS]);
 
   const fleetOf = (id: BuiltModel) => {
+    // Merged once per level. Each place takes a copy, so that freeing its buffers leaves the others alone.
+    const merged: Record<Level, Record<string, BufferGeometry>> = { mid: pieces(id, models[id], 'mid'), far: pieces(id, models[id], 'far') };
     const batches = {} as Record<Level | 'mirror' | 'ghost' | 'ghostDepth', Record<string, Batch>>;
     for (const [place, level, layer] of [
       ['mid', 'mid', LAYER.DETAIL_NO_REFLECT],
@@ -150,10 +137,10 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
       ['ghost', 'mid', LAYER.DETAIL_NO_REFLECT],
     ] as const) {
       batches[place] = {};
-      for (const [key, geometry] of Object.entries(pieces(id, models[id], level))) {
+      for (const [key, source] of Object.entries(merged[level])) {
         if (place !== 'mid' && place !== 'far' && (key === 'glass' || key === 'decals')) continue;
         const material = place === 'ghost' || place === 'ghostDepth' ? materials[place] : key === 'glass' ? materials.glass : key === 'decals' ? materials.decals : level === 'far' ? materials.light : materials.body;
-        const batch = new Batch(geometry, material, /^(wheel|caliper|flap)/.test(key) ? MAX_RIVALS * 2 : MAX_RIVALS, `rivals-${id}-${place}-${key}`);
+        const batch = new Batch(source.clone(), material, /^(wheel|caliper|flap)/.test(key) ? MAX_RIVALS * 2 : MAX_RIVALS, `rivals-${id}-${place}-${key}`);
         batch.mesh.layers.set(layer);
         if (key === 'glass' || place === 'ghostDepth') batch.mesh.renderOrder = 2;
         else if (place === 'ghost') batch.mesh.renderOrder = 3;

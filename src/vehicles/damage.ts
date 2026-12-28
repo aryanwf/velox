@@ -66,9 +66,10 @@ export function refine(geometry: BufferGeometry, longest: number, region: (x: nu
     place[i * 3 + 2] = at.getZ(i);
   }
   const parents: [number, number][] = [];
-  const middles = new Map<string, number>();
+  const middles = new Map<number, number>();
   const middle = (a: number, b: number): number => {
-    const key = a < b ? `${a},${b}` : `${b},${a}`;
+    // One number for the edge, exact as long as a mesh has fewer than 2^26 points. Much faster than a string.
+    const key = a < b ? a * 0x4000000 + b : b * 0x4000000 + a;
     let i = middles.get(key);
     if (i === undefined) {
       i = used++;
