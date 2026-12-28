@@ -431,6 +431,10 @@ ${PALETTE}
 const float METAL[8] = float[](${WALL_METALNESS.map((n) => n.toFixed(3)).join(', ')});
 ${LAMP_LIGHT}
 ${SHOP_LIGHT}
+/** Mean of what shopRoom() gives for each kind of shop, measured over many views and seeds. */
+const vec3 SHOP_MEAN[8] = vec3[](
+  vec3(0.205, 0.152, 0.086), vec3(0.263, 0.066, 0.017), vec3(0.105, 0.089, 0.064), vec3(0.253, 0.319, 0.272),
+  vec3(0.202, 0.183, 0.191), vec3(0.197, 0.134, 0.091), vec3(0.266, 0.323, 0.349), vec3(0.134, 0.058, 0.022));
 vec3 facAlbedo;
 vec3 facEmissive;
 
@@ -474,10 +478,13 @@ ${FRONT}
     } else {
       col = vec3(0.012, 0.016, 0.02);
       if (lit) {
-        vec3 inside = shop ? SHOP_LIGHT[shopKind] * 0.6 : vec3(0.75, 0.52, 0.28) * (g4.y > 0.86 ? vec3(0.6, 1.1, 2.4) : vec3(1.0));
+        vec3 average = shop ? SHOP_LIGHT[shopKind] * 0.6 : vec3(0.75, 0.52, 0.28) * (g4.y > 0.86 ? vec3(0.6, 1.1, 2.4) : vec3(1.0));
+        // Near by, the mean of the room that the full shader traces; far away, the same colour as there.
+        vec3 warm = g4.y < 0.66 ? vec3(1.0, 0.61, 0.25) : g4.y < 0.93 ? vec3(1.0, 0.8, 0.52) : vec3(0.62, 0.8, 1.0);
+        vec3 inside = mix(shop ? SHOP_MEAN[shopKind] : warm * vec3(0.455, 0.443, 0.413), average, distant);
         float curtain = fract(h.y * 7.3);
         float drop = shop ? 0.0 : curtain < 0.35 ? 0.25 + 0.6 * h.x : curtain < 0.5 ? 1.0 : 0.0;
-        inside *= mix(1.0, 0.65, step((halfSize.y - at.y) / (2.0 * halfSize.y), drop));
+        inside = mix(inside, average * 0.68, step((halfSize.y - at.y) / (2.0 * halfSize.y), drop));
         col = inside * 0.5;
         emit = inside * (shop ? 1.4 : 1.25 * (0.45 + 0.75 * h.y)) * mix(6.0, 1.0, uNight);
       } else {
