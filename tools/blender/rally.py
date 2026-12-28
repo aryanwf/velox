@@ -396,6 +396,7 @@ def build():
     build_cabin()
     road.cockpit(driver_x=-.35, dash_z=-.32, dash_y=.925, seat_z=.30, floor_y=FLOOR_Y, half_width=.66, back_z=1.04)
     road.steering_wheel((-.35, .898, -.155), -.32)
+    # The game moves this one forward to the windscreen: src/vehicles/insideMirror.ts.
     road.mirror_inside(1.268, -.045)
     build_front("frontBumper_stock")
     build_tail("rearBumper_stock")

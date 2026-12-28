@@ -5,6 +5,7 @@ import { LAYER } from '../core/stages';
 import type { PlayerState, Vec3, VehicleSpec } from '../core/types';
 import type { PartSlot, VehicleConfig, VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
+import { moveInsideMirror, MOVES } from './insideMirror';
 import { LooseParts } from './looseParts';
 import h7Url from './assets/h7.glb?url';
 import hatchUrl from './assets/hatch.glb?url';
@@ -48,6 +49,8 @@ const load = async (url: string): Promise<Object3D> => (await loader.loadAsync(u
 // Loaded before createVehicles runs, so a frozen screenshot never misses a car.
 const [h7, hatch, muscle, rally, gt, hyper] = await Promise.all([load(h7Url), load(hatchUrl), load(muscleUrl), load(rallyUrl), load(gtUrl), load(hyperUrl)]);
 export const CAR_MODELS: Readonly<Record<BuiltModel, Object3D>> = { h7, hatch, muscle, rally, gt, hyper };
+moveInsideMirror(rally, MOVES.rally);
+moveInsideMirror(gt, MOVES.gt);
 
 /** One corner: the hub steers and rides up and down, the spinner turns, the caliper does not. */
 interface Corner {
