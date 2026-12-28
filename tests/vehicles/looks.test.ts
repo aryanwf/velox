@@ -128,7 +128,7 @@ describe('a friend’s car without its spoiler', () => {
 describe('colours', () => {
   it('keep the spoiler on the cars that look unfinished without', () => {
     const bareOnes = VEHICLE_MODELS.filter((model) => parseVehicleConfig(made(model, bare)).parts.spoiler === 'none');
-    expect(bareOnes).toEqual(['hatch', 'rally', 'hyper']);
+    expect(bareOnes).toEqual(['hatch', 'rally']);
   });
 
   const zones = (config: VehicleConfig): string[] => {

@@ -212,7 +212,7 @@ describe('The pages for body, lights and interior', () => {
     expect(seen).toEqual(['low', 'lowest', 'high', 'stock']);
   });
 
-  it.each(['h7', 'muscle', 'gt'] as const)('offers no spoiler choice on the %s', (model) => {
+  it.each(['h7', 'muscle', 'gt', 'hyper'] as const)('offers no spoiler choice on the %s', (model) => {
     const { tab, find } = garage(model);
     tab('Body');
     expect(find((node) => node.getAttribute('aria-label')?.startsWith('Spoiler') === true)).toBeUndefined();

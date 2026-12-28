@@ -92,8 +92,8 @@ export type RimDesign = PartId<'rims'>;
 export const FACTORY_RIMS: Readonly<Record<VehicleModelId, RimDesign>> = { h7: 'paired', hatch: 'paired', muscle: 'classic', rally: 'paired', gt: 'fine', hyper: 'star' };
 /** The rims one car can have, its own first. */
 export const rimsFor = (model: VehicleModelId) => PART_CATALOG.rims.filter(({ id }) => id !== FACTORY_RIMS[model]);
-/** These keep a dark patch on the tail where their spoiler sat, so it stays on. */
-const KEEPS_SPOILER: readonly VehicleModelId[] = ['h7', 'muscle', 'gt'];
+/** Their tail looks broken without the spoiler: a dark patch, or on the hypercar a ragged seam. So it stays on. */
+const KEEPS_SPOILER: readonly VehicleModelId[] = ['h7', 'muscle', 'gt', 'hyper'];
 /** The spoilers one car can have. */
 export const spoilersFor = (model: VehicleModelId) => PART_CATALOG.spoiler.filter(({ id }) => id !== 'none' || !KEEPS_SPOILER.includes(model));
 

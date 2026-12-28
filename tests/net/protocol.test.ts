@@ -69,7 +69,7 @@ describe('Messages', () => {
 
   it('carries a car’s wheels, in a message the room still takes', () => {
     const car = defaultVehicleConfig('muscle');
-    car.parts = { ...car.parts, rims: 'paired', tyres: 'slick', rimSize: 'large' };
+    car.parts = { ...car.parts, rims: 'mesh', tyres: 'slick', rimSize: 'large' };
     car.wheelPaint = { rim: { color: '#b8913f', finish: 'metallic' }, caliper: '#24407a' };
     const text = JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'W'.repeat(16), car, settings: SETTINGS });
     expect(text.length).toBeLessThan(MAX_MESSAGE);
@@ -81,9 +81,9 @@ describe('Messages', () => {
   });
 
   it('carries tint, underglow, lamps, cabin, spoiler and ride height, in a message the room still takes', () => {
-    const car = defaultVehicleConfig('hyper');
+    const car = defaultVehicleConfig('hatch');
     Object.assign(car, { glass: '#14325a', glow: '#18c8ff', head: '#ffc21a', interior: { dash: '#6b4a30', leather: '#c8b58c', belt: '#1d4fa8' } });
-    car.parts = { ...car.parts, rims: 'paired', tyres: 'slick', rimSize: 'large', spoiler: 'none', ride: 'lowest' };
+    car.parts = { ...car.parts, rims: 'mesh', tyres: 'slick', rimSize: 'large', spoiler: 'none', ride: 'lowest' };
     car.wheelPaint = { rim: { color: '#b8913f', finish: 'metallic' }, caliper: '#24407a' };
     const text = JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'W'.repeat(16), car, settings: SETTINGS });
     expect(text.length).toBeLessThan(MAX_MESSAGE);
