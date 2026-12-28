@@ -47,6 +47,10 @@ const TOGETHER = 70;
 const RIVAL_ROOM = 110;
 /** Nobody eases off below this far ahead of a slow player, m/s. */
 const SLOWEST = 18;
+/** Metres left to something that stands, at the least. */
+const STOP_SHORT = 11;
+/** Metres in front that a standing car needs to steer out. */
+const PULL_OUT = 6;
 /** Seconds of headlights flashing. */
 const FLASH = 1.2;
 
@@ -384,7 +388,8 @@ export class Traffic {
     let accel = 2.2 * free;
     const follow = (gap: number, speed: number) => {
       const closing = car.speed - speed;
-      const wanted = 3 + Math.max(0, car.speed * driver.headway + (car.speed * closing) / (2 * Math.sqrt(2.2 * 4)));
+      // Short of something that stands, there has to be room to pull out.
+      const wanted = (speed < 1.5 ? STOP_SHORT : 3) + Math.max(0, car.speed * driver.headway + (car.speed * closing) / (2 * Math.sqrt(2.2 * 4)));
       accel = Math.min(accel, 2.2 * (1 - (wanted / Math.max(0.5, gap)) ** 2));
     };
     const lead = this.nearest(LEAD, car, car.x, 1, racers);
@@ -397,6 +402,8 @@ export class Traffic {
     if (driver.goal !== car.lane || Math.abs(car.x - lanes[car.lane]!) > 1) {
       const there = this.nearest(THERE, car, lanes[driver.goal]!, 1, racers);
       if (there.gap < 60) follow(there.gap + 4, there.speed);
+      // A car turns only as it rolls: from a standstill it creeps out.
+      if (car.speed < 3 && there.gap > 2 && lead.gap > 0.5) accel = Math.max(accel, 0.9);
     }
     return clamp(accel, -8.5, 2.5);
   }
@@ -410,7 +417,8 @@ export class Traffic {
     if (driver.goal !== car.lane) {
       driver.signal -= dt;
       if (driver.signal > 0) return;
-      if (this.safe(car, driver.goal, racers, 1, CLEAR_SECONDS)) car.lane = driver.goal;
+      const jammed = car.speed < 4;
+      if (this.safe(car, driver.goal, racers, jammed ? 0.5 : 1, CLEAR_SECONDS, jammed)) car.lane = driver.goal;
       else driver.goal = car.lane;
       return;
     }
@@ -437,11 +445,14 @@ export class Traffic {
     }
     if (!blocked && !whim && !(slowed && this.rng.chance(0.3 + 0.6 * driver.restless)) && !(pressed && this.rng.chance(0.55))) return;
 
+    // Standing in a queue, anybody takes any way out, even the last free lane: they leave it again at once.
+    const jammed = blocked && car.speed < 4;
+    const heavy = car.mass > 5000 && !jammed && lanes.length > 3;
     const seconds = blocked ? 0.6 : character.signal;
     let best = car.lane;
     let room = lead.gap + (blocked ? 0 : 12);
     for (let lane = car.lane - 1; lane <= car.lane + 1; lane += 2) {
-      if (lane < 0 || lane >= lanes.length || (car.mass > 5000 && lanes.length > 3 && lane < lanes.length - 2) || !this.safe(car, lane, racers, character.caution, seconds + CLEAR_SECONDS)) continue;
+      if (lane < 0 || lane >= lanes.length || (heavy && lane < lanes.length - 2) || !this.safe(car, lane, racers, jammed ? 0.5 : character.caution, seconds + CLEAR_SECONDS, jammed)) continue;
       const there = this.nearest(THERE, car, lanes[lane]!, 1, racers);
       const free = there.gap + (whim || pressed ? 25 : 0);
       if (free > room) {
@@ -483,13 +494,17 @@ export class Traffic {
   }
 
   /** Room in a lane for a change, also for someone coming up fast from behind, who must be `seconds` away. */
-  private safe(car: TrafficCar, lane: number, racers: readonly Body[], caution: number, seconds: number): boolean {
+  private safe(car: TrafficCar, lane: number, racers: readonly Body[], caution: number, seconds: number, jammed = false): boolean {
+    // Standing too close behind something, a car would only end up across two lanes.
+    if (jammed && this.nearest(SAFE_FRONT, car, car.x, 1, racers).gap < PULL_OUT) return false;
     const x = this.lanes(car.s)[lane]!;
     const front = this.nearest(SAFE_FRONT, car, x, 1, racers, 0.4);
     const back = this.nearest(SAFE_BACK, car, x, -1, racers, 0.4);
     if (front.gap < 5 * caution + Math.max(0, car.speed - front.speed) * 1.5) return false;
     if (back.gap < 5 * caution + (Number.isFinite(back.speed) ? Math.max(0, back.speed - car.speed) * 1.7 : 0)) return false;
-    return !this.wanted(car, lane) && this.arrival(car, x, racers) >= seconds && !this.closesRoad(car, lane);
+    // Nobody moves over to stop behind something that stands.
+    if (front.speed < 3 && front.gap < (jammed ? STOP_SHORT : 45)) return false;
+    return !this.wanted(car, lane) && this.arrival(car, x, racers) >= seconds && (jammed || !this.closesRoad(car, lane));
   }
 
   /** Whether somebody close by is already on the way into that lane, though not there yet. */
