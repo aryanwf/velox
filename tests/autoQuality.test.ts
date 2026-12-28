@@ -131,6 +131,18 @@ describe('the level that is kept', () => {
     expect(createAutoQuality(() => device(BUILT_IN)).level()).toBe('low');
   });
 
+  it('outlasts an update of the Linux driver', () => {
+    const linux = (driver: string) => `ANGLE (AMD, AMD Radeon RX 6700 XT (${driver}), OpenGL 4.6)`;
+    for (const [before, after] of [
+      ['radeonsi, navi22, LLVM 17.0.6, DRM 3.54, 6.8.0-45-generic', 'radeonsi, navi22, LLVM 19.1.1, DRM 3.59, 6.11.0-9-generic'],
+      ['NAVI22, DRM 3.40.0, 5.11.0-27-generic, LLVM 12.0.0', 'navi22, LLVM 15.0.7, DRM 3.49, 6.2.0-20-generic'],
+    ] as const) {
+      stored.clear();
+      createAutoQuality(() => device(linux(before))).lower('high');
+      expect(createAutoQuality(() => device(linux(after))).level()).toBe('medium');
+    }
+  });
+
   it('is picked again where nothing can be stored', () => {
     vi.stubGlobal('localStorage', { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } });
     const auto = createAutoQuality(() => device(CARD));

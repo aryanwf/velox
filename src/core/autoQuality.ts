@@ -65,6 +65,9 @@ interface Kept {
   readonly news?: boolean;
 }
 
+/** Linux drivers add their versions and the system's to the name: left out, so that an update keeps the level. */
+const chipKey = (name: string): string => name.replace(/\s*\([^()]*\b(radeonsi|LLVM|DRM)\b[^()]*\)/g, '');
+
 /** One entry per chip: a computer with two switches between them, and each has its own level. */
 function readAll(): Record<string, Kept> {
   try {
@@ -100,12 +103,12 @@ export interface AutoQuality {
 export function createAutoQuality(device: () => Device): AutoQuality {
   let here: Device | null = null;
   const facts = () => (here ??= device());
+  const chip = () => chipKey(facts().name);
   const level = (): AutoLevel => {
-    const { name } = facts();
-    const kept = read(name);
+    const kept = read(chip());
     if (kept) return kept.level;
     const picked = autoLevel(facts());
-    write(name, { level: picked });
+    write(chip(), { level: picked });
     return picked;
   };
   return {
@@ -113,12 +116,12 @@ export function createAutoQuality(device: () => Device): AutoQuality {
     lower(running) {
       if (running === 'ultra' || running === 'low') return;
       const next = atMost(level(), below(running));
-      if (next !== level()) write(facts().name, { level: next, news: true });
+      if (next !== level()) write(chip(), { level: next, news: true });
     },
     takeNews(running) {
-      const kept = read(facts().name);
+      const kept = read(chip());
       if (!kept?.news || kept.level !== running) return false;
-      write(facts().name, { level: kept.level });
+      write(chip(), { level: kept.level });
       return true;
     },
   };
