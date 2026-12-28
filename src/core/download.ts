@@ -45,6 +45,14 @@ export function fileUrl(url: string): string {
   return object;
 }
 
+/**
+ * An address of a file that is read after the start: releaseFiles() leaves it alone. Whoever reads it revokes it.
+ */
+export function holdFile(url: string): string {
+  const blob = blobs.get(url);
+  return blob ? URL.createObjectURL(blob) : url;
+}
+
 /** Once everything has been read. */
 export function releaseFiles(): void {
   for (const object of objects.values()) URL.revokeObjectURL(object);
