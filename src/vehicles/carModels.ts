@@ -246,11 +246,12 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
       const lettering: BufferGeometry[] = [];
       // The merged sheets are still empty.
       group.traverse((node) => node instanceof Mesh && node.material === materials.decals && node.geometry.index && lettering.push(node.geometry));
+      const covered = underLettering(lettering);
       group.traverse((node) => {
         // Glass mirrors the street and would show it, and the steering wheel is small.
         if (!(node instanceof Mesh) || node.material !== materials.body || node.layers.mask !== 1 << LAYER.DETAIL_NO_REFLECT || node.name === 'steering') return;
         // Only what hangs on the car itself lies in the same space as the lettering; wheels are modelled at the origin.
-        addLight(node.geometry, node.parent === group ? underLettering(node.geometry, lettering) : null);
+        addLight(node.geometry, node.parent === group ? covered(node.geometry) : null);
       });
     },
     merge() {

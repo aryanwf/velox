@@ -16,10 +16,10 @@ const WEIGHTS = [0.2, 0.2, 0.2, 1, 0.5, 0.5, 0.5];
 const CELL = 0.02;
 
 /**
- * The points of a shape that lie right under lettering, which has to keep its surface: 1 for each to leave alone. Both
- * must be given in the same space.
+ * Tells which points of a shape lie right under lettering, which has to keep its surface: 1 for each to leave alone. The
+ * shapes and the lettering must be given in the same space.
  */
-export function underLettering(geometry: BufferGeometry, lettering: readonly BufferGeometry[]): Uint8Array {
+export function underLettering(lettering: readonly BufferGeometry[]): (geometry: BufferGeometry) => Uint8Array {
   const cells = new Set<string>();
   for (const sheet of lettering) {
     const at = sheet.getAttribute('position');
@@ -33,9 +33,11 @@ export function underLettering(geometry: BufferGeometry, lettering: readonly Buf
       for (let a = x[0]; a <= x[1]; a++) for (let b = y[0]; b <= y[1]; b++) for (let c = z[0]; c <= z[1]; c++) cells.add(`${a} ${b} ${c}`);
     }
   }
-  const at = geometry.getAttribute('position');
-  return Uint8Array.from({ length: at.count }, (_, i) =>
-    cells.has(`${Math.floor(at.getX(i) / CELL)} ${Math.floor(at.getY(i) / CELL)} ${Math.floor(at.getZ(i) / CELL)}`) ? 1 : 0);
+  return (geometry) => {
+    const at = geometry.getAttribute('position');
+    return Uint8Array.from({ length: at.count }, (_, i) =>
+      cells.has(`${Math.floor(at.getX(i) / CELL)} ${Math.floor(at.getY(i) / CELL)} ${Math.floor(at.getZ(i) / CELL)}`) ? 1 : 0);
+  };
 }
 
 /**
