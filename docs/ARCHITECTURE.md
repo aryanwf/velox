@@ -109,7 +109,7 @@ City roads are level, which their mirror needs.
 `src/core/motorway.ts` says what lies beyond the solid lines of a `highway` track, for Gameplay and the map alike. It follows from the track alone, so it is the same in every run and lap and keeps no state.
 
 - **Grit.** `gritShare(track, s, x, halfWidth)` is how far a car is in it, 0..1, from how far its side reaches over a solid line (`track.line(s, side)`). Gameplay takes grip, speed and engine power from it (`car/ground.ts`); beyond the lines nothing is scored.
-- **Obstacles.** `shoulderSites(track)` lists broken-down vehicles and works on the outer shoulder, clear of the lanes, ramps, tunnel, speed cameras and the start. A vehicle is a body that no impulse moves; the cones of a works zone are a wall (`game/shoulder.ts`). Drivers see both as something standing. The map draws them, and the vehicles are at the head of `WorldModule.parked` with `hazard` set.
+- **Obstacles.** `shoulderSites(track)` lists broken-down vehicles and works on the outer shoulder, clear of the lanes, ramps, tunnel, speed cameras and the start. A vehicle is a body that no impulse moves; the cones of a works zone are a wall (`game/shoulder.ts`). Drivers see both as something standing, once somebody heads out there. The map draws them, and the vehicles are at the head of `WorldModule.parked` with `hazard` set.
 
 Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb needs a radius of more than 13 m. Parts of a route need at least 24 m between centre lines. Both are checked in `tests/track.test.ts` for every listed track.
 
@@ -375,6 +375,10 @@ Stored rows are limited per day, so the room changes its record and deadline onl
 - Over a lost line the car drives on and the room takes it back; only a page loaded anew puts it at `session.you`. A hidden page keeps the session going on a timer, and its car stands.
 - To try it on one machine: run `npm run dev` in `server/`, then the game with `VITE_ROOM_SERVER=ws://127.0.0.1:8787/room/`, and choose Online race in two windows. A development build also has `__game.online` for the console: `create(name, look('h7'), { track, laps, weather, time, max })`, `join(code, name, look('muscle'))`, `ready(true)`.
 - `node scripts/gpu-count.mjs --online ws://127.0.0.1:8787/room/ --players 8` counts what a race in a room allocates.
+
+## Quality level
+
+A new player's level is picked from what the browser tells about the device (`src/core/autoQuality.ts`): low, medium or high, once for each graphics chip. The table in it is made of estimates. `src/core/slowDrive.ts` watches live driving at a picked level and lowers it by one for the next start when the drawing is what was too slow; nothing raises it. To tell, it leaves out a few pictures on the pause or results screen, at most twice in a page load, since behind the results the cars drive on. The pick is kept in `nsr-auto-quality`, apart from the preferences, so save files do not carry it. A player with anything stored in the browser from before, a script (`navigator.webdriver`) and the benchmark keep their settings, and `?quality=` wins over all of it.
 
 ## Budgets
 

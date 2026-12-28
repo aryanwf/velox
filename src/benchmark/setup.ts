@@ -32,7 +32,7 @@ export function setUp(): void {
     return;
   }
   // The same on every machine: the standard settings, but a picture that neither shrinks nor follows the system's wishes.
-  savePreferences({ ...defaultPreferences(), dynamicResolution: false, reducedMotion: 'off', vibration: 0 });
+  savePreferences({ ...defaultPreferences(), dynamicResolution: false, reducedMotion: 'off', vibration: 0, frameRate: 'off' });
   // Reputation enough to enter every event.
   localStorage.setItem('nsr-save', JSON.stringify({ reputation: 1000 }));
   const options = readOptions(location.search);

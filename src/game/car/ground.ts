@@ -61,11 +61,11 @@ export const GRIT = {
   /** Rolling drag as a share of the load: at any speed, per m/s above `from`, and at most. */
   drag: 0.03,
   rise: 0.01,
-  from: 38,
+  from: 34,
   most: 0.28,
   /** m/s from which the power goes, and over how many it is all gone. */
-  powerFrom: 40,
-  powerOver: 12,
+  powerFrom: 36,
+  powerOver: 10,
 } as const;
 
 /** Puts `share` 0..1 of the grit under all wheels. Returns the share of the engine's power that still arrives. */
