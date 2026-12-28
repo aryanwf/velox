@@ -19,8 +19,11 @@ export interface Device {
   readonly touch: boolean;
 }
 
-// Estimates from where the cards stand in their makers' line-ups. None of this is measured.
-const STRONG_CARD = /rtx ?[2-5]0[6-9]0|\brx ?(5700|6[6-9]\d\d|7[6-9]\d\d|90[67]0)|arc(\(tm\))? (a7|b5)\d\d/i;
+// Estimates from where the cards stand in their makers' line-ups. None of this is measured. In particular it is assumed
+// that the 4 GB laptop cards (GTX 16xx, RTX 2050 and 3050) take 2.5 to 3 times as long per frame as the RTX 4070 laptop the
+// game was timed on, so that the automatic resolution still holds 60 fps at `high`. Where that is wrong, slowDrive.ts
+// finds out from the driving. Not listed, and so `medium`: MX, GTX 1050 and older, RX 400 and 500, Vega, small Arc cards.
+const HIGH_CARD = /\brtx\b|gtx ?(10[6-8]0|16\d\d)|\brx ?(5[5-9]|6[4-9]|[79]\d)\d\d|arc(\(tm\))? (a7|b5)\d\d/i;
 /** Strong enough for `high` on a very large screen too. */
 const TOP_CARD = /rtx ?[2-5]0[7-9]0|\brx ?(6[89]\d\d|7[89]\d\d|9070)|apple m\d+ (max|ultra)/i;
 const STRONG_BUILT_IN = /radeon(\(tm\))? ([6-8][89]0m|80[56]0s)|\barc\b/i;
@@ -34,7 +37,7 @@ function byChip({ chip, name }: Device): AutoLevel {
   const similar = name.endsWith(', or similar');
   if (chip === 'built-in') return !similar && STRONG_BUILT_IN.test(name) ? 'medium' : 'low';
   if (similar) return 'medium';
-  if (chip === 'separate') return STRONG_CARD.test(name) ? 'high' : 'medium';
+  if (chip === 'separate') return HIGH_CARD.test(name) ? 'high' : 'medium';
   return chip === 'apple' && STRONG_APPLE.test(name) ? 'high' : 'medium';
 }
 
