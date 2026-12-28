@@ -104,6 +104,13 @@ City roads are level, which their mirror needs.
 - **There is one racing line**, `racingLine(track)` in `src/core/racingLine.ts`, for AI racers, the braking assist and the rubber on the road: `offset(s)`, `curvature(s)`, `speed(s)` and `braking(s, speed)`. `line.for(car)` gives the speeds of another car.
 - `track.room(s, side)` is how far from the centre line content may reach before it meets the centre of a bend or another part of the route. Keep buildings within it.
 
+### Beside the motorway
+
+`src/core/motorway.ts` says what lies beyond the solid lines of a `highway` track, for Gameplay and the map alike. It follows from the track alone, so it is the same in every run and lap and keeps no state.
+
+- **Grit.** `gritShare(track, s, x, halfWidth)` is how far a car is in it, 0..1, from how far its side reaches over a solid line (`track.line(s, side)`). Gameplay takes grip, speed and engine power from it (`car/ground.ts`), alike on all four wheels, and much sooner beside the median, where no obstacle stands; beyond the lines nothing is scored.
+- **Obstacles.** `shoulderSites(track)` lists broken-down vehicles and works on the outer shoulder, clear of the lanes, ramps, tunnel, speed cameras and the start. A vehicle is a body that no impulse moves; the cones of a works zone are a wall (`game/shoulder.ts`). Drivers see both as something standing, once somebody heads out there. The map draws them, and the vehicles are at the head of `WorldModule.parked` with `hazard` set.
+
 Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb needs a radius of more than 13 m. Parts of a route need at least 24 m between centre lines. Both are checked in `tests/track.test.ts` for every listed track.
 
 ### Districts

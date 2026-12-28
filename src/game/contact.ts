@@ -34,6 +34,8 @@ export interface Body {
   readonly soft?: number;
   /** Tells a soft body that another car has hit it. */
   jarred?(): void;
+  /** Stands there for good, as a broken-down lorry does: it is no car in traffic, and a hit on it spares nobody. */
+  readonly fixed?: boolean;
 }
 
 export interface Contact {
@@ -169,6 +171,7 @@ export function collideOn(track: Track, a: Body, b: Body): Contact | null {
     knock: body.knock ? (forward, sideways) => body.knock!(forward, sideways) : undefined,
     soft: body.soft,
     jarred: body.soft ? () => body.jarred?.() : undefined,
+    fixed: body.fixed,
   });
   const localA = frame(a, 0, 0, a.yaw, a.speed, a.vx);
   const localB = frame(b, ahead, right, b.yaw - turn, b.speed * cos - b.vx * sin, b.speed * sin + b.vx * cos);
@@ -224,15 +227,17 @@ export function collide(a: Body, b: Body): Contact | null {
   const closing = -(vS * nS + vX * nX);
   const sliding = vX * nS - vS * nX;
   if (closing > 0) {
-    const soft = Math.max(a.soft ?? 0, b.soft ?? 0);
+    const standing = a.fixed === true || b.fixed === true;
+    const soft = standing ? 0 : Math.max(a.soft ?? 0, b.soft ?? 0);
     const spring = bounce(closing) * (1 - SPARED.bounce * soft);
     const normal = ((1 + spring) * closing) / (inverseMass(a, nS, nX, aS, aX) + inverseMass(b, nS, nX, bS, bX));
     const rub = Math.min(0.3 * (1 - SPARED.rub * soft) * normal, Math.abs(sliding) / (inverseMass(a, -nX, nS, aS, aX) + inverseMass(b, -nX, nS, bS, bX))) * -Math.sign(sliding);
     const pS = nS * normal - nX * rub;
     const pX = nX * normal + nS * rub;
-    pushSoftly(a, pS, pX, aS, aX);
-    pushSoftly(b, -pS, -pX, bS, bX);
-    if (closing > JOLT) {
+    const shove = standing ? push : pushSoftly;
+    shove(a, pS, pX, aS, aX);
+    shove(b, -pS, -pX, bS, bX);
+    if (closing > JOLT && !standing) {
       a.jarred?.();
       b.jarred?.();
     }

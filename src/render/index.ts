@@ -16,6 +16,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import { gritShare } from '../core/motorway';
 import type { MapEnvironment } from '../core/environment';
 import type { UrlParams } from '../core/params';
 import { Rng } from '../core/rng';
@@ -151,7 +152,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   const underWheel: SurfaceSample = { height: 0, normal: [0, 1, 0], wet: 0, water: 0, curvature: 0, kind: 'asphalt' };
   const ground: GroundSampler = (s, x, out) => {
     const { kind } = ctx!.track.surface(s, x, underWheel);
-    out.snow = LOOSE_SNOW[kind] ?? 0;
+    // The grit beside the motorway's lanes throws up a little of the snow that lies there.
+    out.snow = Math.max(LOOSE_SNOW[kind] ?? 0, 0.3 * gritShare(ctx!.track, s, x, 0.2));
     out.water = out.snow > 0 ? 0 : uniforms.uWetness.value * (0.35 + 0.65 * wetness.puddleAt(x, s));
     out.rubber = out.snow > 0 ? 0 : kind === 'pavement' ? 0.5 : 1;
     return out;

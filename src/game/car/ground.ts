@@ -56,3 +56,33 @@ export function mixGround({ kind, other, share }: Patch, compound: CompoundId, o
   out.shape = mix(a.shape, b.shape, share);
   out.drag = mix(a.drag, b.drag, share);
 }
+
+/**
+ * Loose grit beyond the solid lines of the motorway: a little less grip, stones that hold the car back the more the
+ * faster it goes, and driven wheels that cannot put their power down at speed.
+ */
+export const GRIT = {
+  grip: 0.12,
+  /** Rolling drag as a share of the load: at any speed, per m/s above `from`, and at most. */
+  drag: 0.03,
+  rise: 0.01,
+  from: 34,
+  most: 0.28,
+  /** m/s from which the power goes, and over how many it is all gone. */
+  powerFrom: 36,
+  powerOver: 10,
+  /** m/s by which all of it starts sooner beside the median, where nothing stands in the way of a cruiser. */
+  median: 10,
+} as const;
+
+/** Puts `share` 0..1 of the grit under all wheels, alike so that it cannot turn the car. Returns the share of the engine's power that still arrives. */
+export function onGrit(grounds: readonly { friction: number; drag: number }[], share: number, speed: number, median = false): number {
+  if (share <= 0) return 1;
+  const fast = Math.abs(speed) + (median ? GRIT.median : 0);
+  const drag = GRIT.drag + Math.min(GRIT.most, GRIT.rise * Math.max(0, fast - GRIT.from));
+  for (let i = 0; i < grounds.length; i++) {
+    grounds[i]!.friction *= 1 - GRIT.grip * share;
+    grounds[i]!.drag += drag * share;
+  }
+  return 1 - share * Math.min(1, Math.max(0, (fast - GRIT.powerFrom) / GRIT.powerOver));
+}
