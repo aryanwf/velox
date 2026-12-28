@@ -429,6 +429,8 @@ export class Simulation implements SimState {
       const hit = this.shoulder.hit(car);
       if (!hit) continue;
       racer.pinned = this.time;
+      // Whatever help was left over from a hit by another car ends here.
+      if (hit.impact > 1) car.settling = 0;
       const shock = Math.hypot(car.speed - speed, car.vx - vx);
       if (racer === this.me) this.felt(hit, shock);
       else this.shook(racer, hit, shock);
