@@ -117,7 +117,8 @@ export class Table {
   async room(count: number): Promise<Player[]> {
     const host = this.create();
     await until('the room is made', () => host.session.room !== null || host.link.problem !== null);
-    for (let i = 1; i < count; i++) this.join(host.link.code, `p${i}`, 110 - i * 2);
+    // 4 m/s apart: more than a busy machine can shift two finishing times against each other.
+    for (let i = 1; i < count; i++) this.join(host.link.code, `p${i}`, 110 - i * 4);
     await until('all are in', () => this.players.every((p) => p.session.room?.players.length === count));
     return [...this.players];
   }

@@ -193,7 +193,7 @@ export function resultsScreen(host: MenuHost): Screen {
     const laps = cars.some((c) => c.bestLap !== null);
     const rows = cars.map((c) =>
       h('tr', c.player ? { class: 'you' } : {},
-        cell(String(c.place)), cell(c.name), cell(c.car),
+        cell(c.place === null ? '' : String(c.place)), cell(c.name), cell(c.car),
         cell(c.seconds === null ? (over || c.player ? 'Out' : 'Driving') : c.place === 1 || first === null ? lapTime(c.seconds) : delta(c.seconds - first)),
         ...(laps ? [cell(c.bestLap === null ? '' : lapTime(c.bestLap))] : []),
       ));

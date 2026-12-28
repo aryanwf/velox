@@ -36,7 +36,7 @@ export async function withGame({ width, height, headed = false, dist }, use) {
     browser = await chromium.launch({ ...BROWSER, headless: !headed });
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
     await answerNoGpu(context);
-    await use(context, base);
+    await use(context, base, server);
   } finally {
     const limit = new Promise((resolve) => setTimeout(resolve, 15_000));
     await Promise.race([Promise.allSettled([browser?.close(), server.close()]), limit]);

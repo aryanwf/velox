@@ -1,7 +1,9 @@
 // node scripts/gpu-count.mjs [--track boulevard --weather rain --event boulevard-sprint --mode race] [--view cockpit]
 //   [--frames 20000] [--quality high] [--dynres 0]
 // Counts what is created, uploaded and compiled while loading, on the grid and during one whole race, and how much
-// graphics memory is held. Also per frame of the race: uploads to buffers and textures, and matrices worked out. Development server, so that the game can drive itself and the places can be named.
+// graphics memory is held. Also per frame of the race: uploads to buffers and textures, and matrices worked out. Development
+// server, so that the game can drive itself and the places can be named.
+// --online ws://127.0.0.1:8787/room/ [--players 8]: a race of a room instead, on `npm run dev` in server/.
 // With NSR_SOFTWARE=1 nothing is drawn: every upload, compile and allocation happens as before, so the counts hold,
 // but the times mean nothing.
 import { parseArgs } from 'node:util';
@@ -11,9 +13,11 @@ const text = (value) => ({ type: 'string', default: value });
 const { values: opt } = parseArgs({
   options: {
     track: text('boulevard'), weather: text('rain'), event: text('boulevard-sprint'), frames: text('20000'), quality: text('high'),
-    width: text(SOFTWARE ? '640' : '1920'), height: text(SOFTWARE ? '360' : '1080'), dynres: text('1'), mode: text('race'), view: text('chase'),
+    width: text(SOFTWARE ? '640' : '1920'), height: text(SOFTWARE ? '360' : '1080'), dynres: text('1'), mode: text('race'), view: text('chase'), online: { type: 'string' }, players: text('4'),
   },
 });
+// Read by the game as it is served.
+if (opt.online) process.env.VITE_ROOM_SERVER = opt.online;
 
 /** Runs in the page before the game. */
 function instrument() {
@@ -180,7 +184,31 @@ function skipDraws() {
   for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements', 'clear', 'blitFramebuffer', 'generateMipmap']) GL[name] = () => {};
 }
 
-await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (context, base) => {
+/** This page makes a room and hosts it; players that Node moves along join in the cars of the others. */
+async function openRoom(page, server) {
+  const { Table, until } = await server.ssrLoadModule('/server/live/players.ts');
+  const { defaultVehicleConfig, VEHICLE_MODELS } = await server.ssrLoadModule('/src/core/vehicleConfig.ts');
+  // The room's seed is never the page's, so the page is loaded anew.
+  const reloaded = page.waitForEvent('load', { timeout: 150_000 });
+  await page.evaluate(({ track, weather }) => {
+    const { online } = window.__game;
+    online.create('p0', online.look('h7'), { track, weather, time: 'night', laps: 1, max: 8 });
+  }, opt);
+  await reloaded;
+  await page.waitForFunction(() => window.__game?.state.ready === true && window.__game.online.view.phase === 'lobby', null, { timeout: 150_000 });
+  const code = await page.evaluate(() => window.__game.online.view.code);
+  const table = new Table(Number(new URL(opt.online).port));
+  const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
+  for (let i = 1; i < Number(opt.players); i++) {
+    const player = table.join(code, `p${i}`, 45 - i, undefined, origin);
+    await until('a player is in', () => player.session.room !== null);
+    player.session.setCar(`p${i}`, defaultVehicleConfig(VEHICLE_MODELS[i % VEHICLE_MODELS.length]));
+  }
+  await page.waitForFunction((n) => window.__game.online.view.room.players.length === n, Number(opt.players));
+  return table;
+}
+
+await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (context, base, server) => {
   // Before the counting, which then wraps the empty functions.
   if (SOFTWARE) await context.addInitScript(skipDraws);
   await context.addInitScript(instrument);
@@ -188,8 +216,8 @@ await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (
     if (location.protocol !== 'http:') return;
     localStorage.setItem('nsr-preferences', JSON.stringify({ version: 2, quality, cameraView: view }));
     localStorage.setItem('nsr-save', JSON.stringify({ version: 7, reputation: 1000 }));
-    sessionStorage.setItem('nsr-journey', JSON.stringify({ setup: { eventId: event, modeId: mode, trackId: track, difficultyId: null, condition: weather, time: null }, map: '', route: '', path: '' }));
-  }, opt);
+    if (mode !== 'online') sessionStorage.setItem('nsr-journey', JSON.stringify({ setup: { eventId: event, modeId: mode, trackId: track, difficultyId: null, condition: weather, time: null }, map: '', route: '', path: '' }));
+  }, { ...opt, mode: opt.online ? 'online' : opt.mode });
   const page = await context.newPage();
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -198,28 +226,44 @@ await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (
   page.on('request', (r) => /^https?:/.test(r.url()) && requests.push(r.url()));
   await page.goto(`${base}?${new URLSearchParams({ track: opt.track, weather: opt.weather, ...(opt.dynres === '0' ? { dynres: '0' } : {}) })}`);
   await page.waitForFunction(() => window.__game?.state.ready === true, null, { timeout: 150_000 });
+  const table = opt.online ? await openRoom(page, server) : null;
+  // The cars of the others are prepared once the room has named them.
+  if (table) await page.waitForTimeout(3000);
   const count = () => page.evaluate(() => window.__count.snapshot());
   const loaded = await count();
-  console.log(`${opt.event}, ${opt.weather}, ${opt.quality}, ${opt.view} view\nwhile loading: ${short(loaded)}\nheld after loading: ${memory(await page.evaluate(() => window.__count.memory()))}`);
+  console.log(`${table ? `online on ${opt.track}, ${opt.players} players` : opt.event}, ${opt.weather}, ${opt.quality}, ${opt.view} view\nwhile loading: ${short(loaded)}\nheld after loading: ${memory(await page.evaluate(() => window.__count.memory()))}`);
+  if (table) {
+    table.ready();
+    await page.evaluate(() => window.__game.online.ready(true));
+    await page.waitForFunction(() => window.__game.online.view.phase === 'countdown');
+  }
   // Without opponents there is no grid to wait on.
-  await page.waitForSelector('.grid-field li', { state: 'visible', timeout: 10_000 }).catch(() => {});
+  else await page.waitForSelector('.grid-field li', { state: 'visible', timeout: 10_000 }).catch(() => {});
   await page.waitForTimeout(3000);
   const grid = await count();
   console.log(`on the grid (3 s): ${short(minus(grid, loaded))}`);
   requests = [];
   await page.evaluate(() => window.__count.watch(true));
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(100);
-  await page.evaluate(() => {
-    window.__game.stepTo(window.__game.state.time);
-    window.__game.drive(true);
-  });
+  if (table) await page.evaluate(() => window.__game.drive(true));
+  else {
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(100);
+    await page.evaluate(() => {
+      window.__game.stepTo(window.__game.state.time);
+      window.__game.drive(true);
+    });
+  }
   let frames = 0;
   const worst = {};
   const times = [];
   let allocating = 0;
   let objects = 0;
-  while (frames < Number(opt.frames)) {
+  // A room goes by the clock, so its race is left to run as it is, without counting frame by frame.
+  if (table) {
+    await page.waitForFunction(() => window.__game.online.view.phase === 'results', null, { timeout: 600_000, polling: 1000 });
+    console.log('race over, results in');
+  }
+  while (!table && frames < Number(opt.frames)) {
     const part = await page.evaluate(() => {
       let objects = 0;
       const worst = {};
@@ -251,15 +295,20 @@ await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (
   }
   const race = minus(await count(), grid);
   times.sort((a, b) => a - b);
-  console.log(`during the race (${frames} frames): ${short(race)}`);
-  const each = (key, unit = 1) => ((race[key] ?? 0) / frames / unit).toFixed(1);
-  console.log(`per frame: buffers ${each('bufferSub')} uploads ${each('bufferSubBytes', 1000)} KB, textures ${each('texUpload')} uploads ${each('texUploadBytes', 1000)} KB, matrices ${each('localMatrices')} local ${each('worldMatrices')} world (of ${objects} objects)`);
-  console.log(`most in one frame: ${short(Object.fromEntries(Object.entries(worst).filter(([, v]) => v)))}`);
+  console.log(`during the race${table ? '' : ` (${frames} frames)`}: ${short(race)}`);
+  if (!table) {
+    const each = (key, unit = 1) => ((race[key] ?? 0) / frames / unit).toFixed(1);
+    console.log(`per frame: buffers ${each('bufferSub')} uploads ${each('bufferSubBytes', 1000)} KB, textures ${each('texUpload')} uploads ${each('texUploadBytes', 1000)} KB, matrices ${each('localMatrices')} local ${each('worldMatrices')} world (of ${objects} objects)`);
+  }
   console.log(`network requests during the race: ${requests.length}${requests.length ? ` (${requests.slice(0, 5).join(' ')})` : ''}`);
-  console.log(`frames that created or allocated anything: ${allocating}`);
-  console.log(`frame ms (with read-back): median ${times[Math.floor(times.length / 2)].toFixed(1)}, p99 ${times[Math.floor(times.length * 0.99)].toFixed(1)}, longest ${times.at(-1).toFixed(1)}`);
+  if (!table) {
+    console.log(`most in one frame: ${short(Object.fromEntries(Object.entries(worst).filter(([, v]) => v)))}`);
+    console.log(`frames that created or allocated anything: ${allocating}`);
+    console.log(`frame ms (with read-back): median ${times[Math.floor(times.length / 2)].toFixed(1)}, p99 ${times[Math.floor(times.length * 0.99)].toFixed(1)}, longest ${times.at(-1).toFixed(1)}`);
+  }
   console.log(`held after the race: ${memory(await page.evaluate(() => window.__count.memory()))}`);
   console.log((await page.evaluate(() => window.__count.places())).slice(0, 30).map(([place, n]) => `  ${n}x ${place}`).join('\n'));
   if (errors.length) console.log(`errors: ${[...new Set(errors)].join('\n')}`);
+  table?.end();
 });
 process.exit(0);

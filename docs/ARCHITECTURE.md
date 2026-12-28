@@ -24,7 +24,7 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
 | `src/game/` | Gameplay | `createGame(ctx): GameModule` |
 | `src/ui/` | UI | `createUi(ctx, root, game.ui, vehicles, preferences): UiModule`: HUD, menus, garage, settings |
-| `src/net/` | Multiplayer | protocol, `Session`, `RoomLink`: the browser's side of a race room; imports `src/core/` only |
+| `src/net/` | Multiplayer | protocol, `Session`, `RoomLink`, `createOnline`: the browser's side of a race room; imports `src/core/` only |
 | `server/` | Multiplayer | `Room`: the race room itself, and the Cloudflare code that runs it; imports `src/core/` and `src/net/` |
 | `src/core/`, `src/main.ts`, `src/benchmark/`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
 
@@ -305,7 +305,7 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 
 ## Multiplayer
 
-Private rooms for up to eight on the closed city circuits, without traffic or contact. Each browser simulates its own car; the room sets track, seed, grid, clock and start, checks the positions it is told, and decides the finish order. **The game does not use it yet, and the server is not deployed yet.**
+Private rooms for up to eight on the closed city circuits, without traffic or contact. Each browser simulates its own car; the room sets track, seed, grid, clock and start, checks the positions it is told, and decides the finish order. **The game can race in a room, but no menu leads there yet.**
 
 - Plain TypeScript without DOM, three.js or host code. The room has no timers and no clock: every call gets `now`, so tests run whole races in simulated time (`tests/net/`).
 - Control messages are JSON, checked on both sides (`src/net/protocol.ts`). A car is 34 bytes, passed on with the sender's slot (`state.ts`). A change to either raises `PROTOCOL_VERSION` or `STATE_VERSION`.
@@ -329,14 +329,16 @@ Stored rows are limited per day, so the room changes its record and deadline onl
 - The website passes `/room/<code>` on to it (`pages/`, one Pages Function, bound in production only). `public/_routes.json` keeps every other path a static file, which costs nothing and works when the day's requests are used up.
 - It has its own dependencies and typecheck: after the game's `npm ci`, run `npm ci`, `npm run typecheck` and `npm run test:live` in `server/` (the last drives players against `wrangler dev` on this machine).
 
-**Whoever uses a `RoomLink`** (`src/net/link.ts`) creates or joins with it and uses its `session`, which is a new one after each return over a lost line; `problem` says why it is over (`UNREACHABLE` is the text for never having got in). The server's address is `ROOM_SERVER` in `socket.ts`; for development set `VITE_ROOM_SERVER=ws://127.0.0.1:8787/room/` and run `npm run dev` in `server/`.
+**Whoever uses a `RoomLink`** (`src/net/link.ts`) creates, joins or resumes with it and uses its `session`, which is a new one after each return over a lost line; `problem` says why it is over (`UNREACHABLE` is the text for never having got in). The server's address is `ROOM_SERVER` in `socket.ts`; for development set `VITE_ROOM_SERVER=ws://127.0.0.1:8787/room/` and run `npm run dev` in `server/`.
 
-**Whoever uses a `Session`** (as given by a `RoomLink`) calls `frame(own)` once per frame with `readCar()` of the player's car, and:
+**In the game.** `src/core/online.ts` is the whole contract: `OnlineGame` is what Gameplay does for a room (`game.online`), `Online` is what a menu drives. `createOnline` (`src/net/online.ts`) sits between them and `main.ts` connects the three. It opens nothing until `create` or `join` is called.
 
-- loads track, weather, time and the room's seed, puts the car on `track.gridSlot(session.me.grid)` and lets go when `startsIn` reaches 0;
-- allows no pause or rewind, and after a reload during a race puts the car at `session.you`, or the room takes it for a jump;
-- keeps calling `frame` on a timer while the page is hidden: a ready player who is silent for 45 s is set back to not ready;
-- draws `session.remote(slot, out)` as a rival without contact, and shows names as text only.
+- A room on another route, weather, time or seed has the page loaded anew; the code and resume token wait in `sessionStorage` (`nsr-room`). The room's seed makes the puddles, so grip is the same for all.
+- Everybody drives their model as sold, in their own paint. The run is a mode of its own (`game/modes/online.ts`): no pause, rewind or replay, and nothing of it reaches the career.
+- Other cars are rivals of kind `remote`: placed once per rendered frame for the frame's own time, so `FrameInfo.alpha` does not move them. They touch nothing, are see-through (`opacity`) while they overlap the player's car, and fade out once finished, gone or silent. Their models and paints are prepared in the lobby.
+- Over a lost line the car drives on and the room takes it back; only a page loaded anew puts it at `session.you`. A hidden page keeps the session going on a timer, and its car stands.
+- Without a menu: run `npm run dev` in `server/`, then the game with `VITE_ROOM_SERVER=ws://127.0.0.1:8787/room/`, and in a development build call `__game.online` from the console of two windows: `create(name, look('h7'), { track, laps, weather, time, max })`, `join(code, name, look('muscle'))`, `ready(true)`.
+- `node scripts/gpu-count.mjs --online ws://127.0.0.1:8787/room/ --players 8` counts what a race in a room allocates.
 
 ## Budgets
 

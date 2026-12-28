@@ -1,6 +1,7 @@
 import { isWet, roadCondition, type RoadCondition } from '../core/roadCondition';
 import type { MapId } from '../core/track';
 import type { GameContext } from '../core/types';
+import type { VehicleModelId } from '../core/vehicleConfig';
 import { SIM_DT } from '../core/config';
 import { CAMERA_VIEWS, type Assists } from '../core/preferences';
 import { TRACKS } from '../core/tracks';
@@ -10,6 +11,7 @@ import type { MusicControls } from './audio';
 import { createGarage } from './career/garage';
 import { createDashboard } from './dashboard';
 import { DIFFICULTIES, EVENTS, MODES, TRACK_INFOS } from './events';
+import { createOnlineGame, type GameOnline } from './online';
 import type { Mutable, Outcome, Rules } from './modes/rules';
 import { validGhost, type GhostStore } from './modes/timeTrial';
 import { Recording, Replay } from './replay';
@@ -40,6 +42,9 @@ export interface Session extends GameUi {
   readonly photoCamera: { -readonly [K in keyof PhotoSettings]: PhotoSettings[K] };
   /** Whether the player has asked for a picture since the last call. */
   shot(): boolean;
+  readonly online: GameOnline;
+  /** The car being driven: that of the garage, or the one of an online race. */
+  readonly model: VehicleModelId;
 }
 
 /** What is being driven: a mode on its own, or an event with a difficulty. */
@@ -163,7 +168,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
 
   const placeMarkers = () => {
     markers.length = 0;
-    markers.push({ at: 0, kind: 'player' }, ...sim.rivals.map(({ kind }) => ({ at: 0, kind: kind === 'racer' ? ('rival' as const) : kind })));
+    markers.push({ at: 0, kind: 'player' }, ...sim.rivals.map(({ kind }) => ({ at: 0, kind: kind === 'racer' || kind === 'remote' ? ('rival' as const) : kind })));
   };
 
   const show = () => {
@@ -177,7 +182,12 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     if (markers.length !== sim.rivals.length + 1) placeMarkers();
     const spot = (s: number) => track.wrap(Math.max(0, s)) / track.length;
     markers[0]!.at = spot(sim.player.s);
-    sim.rivals.forEach((rival, i) => (markers[i + 1]!.at = spot(rival.s)));
+    sim.rivals.forEach((rival, i) => {
+      const marker = markers[i + 1]!;
+      marker.at = spot(rival.s);
+      // A player who has gone leaves the map as well.
+      if (rival.kind === 'remote') marker.kind = rival.opacity === 0 ? 'gone' : 'rival';
+    });
   };
 
   const begin = (next: Run) => {
@@ -207,12 +217,16 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
   };
 
   const start = (modeId: string) => {
+    // The room has the player: nothing else starts until it lets go.
+    if (online.live) return;
     const mode = MODES.find((m) => m.id === modeId) ?? MODES[0];
     begin({ id: mode.id, modeId: mode.id, event: null, level: 0.5, rules: mode.rules() });
   };
 
   /** UI has loaded the route already. */
   const enter = (setup: RaceSetup) => {
+    // The page was loaded for a room, whose race starts by itself.
+    if (setup.modeId === 'online' || online.live) return;
     const { eventId, difficultyId } = setup;
     const event = events.find((e) => e.id === eventId && e.trackId === track.id);
     if (!event || event.locked !== null) return start(setup.modeId);
@@ -283,8 +297,38 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     sim.me.pilot.reset(sim.player.s, sim.player.x);
   };
 
+  const clear = () => {
+    replay.stop();
+    view.session = view.results = null;
+    sim.reset(ctx.params.seed);
+    sim.mode = 'menu';
+  };
+
+  const online = createOnlineGame(sim, track, {
+    saved: (model) => save.cars[model]?.config,
+    busy: () => view.session !== null || view.results !== null,
+    begin: (rules) => begin({ id: 'online', modeId: 'online', event: null, level: 1, rules }),
+    over(results) {
+      view.results = results;
+      view.session = null;
+      sim.mode = 'menu';
+      sim.held = false;
+      sim.me.pilot.reset(sim.player.s, sim.player.x);
+    },
+    clear() {
+      // The garage's car again, with everything on it.
+      sim.fit(garage.current());
+      clear();
+    },
+  });
+
   const session: Session = {
     view,
+    online,
+    get model() {
+      const { live } = online;
+      return live?.player(live.slot)?.car.model ?? garage.view.config.model;
+    },
     passes(s, x, room) {
       // Asked in every frame, and the answer never changes within a recording.
       const key = Math.round(s);
@@ -338,7 +382,8 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         banked = drift.banked;
       }
       if (outcome) end(outcome);
-      else if (!view.session.grid) {
+      // An online race is driven once: no way back and no replay.
+      else if (!view.session.grid && !online.live) {
         rewind.record();
         recording.record();
       }
@@ -352,7 +397,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         run!.rules.launch?.();
       },
       replay(on) {
-        if (!on || !view.results) return replay.stop();
+        if (!on || !view.results || online.live) return replay.stop();
         replayCamera = 0;
         passed.clear();
         replay.start();
@@ -365,6 +410,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         replayCamera = (replayCamera + 1) % REPLAY_CAMERAS.length;
       },
       restart() {
+        if (online.live) return view.results ? online.live.rematch() : undefined;
         if (!run) return start(FREE_RUN);
         if (!run.event || !last) return start(run.modeId);
         enter(last);
@@ -373,7 +419,8 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       },
       pause() {
         photo = false;
-        if (sim.mode === 'playing') sim.mode = 'paused';
+        // Online the world goes on whatever is opened.
+        if (sim.mode === 'playing' && !online.live) sim.mode = 'paused';
       },
       photo(on) {
         photo = on;
@@ -394,13 +441,11 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
         if (sim.mode === 'paused') sim.mode = 'playing';
       },
       finish() {
-        if (view.session && run) end(run.rules.stop(sim), true);
+        if (view.session && run && !online.live) end(run.rules.stop(sim), true);
       },
       quit() {
-        replay.stop();
-        view.session = view.results = null;
-        sim.reset(ctx.params.seed);
-        sim.mode = 'menu';
+        if (online.live) return online.live.quit();
+        clear();
       },
       bonus({ eventId, difficultyId }) {
         const def = EVENTS.find((e) => e.id === eventId);

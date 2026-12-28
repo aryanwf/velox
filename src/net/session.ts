@@ -53,6 +53,7 @@ export class Session {
   private stamp = 0;
   private seq = 0;
   private racedFrom: number | null = null;
+  private mine: PlayerView | null = null;
   private readonly packet = new Uint8Array(STATE_BYTES);
   private readonly incoming = carState();
 
@@ -95,7 +96,7 @@ export class Session {
   }
 
   get me(): PlayerView | null {
-    return this.room?.players.find((p) => p.slot === this.slot) ?? null;
+    return this.mine;
   }
 
   setReady(ready: boolean): void {
@@ -122,9 +123,9 @@ export class Session {
 
   /**
    * Once per frame. `own` is this car as read by readCar(), or null while it is not on the road of this race; it is
-   * stamped and sent as often as the room asks.
+   * stamped and sent as often as the room asks. `at` is the time on the browser's clock at which the car was there.
    */
-  frame(own: CarState | null): void {
+  frame(own: CarState | null, at = this.now()): void {
     if (this.error || !this.room) return;
     const local = this.now();
     const phase = this.phase;
@@ -142,16 +143,25 @@ export class Session {
     // Half a frame early is closer to the rate than half a frame late.
     if (local < this.nextState - 4) return;
     this.nextState = Math.max(this.nextState + interval, local + interval / 2);
-    this.stamp = Math.max(this.stamp + 1, Math.round(this.clock.now(local)));
+    this.stamp = Math.max(this.stamp + 1, Math.round(this.clock.now(local) - (local - at)));
     own.time = this.stamp;
     own.seq = this.seq = (this.seq + 1) & 0xffff;
     encodeState(own, this.packet);
     this.transport.send(this.packet);
   }
 
-  /** Writes the car of another player as it should be drawn now. False if there is nothing to draw. */
-  remote(slot: number, out: CarState): boolean {
-    return slot !== this.slot && !this.error && this.cars[slot]!.sample(this.roomTime, out);
+  /**
+   * Writes the car of another player as it should be drawn at `at` on the browser's clock, or now. False if there is
+   * nothing to draw. A frame's own timestamp keeps the motion even, however late in the frame this is asked.
+   */
+  remote(slot: number, out: CarState, at?: number): boolean {
+    if (slot === this.slot || this.error) return false;
+    return this.cars[slot]!.sample(at === undefined ? this.roomTime : this.roomTime - (this.now() - at), out);
+  }
+
+  /** ms since the newest state of another player's car, or Infinity before the first. */
+  silent(slot: number): number {
+    return this.roomTime - this.cars[slot]!.newest;
   }
 
   /** Room time that remote() showed last, and the delay behind the arrivals it aims at. */
@@ -202,6 +212,8 @@ export class Session {
       case 'room': {
         const { room } = message;
         this.room = room;
+        // Looked up once: frame() asks for it.
+        this.mine = room.players.find((p) => p.slot === this.slot) ?? null;
         this.track = loadTrack(room.settings.track);
         this.setRate(room.stateRate);
         if (room.start !== null && room.start !== this.racedFrom) {

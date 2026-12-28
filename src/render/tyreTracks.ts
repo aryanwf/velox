@@ -94,7 +94,7 @@ export class TyreTracks {
     }
     for (const car of sim.rivals) {
       const away = car.s - sim.player.s;
-      if (car.kind !== 'ghost' && away > -24 && away < AHEAD - 6) this.drive(-2 - car.id, car, PLAYER_SPECS[car.config.model], alpha, (i) => slipOf(car.wheels[i]));
+      if (car.kind !== 'ghost' && car.opacity !== 0 && away > -24 && away < AHEAD - 6) this.drive(-2 - car.id, car, PLAYER_SPECS[car.config.model], alpha, (i) => slipOf(car.wheels[i]));
       else this.last.delete(-2 - car.id);
     }
     this.sendChanged();
