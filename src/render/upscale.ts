@@ -1,3 +1,5 @@
+import { drawnGlsl } from './drawnSize';
+
 /**
  * The last pass when the scene is drawn smaller than the canvas, in place of edge smoothing alone: it smooths edges,
  * enlarges and sharpens in one go. Edges are found as in antialias.ts, on the source pixel under each pixel of the
@@ -10,10 +12,10 @@ uniform sampler2D tColor;
 uniform vec2 uSize;
 uniform float uTime;
 uniform float uGrain;
-
+${drawnGlsl()}
 const vec3 WEIGHTS = vec3(0.299, 0.587, 0.114);
 
-vec3 at(vec2 uv) { return textureLod(tColor, uv, 0.0).rgb; }
+vec3 at(vec2 uv) { return textureLod(tColor, inUse(uv), 0.0).rgb; }
 float luma(vec2 uv) { return dot(at(uv), WEIGHTS); }
 
 /** How far across the edge through the source pixel around \`p\` the picture is to be read, in uv. */
