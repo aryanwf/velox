@@ -246,7 +246,7 @@ export class Car implements Body {
       const dw = (right - drag * 3 * w * Math.abs(w)) / spec.mass + pullRight + u * this.yawRate;
       u += du * h;
       w += dw * h;
-      this.yawRate += (turn / this.inertia) * h;
+      this.yawRate += (turn / this.inertia + order.yaw) * h;
       turned += this.yawRate * h;
     }
     this.accel = sumForward / this.substeps / spec.mass;

@@ -22,6 +22,8 @@ export interface AssistLevels {
   readonly steering: 'assisted' | 'normal' | 'simulation';
   /** The gearbox changes by itself. */
   readonly automatic: boolean;
+  /** A person's own aids, not those of an autopilot or an opponent. */
+  readonly quick?: boolean;
 }
 
 /** The aids that belong to the player's choices in the settings. */
@@ -31,6 +33,7 @@ export const assistLevels = (a: Assists): AssistLevels => ({
   stability: a.stability === 'on',
   steering: a.steering,
   automatic: a.gearbox === 'automatic',
+  quick: true,
 });
 
 export const DEFAULT_ASSISTS: AssistLevels = { abs: true, traction: true, stability: true, steering: 'assisted', automatic: true };
@@ -65,6 +68,8 @@ export interface Order {
   steer: number;
   throttle: number;
   brake: number;
+  /** Turning added to the car as a whole, rad/s², + to the left. */
+  yaw: number;
   /** Torque per wheel. */
   brakes: Wheels;
   /** A gear to change to, or null. */
@@ -87,7 +92,7 @@ export class Aids {
   private mayReverse = false;
   private readonly release: Wheels = [1, 1, 1, 1];
   private readonly held = { up: false, down: false };
-  private readonly order: Order = { angle: 0, steer: 0, throttle: 0, brake: 0, brakes: [0, 0, 0, 0], gear: null };
+  private readonly order: Order = { angle: 0, steer: 0, throttle: 0, brake: 0, yaw: 0, brakes: [0, 0, 0, 0], gear: null };
 
   reset(): void {
     this.steer = this.throttle = this.brake = this.angle = this.slideTime = 0;
