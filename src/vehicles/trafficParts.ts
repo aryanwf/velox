@@ -1,9 +1,9 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, InterleavedBuffer, InterleavedBufferAttribute, LatheGeometry, SphereGeometry,
-  TubeGeometry, Vector2, Vector3, type TypedArray,
+  BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, InterleavedBuffer, InterleavedBufferAttribute, LatheGeometry, Shape,
+  SphereGeometry, TubeGeometry, Vector2, Vector3, type TypedArray,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Vec3 } from '../core/types';
 
 /*
@@ -14,8 +14,10 @@ import type { Vec3 } from '../core/types';
  */
 
 /** Which vehicle of a body an instance is. 0 is the body as it is. */
-export const STYLE = { plain: 0, taxi: 1, icecream: 2, towtruck: 3, rust: 4 } as const;
+export const STYLE = { plain: 0, taxi: 1, icecream: 2, towtruck: 3, rust: 4, parcel: 5, tuner: 6, canoe: 7, mattress: 8, camper: 9, freight: 10, boxed: 11, advert: 12 } as const;
 export type Style = (typeof STYLE)[keyof typeof STYLE];
+/** sRGB colours that the vehicle shader tells surfaces apart by: of tools/blender/traffic/kit.py, and `ticking` of a part here. */
+export const SURFACE_COLORS = { decal: 0xb9bdb8, ink: 0x14181c, panel: 0x9a9c98, ticking: 0xd6cfba } as const;
 /** Tags are kept in _extra as -tag / TAGS; number plates use its positive half. */
 export const TAGS = 32;
 /** Where the tow truck's light bar stands on the pickup; the shader throws its light from there. */
@@ -63,6 +65,19 @@ const M = {
   cherry: surface(0xa80f1a, 0.15),
   pink: surface(0xd8748c, 0.35),
   cream: surface(0xece3c6, 0.35),
+  /** A window: GLASS in the shader, which mirrors the street. */
+  glass: surface(0x0a0c0e, 0.05, 0, 7),
+  /** Tail and brake lamps: TAIL in the shader. */
+  lamp: surface(0xff2a12, 0.3, 0, 1),
+  wood: surface(0x7a4a22, 0.55),
+  hull: surface(0xb02a16, 0.24),
+  inside: surface(0x241a12, 0.7),
+  blade: surface(0xc9a15a, 0.45),
+  strap: surface(0x17181a, 0.75),
+  buckle: surface(0xb07c12, 0.35, 0.6),
+  ticking: surface(SURFACE_COLORS.ticking, 0.85),
+  solar: surface(0x0c1430, 0.2, 0.4),
+  tube: surface(0xe8ecf0, 0.2, 0, 9),
   /** The two halves of a light bar; SIREN_RED and SIREN_BLUE in the shader, amber on a tow truck. */
   beaconLeft: surface(0xb06008, 0.15, 0, 3),
   beaconRight: surface(0xb06008, 0.15, 0, 12),
@@ -132,6 +147,64 @@ class Kit {
   girder(from: Vec3, to: Vec3, wide: number, deep: number, surf: Surface): void {
     const [dy, dz] = [to[1] - from[1], to[2] - from[2]];
     this.box([wide, deep, Math.hypot(dy, dz)], [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2], surf, 0.02, [-Math.atan2(dy, dz), 0, 0]);
+  }
+
+  /**
+   * A side view, [z, y] going round, drawn out to `width` across the car, with rounded edges up close.
+   */
+  extrude(profile: readonly (readonly [number, number])[], width: number, surf: Surface, round = 0.04): void {
+    const bevel = this.level === 0 ? round : 0;
+    let geometry: BufferGeometry = new ExtrudeGeometry(new Shape(profile.map(([z, y]) => new Vector2(z, y))), {
+      depth: width - 2 * bevel,
+      bevelEnabled: bevel > 0,
+      bevelThickness: bevel,
+      bevelSize: bevel,
+      bevelOffset: -bevel,
+      bevelSegments: 2,
+    });
+    geometry.deleteAttribute('uv');
+    geometry = mergeVertices(toCreasedNormals(geometry, 0.7));
+    this.add(geometry.rotateY(-Math.PI / 2).translate(width / 2 - bevel, 0, 0), surf);
+  }
+
+  /**
+   * A box with round edges that `shape` may bend: it gets each vertex, measured from the middle, and writes it back.
+   */
+  soft(size: Vec3, at: Vec3, surf: Surface, round: number, shape: (v: Vector3) => void): void {
+    const n = [12, 6, 3][this.level]!;
+    const counts = [n - 2, 3, n];
+    let geometry: BufferGeometry = new BoxGeometry(1, 1, 1, counts[0], counts[1], counts[2]);
+    geometry.deleteAttribute('uv');
+    geometry.deleteAttribute('normal');
+    const position = geometry.getAttribute('position');
+    const v = new Vector3();
+    const core = new Vector3();
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i);
+      for (let k = 0; k < 3; k++) {
+        const [count, half] = [counts[k]!, size[k]! / 2];
+        const step = Math.round((v.getComponent(k) + 0.5) * count);
+        // The first and last strips are as wide as the rounding.
+        const inner = count > 2 ? -half + round + ((step - 1) / (count - 2)) * 2 * (half - round) : 0;
+        v.setComponent(k, step === 0 ? -half : step === count ? half : inner);
+        core.setComponent(k, Math.max(round - half, Math.min(half - round, v.getComponent(k))));
+      }
+      v.sub(core).setLength(round).add(core);
+      shape(v);
+      position.setXYZ(i, v.x, v.y, v.z);
+    }
+    geometry = mergeVertices(geometry);
+    geometry.computeVertexNormals();
+    this.add(geometry, surf, { at });
+  }
+
+  /** A flat band through points across the car, at one z, `wide` along it. */
+  strap(points: readonly (readonly [number, number])[], z: number, wide: number, surf: Surface): void {
+    for (let i = 1; i < points.length; i++) {
+      const [ax, ay] = points[i - 1]!;
+      const [bx, by] = points[i]!;
+      this.add(new BoxGeometry(Math.hypot(bx - ax, by - ay) + 0.012, 0.012, wide), surf, { at: [(ax + bx) / 2, (ay + by) / 2, z], turn: [0, 0, Math.atan2(by - ay, bx - ax)] });
+    }
   }
 
   /** Block letters as bars, on a face that looks towards +z, or -z if `back` is false; `at` is the middle of the word. */
@@ -322,12 +395,218 @@ function tow(kit: Kit): void {
   }
 }
 
+/** On the van: a lit sign along the roof and one over the back doors; the flanks are painted in the shader. */
+function parcel(kit: Kit): void {
+  const { level } = kit;
+  const z = 1.0;
+  if (level < 2) for (const at of [0.2, 1.8]) kit.box([0.22, 0.14, 0.14], [0, 2.63, at], M.black, 0.03);
+  if (level < 2) kit.box([1.5, 0.04, 0.09], [0, 2.585, 0.2], M.metal, 0.012);
+  if (level < 2) kit.box([1.5, 0.04, 0.09], [0, 2.585, 1.8], M.metal, 0.012);
+  kit.box([0.15, 0.58, 2.22], [0, 2.93, z], M.gloss, 0.05);
+  for (const x of [-0.078, 0.078]) kit.box([0.012, 0.5, 2.1], [x, 2.93, z], M.sign, 0.004);
+  if (level < 2) kit.box([0.17, 0.035, 2.26], [0, 3.225, z], M.chrome, 0.012);
+  if (level < 2) kit.box([1.3, 0.38, 0.06], [0, 2.28, 2.67], M.gloss, 0.03);
+  kit.box([1.2, 0.3, 0.02], [0, 2.28, 2.705], M.sign, 0.006);
+  if (level === 0) for (const x of [-0.52, 0.52]) kit.box([0.06, 0.06, 0.1], [x, 2.47, 2.62], M.black);
+}
+
+/** On the coupe: a wing, a splitter, skirts, big exhaust tips and the tubes of the underglow. */
+function tuned(kit: Kit): void {
+  const { level } = kit;
+  for (const x of [-0.5, 0.5]) {
+    kit.girder([x, 0.99, 1.93], [x, 1.27, 2.08], 0.045, 0.1, M.black);
+    if (level === 0) kit.box([0.1, 0.025, 0.2], [x, 1.035, 1.93], M.black, 0.01);
+  }
+  kit.box([1.68, 0.04, 0.32], [0, 1.29, 2.11], M.gloss, 0.018, [-0.12, 0, 0]);
+  if (level < 2) kit.box([1.68, 0.02, 0.04], [0, 1.318, 2.27], M.paint, 0.008);
+  for (const x of [-0.855, 0.855]) kit.box([0.035, 0.17, 0.38], [x, 1.27, 2.1], M.paint, 0.016);
+  // The splitter follows the round of the nose.
+  const nose = (x: number) => -(2.3 - 0.06 - 0.42 * (Math.abs(x) / 0.95) ** 2.4);
+  const across = level < 2 ? [-0.87, -0.66, -0.4, 0, 0.4, 0.66, 0.87] : [-0.87, 0, 0.87];
+  const outline = new Shape([...across.map((x) => new Vector2(x, -nose(x) + 0.09)), ...[...across].reverse().map((x) => new Vector2(x, -nose(x) - 0.22))]);
+  const lip = new ExtrudeGeometry(outline, { depth: 0.04, bevelEnabled: false });
+  lip.deleteAttribute('uv');
+  if (level < 2) kit.add(mergeVertices(lip).rotateX(-Math.PI / 2), M.black, { at: [0, 0.27, 0] });
+  for (const x of [-0.9, 0.9]) {
+    kit.box([0.1, 0.1, 1.86], [x, 0.36, 0], M.black, 0.035);
+    if (level === 0) kit.box([0.13, 0.025, 1.7], [x * 1.012, 0.305, 0], M.gloss, 0.01);
+    if (level < 2) kit.rod([x * 0.53, 0.42, 1.92], [x * 0.53, 0.42, 2.24], 0.075, M.chrome, 14);
+    if (level === 0) kit.rod([x * 0.53, 0.42, 2.2], [x * 0.53, 0.42, 2.243], 0.055, M.black, 14);
+  }
+  for (const x of [-0.8, 0.8]) kit.box([0.04, 0.03, 1.9], [x, 0.29, 0], M.tube, 0);
+  if (level === 2) return;
+  kit.box([1.3, 0.03, 0.04], [0, 0.28, -1.93], M.tube, 0);
+  kit.box([1.3, 0.03, 0.04], [0, 0.3, 1.9], M.tube, 0);
+}
+
+/** An upturned canoe: a hull lofted over its length, closed underneath. */
+function hull(level: number, out: boolean): BufferGeometry {
+  const [long, round] = [[24, 12, 8][level]!, [14, 8, 5][level]!];
+  const positions: number[] = [];
+  const index: number[] = [];
+  for (let i = 0; i <= long; i++) {
+    const t = (i / long) * 2 - 1;
+    const half = 0.45 * Math.max(0, 1 - Math.abs(t) ** 2.4) ** 0.8 + 0.006;
+    const low = CANOE.gunwale(t);
+    for (let k = 0; k <= round; k++) {
+      const a = (k / round) * Math.PI;
+      const rise = out ? Math.sin(a) ** 0.75 * (CANOE.keel(t) - low) : 0;
+      positions.push(-Math.cos(a) * half, low + rise + (out ? 0 : 0.012), CANOE.middle + t * CANOE.half);
+    }
+  }
+  for (let i = 0; i < long; i++) {
+    for (let k = 0; k < round; k++) {
+      const a = i * (round + 1) + k;
+      const b = a + round + 1;
+      // The hull looks out, the floor under it looks down.
+      index.push(a, b, b + 1, a, b + 1, a + 1);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+const CANOE = {
+  middle: 0.45,
+  half: 1.82,
+  gunwale: (t: number) => 2.0 - 0.1 * Math.abs(t) ** 5,
+  keel: (t: number) => 2.37 - 0.11 * Math.abs(t) ** 4,
+};
+
+/** On the SUV: a canoe on two bars across the roof rails, strapped down and tied to the bonnet, with its paddle. */
+function canoe(kit: Kit): void {
+  const { level } = kit;
+  const { middle, half, gunwale, keel } = CANOE;
+  for (const z of [-0.02, 1.34]) {
+    kit.box([1.56, 0.04, 0.09], [0, 1.945, z], M.black, 0.015);
+    if (level < 2) for (const x of [-0.665, 0.665]) kit.box([0.08, 0.07, 0.11], [x, 1.91, z], M.black, 0.015);
+    // Over the hull and down to the bar.
+    const t = (z - middle) / half;
+    const wide = 0.45 * (1 - Math.abs(t) ** 2.4) ** 0.8 + 0.018;
+    const points = level < 2 ? 9 : 5;
+    const over = Array.from({ length: points }, (_, i): readonly [number, number] => {
+      const a = (i / (points - 1)) * Math.PI;
+      return [-Math.cos(a) * wide, gunwale(t) + Math.sin(a) ** 0.75 * (keel(t) - gunwale(t) + 0.012)];
+    });
+    kit.strap([[-wide - 0.05, 1.95], ...over, [wide + 0.05, 1.95]], z, 0.05, M.strap);
+    if (level === 0) kit.box([0.025, 0.07, 0.07], [wide + 0.035, 1.985, z], M.buckle, 0.008);
+  }
+  kit.add(hull(level, true), M.hull);
+  kit.add(hull(level, false), M.inside);
+  const steps = [12, 8, 4][level]!;
+  const along = (x: (t: number) => number, y: (t: number) => number) =>
+    Array.from({ length: steps + 1 }, (_, i): Vec3 => {
+      const t = (i / steps) * 2 - 1;
+      return [x(t), y(t), middle + t * half];
+    });
+  for (const side of [-1, 1]) kit.tube(along((t) => side * (0.45 * Math.max(0, 1 - Math.abs(t) ** 2.4) ** 0.8 + 0.008), gunwale), 0.022, M.wood, 6);
+  if (level < 2) kit.tube(along(() => 0, (t) => keel(t) + 0.004), 0.014, M.wood, 5);
+  // Both stems, from the keel down to the gunwales.
+  for (const t of [-1, 1]) kit.rod([0, keel(t) + 0.004, middle + t * half], [0, gunwale(t), middle + t * half], 0.018, M.wood, 6);
+  // The paddle beside it.
+  kit.rod([0.62, 1.99, -0.35], [0.62, 1.99, 1.35], 0.017, M.wood, 8);
+  kit.box([0.15, 0.028, 0.46], [0.63, 1.99, 1.56], M.blade, 0.012);
+  if (level < 2) kit.box([0.09, 0.03, 0.04], [0.62, 1.99, -0.37], M.wood, 0.012);
+  // The bow line.
+  if (level < 2) {
+    for (const x of [-0.6, 0.6]) kit.rod([0, gunwale(-1) + 0.06, middle - half], [x, 1.09, -2.02], 0.008, M.blade, 4);
+    for (const x of [-0.6, 0.6]) kit.box([0.08, 0.05, 0.08], [x, 1.08, -2.02], M.black, 0.015);
+  }
+}
+
+/** On the sedan: a mattress that sags over both ends of the roof, strapped through the windows. */
+function mattress(kit: Kit): void {
+  const { level } = kit;
+  const [y, z] = [1.805, 0.22];
+  const droop = (x: number, along: number) => 0.13 * Math.abs(along / 1.02) ** 2.4 + 0.05 * Math.abs(x / 0.74) ** 3;
+  kit.soft([1.48, 0.27, 2.04], [0, y, z], M.ticking, 0.075, (v) => {
+    v.y -= droop(v.x, v.z);
+  });
+  // Piping round both faces.
+  if (level === 0) {
+    for (const face of [-0.1, 0.1]) {
+      const ring: Vec3[] = [];
+      for (const [x0, z0, x1, z1] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]] as const) {
+        for (let i = 0; i < 5; i++) {
+          const [x, along] = [(x0 + ((x1 - x0) * i) / 5) * 0.722, (z0 + ((z1 - z0) * i) / 5) * 1.002];
+          ring.push([x, y + face - droop(x, along), z + along]);
+        }
+      }
+      kit.tube([...ring, ring[0]!], 0.014, M.strap, 5);
+    }
+  }
+  for (const at of [-0.38, 0.86]) {
+    const along = at - z;
+    const top = (x: number): readonly [number, number] => [x, y + 0.14 - droop(x, along)];
+    const roof = at < 0 ? 1.42 : 1.5;
+    const over = level < 2 ? [-0.71, -0.45, 0, 0.45, 0.71] : [-0.71, 0.71];
+    const under = y - 0.09 - droop(0.74, along);
+    kit.strap([[-0.655, roof], [-0.748, under], ...over.map(top), [0.748, under], [0.655, roof]], at, 0.06, M.strap);
+    if (level < 2) kit.box([0.09, 0.025, 0.08], [0.3, y + 0.148 - droop(0.3, along), at], M.buckle, 0.008);
+  }
+}
+
+/** On the van: a whole living box behind the cab, with a bed over it, windows, a door, an awning and a ladder. */
+function camper(kit: Kit): void {
+  const { level } = kit;
+  const side = 1.11;
+  kit.extrude(
+    [[-0.44, 1.14], [2.74, 1.14], [2.84, 1.24], [2.84, 2.92], [2.72, 3.04], [-1.35, 3.04], [-1.66, 2.94], [-1.77, 2.7], [-1.66, 2.5], [-1.42, 2.4], [-0.44, 2.4]],
+    2 * side,
+    M.paint,
+    0.075,
+  );
+  /** A window on a flank: seal, pane and a bright catch. */
+  const pane = (x: number, z: number, y: number, long: number, tall: number, glass: Surface = M.glass) => {
+    const out = Math.sign(x);
+    if (level < 2) kit.box([0.035, tall + 0.07, long + 0.07], [x + out * 0.004, y, z], M.black, 0.016);
+    kit.box([0.014, tall, long], [x + out * 0.022, y, z], glass, 0.006);
+    if (level === 0) kit.box([0.012, 0.025, long * 0.3], [x + out * 0.032, y - tall / 2 + 0.035, z], M.chrome, 0);
+  };
+  pane(-side, 0.35, 2.12, 0.78, 0.46);
+  pane(-side, 2.0, 2.12, 0.62, 0.42, M.hatch);
+  pane(side, 1.75, 2.12, 0.8, 0.46, M.hatch);
+  if (level < 2) for (const x of [-side, side]) pane(x, -1.12, 2.72, 0.5, 0.22);
+  // The door on the kerb side, with its window, handle and step.
+  if (level < 2) {
+    for (const z of [0.0, 0.72]) kit.box([0.02, 1.42, 0.022], [side + 0.004, 1.95, z], M.black, 0);
+    for (const y of [1.24, 2.66]) kit.box([0.02, 0.022, 0.74], [side + 0.004, y, 0.36], M.black, 0);
+    pane(side, 0.36, 2.27, 0.42, 0.42);
+    kit.box([0.04, 0.035, 0.13], [side + 0.014, 1.76, 0.62], M.chrome, 0.012);
+    kit.box([0.22, 0.05, 0.6], [1.12, 0.52, 0.36], M.metal, 0.016);
+  }
+  // A rolled awning over the door.
+  kit.rod([side + 0.07, 2.82, -0.2], [side + 0.07, 2.82, 2.5], 0.085, M.white, 12);
+  if (level < 2) for (const z of [-0.2, 2.5]) kit.box([0.21, 0.21, 0.07], [side + 0.065, 2.82, z], M.black, 0.025);
+  // Rear window, lamps high up, ladder and spare wheel.
+  if (level < 2) kit.box([0.82, 0.48, 0.04], [-0.26, 2.3, 2.845], M.black, 0.02);
+  kit.box([0.74, 0.40, 0.02], [-0.26, 2.3, 2.868], M.hatch, 0.006);
+  if (level < 2) kit.box([0.025, 0.4, 0.012], [-0.26, 2.3, 2.882], M.black, 0);
+  for (const x of [-0.94, 0.94]) {
+    if (level < 2) kit.box([0.09, 0.16, 0.035], [x, 2.78, 2.85], M.black, 0.012);
+    kit.box([0.06, 0.12, 0.02], [x, 2.78, 2.872], M.lamp, 0.006);
+  }
+  for (const x of [0.46, 0.8]) kit.tube([[x, 1.24, 2.9], [x, 2.92, 2.9], [x, 3.12, 2.82], [x, 3.12, 2.66]], 0.018, M.chrome, 6);
+  if (level < 2) for (let i = 0; i < 6; i++) kit.rod([0.46, 1.36 + i * 0.29, 2.9], [0.8, 1.36 + i * 0.29, 2.9], 0.014, M.chrome, 6);
+  const tyre: [number, number][] = [[0.14, -0.08], [0.27, -0.09], [0.32, -0.04], [0.32, 0.04], [0.27, 0.09], [0.14, 0.08]];
+  kit.lathe(tyre, [-0.45, 1.56, 2.94], M.black, 24, [Math.PI / 2, 0, 0]);
+  kit.lathe([[0, -0.02], [0.17, -0.02], [0.17, 0.06], [0.09, 0.09], [0, 0.09]], [-0.45, 1.56, 2.9], M.metal, 16, [Math.PI / 2, 0, 0]);
+  // On the roof: hatches, a solar panel, a box.
+  for (const z of [0.0, 1.55]) kit.box([0.52, 0.08, 0.5], [0, 3.07, z], M.white, 0.035);
+  if (level < 2) kit.box([1.3, 0.035, 0.66], [0, 3.075, 2.3], M.solar, 0.01);
+  kit.box([0.9, 0.16, 0.7], [0.3, 3.11, -0.8], M.white, 0.07);
+}
+
 /** The parts appended to a body, for one level of detail. */
 export function partsOf(body: string, level: number): Part[] {
   const builders: Readonly<Record<string, readonly (readonly [Style, (kit: Kit) => void])[]>> = {
-    sedan: [[STYLE.taxi, taxi]],
-    van: [[STYLE.icecream, iceCream]],
+    sedan: [[STYLE.taxi, taxi], [STYLE.mattress, mattress]],
+    van: [[STYLE.icecream, iceCream], [STYLE.parcel, parcel], [STYLE.camper, camper]],
     pickup: [[STYLE.towtruck, tow]],
+    coupe: [[STYLE.tuner, tuned]],
+    suv: [[STYLE.canoe, canoe]],
   };
   return (builders[body] ?? []).flatMap(([style, build]) => {
     const kit = new Kit(level, style);
