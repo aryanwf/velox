@@ -56,6 +56,24 @@ interface Driver {
   accel: number;
 }
 
+/** The free road to the nearest thing, and its speed. */
+interface Gap {
+  gap: number;
+  speed: number;
+}
+
+const gapScratch = (): Gap => ({ gap: 0, speed: 0 });
+/**
+ * Answers of `nearest`, written over by the next question, so that the many looks of every step leave nothing behind.
+ * Outside the class, so that a rewind does not copy them. `safe` has two of its own, because a driver who asks whether a
+ * lane is safe is still holding the other answers.
+ */
+const LEAD = gapScratch();
+const BEHIND = gapScratch();
+const THERE = gapScratch();
+const SAFE_FRONT = gapScratch();
+const SAFE_BACK = gapScratch();
+
 /** Ground traffic: every car holds its own speed, keeps its distance, signals, changes lanes and avoids wrecks. */
 export class Traffic {
   readonly cars: TrafficCar[] = [];
@@ -64,6 +82,7 @@ export class Traffic {
   private clock = 0;
   readonly lanes: Lanes;
   readonly flow: Flow;
+  private readonly barrier?: (s: number, side: -1 | 1) => number;
 
   constructor(
     private readonly bus: EventBus,
@@ -73,6 +92,7 @@ export class Traffic {
   ) {
     this.lanes = lanesOf(track);
     this.flow = FLOWS[track?.map ?? 'city'] ?? CITY;
+    if (track) this.barrier = (s, side) => track.edge(s, side) + side * track.runoff;
   }
 
   reset(rng: Rng, count: number, s: number): void {
@@ -154,13 +174,17 @@ export class Traffic {
     const { cars } = this;
     for (let i = 0; i < cars.length; i++) {
       const a = cars[i]!;
-      const wall = this.shocked(a, null, () => hitBarriers(a, this.track ? (s, side) => this.track!.edge(s, side) + side * this.track!.runoff : undefined));
-      if (wall) this.bus.emit('game:contact', { ...wall, player: false });
+      const { speed, vx } = a;
+      const wall = hitBarriers(a, this.barrier);
+      if (wall) {
+        a.hurt(Math.hypot(a.speed - speed, a.vx - vx));
+        this.bus.emit('game:contact', { ...wall, player: false });
+      }
       for (let j = i + 1; j < cars.length; j++) {
         const b = cars[j]!;
         // A cheap look first: twice the length of a bus, because the inside of a bend is shorter.
         if (Math.abs(a.s - b.s) > 24) continue;
-        const hit = this.shocked(a, b, () => this.touch(a, b));
+        const hit = this.bump(a, b);
         if (hit) this.bus.emit('game:contact', { ...hit, player: false });
       }
     }
@@ -171,11 +195,17 @@ export class Traffic {
     return this.track ? collideOn(this.track, a, b) : collide(a, b);
   }
 
-  /** Runs a contact and lets the drivers feel the change in speed it caused. */
-  shocked<T>(a: TrafficCar, b: TrafficCar | null, contact: () => T): T {
-    const before = [a, b].map((c) => (c ? [c.speed, c.vx] : [0, 0]));
-    const hit = contact();
-    if (hit) [a, b].forEach((c, i) => c?.hurt(Math.hypot(c.speed - before[i]![0]!, c.vx - before[i]![1]!)));
+  /** A contact with a traffic car in it: the drivers of the traffic feel the change in speed it caused. */
+  bump(a: Body, b: TrafficCar): Contact | null {
+    const aSpeed = a.speed;
+    const aVx = a.vx;
+    const bSpeed = b.speed;
+    const bVx = b.vx;
+    const hit = this.touch(a, b);
+    if (hit) {
+      if (a instanceof TrafficCar) a.hurt(Math.hypot(a.speed - aSpeed, a.vx - aVx));
+      b.hurt(Math.hypot(b.speed - bSpeed, b.vx - bVx));
+    }
     return hit;
   }
 
@@ -191,29 +221,32 @@ export class Traffic {
   }
 
   /** Nearest thing ahead or behind that overlaps a strip of road, with the free gap to it. */
-  private nearest(car: TrafficCar, x: number, direction: 1 | -1, racers: readonly Body[], margin = 0.25): { gap: number; speed: number } {
+  /** One loop without a call inside it: each call that is not inlined would make new numbers, for every car looked at. */
+  private nearest(out: Gap, car: TrafficCar, x: number, direction: 1 | -1, racers: readonly Body[], margin = 0.25): Gap {
+    const { cars } = this;
     let gap = 300;
     let speed = Infinity;
-    const look = (o: Body) => {
-      if (o === car) return;
+    for (let i = 0; i < cars.length + racers.length; i++) {
+      const o: Body = i < cars.length ? cars[i]! : racers[i - cars.length]!;
+      if (o === car) continue;
       const ds = (o.s - car.s) * direction;
-      if (ds < 0 || Math.abs(o.x - x) > o.halfWidth + car.halfWidth + margin) return;
+      if (ds < 0 || Math.abs(o.x - x) > o.halfWidth + car.halfWidth + margin) continue;
       const turned = Math.abs(Math.sin(o.yaw)) * (o.halfLength - o.halfWidth);
       const free = ds - o.halfLength - car.halfLength - turned * 0.3;
       if (free < gap) {
         gap = free;
         speed = o.speed;
       }
-    };
-    this.cars.forEach(look);
-    racers.forEach(look);
-    return { gap, speed };
+    }
+    out.gap = gap;
+    out.speed = speed;
+    return out;
   }
 
   /** Intelligent Driver Model, with the free road and the car ahead taken separately: a smooth acceleration that settles at the cruising speed or at a safe distance. */
   private pedals(car: TrafficCar, driver: Driver, racers: readonly Body[]): number {
     let cruise = Math.min(driver.cruise + driver.hurry, this.bends(car.s));
-    const behind = this.nearest(car, car.x, -1, racers);
+    const behind = this.nearest(BEHIND, car, car.x, -1, racers);
     // When cars side by side fill the road, the slow one falls back and the fast one pulls away, so it always opens up.
     // With someone on the bumper and nowhere to go, most people drive a little faster.
     const rank = this.rankInWall(car, driver.cruise);
@@ -227,11 +260,11 @@ export class Traffic {
       const wanted = 3 + Math.max(0, car.speed * driver.headway + (car.speed * closing) / (2 * Math.sqrt(2.2 * 4)));
       accel = Math.min(accel, 2.2 * (1 - (wanted / Math.max(0.5, gap)) ** 2));
     };
-    const lead = this.nearest(car, car.x, 1, racers);
+    const lead = this.nearest(LEAD, car, car.x, 1, racers);
     if (lead.gap < 150) follow(lead.gap, lead.speed);
     if (driver.goal !== car.lane) {
       const lanes = this.lanes(car.s);
-      const there = this.nearest(car, lanes[driver.goal]!, 1, racers);
+      const there = this.nearest(THERE, car, lanes[driver.goal]!, 1, racers);
       if (there.gap < 60) follow(there.gap + 4, there.speed);
     }
     return clamp(accel, -8.5, 2.5);
@@ -255,8 +288,8 @@ export class Traffic {
     if (driver.think > 0 || driver.hurry !== 0) return;
     driver.think = this.rng.range(0.4, 1.1);
 
-    const lead = this.nearest(car, car.x, 1, racers);
-    const behind = this.nearest(car, car.x, -1, racers);
+    const lead = this.nearest(LEAD, car, car.x, 1, racers);
+    const behind = this.nearest(BEHIND, car, car.x, -1, racers);
     const blocked = lead.gap < 90 && lead.speed < 4;
     const slowed = lead.gap < 45 && lead.speed < driver.cruise - 1.5;
     const pressed = behind.gap < 18 && behind.speed > car.speed - 1 && behind.speed < 200;
@@ -265,15 +298,15 @@ export class Traffic {
     if (car.lane >= this.lanes(car.s + 160).length && this.safe(car, car.lane - 1, racers, 1)) return this.signal(car, driver, car.lane - 1, 0.8);
     // On a wide road, keep right unless overtaking.
     if (lanes.length > 3 && !slowed && !blocked && car.lane + 1 < lanes.length && driver.cruise < this.laneSpeed(car.lane, lanes.length) - 3) {
-      if (this.nearest(car, lanes[car.lane + 1]!, 1, racers).gap > 70 && this.safe(car, car.lane + 1, racers, 2)) return this.signal(car, driver, car.lane + 1, SIGNAL_TIME);
+      if (this.nearest(THERE, car, lanes[car.lane + 1]!, 1, racers).gap > 70 && this.safe(car, car.lane + 1, racers, 2)) return this.signal(car, driver, car.lane + 1, SIGNAL_TIME);
     }
     if (!blocked && !whim && !(slowed && this.rng.chance(0.3 + 0.6 * driver.restless)) && !(pressed && this.rng.chance(0.55))) return;
 
     let best = car.lane;
     let room = lead.gap + (blocked ? 0 : 12);
-    for (const lane of [car.lane - 1, car.lane + 1]) {
+    for (let lane = car.lane - 1; lane <= car.lane + 1; lane += 2) {
       if (lane < 0 || lane >= lanes.length || (car.mass > 5000 && lanes.length > 3 && lane < lanes.length - 2) || !this.safe(car, lane, racers, 1.6)) continue;
-      const there = this.nearest(car, lanes[lane]!, 1, racers);
+      const there = this.nearest(THERE, car, lanes[lane]!, 1, racers);
       const free = there.gap + (whim || pressed ? 25 : 0);
       if (free > room) {
         room = free;
@@ -298,8 +331,8 @@ export class Traffic {
   /** Room in a lane for a change, also for someone coming up fast from behind. */
   private safe(car: TrafficCar, lane: number, racers: readonly Body[], caution: number): boolean {
     const x = this.lanes(car.s)[lane]!;
-    const front = this.nearest(car, x, 1, racers, 0.4);
-    const back = this.nearest(car, x, -1, racers, 0.4);
+    const front = this.nearest(SAFE_FRONT, car, x, 1, racers, 0.4);
+    const back = this.nearest(SAFE_BACK, car, x, -1, racers, 0.4);
     if (front.gap < 5 * caution + Math.max(0, car.speed - front.speed) * 1.5) return false;
     if (back.gap < 5 * caution + (Number.isFinite(back.speed) ? Math.max(0, back.speed - car.speed) * 1.7 : 0)) return false;
     return !this.closesRoad(car, lane);
@@ -307,7 +340,10 @@ export class Traffic {
 
   /** Driving beside another car, slightly behind it: the one who drops back, so that a gap opens. */
   private paired(car: TrafficCar): boolean {
-    return this.cars.some((o) => o !== car && (o.s > car.s || (o.s === car.s && o.id > car.id)) && o.s - car.s < 9 && Math.abs(o.x - car.x) < 5.5 && Math.abs(o.x - car.x) > 2);
+    for (const o of this.cars) {
+      if (o !== car && (o.s > car.s || (o.s === car.s && o.id > car.id)) && o.s - car.s < 9 && Math.abs(o.x - car.x) < 5.5 && Math.abs(o.x - car.x) > 2) return true;
+    }
+    return false;
   }
 
   /** -1 for the slowest and 1 for the fastest driver of a group that fills all lanes; 0 for everyone else. */
@@ -333,9 +369,7 @@ export class Traffic {
     let taken = 1 << lane;
     for (const o of this.cars) {
       if (o === car || Math.abs(o.s - car.s) > LINE) continue;
-      lanes.forEach((x, i) => {
-        if (Math.abs(o.x - x) < o.halfWidth + 1.3) taken |= 1 << i;
-      });
+      for (let i = 0; i < lanes.length; i++) if (Math.abs(o.x - lanes[i]!) < o.halfWidth + 1.3) taken |= 1 << i;
       taken |= 1 << this.drivers.get(o)!.goal;
     }
     return taken === (1 << lanes.length) - 1;

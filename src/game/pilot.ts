@@ -65,8 +65,30 @@ export function linesBeside(line: RacingLine, clearance: number): Lanes {
   };
 }
 
+/** Numbers noted about each of the others: s, x, speed, vx, indicator, and the room it takes along and across. */
+const FIELDS = 7;
+
 /** Something on the road. Traffic also shows where it is about to go. */
 type Obstacle = Body & { readonly indicator?: -1 | 0 | 1; readonly fixed?: boolean };
+
+/**
+ * What a plan needs to know about the others, noted once for all the speeds it tries: asking the cars again at every
+ * step ahead made a new number each time. Shared by all pilots, who decide one after another.
+ */
+let noted = new Float64Array(64 * FIELDS);
+let notes = 0;
+/** The plan's table: the cost of being settled in a lane at a step, and the first lane of the way there. */
+let cost = new Float64Array((STEPS + CHANGE + 1) * 6);
+let first = new Uint8Array(cost.length);
+
+const free = (taken: Uint8Array, step: number, lane: number) => (taken[Math.min(step, STEPS)]! & (1 << lane)) === 0;
+
+/** Keeps a way to a place in the table if it is the cheapest so far. */
+function reach(at: number, price: number, via: number): void {
+  if (price >= cost[at]!) return;
+  cost[at] = price;
+  first[at] = via;
+}
 
 interface Plan {
   /** Lane to be in, or to move to now. */
@@ -237,9 +259,10 @@ export class Pilot {
     let bestSpeed = 0;
     let bestScore = -Infinity;
     const slow = this.route.closed ? SLOW : SLOW_IN_TRAFFIC;
+    this.note(self, others);
     for (const speed of [pace, pace * 0.9, pace * 0.8, pace * 0.7, pace * 0.6, ...slow]) {
       if (speed > pace) continue;
-      const plan = this.plan(self, others, speed);
+      const plan = this.plan(self, speed);
       // Four free seconds are enough to go on: the road ahead changes by then. Below that, whatever gains time.
       const score = plan.clear >= SOON ? 500 + speed * (0.6 + (0.4 * plan.clear) / STEPS) - (plan.clear < STEPS ? 12 : 0) : plan.clear * 10 - speed * 0.4;
       if (score > bestScore) {
@@ -253,86 +276,107 @@ export class Pilot {
     this.speed = bestSpeed;
   }
 
+  private note(self: Body, others: readonly Obstacle[]): void {
+    if (others.length * FIELDS > noted.length) noted = new Float64Array(2 * others.length * FIELDS);
+    notes = 0;
+    for (const o of others) {
+      if (o === self) continue;
+      const sin = Math.abs(Math.sin(o.yaw));
+      const cos = Math.abs(Math.cos(o.yaw));
+      noted[notes] = o.s;
+      noted[notes + 1] = o.x;
+      noted[notes + 2] = o.speed;
+      noted[notes + 3] = o.vx;
+      noted[notes + 4] = o.indicator ?? 0;
+      noted[notes + 5] = cos * o.halfLength + sin * o.halfWidth + self.halfLength;
+      noted[notes + 6] = cos * o.halfWidth + sin * o.halfLength + self.halfWidth;
+      notes += FIELDS;
+    }
+  }
+
   /** Fewest lane changes that keep the car clear for the longest time at a given speed. */
-  private plan(self: Body, others: readonly Obstacle[], speed: number): Plan {
+  private plan(self: Body, speed: number): Plan {
     const lanes = this.lanesAt(self.s + 20);
     // The lane it is heading for may end before there.
     this.goal = Math.min(this.goal, lanes.length - 1);
-    this.predict(self, others, speed);
+    this.predict(self, speed);
     const { taken } = this;
     const here = nearestLane(lanes, self.x);
-    const free = (step: number, lane: number) => (taken[Math.min(step, STEPS)]! & (1 << lane)) === 0;
-    /** Cost to be settled in a lane at a step, and the first lane the way there went to. */
-    const cost = Array.from({ length: STEPS + CHANGE + 1 }, () => lanes.map(() => Infinity));
-    const first = Array.from({ length: STEPS + CHANGE + 1 }, () => lanes.map(() => here));
+    /** A row of the table is one step. */
+    const width = lanes.length;
+    const size = (STEPS + CHANGE + 1) * width;
+    if (size > cost.length) {
+      cost = new Float64Array(size);
+      first = new Uint8Array(size);
+    }
+    cost.fill(Infinity, 0, size);
+    first.fill(here, 0, size);
     const moving = this.goal !== here || Math.abs(self.x - lanes[here]!) > 0.8;
     if (moving) {
       // Halfway between two lanes: finishing the change or going back both take a moment.
       const toGoal = clamp(Math.ceil((Math.abs(self.x - lanes[this.goal]!) / laneWidth(lanes)) * CHANGE), 1, CHANGE);
-      cost[toGoal]![this.goal] = 0;
-      first[toGoal]![this.goal] = this.goal;
+      cost[toGoal * width + this.goal] = 0;
+      first[toGoal * width + this.goal] = this.goal;
       if (here !== this.goal) {
-        cost[1]![here] = 0.7;
-        first[1]![here] = here;
+        cost[width + here] = 0.7;
+        first[width + here] = here;
       }
-    } else cost[0]![here] = 0;
+    } else cost[here] = 0;
 
     let clear = 0;
     let goal = here;
     let least = Infinity;
     for (let step = 0; step <= STEPS; step++) {
       for (let lane = 0; lane < lanes.length; lane++) {
-        const paid = cost[step]![lane]!;
-        if (paid === Infinity || !free(step, lane)) continue;
+        const paid = cost[step * width + lane]!;
+        if (paid === Infinity || !free(taken, step, lane)) continue;
+        const via = first[step * width + lane]!;
         if (step > clear || (step === clear && paid < least)) {
           clear = step;
           least = paid;
-          goal = first[step]![lane]!;
+          goal = via;
         }
-        const reach = (to: number, at: number, price: number) => {
-          if (at > STEPS + CHANGE || price >= cost[at]![to]!) return;
-          cost[at]![to] = price;
-          first[at]![to] = step === 0 && !moving ? to : first[step]![lane]!;
-        };
-        reach(lane, step + 1, paid);
-        for (const to of [lane - 1, lane + 1]) {
-          if (to < 0 || to >= lanes.length) continue;
+        const starts = step === 0 && !moving;
+        reach((step + 1) * width + lane, paid, starts ? lane : via);
+        for (let to = lane - 1; to <= lane + 1; to += 2) {
+          if (to < 0 || to >= width) continue;
           let open = true;
-          for (let k = 0; k <= CHANGE && open; k++) open = free(step + k, to) && (k > CHANGE - 2 || free(step + k, lane));
+          for (let k = 0; k <= CHANGE && open; k++) open = free(taken, step + k, to) && (k > CHANGE - 2 || free(taken, step + k, lane));
           // Later changes cost a little less, so that it does not swerve before it has to.
-          if (open) reach(to, step + CHANGE, paid + 1 - step * 0.004);
+          if (open) reach((step + CHANGE) * width + to, paid + 1 - step * 0.004, starts ? to : via);
         }
       }
     }
     return { goal, clear };
   }
 
-  private predict(self: Body, others: readonly Obstacle[], speed: number): void {
+  /** Which lanes are taken by someone at each step ahead, from what was noted about the others. */
+  private predict(self: Body, speed: number): void {
     const { taken } = this;
     const caution = this.style.caution * (1 + PACKED_ROOM * this.crowd);
     const lanes = this.lanesAt(self.s + 20);
     // Staying in its lane, whoever is behind has to look out for itself: braking for it, two cars would crawl on together.
     const here = nearestLane(lanes, self.x);
     const leading = !this.route.closed && this.goal === here;
+    const from = self.s;
     taken.fill(0);
-    let s = self.s;
+    let s = from;
     let v = self.speed;
     for (let step = 0; step <= STEPS; step++) {
       const time = step * STEP;
-      for (const o of others) {
-        if (o === self) continue;
-        const sin = Math.abs(Math.sin(o.yaw));
-        const cos = Math.abs(Math.cos(o.yaw));
-        const long = cos * o.halfLength + sin * o.halfWidth + self.halfLength;
-        const wide = cos * o.halfWidth + sin * o.halfLength + self.halfWidth;
+      for (let o = 0; o < notes; o += FIELDS) {
+        const at = noted[o]!;
+        const pace = noted[o + 2]!;
+        const long = noted[o + 5]!;
+        const wide = noted[o + 6]!;
         // Room grows with the time ahead, because the guess gets worse.
-        const room = (1.2 + 0.35 * time) * caution + Math.abs(v - o.speed) * 0.06;
-        if (Math.abs(o.s + o.speed * time - s) > long + room) continue;
-        const x = o.x + o.vx * Math.min(time, 0.8);
-        const drift = (o.indicator ?? 0) * laneWidth(lanes);
+        const room = (1.2 + 0.35 * time) * caution + Math.abs(v - pace) * 0.06;
+        if (Math.abs(at + pace * time - s) > long + room) continue;
+        const x = noted[o + 1]! + noted[o + 3]! * Math.min(time, 0.8);
+        const drift = noted[o + 4]! * laneWidth(lanes);
         for (let lane = 0; lane < lanes.length; lane++) {
-          if (leading && lane === here && o.s < self.s) continue;
-          if (Math.abs(x - lanes[lane]!) < wide + 0.25 || (drift !== 0 && Math.abs(o.x + drift - lanes[lane]!) < wide)) taken[step]! |= 1 << lane;
+          if (leading && lane === here && at < from) continue;
+          if (Math.abs(x - lanes[lane]!) < wide + 0.25 || (drift !== 0 && Math.abs(noted[o + 1]! + drift - lanes[lane]!) < wide)) taken[step]! |= 1 << lane;
         }
       }
       v += clamp(speed - v, -8 * STEP, 4.5 * STEP);

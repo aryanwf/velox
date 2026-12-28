@@ -215,7 +215,8 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     placeMarkers();
     view.session = blank(next.modeId);
     const entrants = next.rules.entrants?.();
-    if (entrants && next.event) view.session.grid = { event: next.event, entrants };
+    const note = surface === '' && sim.dynamics.compound === 'slick' ? 'Semi-slicks grip less on a wet road.' : undefined;
+    if (entrants && next.event) view.session.grid = { event: next.event, entrants, note };
     view.results = null;
     show();
     ctx.bus.emit('game:started', {});
