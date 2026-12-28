@@ -319,6 +319,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       ctx.bus.on('scene:changed', () => {
         cold = true;
         standIns!.sceneChanged();
+        shadows?.sceneChanged();
       });
       ctx.scene.fog = fog;
       // render() does it once per frame; three.js would go through every object again for each pass.
