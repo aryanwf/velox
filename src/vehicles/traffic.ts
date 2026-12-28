@@ -155,10 +155,13 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       matrix.compose(position.set(x + Math.sin(yaw) * pivot, bob, space.toZ(s) + Math.cos(yaw) * pivot), rotation.setFromEuler(euler), type.scale);
 
       dress(type, car.variant, car.damage);
-      look.brake = car.brake;
+      // Brake lights are on or off: a gentle dab has to show as well.
+      look.brake = car.brake > 0.08 ? Math.max(0.65, car.brake) : 0;
+      // Headlights flashed in anger.
+      look.head = car.flash && fraction(car.flash * 3.5) > 0.35 ? 1 : 0;
       look.siren = sirenOf(car.siren ?? 0);
       const lit = fraction(frame.time * FLASHES_PER_SECOND + noise(car.id)) < 0.5;
-      look.signal = !lit ? 0 : car.wrecked ? 3 : car.indicator < 0 ? 1 : car.indicator > 0 ? 2 : 0;
+      look.signal = !lit ? 0 : car.wrecked || car.hazard ? 3 : car.indicator < 0 ? 1 : car.indicator > 0 ? 2 : 0;
       look.lights = !car.wrecked ? 1 : noise(Math.floor(frame.time * 13) + car.id * 31) > 0.6 ? 0.9 : 0.06;
 
       const distance = distanceFrom(player, s);
