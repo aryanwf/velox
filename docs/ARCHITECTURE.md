@@ -178,6 +178,7 @@ The city is built in chunks around the player; the highway is built once for the
 
 - A chunk is 64 m (`CHUNK_LENGTH`). Chunk `i` covers `s` from `64 i` to `64 (i + 1)`. Its content depends on the seed and `track.chunk(i)` alone, so every lap shows the same street.
 - The pool of chunks has a fixed size, set by the draw distance. Driving refills at most one chunk per frame; a restart or `stepTo` refills all of them in one frame. Keep filling one under 2 ms.
+- The highway's things that stand along the road (`highway/lapProps.ts`) are drawn in one go for all the blocks in view, and their places sent to the graphics card again only when a block comes or goes. Strips that share a material and a step are one `LapStrip` with several plans.
 - Draw random numbers in the same order at every `propDensity`: roll first, then decide whether to place. Otherwise each quality preset gets a different city.
 - Allocate at start-up and reuse. Modules, materials and emitters live as long as the page, and changing the quality preset reloads it. Anything you do create while driving, you must also `dispose()`.
 
@@ -274,6 +275,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 The physics are those of a car on four tyres (`src/game/car/`), with sizes, weight and centre of gravity from `PLAYER_SPECS`.
 
 - `PlayerState.wheels` is live. `rpm`, `redline` and `gear` are for the dashboard and sound.
+- Meshes of the model that share a material, a layer and the node they move with are drawn as one (`vehicles/mergedParts.ts`), for example rim, tyre and disc, or the body and the parts that rest on it. It is made again only when the chosen parts or their shapes change. A part that can come loose has to be named after its slot (`mayLoosen`), so that it is drawn apart once it does. A mesh that moves by itself needs a node of its own.
 - `bob`, `roll` and `pitch` move the body; the wheels stay on the road by `travel`.
 - The car asks a `Surface` (`src/game/car/car.ts`) for height, ground, curvature, slope, bank and dip at `x` and `s`. Ground kinds and tyre compounds are in `src/game/car/ground.ts`.
 

@@ -25,8 +25,6 @@ export interface Hero {
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
   /** Overrides the snow on the car, 0..1, for screenshots. Null lets it build up with the distance driven on snow. */
   setSnow(amount: number | null): void;
-  /** Makes the chosen car ready for dents. Only the first call per model does anything. */
-  prepare(): void;
   /** Overrides PlayerState.hits, for screenshots. */
   setHits(hits: readonly number[] | null): void;
   /** `s` is the distance along the road, `seconds` the time of the simulation. */
@@ -50,6 +48,15 @@ export function createHero(ctx: GameContext): Hero {
   const shadows = perModel((id) => createContactShadow(ctx, cars[id].spec));
   group.add(...Object.values(shadows));
   for (const shadow of Object.values(shadows)) shadow.userData['cold'] = true;
+
+  const prepared = new Set<FittedCar>();
+  /** Makes a car ready for dents and merges what it can, once per model. */
+  const prepare = () => {
+    if (prepared.has(car)) return;
+    prepared.add(car);
+    readyForDents(car.group.children, car.spec, LONGEST_EDGE.near);
+    car.merge();
+  };
 
   let config = defaultVehicleConfig();
   let shapes = '';
@@ -75,19 +82,14 @@ export function createHero(ctx: GameContext): Hero {
     car.choose(config);
     pool.uGlow.value.set(config.glow);
     pool.uGlowBox.value.set(car.spec.width / 2, car.spec.length / 2);
+    // Before anything of it goes to the graphics card: the shapes are still to change.
+    prepare();
     // Paint and lettering need no new shapes.
     const fitted = `${id} ${Object.values(config.parts).join(' ')}`;
     if (fitted !== shapes) ctx.bus.emit('scene:changed', {});
     shapes = fitted;
   };
   applyConfig(config);
-
-  const prepared = new Set<FittedCar>();
-  const prepare = () => {
-    if (prepared.has(car)) return;
-    prepared.add(car);
-    readyForDents(car.group.children, car.spec, LONGEST_EDGE.near);
-  };
 
   let snowSince: number | null = null;
   let snowFixed: number | null = null;
@@ -112,10 +114,8 @@ export function createHero(ctx: GameContext): Hero {
     setSnow(amount) {
       snowFixed = amount;
     },
-    prepare,
     setHits(hits) {
       hitsFixed = hits;
-      prepare();
     },
     update(player, x, z, yaw, s, time, seconds) {
       const { grade, bank } = ctx.track.sample(s, road);
