@@ -48,6 +48,8 @@ export class Car implements Body {
   lateral = 0;
   /** Share of the air drag that is left in someone's slipstream. */
   airShare = 1;
+  /** See Body. Only the player's car is soft. */
+  soft = 0;
   readonly drivetrain: Drivetrain;
   readonly aids = new Aids();
   substeps = SUBSTEPS;

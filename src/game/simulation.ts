@@ -303,6 +303,8 @@ export class Simulation implements SimState {
     const { me } = this;
     me.remember();
     if (this.held) return this.wait(me, input);
+    // Hits from other cars are milder on the player, half as much so where the car is left to the driver.
+    me.car.soft = this.assists.steering === 'simulation' ? 0.5 : 1;
     let controls = input;
     if (auto) controls = me.pilot.drive(me.car, this.bodies);
     if (this.heldSpeed !== null) controls.brake = 0;
