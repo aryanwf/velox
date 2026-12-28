@@ -4,7 +4,7 @@ Pictures from the game, newest first. Times are Indian time.
 
 ## Traffic with a character
 
-29 December 2026, 01:30
+29 December 2026, 01:53
 
 ![The motorway at night: a crashed car in a lane, the cars behind it with their hazard lights on, one of them signalling to go round](images/progress/traffic-drivers.webp)
 
