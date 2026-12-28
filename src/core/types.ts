@@ -484,6 +484,13 @@ export interface RenderModule {
   /** `pixelRatio` sets the drawing resolution outright, whatever the screen's scaling. */
   resize(width: number, height: number, pixelRatio?: number): void;
   render(frame: FrameInfo): void;
+  /**
+   * Asked every frame whether this computer is a weaker one, whose picture is drawn at 75 % per side at most, enlarged and
+   * sharpened. Switching the automatic resolution off takes that away too.
+   */
+  capResolution(wanted: () => boolean): void;
+  /** What is drawn now: the share of the canvas per side, and whether it is sharpened as it is enlarged. */
+  readonly shown: { readonly share: number; readonly sharpened: boolean };
   /** Switches the cheaper ways of drawing that are on trial. The next picture shows them. */
   setTrials(trials: Trials): void;
   /** For the benchmark alone: tells `timer` about every pass from now on. Call after the first frame. */

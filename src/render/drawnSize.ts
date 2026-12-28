@@ -1,6 +1,6 @@
 import { Vector2, type IUniform, type WebGLRenderTarget } from 'three';
 import type { QualityName } from '../core/config';
-import { BASE_SCALE, FULL_PIXELS, TRIAL_SCALE } from './quality';
+import { BASE_SCALE, FULL_PIXELS, LEAST_SCALE, SHARP_SCALE } from './quality';
 
 export interface Size {
   readonly width: number;
@@ -8,11 +8,12 @@ export interface Size {
 }
 
 /** What the scene is drawn at on a canvas of this size, at `governed` of the full resolution. */
-export function drawnSize(canvas: Size, quality: QualityName, scale75: boolean, governed: number): Size {
+export function drawnSize(canvas: Size, quality: QualityName, capped: boolean, governed: number): Size {
   // Drawing larger than the canvas is only worth it on a small one.
   const spare = Math.max(1, Math.sqrt(FULL_PIXELS[quality] / (canvas.width * canvas.height)));
-  // The two ways of lowering the resolution do not stack.
-  const scale = Math.min(BASE_SCALE[quality], spare) * (scale75 ? Math.min(TRIAL_SCALE, governed) : governed);
+  const start = Math.min(BASE_SCALE[quality], spare, capped ? SHARP_SCALE : Infinity);
+  // A step is a share of where it starts.
+  const scale = Math.max(Math.min(start, LEAST_SCALE), start * governed);
   return { width: Math.max(1, Math.round(canvas.width * scale)), height: Math.max(1, Math.round(canvas.height * scale)) };
 }
 

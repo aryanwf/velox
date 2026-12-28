@@ -165,6 +165,11 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   /** Something may be needed that is not on the graphics card yet. */
   let cold = true;
   let trials: Trials = new Set();
+  let weaker: () => boolean = () => false;
+  /** Whether the picture is capped for a weaker computer, as last sized. */
+  let capped = false;
+  const shown = { share: 1, sharpened: false };
+  const cap = () => ctx?.settings.dynamicResolution !== false && weaker();
 
   function useTrials(): void {
     pipeline?.setTrials(trials);
@@ -185,10 +190,15 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   function sizeTargets(): void {
     const canvas = renderer.getDrawingBufferSize(new Vector2());
     const governed = ctx?.settings.dynamicResolution === false ? 1 : governor.scale;
-    const at = (step: number) => drawnSize({ width: canvas.x, height: canvas.y }, quality.name, trials.has('scale75'), step);
+    capped = cap();
+    // The trial is the same cap, asked for in the address.
+    const limited = capped || trials.has('scale75');
+    const at = (step: number) => drawnSize({ width: canvas.x, height: canvas.y }, quality.name, limited, step);
     const drawn = at(governed);
     uniforms.uResolution.value.set(drawn.width, drawn.height);
-    pipeline?.resize(drawn, RESOLUTION_STEPS.map(at), canvas.x, canvas.y);
+    pipeline?.resize(drawn, RESOLUTION_STEPS.map(at), canvas.x, canvas.y, limited || governed < 1);
+    shown.share = drawn.width / canvas.x;
+    shown.sharpened = pipeline?.sharpened ?? false;
   }
 
   /** The one place that looks at the clock: how sharp the picture is may depend on the machine, what it shows may not. */
@@ -196,8 +206,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     const now = performance.now();
     const ms = now - lastFrame;
     lastFrame = now;
-    // Switched off or on in the menu: a lowered picture gets its full size back at once.
-    if (ctx!.settings.dynamicResolution !== adaptive) {
+    // Switched in the menu: a lowered picture gets its full size back at once.
+    if (ctx!.settings.dynamicResolution !== adaptive || cap() !== capped) {
       adaptive = ctx!.settings.dynamicResolution;
       sizeTargets();
     }
@@ -312,6 +322,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     stage,
     gpu,
     stats,
+    shown,
 
     attach(context) {
       ctx = context;
@@ -339,6 +350,11 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       moveSnow = createSnowfall(ctx, particles, road);
       sky = createSky(ctx);
       useTrials();
+    },
+
+    capResolution(wanted) {
+      weaker = wanted;
+      if (pipeline) sizeTargets();
     },
 
     setTrials(next) {
