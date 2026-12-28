@@ -1,3 +1,4 @@
+import type { AutoQuality } from '../core/autoQuality';
 import { MUSIC_TRACKS } from '../core/music';
 import { CAMERA_VIEWS, KEY_ACTIONS, PAD_ACTIONS, defaultPreferences, isLightened, VOLUMES, type KeyAction, type PadAction } from '../core/preferences';
 import type { SHIPPED } from '../core/ui';
@@ -5,7 +6,7 @@ import { assistControls } from './assists';
 import { bindButton, bindKey, clearSpareKey } from './bindings';
 import { choice, slider, Tabs, toggle, type Control } from './controls';
 import { h } from './dom';
-import { keyLabel, padLabel, VIEW_NAMES } from './labels';
+import { keyLabel, padLabel, QUALITY_NAMES, VIEW_NAMES } from './labels';
 import { savePage } from './saves';
 import { heading, item, type MenuHost, type Press, type Screen } from './screens';
 import { FRAME_RATE_CHANGED } from './frameRate';
@@ -18,7 +19,7 @@ const ACTION_NAMES: Readonly<Record<KeyAction, string>> = {
 };
 const VOLUME_NAMES = { master: 'Everything', engine: 'Engine', effects: 'Tyres and crashes', ambience: 'Rain and city', music: 'Music' } as const;
 
-export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: string): Screen {
+export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: string, auto: AutoQuality): Screen {
   const p = host.preferences;
   const controls: Control[] = [];
   const page = (...parts: (Control | HTMLElement | false)[]) => {
@@ -48,12 +49,15 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
   tabs.add('Graphics', page(
     // At the top, where it is seen without scrolling: the player may be asked to read it out.
     h('p', { class: 'note' }, `Graphics chip: ${chip || 'the browser does not say'}`),
-    choice('Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], () => p.quality, save((v) => {
-      p.quality = v;
-      p.qualityChosen = true;
-      lightNote.hidden = true;
-      fitReload();
-    }), 'Resolution, reflections and shadows. Changes when the game reloads.'),
+    choice('Quality', [['auto', 'Automatic'], ...(['low', 'medium', 'high', 'ultra'] as const).map((level) => [level, QUALITY_NAMES[level]] as const)],
+      () => (p.qualityAuto ? 'auto' : p.quality), save((v) => {
+        p.qualityAuto = v === 'auto';
+        p.qualityChosen = v !== 'auto';
+        p.quality = v === 'auto' ? auto.level() : v;
+        lightNote.hidden = !isLightened(p);
+        fitReload();
+      }), 'Resolution, reflections and shadows. Changes when the game reloads.', undefined,
+      () => (p.qualityAuto ? QUALITY_NAMES[p.quality] : '')),
     lightNote,
     reload,
     benchmark,

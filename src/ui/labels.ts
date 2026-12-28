@@ -1,4 +1,7 @@
+import type { QualityName } from '../core/config';
 import type { CameraView, KeyBindings, PadBindings } from '../core/preferences';
+
+export const QUALITY_NAMES: Readonly<Record<QualityName, string>> = { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
 
 export const VIEW_NAMES: Readonly<Record<CameraView, string>> = { chase: 'Behind the car', far: 'Further back', cockpit: 'Cockpit', hood: 'Hood', bumper: 'Bumper' };
 

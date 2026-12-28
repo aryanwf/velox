@@ -1,3 +1,4 @@
+import type { AutoQuality } from '../core/autoQuality';
 import type { Online } from '../core/online';
 import type { Preferences } from '../core/preferences';
 import type { FrameInfo, GameContext, VehiclesModule } from '../core/types';
@@ -24,7 +25,7 @@ const mock = import.meta.env.DEV && new URLSearchParams(location.search).get('mo
 
 const prefersCalm = matchMedia('(prefers-reduced-motion: reduce)');
 
-export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, vehicles: VehiclesModule, preferences: Preferences, gpu: string, online: Online): UiModule {
+export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, vehicles: VehiclesModule, preferences: Preferences, gpu: string, online: Online, autoQuality: AutoQuality): UiModule {
   const { params } = ctx;
   if (params.hud === 'off') return { update() {}, drawn() {} };
   if (mock) offerEveryMap();
@@ -50,10 +51,10 @@ export function createUi(ctx: GameContext, root: HTMLElement, game: GameUi, vehi
   // Scripts that drive the browser draw in software on some machines, and their menus and pictures are to stay as they are.
   const chip = { name: chipName(gpu), slow: navigator.webdriver ? null : slowChip(gpu) };
   const actions = mock ? mock.mockActions(game.actions) : game.actions;
-  const menus = scripted ? null : createMenus(ctx, vehicles, root, { view, actions }, preferences, shipped, calm, changed, chip, online);
+  const menus = scripted ? null : createMenus(ctx, vehicles, root, { view, actions }, preferences, shipped, calm, changed, chip, online, autoQuality);
   const nowPlaying = scripted ? null : createNowPlaying(root, preferences, view, actions);
 
-  const frameRate = scripted ? null : createFrameRate(root, preferences, ctx.uniforms.uResolution.value,
+  const frameRate = scripted || navigator.webdriver ? null : createFrameRate(root, preferences, ctx.uniforms.uResolution.value,
     document.querySelector<HTMLCanvasElement>('#view')!, chip.name, () => Boolean(view.photo || view.replay));
 
   // Screenshots keep the standard car.
