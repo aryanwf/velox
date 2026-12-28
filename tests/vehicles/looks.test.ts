@@ -138,6 +138,17 @@ describe('colours', () => {
     }
   });
 
+  it('keep the spoiler on the cars that look unfinished without', () => {
+    const bareOnes = VEHICLE_MODELS.filter((model) => parseVehicleConfig(made(model, bare)).parts.spoiler === 'none');
+    expect(bareOnes).toEqual(['hatch', 'rally', 'hyper']);
+  });
+
+  const zones = (config: VehicleConfig): string[] => {
+    const out: string[] = [];
+    paintZones(config, (_, color: Color) => out.push(color.getHexString()));
+    return out;
+  };
+
   it('of a car as sold are those of before', () => {
     for (const model of VEHICLE_MODELS) {
       const out = zones(made(model));

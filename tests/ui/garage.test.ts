@@ -165,11 +165,11 @@ describe('The pages for body, lights and interior', () => {
   beforeEach(() => vi.stubGlobal('document', { activeElement: null, createElement: (tag: string) => new Fake(tag) }));
   afterEach(() => void vi.unstubAllGlobals());
 
-  function garage() {
+  function garage(model: VehicleConfig['model'] = 'rally') {
     const applied: VehicleConfig[] = [];
     const saved: VehicleConfig[] = [];
     const camera: string[] = [];
-    const config = defaultVehicleConfig('h7');
+    const config = defaultVehicleConfig(model);
     const parts = [{ slot: 'spoiler', id: 'none', price: 900 }, { slot: 'ride', id: 'low', price: 900 }, { slot: 'ride', id: 'lowest', price: null }];
     const host = {
       view: { garage: { config, credits: 50_000, upgrades: [], parts, cars: [] } },
@@ -193,7 +193,7 @@ describe('The pages for body, lights and interior', () => {
     const swatch = (row: string, name: string) => line(row).all.find((node) => node.getAttribute('aria-label') === name)!;
     const step = (name: string, by: number) => line(name).dispatchEvent(new CustomEvent('adjust', { detail: by }));
     const frame = () => screen.update!(0, 0.016, { x: 0, y: 0 });
-    return { applied, saved, camera, tab, line, swatch, step, frame };
+    return { applied, saved, camera, find, tab, line, swatch, step, frame };
   }
 
   it('offers the spoiler on or off, and four ride heights', () => {
@@ -212,6 +212,12 @@ describe('The pages for body, lights and interior', () => {
     expect(seen).toEqual(['low', 'lowest', 'high', 'stock']);
   });
 
+  it.each(['h7', 'muscle', 'gt'] as const)('offers no spoiler choice on the %s', (model) => {
+    const { tab, find } = garage(model);
+    tab('Body');
+    expect(find((node) => node.getAttribute('aria-label')?.startsWith('Spoiler') === true)).toBeUndefined();
+  });
+
   it('keeps chosen colours, and the factory’s swatch brings the factory’s back', () => {
     const { saved, tab, swatch } = garage();
     tab('Paint');
@@ -221,7 +227,7 @@ describe('The pages for body, lights and interior', () => {
     swatch('Underglow', 'Cyan').click();
     tab('Interior');
     swatch('Leather', 'Tan').click();
-    const factory = defaultVehicleConfig('h7');
+    const factory = defaultVehicleConfig('rally');
     expect(saved.at(-1)).toMatchObject({ glass: '#2a62c0', head: '#ffc21a', glow: '#14c8ff', interior: { ...factory.interior, leather: '#b98a54' } });
     swatch('Leather', 'Factory').click();
     tab('Lights');

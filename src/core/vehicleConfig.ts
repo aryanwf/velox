@@ -92,6 +92,10 @@ export type RimDesign = PartId<'rims'>;
 export const FACTORY_RIMS: Readonly<Record<VehicleModelId, RimDesign>> = { h7: 'paired', hatch: 'paired', muscle: 'classic', rally: 'paired', gt: 'fine', hyper: 'star' };
 /** The rims one car can have, its own first. */
 export const rimsFor = (model: VehicleModelId) => PART_CATALOG.rims.filter(({ id }) => id !== FACTORY_RIMS[model]);
+/** These keep a dark patch on the tail where their spoiler sat, so it stays on. */
+const KEEPS_SPOILER: readonly VehicleModelId[] = ['h7', 'muscle', 'gt'];
+/** The spoilers one car can have. */
+export const spoilersFor = (model: VehicleModelId) => PART_CATALOG.spoiler.filter(({ id }) => id !== 'none' || !KEEPS_SPOILER.includes(model));
 
 /** What rims and brake calipers are painted when nothing is chosen. */
 export const FACTORY_WHEEL_COLORS: { readonly rim: HexColor; readonly caliper: HexColor } = { rim: '#74787d', caliper: '#c01a10' };
@@ -224,6 +228,7 @@ export function parseVehicleConfig(input: unknown): VehicleConfig {
     if (ids.includes(parts[slot] as string)) (out.parts as Record<PartSlot, string>)[slot] = parts[slot] as string;
   }
   if (out.parts.rims === FACTORY_RIMS[out.model]) out.parts.rims = 'stock';
+  if (!spoilersFor(out.model).some(({ id }) => id === out.parts.spoiler)) out.parts.spoiler = 'stock';
   const wheelPaint = record(raw['wheelPaint']);
   const rim = record(wheelPaint['rim']);
   // '#' is no colour: what cannot be read stays as sold.

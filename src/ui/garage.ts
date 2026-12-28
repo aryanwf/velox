@@ -3,7 +3,7 @@ import type { VehiclesModule } from '../core/types';
 import type { CarOffer, CarStat, SHIPPED, TuningItem, UpgradeOption } from '../core/ui';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
 import {
-  defaultVehicleConfig, FACTORY_GLASS, FACTORY_HEAD, FACTORY_INTERIOR, FACTORY_RIMS, FACTORY_WHEEL_COLORS, LIVERIES, PAINT_FINISHES, PART_CATALOG, rimsFor, WHEEL_SLOTS,
+  defaultVehicleConfig, FACTORY_GLASS, FACTORY_HEAD, FACTORY_INTERIOR, FACTORY_RIMS, FACTORY_WHEEL_COLORS, LIVERIES, PAINT_FINISHES, PART_CATALOG, rimsFor, spoilersFor, WHEEL_SLOTS,
   type HexColor, type InteriorZone, type PaintFinish, type PaintZone, type PartSlot, type VehicleConfig, type VehicleModelId,
 } from '../core/vehicleConfig';
 import { choice, slider, stepper, Tabs, type Control } from './controls';
@@ -418,8 +418,10 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   function bodyPage(): Control[] {
     if (!shipped.parts) return [];
     // The other parts of the catalogue have no shapes yet.
+    // No car has a model for the GT wing.
+    const spoilers = spoilersFor(draft.model).filter(({ id }) => id !== 'gt').map((o) => [o.id, o.label] as const);
     return [
-      viewed(TAIL_VIEW, partChoice('spoiler', 'Spoiler', options('spoiler').filter(([id]) => id !== 'gt'))),
+      ...(spoilers.length > 1 ? [viewed(TAIL_VIEW, partChoice('spoiler', 'Spoiler', spoilers))] : []),
       viewed(SIDE_VIEW, partChoice('ride', 'Ride height', options('ride'), 'Looks only. Handling stays the same.')),
     ];
   }
