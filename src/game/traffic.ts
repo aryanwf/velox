@@ -27,6 +27,8 @@ const LANE_SPEED = [23.5, 27.5, 32, 37];
 const SPAWN_GAP = 22;
 /** The same between their bumpers. It counts for long vehicles, of which two would nearly touch at the distance above. */
 const SPAWN_ROOM = 12;
+/** Longer than this and a vehicle is driven as a heavy one is, whatever it weighs: a tow truck with its load. */
+const LONG = 8;
 /** Cars closer than this along the road count as side by side when checking that a lane stays open. */
 const ABREAST = 17;
 /** A racer needs this much road free of the other two lanes to get from one gap to the next at speed. */
@@ -447,7 +449,7 @@ export class Traffic {
 
     // Standing in a queue, anybody takes any way out, even the last free lane: they leave it again at once.
     const jammed = blocked && car.speed < 4;
-    const heavy = car.mass > 5000 && !jammed && lanes.length > 3;
+    const heavy = (car.mass > 5000 || car.halfLength > LONG / 2) && !jammed && lanes.length > 3;
     const seconds = blocked ? 0.6 : character.signal;
     let best = car.lane;
     let room = lead.gap + (blocked ? 0 : 12);
@@ -604,7 +606,8 @@ export class Traffic {
     car.type = Math.max(0, weights.findIndex((w) => (roll -= w) < 0));
     if (driver.mate >= 0) car.type = TRAFFIC_SPECS.findIndex((spec) => spec.name === PAIR_VEHICLE);
     car.variant = rng.next();
-    const heavy = TRAFFIC_SPECS[car.type]!.mass > 5000;
+    const { mass, length } = TRAFFIC_SPECS[car.type]!;
+    const heavy = mass > 5000 || length > LONG;
     driver.kind = driver.mate >= 0 ? 'pair' : driverOf(TRAFFIC_SPECS[car.type]!.name, (car.variant * 7.31) % 1);
     const character = CHARACTERS[driver.kind];
     let s = (racers ? this.waved(car, around, racers) : around) + rng.range(0, direction > 0 ? (racers ? 8 : 40) : 4);

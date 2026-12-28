@@ -4,11 +4,19 @@ Pictures from the game, newest first. Times are Indian time.
 
 ## Traffic with a character
 
-29 December 2026, 03:38
+29 December 2026, 04:27
 
 ![The motorway at night: a crashed car in a lane, the cars behind it with their hazard lights on, one of them signalling to go round](images/progress/traffic-drivers.webp)
 
 The drivers now differ. Some are in a hurry and weave past, some crawl along far behind the car in front, lorries take their time passing each other, some wander in their lane and dab the brakes, and two coupes race each other. Many move over when you come up fast from far behind; nobody pulls out in front of you. Before something that stands on the road they switch their hazard lights on and signal their way round, brake lights run back through a queue, and whoever you cut up flashes the headlights or honks. Traffic now comes in groups with open road between. Limit: headlights flashed at you after cutting in show only in the mirrors and the rear view. The scene in the picture was set up for the shot, on the server, which has no graphics card; how it all reads at speed has to be judged by playing.
+
+## More things on the road
+
+29 December 2026, 03:05
+
+![A wet city street at dusk: a yellow parcel van with a lit sign on its roof, a pink tuned car with a tall wing and green light under it, a camper van, and further off a car with a canoe on top and a red box lorry](images/progress/traffic-more.webp)
+
+Five more kinds of traffic: parcel vans with a lit sign, tuned cars with a wing and coloured light under them (mostly in town), cars with a canoe or a sagging mattress strapped to the roof, and campers (mostly on the motorway). Lorries, box trucks and city buses now carry the names of made-up firms; the bus adverts are lit. The car on a tow truck's hook stays on the hook in bends and under braking, and the loaded tow truck drives as calmly as a lorry. Taken on the server, which has no graphics card, with the vehicles placed for the picture.
 
 ## Steering that answers at once
 
