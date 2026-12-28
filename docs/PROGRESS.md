@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Tint, underglow, lamp and cabin colours, ride height
+
+28 December 2026, 19:45
+
+![Six pictures from the garage: a hypercar with blue windows and purple underglow, a hatchback with yellow headlamps, a blue saloon without its wing over a red glow, a lowered coupe with gold windows, a cream cabin and a tan one](images/progress/car-looks.webp)
+
+Every car can now have a window tint, an underglow in eight colours (it lights the road around the car), other headlamp colours that also colour the light on the road, and its own colours for dashboard, leather and belts, seen from the driver's seat. The rally hatch, rally saloon and hypercar can drop their spoiler, and every car can sit 2.5 or 4.5 cm lower or 3 cm higher. Colours are free; no spoiler and each ride height cost 900 credits, once for all cars. All of it is looks only, and each car keeps its own. Limits: the Tessark, muscle coupe and GT keep their spoiler, because their tail looks unfinished without; the cabin colours barely show from outside; factory glass is already dark, so the tints mostly colour the reflections. Online, friends see tint, underglow and spoiler now, and headlamp colour, cabin and ride height once the race server has been updated. In small windows the garage's figures no longer cover the Upgrades list. The pictures were taken on the server, which has no graphics card.
+
 ## The game opens without a connection
 
 28 December 2026, 16:00
