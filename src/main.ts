@@ -159,7 +159,7 @@ const online = createOnline(game.online, {
   show: (car) => vehicles.applyConfig(car ?? game.ui.view.garage.config),
 });
 
-const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences, render.gpu, online, autoQuality);
+const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences, render.gpu, online, autoQuality, render.shown);
 const slowDrive = new SlowDriveWatch(() => autoQuality.lower(params.quality));
 for (const run of ['game:started', 'game:reset'] as const) ctx.bus.on(run, () => slowDrive.restart());
 
