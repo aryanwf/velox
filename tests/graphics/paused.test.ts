@@ -105,7 +105,7 @@ describe('a paused game', () => {
 
   it('leaves the tyre tracks on a wet road as they are', () => {
     const uTyreTracks = { value: null as { image: { data: Uint8Array } } | null };
-    const tracks = new TyreTracks({ uniforms: { uTyreTracks } } as unknown as GameContext, (_s, _x, out) => Object.assign(out, { snow: 0, water: 1, rubber: 0 }));
+    const tracks = new TyreTracks({ uniforms: { uTyreTracks } } as unknown as GameContext, (_s, _x, out) => Object.assign(out, { snow: 0, water: 1, rubber: 0 }), () => {});
     const car = createPlayerState() as PlayerState;
     car.wheels.forEach((wheel) => Object.assign(wheel, { load: 1 }));
     const update = (mode: string, s: number) => {
@@ -135,7 +135,7 @@ describe('a paused game', () => {
 
   it('leaves the tyre tracks of a stopped replay as they are', () => {
     const uTyreTracks = { value: null as { image: { data: Uint8Array } } | null };
-    const tracks = new TyreTracks({ uniforms: { uTyreTracks } } as unknown as GameContext, (_s, _x, out) => Object.assign(out, { snow: 0, water: 1, rubber: 0 }));
+    const tracks = new TyreTracks({ uniforms: { uTyreTracks } } as unknown as GameContext, (_s, _x, out) => Object.assign(out, { snow: 0, water: 1, rubber: 0 }), () => {});
     const { sim, replay } = replayed();
     const data = () => uTyreTracks.value!.image.data;
     const update = () => {

@@ -1,3 +1,4 @@
+import type { Online } from './online';
 import type { Stage } from './stages';
 import type { GameMode } from './types';
 
@@ -32,6 +33,8 @@ export interface BenchResult {
 /** window.__game: the contract for screenshots and automated checks. */
 export interface DebugApi {
   readonly state: DebugState;
+  /** Race rooms, until there is a menu for them. */
+  readonly online: Online;
   /** Steps to simulation time `t`, restarting when `t` is in the past, renders once and freezes. */
   stepTo(t: number): DebugState;
   resume(): void;

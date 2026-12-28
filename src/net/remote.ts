@@ -61,6 +61,11 @@ export class RemoteCar {
     public rate: number = STATE_RATE.standard,
   ) {}
 
+  /** Room time of the newest state. */
+  get newest(): number {
+    return this.count === 0 ? -Infinity : this.ring[this.head]!.time;
+  }
+
   reset(): void {
     this.head = this.count = this.offS = this.offX = this.offYaw = this.delay = 0;
     this.lag = this.clock = NaN;

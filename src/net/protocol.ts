@@ -5,69 +5,20 @@
 import { MAP_OFFERS } from '../core/maps';
 import { TRACKS } from '../core/tracks';
 import { parseVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
+import {
+  CIRCUITS, CODE_LENGTH, MAX_LAPS, MAX_PLAYERS, NAME_LENGTH, REASONS,
+  type PlayerView, type RaceSettings, type Reason, type Result, type RoomView,
+} from '../core/online';
+
+export { CIRCUITS, CODE_LENGTH, MAX_LAPS, MAX_PLAYERS, NAME_LENGTH, REASONS };
+export type { Phase, PlayerView, RaceSettings, Reason, Result, RoomView } from '../core/online';
 
 export const PROTOCOL_VERSION = 1;
 
-export const MAX_PLAYERS = 8;
-export const MAX_LAPS = 20;
-export const NAME_LENGTH = 16;
 /** Longest message a browser may send, characters or bytes. */
 export const MAX_MESSAGE = 2048;
 /** Car states a second while driving. The room holds the setting and tells the players. */
 export const STATE_RATE = { min: 10, max: 20, standard: 20 } as const;
-/** The closed circuits a room may race on. */
-export const CIRCUITS: readonly string[] = ['lantern-mile', 'copperyard', 'ringway', 'boulevard'];
-
-/** Why a player is not, or no longer, in a room. */
-export const REASONS = ['full', 'no-room', 'taken', 'started', 'token', 'replaced', 'version', 'bad-message', 'rate', 'limit', 'idle', 'closed', 'lost'] as const;
-export type Reason = (typeof REASONS)[number];
-
-export interface RaceSettings {
-  readonly track: string;
-  readonly laps: number;
-  readonly weather: string;
-  readonly time: string;
-  /** Most players. */
-  readonly max: number;
-}
-
-export type Phase = 'lobby' | 'countdown' | 'racing' | 'results';
-
-export interface PlayerView {
-  readonly slot: number;
-  /** Plain text: never put it into a page as HTML. */
-  readonly name: string;
-  readonly car: VehicleConfig;
-  readonly ready: boolean;
-  readonly online: boolean;
-  /** Place on the grid, 0 in front. */
-  readonly grid: number;
-  /** Race time in ms. */
-  readonly finish: number | null;
-  readonly out: 'left' | 'unclassified' | null;
-}
-
-export interface Result {
-  readonly slot: number;
-  readonly name: string;
-  readonly place: number | null;
-  /** Race time in ms. */
-  readonly time: number | null;
-  readonly status: 'finished' | 'dnf' | 'unclassified';
-}
-
-export interface RoomView {
-  readonly phase: Phase;
-  readonly settings: RaceSettings;
-  readonly seed: number;
-  readonly stateRate: number;
-  readonly host: number;
-  /** Room time of the start signal, ms. */
-  readonly start: number | null;
-  readonly players: readonly PlayerView[];
-  readonly results: readonly Result[] | null;
-}
-
 export type ClientMessage =
   | { t: 'create'; v: number; name: string; car: VehicleConfig; settings: RaceSettings }
   | { t: 'join'; v: number; name: string; car: VehicleConfig }
@@ -101,7 +52,6 @@ export function cleanName(input: unknown): string {
 }
 
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const CODE_LENGTH = 6;
 
 /** A new room code. `random` returns an unsigned 32-bit number. */
 export const roomCode = (random: () => number): string =>

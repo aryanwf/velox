@@ -24,6 +24,12 @@ The hypercar's driver now sees the mirror on their side and the one inside, and 
 
 A browser that draws without a graphics chip now says so before anything is downloaded, with the steps to fix it. Continue anyway starts the game at the lowest quality for that visit, without changing your saved settings; built-in graphics still only get the small note on the title screen. The picture was taken on the server, which has no graphics card.
 
+## Less work for every frame
+
+28 December 2026, 00:36
+
+The game now sends the graphics card only the tyre tracks and car data that changed, and no longer works out what is hidden; the picture is the same, and the gain in speed has not been measured on a real graphics card.
+
 ## Five music tracks that follow the drive
 
 28 December 2026, 00:35

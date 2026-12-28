@@ -58,7 +58,7 @@ export class VehicleBoxes {
     const add = (state: VehicleState, spec: VehicleSpec) => moving.push({ key: state, state, parked: null, spec, distance: away(state.s) });
     for (const car of traffic) add(car, TRAFFIC_SPECS[car.type]!);
     // A ghost is see-through and touches nothing.
-    for (const rival of rivals) if (rival.kind !== 'ghost') add(rival, rival.kind === 'police' ? PATROL : PLAYER_SPECS[rival.config.model]);
+    for (const rival of rivals) if (rival.kind !== 'ghost' && rival.opacity !== 0) add(rival, rival.kind === 'police' ? PATROL : PLAYER_SPECS[rival.config.model]);
     const standing: Candidate[] = [];
     for (const car of this.parked) {
       const distance = away(car.s);

@@ -16,7 +16,7 @@ describe('selectFaded', () => {
     let before: number[] | null = null;
     for (let z = 0; z > -200; z -= 0.5) {
       from.z = z;
-      selectFaded(lights, from, 5, [], out);
+      selectFaded(lights, from, 5, out);
       expect(out.length).toBe(5);
       const now = lamps.map((e) => out.find((p) => p.emitter === e)?.weight ?? 0);
       if (before) now.forEach((w, i) => expect(Math.abs(w - before![i]!)).toBeLessThan(0.2));
@@ -28,7 +28,7 @@ describe('selectFaded', () => {
     const lights = new LightRegistry();
     for (let i = 0; i < 10; i++) lights.add(lamp(-i * 16));
     const hero = lights.add({ ...lamp(-5, 50), intensity: 0.1 });
-    const out = selectFaded(lights, new Vector3(), 4, [], []);
+    const out = selectFaded(lights, new Vector3(), 4, []);
     expect(out).toHaveLength(4);
     expect(out[0]).toEqual({ emitter: hero, weight: 1 });
   });
