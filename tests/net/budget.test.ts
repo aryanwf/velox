@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIMITS, grant, newLedger, report, unitsOf, type Limits } from '../../server/budget';
+import { Book, LIMITS, grant, newLedger, report, unitsOf, type Ledger, type Limits } from '../../server/budget';
 import { ROOM } from '../../server/room';
 
 const NOON = Date.UTC(2026, 11, 27, 12);
@@ -15,12 +15,12 @@ describe('The daily budget', () => {
     expect(ledger.units).toBe(2 + 2 + 135);
   });
 
-  it('opens no new room past its units, and counts the one that asked', () => {
+  it('opens no new room past its units, and counts the one that asked, which writes no row', () => {
     const ledger = newLedger();
     report(ledger, limits(), 'AAAAAA', { ...nothing, messages: 2000 }, false, NOON);
     expect(grant(ledger, limits({ newRoomUnits: 105 }), 'BBBBBB', NOON)).toBe(true);
     expect(grant(ledger, limits({ newRoomUnits: 105 }), 'CCCCCC', NOON)).toBe(false);
-    expect(ledger.units).toBe(102 + 2 + 2 + 2);
+    expect(ledger.units).toBe(102 + 2 + 1 + 2);
   });
 
   it('says when running rooms have to stop', () => {
@@ -76,5 +76,30 @@ describe('The daily budget', () => {
     expect(ledger.rooms).toBe(2);
     expect(grant(ledger, limits({ roomsADay: 2 }), 'AAAAAA', NOON)).toBe(false);
     expect(grant(ledger, limits({ newRoomUnits: ledger.units }), 'AAAAAA', NOON)).toBe(false);
+  });
+
+  it('writes nothing for a refusal, and stores what refusals used with the next entry', () => {
+    let stored: Ledger | undefined;
+    let puts = 0;
+    const store = { get: () => stored && structuredClone(stored), put: (ledger: Ledger) => void (puts++, (stored = structuredClone(ledger))) };
+    const book = new Book(store, limits({ roomsADay: 1 }));
+    expect(book.grant('AAAAAA', NOON)).toBe(true);
+    const units = stored!.units;
+    for (let i = 0; i < 300; i++) expect(book.grant(`B${i}`, NOON)).toBe(false);
+    expect([puts, stored!.units]).toEqual([1, units]);
+    book.report('AAAAAA', nothing, true, NOON);
+    expect([puts, stored!.units]).toEqual([2, units + 300 * 3 + 2]);
+    // Refusals of an earlier day are not carried into a new one.
+    const tomorrow = NOON + 86_400_000;
+    for (let i = 0; i < 10; i++) book.grant('CCCCCC', NOON);
+    expect(book.grant('CCCCCC', tomorrow)).toBe(true);
+    expect([puts, stored!.units]).toEqual([3, 2]);
+  });
+
+  it('writes nothing from the first refusal on', () => {
+    let puts = 0;
+    const book = new Book({ get: () => undefined, put: () => void puts++ }, limits({ newRoomUnits: 0 }));
+    for (let i = 0; i < 300; i++) expect(book.grant(`A${i}`, NOON)).toBe(false);
+    expect(puts).toBe(0);
   });
 });
