@@ -80,10 +80,11 @@ beforeEach(() => {
 afterEach(() => void vi.unstubAllGlobals());
 
 /** The title screen with the list at the lower left and the link in the lower right corner, as the style sheet puts them. */
-function title() {
+function title(warning: Fake | null = null) {
   const host = { view: { modes: [] }, has: () => true, preferences: {} } as unknown as MenuHost;
-  const el = titleScreen(host, () => null, () => null, () => {}).el as unknown as Fake;
-  const items = el.all.filter((e) => e.tag === 'button' && !e.hidden);
+  const line = warning && { el: warning as unknown as HTMLElement, refresh() {} };
+  const el = titleScreen(host, () => null, () => null, () => {}, line).el as unknown as Fake;
+  const items = el.all.filter((e) => e.tag === 'button' && !e.hidden && e !== warning);
   // A line with a note under it is wider than the others, and so nearer to the corner.
   items.forEach((item, i) => (item.rect = { left: 80, top: 500 + i * 70, width: i === 1 ? 600 : 300, height: 60 }));
   const link = el.all.find((e) => e.getAttribute('href') === 'licences.txt')!;
@@ -162,5 +163,20 @@ describe('The credits link on the title screen', () => {
     link.click();
     link.dispatchEvent(new Event('blur'));
     expect(link.textContent).toBe('Credits and licences');
+  });
+
+  it('does not stand between the warning in the top corner and the menu', () => {
+    const warning = new Fake('button');
+    warning.rect = { left: 1420, top: 100, width: 430, height: 150 };
+    const { items, link, active } = title(warning);
+    key('ArrowUp');
+    expect(active()).toBe(warning);
+    key('ArrowDown');
+    expect(items).toContain(active());
+    items.at(-1)!.focus();
+    key('ArrowDown');
+    expect(active()).toBe(link);
+    key('ArrowUp');
+    expect(active()).toBe(items.at(-1));
   });
 });
