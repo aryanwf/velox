@@ -87,6 +87,15 @@ describe.each(BUILT_MODELS)('the merged %s', (id) => {
     car.loosen(hits, 30, 4);
     return { picture: picture(car), draws: drawn(car).filter((m) => m.layers.mask === 1 << LAYER.DETAIL_NO_REFLECT).length, light: drawn(car).filter((m) => m.layers.mask === 1 << LAYER.REFLECTION_ONLY).length };
   };
+  // Each empty whole beside the parts it will be made of: render may build shaders for it as it stands.
+  const empty: [whole: string[], part: string[]][] = [];
+  car.group.traverse((node) => {
+    if (!(node instanceof Mesh) || !node.name.startsWith('merged-')) return;
+    const names = (mesh: Mesh) => Object.keys(mesh.geometry.attributes).sort();
+    for (const other of node.parent!.children) {
+      if (other instanceof Mesh && other !== node && other.material === node.material) empty.push([names(node), names(other)]);
+    }
+  });
   const apart = configs(id).map((config) => HURT.map((hits) => shoot(config, hits)));
   car.merge();
   const together = configs(id).map((config) => HURT.map((hits) => shoot(config, hits)));
@@ -96,6 +105,11 @@ describe.each(BUILT_MODELS)('the merged %s', (id) => {
   it('puts the same triangles on screen, intact, damaged and with other wheels', () => {
     together.forEach((shots, c) => shots.forEach((shot, h) => expect(shot.picture, `config ${c}, damage ${h}`).toEqual(apart[c]![h]!.picture)));
     expect(again.picture).toEqual(apart[0]![0]!.picture);
+  });
+
+  it('has the shaders of its parts while it is still empty', () => {
+    expect(empty.length).toBeGreaterThan(20);
+    for (const [whole, part] of empty) expect(whole).toEqual(part);
   });
 
   it('draws them in fewer pieces', () => {
