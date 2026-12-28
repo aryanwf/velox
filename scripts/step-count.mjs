@@ -42,6 +42,9 @@ function instrument() {
   const drawnInto = new Set();
   const BYTES = new Map([[0x8058, 4], [0x8c43, 4], [0x881a, 8], [0x8814, 16], [0x822f, 4], [0x81a6, 4], [0x8cac, 4], [0x88f0, 4], [0x81a5, 2]]);
   const boundTexture = (gl, target) => gl.getParameter(target === gl.TEXTURE_2D ? gl.TEXTURE_BINDING_2D : gl.TEXTURE_BINDING_CUBE_MAP);
+  // Textures made with texImage, as render targets are: their sizes, and which have mipmaps.
+  const loose = new Map();
+  const mipped = new Set();
   wrap('texStorage2D', function ([target, levels, format, w, h]) {
     add('storage');
     if (!BYTES.has(format)) return;
@@ -49,7 +52,26 @@ function instrument() {
     for (let i = 0; i < levels; i++) bytes += Math.max(1, w >> i) * Math.max(1, h >> i) * BYTES.get(format);
     textures.set(boundTexture(this, target), bytes * (target === this.TEXTURE_CUBE_MAP ? 6 : 1));
   });
-  for (const name of ['texStorage3D', 'texImage2D', 'texImage3D']) wrap(name, () => add('storage'));
+  for (const name of ['texStorage3D', 'texImage3D']) wrap(name, () => add('storage'));
+  wrap('texImage2D', function (args) {
+    add('storage');
+    const [target, level, format, w, h] = args;
+    if (args.length < 9 || level !== 0 || !BYTES.has(format)) return;
+    const cube = target !== this.TEXTURE_2D;
+    const texture = boundTexture(this, cube ? this.TEXTURE_CUBE_MAP : target);
+    const faces = loose.get(texture)?.faces ?? new Map();
+    faces.set(target, w * h * BYTES.get(format));
+    loose.set(texture, { faces });
+    textures.set(texture, sum([...faces.values()]) * 1e6 * (mipped.has(texture) ? 4 / 3 : 1));
+  });
+  // The first mipmaps of such a texture are allocated here.
+  wrap('generateMipmap', function ([target]) {
+    const texture = boundTexture(this, target);
+    if (!loose.has(texture) || mipped.has(texture)) return;
+    mipped.add(texture);
+    add('storage');
+    textures.set(texture, textures.get(texture) * (4 / 3));
+  });
   for (const [name, samplesAt] of [['renderbufferStorage', -1], ['renderbufferStorageMultisample', 1]]) {
     wrap(name, function (args) {
       add('storage');
@@ -153,13 +175,13 @@ await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (
 
   let lowest = '';
   for (const round of [1, 2]) {
-    const sizes = await phase(`slow frames ${round}`, () => frames(1500, true));
+    const sizes = await phase(`slow frames ${round}`, () => frames(600, true));
     lowest = sizes.at(-1);
     console.log(`  buffers drawn into at the lowest step: ${memory(await held())}`);
     await phase(`fast frames ${round}`, () => frames(15000, false, full));
   }
 
-  await phase('slow frames, then the switch', () => frames(1500, true));
+  await phase('slow frames, then the switch', () => frames(600, true));
   await page.keyboard.press('Escape');
   await frames(5, false);
   await page.getByRole('button', { name: 'Settings' }).click();
@@ -178,7 +200,7 @@ await withGame({ width: Number(opt.width), height: Number(opt.height) }, async (
   }, false);
   console.log(`buffers drawn into after the resize: ${memory(await held())}`);
   await phase('fast frames after the resize', () => frames(2500, false));
-  await phase('slow frames after the resize', () => frames(1500, true));
+  await phase('slow frames after the resize', () => frames(600, true));
   console.log(`last lowest step before the resize: ${lowest}`);
   if (errors.length) console.log(`errors: ${[...new Set(errors)].join('\n')}`);
   if (errors.length) failed = true;
