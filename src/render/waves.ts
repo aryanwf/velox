@@ -20,12 +20,22 @@ export function createWaveTexture(rng: Rng): DataTexture {
   let square = 0;
   for (const { x, y, phase } of waves) {
     const length = Math.hypot(x, y) || 1;
+    // Many texels lie at the same x * i + y * j, so each cosine is found once.
+    const lowest = (Math.min(0, x) + Math.min(0, y)) * (SIZE - 1);
+    const count = (Math.abs(x) + Math.abs(y)) * (SIZE - 1) + 1;
+    const across = new Float64Array(count);
+    const up = new Float64Array(count);
+    for (let n = 0; n < count; n++) {
+      const c = Math.cos(((lowest + n) / SIZE) * Math.PI * 2 + phase);
+      across[n] = (c * x) / length;
+      up[n] = (c * y) / length;
+    }
     for (let j = 0; j < SIZE; j++) {
       for (let i = 0; i < SIZE; i++) {
-        const c = Math.cos(((x * i + y * j) / SIZE) * Math.PI * 2 + phase);
+        const n = x * i + y * j - lowest;
         const at = (j * SIZE + i) * 2;
-        slopes[at] = slopes[at]! + (c * x) / length;
-        slopes[at + 1] = slopes[at + 1]! + (c * y) / length;
+        slopes[at] = slopes[at]! + across[n]!;
+        slopes[at + 1] = slopes[at + 1]! + up[n]!;
       }
     }
   }
