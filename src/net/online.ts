@@ -21,6 +21,8 @@ export interface World {
 /** What the page around the game does for a room. */
 export interface Page {
   readonly world: World;
+  /** The room code of a link that this page was opened with, as it came. */
+  readonly invited?: string | null;
   /** Path and query, for coming back after leaving. */
   readonly address: string;
   /** Keeps the seat across a reload; null where the browser stores nothing. */
@@ -39,6 +41,8 @@ interface Stored {
   readonly car: VehicleConfig;
   /** The world this page is to be loaded in. */
   readonly world: World;
+  /** The page was left to be loaded in that world. */
+  readonly trip?: boolean;
   /** Where the player was before the first trip for a room. */
   readonly home: string | null;
   /** When the page was left, by Date.now(). */
@@ -129,7 +133,7 @@ export function createOnline(game: OnlineGame, page: Page, options: LinkOptions 
   const keep = (world: World, left: number | null = null) => {
     const token = link?.session.token ?? storedRoom(page.storage)?.token;
     if (!link || !token || !car) return;
-    put({ code: link.code, token, name, car, world, home, left });
+    put({ code: link.code, token, name, car, world, trip: travelling, home, left });
     // The seat remembers the way home now.
     wayBack(null);
   };
@@ -345,10 +349,19 @@ export function createOnline(game: OnlineGame, page: Page, options: LinkOptions 
     },
   };
 
-  const stored = storedRoom(page.storage);
+  let stored = storedRoom(page.storage);
+  const invited = page.invited ? parseRoomCode(page.invited) : null;
+  if (stored && invited && invited !== stored.code) {
+    // A link to another room: the first one gets its seat back. No way home from here, as loading another page would
+    // cut the line before the goodbye is out.
+    RoomLink.resume(stored.code, stored.token, options).leave();
+    put(null);
+    stored = null;
+  }
   if (stored) {
     ({ name, car, home } = stored);
-    asked = stored.world;
+    // Only a trip that did not end where it should is given up: an address typed or followed here is taken there.
+    asked = stored.trip ? stored.world : null;
     resumed = true;
     open(RoomLink.resume(stored.code, stored.token, options));
   } else {

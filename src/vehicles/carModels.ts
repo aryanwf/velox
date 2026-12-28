@@ -6,6 +6,7 @@ import type { PlayerState, Vec3, VehicleSpec } from '../core/types';
 import type { PartSlot, VehicleConfig, VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
 import { showDents } from './damage';
+import { moveInsideMirror, MOVES } from './insideMirror';
 import { addLight, underLettering } from './lightShapes';
 import { LooseParts, mayLoosen } from './looseParts';
 import { MergedParts } from './mergedParts';
@@ -52,6 +53,8 @@ const load = async (url: string): Promise<Object3D> => (await loader.loadAsync(u
 // Loaded before createVehicles runs, so a frozen screenshot never misses a car.
 const [h7, hatch, muscle, rally, gt, hyper] = await Promise.all([load(h7Url), load(hatchUrl), load(muscleUrl), load(rallyUrl), load(gtUrl), load(hyperUrl)]);
 export const CAR_MODELS: Readonly<Record<BuiltModel, Object3D>> = { h7, hatch, muscle, rally, gt, hyper };
+moveInsideMirror(rally, MOVES.rally);
+moveInsideMirror(gt, MOVES.gt);
 /** Every car's wheel parts stay in CAR_MODELS, so that any car can be given another's. */
 const WHEELS = createWheelShapes(CAR_MODELS);
 

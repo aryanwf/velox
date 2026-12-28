@@ -471,6 +471,56 @@ describe('An online race', () => {
   });
 });
 
+describe('A link followed in a tab that has a seat', () => {
+  const lobbyOfTwo = () => {
+    const net = new World();
+    const browsers = two(net);
+    return { net, browsers, a: browsers[0]!, b: browsers[1]! };
+  };
+
+  it('gives the seat in the first room back when it is to another one, without loading another page first', () => {
+    const { net, browsers, a, b } = lobbyOfTwo();
+    const other = a.online.view.code === 'ZZZZZZ' ? 'YYYYYY' : 'ZZZZZZ';
+    b.follow(other);
+    run(net, browsers, 3000);
+    expect(a.online.view.room!.players.map((p) => p.name)).toEqual(['Ada']);
+    expect([b.online.view.phase, b.online.view.problem]).toEqual(['off', null]);
+    expect(storedRoom(b.storage())).toBeNull();
+    // Leaving for the way home while the goodbye is on its way would cut the line.
+    expect(b.homes).toEqual([]);
+  });
+
+  it.each([['the room it is in', (code: string) => code], ['no room at all', () => 'abc']])('keeps the seat when it is to %s, and goes to the room’s world', (_, link) => {
+    const { net, browsers, a, b } = lobbyOfTwo();
+    const before = [b.online.view.slot, b.page.world];
+    b.follow(link(a.online.view.code!));
+    run(net, browsers, 3000);
+    expect([b.online.view.phase, b.online.view.problem]).toEqual(['lobby', null]);
+    expect([b.online.view.slot, b.page.world]).toEqual(before);
+    expect(a.online.view.room!.players.map((p) => p.online)).toEqual([true, true]);
+  });
+
+  it('keeps the seat when the game’s plain address is typed', () => {
+    const { net, browsers, b } = lobbyOfTwo();
+    b.unload();
+    b.load(HOME);
+    run(net, browsers, 3000);
+    expect([b.online.view.phase, b.online.view.problem]).toEqual(['lobby', null]);
+  });
+
+  it('gives up on a world that does not come out as asked, instead of loading it for ever', () => {
+    const net = new World();
+    const a = new Browser(net, 'Ada');
+    a.online.create('Ada', a.car, SETTINGS);
+    run(net, [a], 1500);
+    const b = new Browser(net, 'Bo', { stuck: true }, 100_000);
+    b.online.join(a.online.view.code!, 'Bo', b.car);
+    run(net, [a, b], 3000);
+    expect(b.online.view.problem).toBe('world');
+    expect(b.loads).toBe(2);
+  });
+});
+
 describe('A racing frame', () => {
   it('sends the car without searching the players for oneself', () => {
     const net = new World();
