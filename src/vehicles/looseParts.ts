@@ -12,6 +12,9 @@ export const LOOSEST = 0.2;
 
 export type LoosePart = 'frontBumper' | 'rearBumper' | 'spoiler';
 export const LOOSE_PARTS: readonly LoosePart[] = ['frontBumper', 'rearBumper', 'spoiler'];
+const NAMED = new RegExp(`^(far_)?(decal_)?(${LOOSE_PARTS.join('|')})_`);
+/** Whether a mesh of the model belongs to a part that can come loose. */
+export const mayLoosen = ({ name }: Object3D): boolean => NAMED.test(name);
 
 const share = (hit: number): number => {
   const t = Math.min(1, Math.max(0, (hit - GIVES[0]) / (GIVES[1] - GIVES[0])));
@@ -83,6 +86,8 @@ export class LooseParts {
       const moved = hang(part, box, ...hitsOn(part, hits), shakeAt(speed, time, i), this.matrix);
       for (const { node, rest } of nodes) {
         node.matrixAutoUpdate = false;
+        // So that it is not drawn together with the parts that rest.
+        node.userData['loose'] = moved;
         if (moved) node.matrix.multiplyMatrices(this.matrix, rest);
         else node.matrix.copy(rest);
         node.matrixWorldNeedsUpdate = true;

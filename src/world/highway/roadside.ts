@@ -11,7 +11,7 @@ import { around, bindHighway, lightCode, NOISE, withoutPool, type HighwayUniform
 import { LapProps, type Prop } from './lapProps';
 import { CAMERA } from './cameras';
 import type { Ground } from './ground';
-import { LapStrip } from './lapStrip';
+import { LapStrip, type StripPlan } from './lapStrip';
 import { DECK_TOP, levelled, onRamp, railOpen, SERVICE_HALF, sheet, slipGeometry, type Junction } from './ramps';
 import { FORECOURT_GLOW, forecourt, forecourtSurface, parkAtServices, placeServices, servicesAt } from './service';
 import { Oncoming } from './oncoming';
@@ -269,10 +269,14 @@ function noiseWallAt(lap: number, s: number, side: -1 | 1): number {
   return Math.min(1, Math.max(0, (t - 1.02) * 12));
 }
 
-/** One colour for a whole strip, which the shared material reads per vertex. */
-function fill(strip: LapStrip, hex: number): LapStrip {
-  strip.mesh.geometry.deleteAttribute('aRoad');
-  paint(strip.mesh.geometry, hex);
+/** One colour for each plan of a strip, which the shared material reads per vertex. */
+function fill(strip: LapStrip, hex: readonly number[]): LapStrip {
+  const { geometry } = strip.mesh;
+  geometry.deleteAttribute('aRoad');
+  const colors = hex.map((value) => new Color(value));
+  const data = new Float32Array(geometry.getAttribute('position').count * 3);
+  for (let i = 0; i < data.length / 3; i++) colors[strip.planOf(i)]!.toArray(data, i * 3);
+  geometry.setAttribute('color', new BufferAttribute(data, 3));
   return strip;
 }
 
@@ -335,9 +339,11 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   // W-beam rails: a zigzag from the bottom up, as distance towards the road and height.
   const beam = [[0, 0.42], [0.07, 0.47], [0.07, 0.53], [0, 0.58], [0.07, 0.63], [0.07, 0.69], [0, 0.74]] as const;
   const wallOutline = [[0, -0.6], [0.12, 3.6], [0.4, 4.2]] as const;
-  for (const side of [1, -1] as const) {
-    const edge = (s: number) => (side > 0 ? track.edge(s, 1) : c.farEdge);
-    out.push(fill(new LapStrip(scene, c.lap, VIEW, {
+  const sides = [1, -1] as const;
+  const edgeOf = (side: 1 | -1) => (s: number) => (side > 0 ? track.edge(s, 1) : c.farEdge);
+  const rails = sides.map((side): StripPlan => {
+    const edge = edgeOf(side);
+    return {
       step: 8,
       columns: beam.length,
       hard: true,
@@ -346,9 +352,12 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
         p.x = edge(s) + side * (0.6 - inwards);
         p.y = side > 0 && railOpen(list, track, s) ? y - 2 : y;
       },
-    }, lining, LAYER.DETAIL_NO_REFLECT, false), 0x7d858a));
-    // Where there is no wall it runs below the ground.
-    out.push(fill(new LapStrip(scene, c.lap, VIEW, {
+    };
+  });
+  // Where there is no wall it runs below the ground.
+  const noiseWalls = sides.map((side): StripPlan => {
+    const edge = edgeOf(side);
+    return {
       step: 8,
       columns: wallOutline.length,
       hard: true,
@@ -357,8 +366,11 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
         p.x = edge(s) + side * (3.1 + outwards);
         p.y = y - 9 * (1 - noiseWallAt(c.lap, s, side) * ((side > 0 && levelled(list, s) > 0) || onRiver(s, 60) || inTunnel(s, 110) ? 0 : 1));
       },
-    }, panels, LAYER.DETAIL_NO_REFLECT), side > 0 ? 0x8a8f78 : 0x8f8571));
-  }
+    };
+  });
+  // Both sides of the road at once.
+  out.push(fill(new LapStrip(scene, c.lap, VIEW, rails, lining, LAYER.DETAIL_NO_REFLECT, false), [0x7d858a, 0x7d858a]));
+  out.push(fill(new LapStrip(scene, c.lap, VIEW, noiseWalls, panels, LAYER.DETAIL_NO_REFLECT), [0x8a8f78, 0x8f8571]));
 
   // Signs: well ahead of each ramp lane and where it opens, and about every 1.4 km in between.
   const span = c.rightMost + 1.3 - c.median;
