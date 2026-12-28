@@ -33,6 +33,9 @@ export interface RoadUniforms {
   readonly uCarPlace: IUniform<Vector4[]>;
   readonly uCarShine: IUniform<Vector4[]>;
   readonly uCarGround: IUniform<Float32Array>;
+  /** VehicleLights.head and .glow. */
+  readonly uCarHead: IUniform<Color[]>;
+  readonly uCarGlow: IUniform<Color[]>;
 }
 
 /** The captured street, read through nsrStreet(). */
@@ -261,6 +264,8 @@ uniform float uCarNight;
 uniform vec4 uCarPlace[${LIT_VEHICLES}];
 uniform vec4 uCarShine[${LIT_VEHICLES}];
 uniform float uCarGround[${LIT_VEHICLES}];
+uniform vec3 uCarHead[${LIT_VEHICLES}];
+uniform vec3 uCarGlow[${LIT_VEHICLES}];
 `;
 
 const ROAD_HEAD = /* glsl */ `
@@ -325,16 +330,23 @@ diffuseColor.rgb *= 1.0 - nsrTyres.b * (0.74 + 0.2 * nsrNoise(vNsrStraight.xz * 
 roughnessFactor = mix(roughnessFactor, 0.55, 0.5 * nsrTyres.b * (1.0 - uWetness));
 `;
 
-/** Headlight pools ahead of each car and red light behind it, on everything outdoors. */
+/** Headlight pools ahead of each car, red light behind it and underglow around it, on everything outdoors. */
 const VEHICLE_LIGHT = /* glsl */ `
 {
   vec3 nsrSum = vec3(0.0);
+  vec3 nsrPool = vec3(0.0);
   for (int i = 0; i < ${LIT_VEHICLES}; i++) {
     vec4 place = uCarPlace[i];
     vec4 shine = uCarShine[i];
     vec2 d = vNsrWorld.xz - place.xy;
     if (shine.z + shine.w <= 0.0 || abs(d.x) > 40.0) continue;
     vec2 local = vec2(d.x * place.w - d.y * place.z, d.x * place.z + d.y * place.w);
+    vec3 glow = uCarGlow[i];
+    if (dot(glow, glow) > 0.0) {
+      // A soft pool under and just around the car, on what lies on the road.
+      vec2 beyond = max(abs(local) - (shine.xy - vec2(0.3, 0.45)), 0.0);
+      nsrPool += glow * exp(-dot(beyond, beyond) * 6.0) * smoothstep(0.35, 0.08, vNsrWorld.y - uCarGround[i]);
+    }
     float ahead = -local.y - shine.y;
     if (uCarNight > 0.0 && ahead > 0.0 && ahead < 75.0) {
       for (int side = -1; side < 2; side += 2) {
@@ -347,7 +359,7 @@ const VEHICLE_LIGHT = /* glsl */ `
         float facing = max(dot(normal, normalize(mat3(viewMatrix) * l)), 0.0);
         // The road is lit at a very flat angle. Its grain catches more of that than a perfectly smooth plane would.
         float light = shine.z * beam * pow(facing, 0.55) * mix(20000.0, 250.0, smoothstep(0.05, 0.5, facing)) / (dot(to, to) + 6.0);
-        nsrSum += vec3(0.93, 0.97, 1.0) * uCarNight * light / (1.0 + 0.055 * light) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
+        nsrSum += uCarHead[i] * uCarNight * light / (1.0 + 0.055 * light) * smoothstep(75.0, 35.0, ahead) * smoothstep(0.0, 1.5, ahead);
       }
     }
     float behind = local.y - shine.y;
@@ -365,6 +377,8 @@ const VEHICLE_LIGHT = /* glsl */ `
     }
   }
   reflectedLight.directDiffuse += nsrSum * BRDF_Lambert(diffuseColor.rgb);
+  // Partly regardless of the surface: black asphalt would show almost nothing of it. Weak by day.
+  reflectedLight.directDiffuse += nsrPool * (0.1 + 1.6 * diffuseColor.rgb) * mix(0.3, 1.0, uCarNight);
 }
 `;
 /**

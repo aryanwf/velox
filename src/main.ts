@@ -104,6 +104,7 @@ vehicles.setParked(world.parked);
 if (world.oncoming) vehicles.setOncoming(world.oncoming);
 render.setParked(world.parked);
 render.setPlayerModel(() => vehicles.config.model);
+render.setPlayerLamps(() => vehicles.config);
 const game = createGame(ctx);
 const clock = new FixedClock((dt) => game.step(dt, vehicles.garage.active));
 // Connects to nothing until a room is made or joined, or the page before this one was in one.
