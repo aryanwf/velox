@@ -1,0 +1,64 @@
+import { Vector2, type IUniform, type WebGLRenderTarget } from 'three';
+import type { QualityName } from '../core/config';
+import { BASE_SCALE, FULL_PIXELS, TRIAL_SCALE } from './quality';
+
+export interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** What the scene is drawn at on a canvas of this size, at `governed` of the full resolution. */
+export function drawnSize(canvas: Size, quality: QualityName, scale75: boolean, governed: number): Size {
+  // Drawing larger than the canvas is only worth it on a small one.
+  const spare = Math.max(1, Math.sqrt(FULL_PIXELS[quality] / (canvas.width * canvas.height)));
+  // The two ways of lowering the resolution do not stack.
+  const scale = Math.min(BASE_SCALE[quality], spare) * (scale75 ? Math.min(TRIAL_SCALE, governed) : governed);
+  return { width: Math.max(1, Math.round(canvas.width * scale)), height: Math.max(1, Math.round(canvas.height * scale)) };
+}
+
+export const scaledSize = ({ width, height }: Size, scale: number): Size => ({
+  width: Math.max(1, Math.round(width * scale)),
+  height: Math.max(1, Math.round(height * scale)),
+});
+
+/** The different sizes among these, in the order given. */
+export const distinctSizes = (sizes: readonly Size[]): Size[] =>
+  sizes.filter((a, i) => sizes.findIndex((b) => a.width === b.width && a.height === b.height) === i);
+
+/**
+ * The part of a buffer that is drawn into. A buffer keeps the size of the full resolution, so that lowering it allocates
+ * nothing; what lies outside the part is left over from sharper frames and must never be read.
+ */
+export class DrawnPart {
+  readonly size = new Vector2(1, 1);
+  /** The part as a share of the buffer, to turn a place in the picture into one in the buffer. */
+  readonly share: IUniform<Vector2> = { value: new Vector2(1, 1) };
+  /** Centre of the last pixel of the part, in the buffer. Filtering further out would take in what is left over. */
+  readonly last: IUniform<Vector2> = { value: new Vector2(1, 1) };
+
+  /** Gives the targets the size `full`, which allocates only when that changes, and lets them draw into `drawn` of it. */
+  set(drawn: Size, full: Size, ...targets: readonly WebGLRenderTarget[]): void {
+    const { width, height } = drawn;
+    this.size.set(width, height);
+    this.share.value.set(width / full.width, height / full.height);
+    this.last.value.set((width - 0.5) / full.width, (height - 0.5) / full.height);
+    for (const target of targets) {
+      // Sets viewport and scissor to the whole target as well.
+      target.setSize(full.width, full.height);
+      target.viewport.set(0, 0, width, height);
+      target.scissor.set(0, 0, width, height);
+      // Also keeps clears and the resolving of samples to the part.
+      target.scissorTest = true;
+    }
+  }
+}
+
+/**
+ * GLSL for reading a buffer of which only a part is drawn: `inUse<name>(uv)` takes a place in the picture, 0..1, and
+ * returns where it is in the buffer. The uniforms `uShare<name>` and `uLast<name>` come from a DrawnPart.
+ */
+export const drawnGlsl = (name = ''): string => /* glsl */ `
+uniform vec2 uShare${name};
+uniform vec2 uLast${name};
+vec2 inUse${name}(vec2 uv) { return min(uv * uShare${name}, uLast${name}); }
+`;
