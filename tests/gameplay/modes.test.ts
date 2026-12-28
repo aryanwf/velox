@@ -100,7 +100,7 @@ describe('Speed cameras', () => {
 
 describe('Pursuit', () => {
   it('arrests a driver who stops', () => {
-    const { outcome, most } = play('boulevard', pursuit(), 120, (sim) => (sim.time < 12 ? { throttle: 0.6 } : { brake: sim.player.speed > 0.3 ? 1 : 0 }), 4);
+    const { outcome, most } = play('boulevard', pursuit(), 120, (sim) => (sim.time < 12 ? { throttle: 0.6 } : { brake: sim.player.speed > 0.3 ? 1 : 0 }));
     expect(outcome?.title).toBe('Busted');
     expect(most.bust).toBe(1);
   }, 60_000);
