@@ -35,6 +35,9 @@ const QUICK = {
   calmOver: 25,
 };
 
+/** After so many seconds without steering, only a real spin is caught: the car must not drive round bends by itself. */
+const HANDS_OFF = 0.5;
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const approach = (from: number, to: number, step: number) => from + clamp(to - from, -step, step);
 
@@ -108,6 +111,8 @@ export class Aids {
   stabilityActive = false;
   /** Keeps the quick hand away for a whole run: in drift events, and off the city's streets. */
   plain = false;
+  /** Seconds for which it stays away after touching a wall, where it must not help to ride along. */
+  wall = 0;
   private steer = 0;
   private throttle = 0;
   private brake = 0;
@@ -116,6 +121,8 @@ export class Aids {
   private slideTime = 0;
   /** Seconds the steering has been held to one side; whether the quick hand is this driver's, and whether it is at work. */
   private pressed = 0;
+  /** Seconds since a steering key or stick was last used. */
+  private idle = Infinity;
   private player = false;
   private helped = false;
   /** The brake has been let go since the car came to a stop. */
@@ -125,7 +132,8 @@ export class Aids {
   private readonly order: Order = { angle: 0, steer: 0, throttle: 0, brake: 0, yaw: 0, brakes: [0, 0, 0, 0], gear: null };
 
   reset(): void {
-    this.steer = this.throttle = this.brake = this.angle = this.slideTime = this.pressed = 0;
+    this.steer = this.throttle = this.brake = this.angle = this.slideTime = this.pressed = this.wall = 0;
+    this.idle = Infinity;
     this.cut = 1;
     this.release.fill(1);
     this.absActive = this.tractionActive = this.stabilityActive = false;
@@ -134,8 +142,9 @@ export class Aids {
   drive(dt: number, input: Controls, assists: AssistLevels, car: CarView): Order {
     const { order } = this;
     // A handbrake slide stays the driver's own until it is over.
+    this.wall = Math.max(0, this.wall - dt);
     this.player = !this.plain && assists.quick === true && assists.steering === 'assisted' && assists.stability && car.peak < 1.5;
-    this.helped = this.player && this.slideTime === 0 && !input.handbrake;
+    this.helped = this.player && this.wall === 0 && this.slideTime === 0 && !input.handbrake;
     order.yaw = 0;
     order.gear = this.gears(input, assists, car);
     this.pedals(dt, input, assists, car);
@@ -207,6 +216,7 @@ export class Aids {
     // Keys turn the wheel at a human pace, slower at speed, and let go of it faster.
     const letGo = input.steer === 0 || input.steer * this.steer < 0;
     this.pressed = letGo ? 0 : this.pressed + dt;
+    this.idle = input.steer === 0 ? this.idle + dt : 0;
     const calm = 1 - 0.67 * clamp((speed - QUICK.calmFrom) / QUICK.calmOver, 0, 1);
     const firm = this.helped ? clamp((this.pressed - QUICK.tap) / QUICK.full, 0, 1) * calm : 0;
     const rate = input.digital ? (letGo ? TUNING.steerBack : TUNING.steerIn * (1 - 0.55 * fast * (1 - firm))) : 14;
@@ -253,7 +263,10 @@ export class Aids {
           // No more turning in once the tail is out: that would spin it.
           const tail = Math.abs(Math.atan2(w + yawRate * spec.toRear, u));
           const lagging = error * asked > 0 ? firm * (1 - clamp((tail - 0.06) / 0.05, 0, 1)) : 0;
-          const sliding = Math.max(clamp((Math.abs(Math.atan2(w, u)) - 0.04) / 0.05, 0, 1), lagging > 0 ? 0 : clamp((Math.abs(error) - 0.35) / 0.3, 0, 1));
+          // Only too much turning is a spin: a car that is not turning enough, hands off, is left to run wide.
+          const spinning = clamp((Math.abs(yawRate) - Math.abs(asked) - 0.35) / 0.3, 0, 1);
+          const slipping = this.idle > HANDS_OFF ? 0 : clamp((Math.abs(Math.atan2(w, u)) - 0.04) / 0.05, 0, 1);
+          const sliding = Math.max(slipping, lagging > 0 ? 0 : spinning);
           let push = error * Math.max(lagging * QUICK.into, sliding * QUICK.catch);
           // Never the nose further from the way the car is going: at most the spin is taken out of it.
           if (sliding > 0 && push * w > 0) push = yawRate * w > 0 ? -yawRate * sliding * QUICK.catch : 0;
