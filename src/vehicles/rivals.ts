@@ -23,7 +23,7 @@ import { lerpState, type FrameInfo, type GameContext, type RivalState } from '..
 import { defaultVehicleConfig, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
 import { builtModel, flapSwing, flapPlace, perModel, snowAfter, tailOf, type BuiltModel } from './carModels';
-import { dentShape, LONGEST_EDGE, readyForDents } from './damage';
+import { dentShape, LONGEST_EDGE, readyForDents, showDents } from './damage';
 import { drawDecals } from './heroDecals';
 import { plain } from './plainGeometry';
 import { createRivalMaterials, FLEET, liveryIndex, paintZones, type RivalMaterials } from './heroMaterial';
@@ -70,6 +70,8 @@ class Batch {
   private readonly car: TrackedAttribute;
   private readonly hub: TrackedAttribute;
   private readonly turn: TrackedAttribute;
+  /** The cars in it, one bit each. */
+  private cars = 0;
 
   constructor(geometry: BufferGeometry, material: Material, max: number, name: string) {
     // Its own attributes, so the same geometry can serve the picture and the mirror with different counts.
@@ -93,15 +95,18 @@ class Batch {
 
   add(car: number, matrix: Matrix4, hub: readonly number[], turn: readonly number[]): void {
     const i = this.mesh.count++;
+    this.cars = (i === 0 ? 0 : this.cars) | (1 << car);
     this.matrices.copy(i * 16, matrix.elements);
     this.car.set(i, car);
     this.hub.copy(i * 4, hub);
     this.turn.copy(i * 3, turn);
   }
 
-  finish(): void {
+  /** `hurt` has the bit of every car that was hit. One of them in the batch, and all of it is drawn split. */
+  finish(hurt: number): void {
     this.mesh.visible = this.mesh.count > 0;
     if (this.mesh.count === 0) return;
+    showDents(this.mesh.geometry, (this.cars & hurt) !== 0);
     this.matrices.send();
     this.car.send();
     this.hub.send();
@@ -275,6 +280,8 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   let started = 0;
   ctx.bus.on('game:reset', () => (started = NaN));
 
+  /** One bit for each car that was hit, in this frame. */
+  let hurt = 0;
   const matrix = new Matrix4();
   const position = new Vector3();
   const one = new Vector3(1, 1, 1);
@@ -317,7 +324,9 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     put(car, FLEET.lights + 1, 0.8 * lamps, rival.reversing ? 5 * lamps : 0, rival.config.wear, 0);
     const [frontLeft = 0, frontRight = 0, left = 0, right = 0, rearLeft = 0, rearRight = 0] = rival.hits ?? [];
     put(car, FLEET.dents, frontLeft, frontRight, left, right);
-    put(car, FLEET.dents + 1, rearLeft, rearRight, PLAYER_SPECS[id].wheels[2]!.radius, Math.max(frontLeft, frontRight, left, right, rearLeft, rearRight));
+    const worst = Math.max(frontLeft, frontRight, left, right, rearLeft, rearRight);
+    put(car, FLEET.dents + 1, rearLeft, rearRight, PLAYER_SPECS[id].wheels[2]!.radius, worst);
+    if (worst > 0) hurt |= 1 << car;
     put(car, FLEET.lights + 2, heat, ctx.track.map === 'snow' ? snowAfter(s - started) : 0, liveryIndex(rival.config), rival.kind === 'ghost' ? Math.min(1, Math.max(0.12, (Math.abs(s - playerS) - 3) / 9)) : opacity);
   }
 
@@ -329,8 +338,9 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     const count = Math.min(MAX_RIVALS, sim.rivals.length);
     if (!(sim.player.s >= started)) started = sim.player.s;
     choose(sim.rivals, playerModel);
+    hurt = 0;
     for (let i = 0; i < count; i++) add(sim.rivals[i]!, i, alpha, player.s, player.x, time);
-    for (const batch of all) batch.finish();
+    for (const batch of all) batch.finish(hurt);
     if (count > 0) fleet.needsUpdate = true;
   };
 }

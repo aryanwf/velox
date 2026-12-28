@@ -167,7 +167,7 @@ export function refine(geometry: BufferGeometry, longest: number, region: (x: nu
   both.set(done, index.count);
   geometry.setIndex(new BufferAttribute(both, 1));
   geometry.userData['dents'] = [0, index.count, index.count, done.length] satisfies DentRanges;
-  showDents(geometry, true);
+  showDents(geometry, false);
   return added;
 }
 

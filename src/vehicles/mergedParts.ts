@@ -50,7 +50,7 @@ export function joined(parts: readonly BufferGeometry[]): BufferGeometry | null 
   out.setIndex(new BufferAttribute(index, 1));
   if (dented) {
     out.userData['dents'] = [0, whole, whole, split] satisfies DentRanges;
-    showDents(out, true);
+    showDents(out, false);
   }
   return out;
 }
@@ -63,7 +63,6 @@ function within(whole: BufferGeometry, own: BufferGeometry, at: DentRanges): Buf
   view.setDrawRange(at[0], at[1]);
   if (whole.userData['dents']) {
     view.userData['dents'] = at;
-    showDents(view, true);
   }
   if (!own.boundingSphere) own.computeBoundingSphere();
   if (!own.boundingBox) own.computeBoundingBox();
