@@ -160,3 +160,84 @@ describe('A part that is only being looked at in the garage', () => {
     expect(actions.buyPart).toHaveBeenCalledWith('rims', 'mesh');
   });
 });
+
+describe('The pages for body, lights and interior', () => {
+  beforeEach(() => vi.stubGlobal('document', { activeElement: null, createElement: (tag: string) => new Fake(tag) }));
+  afterEach(() => void vi.unstubAllGlobals());
+
+  function garage() {
+    const applied: VehicleConfig[] = [];
+    const saved: VehicleConfig[] = [];
+    const camera: string[] = [];
+    const config = defaultVehicleConfig('h7');
+    const parts = [{ slot: 'spoiler', id: 'none', price: 900 }, { slot: 'ride', id: 'low', price: 900 }, { slot: 'ride', id: 'lowest', price: null }];
+    const host = {
+      view: { garage: { config, credits: 50_000, upgrades: [], parts, cars: [] } },
+      actions: { saveConfig: (c: VehicleConfig) => saved.push(c), buyPart: vi.fn(() => true) },
+      preferences: { units: 'metric' },
+      selectKey: 'Enter',
+      refreshHints() {},
+    } as unknown as MenuHost;
+    const vehicles = {
+      applyConfig: (c: VehicleConfig) => applied.push(structuredClone(c)),
+      garage: { enter() {}, exit() {}, orbit: () => camera.push('orbit'), sit: () => camera.push('sit') },
+    };
+    vi.stubGlobal('window', { innerWidth: 1600, innerHeight: 900, setTimeout, clearTimeout });
+    const screen = garageScreen(host, vehicles as never, { setViewOffset() {} } as never, SHIPPED, () => true);
+    screen.open();
+    const el = screen.el as unknown as Fake;
+    const find = (test: (node: Fake) => boolean) => el.all.find(test)!;
+    const tab = (name: string) => find((node) => node.getAttribute('role') === 'tab' && node.text === name).click();
+    const line = (name: string) => find((node) => node.getAttribute('aria-label')?.startsWith(name) === true);
+    /** The swatches of one row, by their names. */
+    const swatch = (row: string, name: string) => line(row).all.find((node) => node.getAttribute('aria-label') === name)!;
+    const step = (name: string, by: number) => line(name).dispatchEvent(new CustomEvent('adjust', { detail: by }));
+    const frame = () => screen.update!(0, 0.016, { x: 0, y: 0 });
+    return { applied, saved, camera, tab, line, swatch, step, frame };
+  }
+
+  it('offers the spoiler on or off, and four ride heights', () => {
+    const { applied, saved, tab, line, step } = garage();
+    tab('Body');
+    step('Spoiler', 1);
+    expect(applied.at(-1)!.parts.spoiler).toBe('none');
+    // Not paid for: looked at, not kept.
+    expect(saved.at(-1)!.parts.spoiler).toBe('stock');
+    step('Spoiler', 1);
+    expect(line('Spoiler').getAttribute('aria-label')).toBe('Spoiler: Factory');
+    const seen = [1, 2, 3, 4].map(() => {
+      step('Ride height', 1);
+      return applied.at(-1)!.parts.ride;
+    });
+    expect(seen).toEqual(['low', 'lowest', 'high', 'stock']);
+  });
+
+  it('keeps chosen colours, and the factory’s swatch brings the factory’s back', () => {
+    const { saved, tab, swatch } = garage();
+    tab('Paint');
+    swatch('Window tint', 'Blue').click();
+    tab('Lights');
+    swatch('Headlamps', 'Yellow').click();
+    swatch('Underglow', 'Cyan').click();
+    tab('Interior');
+    swatch('Leather', 'Tan').click();
+    const factory = defaultVehicleConfig('h7');
+    expect(saved.at(-1)).toMatchObject({ glass: '#2a62c0', head: '#ffc21a', glow: '#14c8ff', interior: { ...factory.interior, leather: '#b98a54' } });
+    swatch('Leather', 'Factory').click();
+    tab('Lights');
+    swatch('Headlamps', 'Factory').click();
+    swatch('Underglow', 'Off').click();
+    tab('Paint');
+    swatch('Window tint', 'Factory').click();
+    expect(saved.at(-1)).toEqual(factory);
+  });
+
+  it('sits the camera in the driver’s seat for the interior only', () => {
+    const { camera, tab, frame } = garage();
+    tab('Interior');
+    frame();
+    tab('Lights');
+    frame();
+    expect(camera).toEqual(['sit', 'orbit']);
+  });
+});
