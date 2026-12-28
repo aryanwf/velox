@@ -208,9 +208,18 @@ export const TRAFFIC_SPECS: readonly VehicleSpec[] = [
   // Pickup and the car on its lift as one; the wheels are the pickup's front ones and the other car's rear ones.
   car({ name: 'towtruck', length: 10.4, width: 2, height: 2.25, clearance: 0.23, mass: 3900, front: axle(-4.25, 1.68, 0.39, 0.265, true), rear: axle(4.15, 1.64, 0.34, 0.265, true), cog: [0.75, 0.45] }),
   car({ name: 'rustbucket', length: 4.9, width: 1.95, height: 1.48, clearance: 0.15, mass: 1500, front: axle(-1.5, 1.64, 0.34, 0.235, false), rear: axle(1.4, 1.64, 0.34, 0.235, true), cog: [0.55, 0.52] }),
+  // Van, coupe, SUV and saloon with something of their own.
+  car({ name: 'parcelvan', length: 5.4, width: 2.05, height: 3.09, clearance: 0.19, mass: 2300, front: axle(-1.8, 1.74, 0.355, 0.225, true), rear: axle(1.6, 1.72, 0.355, 0.225, false), cog: [0.9, 0.56] }),
+  car({ name: 'tuner', length: 4.65, width: 1.9, height: 1.36, clearance: 0.1, mass: 1400, front: axle(-1.4, 1.62, 0.34, 0.245, false), rear: axle(1.35, 1.6, 0.34, 0.265, true), cog: [0.48, 0.53] }),
+  car({ name: 'canoecar', length: 4.8, width: 2, height: 2.22, clearance: 0.2, mass: 2000, front: axle(-1.44, 1.68, 0.375, 0.255, true), rear: axle(1.4, 1.68, 0.375, 0.255, true), cog: [0.74, 0.53] }),
+  car({ name: 'mattresscar', length: 4.9, width: 1.95, height: 1.78, clearance: 0.15, mass: 1690, front: axle(-1.5, 1.64, 0.34, 0.235, false), rear: axle(1.4, 1.64, 0.34, 0.235, true), cog: [0.6, 0.52] }),
+  car({ name: 'camper', length: 5.7, width: 2.25, height: 3.2, clearance: 0.19, mass: 3000, front: axle(-1.8, 1.74, 0.355, 0.225, true), rear: axle(1.6, 1.72, 0.355, 0.225, false), cog: [1.05, 0.55] }),
 ];
 
-/** Relative spawn frequency, same order as TRAFFIC_SPECS. In town the taxis are out, and now and then an ice cream van. */
-export const TRAFFIC_WEIGHTS: readonly number[] = [3, 1.75, 1, 3.5, 3, 1, 0, 0, 0, 0.75, 2.25, 0.3, 0.25, 0.75];
-/** On the highway: no city buses, but lorries and coaches, and more tow trucks. */
-export const HIGHWAY_TRAFFIC_WEIGHTS: readonly number[] = [2.75, 1.85, 1, 4.25, 3, 0, 0, 3, 1, 1.25, 0.5, 0.15, 1, 0.75];
+/** The underglow of a tuned car in traffic, one of these by its variant. */
+export const GLOWS = ['#12d8ff', '#ff1fc0', '#35ff4a', '#8438ff'] as const;
+
+/** Relative spawn frequency, same order as TRAFFIC_SPECS. In town the taxis and the tuned cars are out, and now and then an ice cream van. */
+export const TRAFFIC_WEIGHTS: readonly number[] = [2.25, 1.25, 1, 3.1, 2.55, 1, 0, 0, 0, 0.75, 2.25, 0.3, 0.25, 0.75, 0.6, 0.75, 0.3, 0.3, 0.15];
+/** On the highway: no city buses, but lorries and coaches, more tow trucks and the campers. */
+export const HIGHWAY_TRAFFIC_WEIGHTS: readonly number[] = [2.15, 1.25, 1, 3.5, 2.3, 0, 0, 3, 1, 1.25, 0.5, 0.15, 1, 0.75, 0.6, 0.25, 0.45, 0.25, 1.1];

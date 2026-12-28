@@ -26,6 +26,8 @@ const LANE_SPEED = [23.5, 27.5, 32, 37];
 const SPAWN_GAP = 22;
 /** The same between their bumpers. It counts for long vehicles, of which two would nearly touch at the distance above. */
 const SPAWN_ROOM = 12;
+/** Longer than this and a vehicle is driven as a heavy one is, whatever it weighs: a tow truck with its load. */
+const LONG = 8;
 /** Cars closer than this along the road count as side by side when checking that a lane stays open. */
 const ABREAST = 17;
 /** A racer needs this much road free of the other two lanes to get from one gap to the next at speed. */
@@ -305,7 +307,7 @@ export class Traffic {
     let best = car.lane;
     let room = lead.gap + (blocked ? 0 : 12);
     for (let lane = car.lane - 1; lane <= car.lane + 1; lane += 2) {
-      if (lane < 0 || lane >= lanes.length || (car.mass > 5000 && lanes.length > 3 && lane < lanes.length - 2) || !this.safe(car, lane, racers, 1.6)) continue;
+      if (lane < 0 || lane >= lanes.length || ((car.mass > 5000 || car.halfLength > LONG / 2) && lanes.length > 3 && lane < lanes.length - 2) || !this.safe(car, lane, racers, 1.6)) continue;
       const there = this.nearest(THERE, car, lanes[lane]!, 1, racers);
       const free = there.gap + (whim || pressed ? 25 : 0);
       if (free > room) {
@@ -390,7 +392,8 @@ export class Traffic {
     let roll = rng.range(0, weights.reduce((a, b) => a + b, 0));
     car.type = Math.max(0, weights.findIndex((w) => (roll -= w) < 0));
     car.variant = rng.next();
-    const heavy = TRAFFIC_SPECS[car.type]!.mass > 5000;
+    const { mass, length } = TRAFFIC_SPECS[car.type]!;
+    const heavy = mass > 5000 || length > LONG;
     let s = around + rng.range(0, direction > 0 ? 40 : 4);
     const lanes = this.lanes(s);
     const wide = lanes.length > 3;
