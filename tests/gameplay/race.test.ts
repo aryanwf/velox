@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { SIM_DT } from '../../src/core/config';
 import { EventBus } from '../../src/core/events';
+import { defaultPreferences } from '../../src/core/preferences';
 import { loadTrack } from '../../src/core/tracks';
 import type { SessionView } from '../../src/core/ui';
+import { assistLevels, DEFAULT_ASSISTS, type AssistLevels } from '../../src/game/car/aids';
 import { neutral } from '../../src/game/controls';
 import { HYPER } from '../../src/game/car/cars';
 import { fit } from '../../src/game/career/upgrades';
@@ -65,12 +67,20 @@ describe('Race', () => {
 
   it('does not reward leaning on the walls: flat out all the way is slower than the slowest opponent', () => {
     const track = loadTrack('lantern-mile');
-    const sim = new Simulation(1, new EventBus(), new TrackSurface(track, () => 0));
-    sim.reset(1, { s: 0, x: 0, speed: 20, traffic: 0 });
-    sim.mode = 'playing';
-    while (sim.player.s < track.length && sim.time < 120) sim.step(SIM_DT, { ...neutral(), throttle: 1 }, false);
-    expect(sim.time).toBeGreaterThan(75);
-  }, 20_000);
+    const flatOut = (assists: AssistLevels) => {
+      const sim = new Simulation(1, new EventBus(), new TrackSurface(track, () => 0));
+      sim.reset(1, { s: 0, x: 0, speed: 20, traffic: 0 });
+      sim.assists = assists;
+      sim.mode = 'playing';
+      while (sim.player.s < track.length && sim.time < 120) sim.step(SIM_DT, { ...neutral(), throttle: 1 }, false);
+      return sim.time;
+    };
+    const plain = flatOut(DEFAULT_ASSISTS);
+    const own = flatOut(assistLevels(defaultPreferences().assists));
+    expect(plain).toBeGreaterThan(75);
+    // The player's extra help is no help to somebody who rides the walls.
+    expect(own).toBeGreaterThan(plain - 1);
+  }, 40_000);
 
   it.each(['whitepine', 'boulevard'])('stops everybody after a sprint, before the road ends: %s', (id) => {
     const track = loadTrack(id);

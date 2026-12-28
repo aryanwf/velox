@@ -2,6 +2,20 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## More things on the road
+
+29 December 2026, 03:05
+
+![A wet city street at dusk: a yellow parcel van with a lit sign on its roof, a pink tuned car with a tall wing and green light under it, a camper van, and further off a car with a canoe on top and a red box lorry](images/progress/traffic-more.webp)
+
+Five more kinds of traffic: parcel vans with a lit sign, tuned cars with a wing and coloured light under them (mostly in town), cars with a canoe or a sagging mattress strapped to the roof, and campers (mostly on the motorway). Lorries, box trucks and city buses now carry the names of made-up firms; the bus adverts are lit. The car on a tow truck's hook stays on the hook in bends and under braking, and the loaded tow truck drives as calmly as a lorry. Taken on the server, which has no graphics card, with the vehicles placed for the picture.
+
+## Steering that answers at once
+
+29 December 2026, 02:45
+
+With the standard driving aids the car now does what you ask much sooner. Hold a steering key at 100 km/h and it pulls its old hardest turn after 0.18 s instead of 0.28 s, then goes on to turn about 12 % harder, wet or dry. A hard knock that used to swing the car right round is caught, and steering against a handbrake slide ends it at once. The very shortest taps are as before; a slightly longer one now moves the car a little more. This is in the city only: the motorway and the snow road drive exactly as before, and so do drift events, opponents, the car ratings and the other two steering settings. Touching a wall switches the extra help off for a second, so riding the walls pays no more than it did. A handbrake held for a whole second still swings the car far round, on purpose, for drifting. No picture: the change is in how the car handles, and nobody has tried it by hand yet.
+
 ## Weaker laptops draw at 75 % and sharpen
 
 29 December 2026, 02:20

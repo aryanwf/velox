@@ -31,6 +31,11 @@ const MIX: Readonly<Record<string, Share>> = {
   icecream: [0, 0, 0.05, 0.3],
   towtruck: [0, 0, 0.2, 0.7],
   rustbucket: [0, 0.2, 0.6, 1],
+  parcelvan: [0, 0.3, 0.7, 0.8],
+  tuner: [0.8, 0.4, 0.1, 0],
+  canoecar: [0.1, 0.4, 0.5, 0.4],
+  mattresscar: [0, 0.1, 0.4, 0.5],
+  camper: [0, 0.1, 0.9, 1.6],
   // Never ordinary traffic.
   police: [0, 0, 0, 0],
 };
