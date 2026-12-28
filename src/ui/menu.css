@@ -73,6 +73,8 @@
 
 /* Under the key hints, out of the way of the menu. */
 .title .credits-link { position: absolute; right: var(--edge); bottom: 2vh; font-size: calc(15 * var(--u)); color: var(--text-soft); }
+.title .credits-link:focus { outline: none; background: var(--accent); color: var(--ink); box-shadow: 0 0 0 calc(7 * var(--u)) var(--accent); }
+@media (forced-colors: active) { .title .credits-link:focus { outline: 3px solid; } }
 
 /* A word of warning in the free corner of the title screen: the menu itself already reaches the foot of the page. */
 .title .chip-line { position: absolute; top: 9vh; right: var(--edge); width: calc(430 * var(--u)); margin: 0; padding: var(--s3); background: var(--panel); font-size: calc(24 * var(--u)); }
@@ -82,6 +84,8 @@
 .chip-text p { margin: 0 0 var(--s3); }
 .chip-text ol { margin: 0 0 var(--s3); padding-left: 1.3em; }
 .chip-text li { margin-bottom: var(--s1); }
+/* A name as long as the browser likes. */
+.chip-name { overflow-wrap: anywhere; }
 
 .modes { gap: var(--s1); }
 .modes .item { padding-block: calc(14 * var(--u)); }
@@ -351,6 +355,12 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
 .journey path + path { stroke: var(--accent); stroke-dasharray: var(--share, 0) 2; }
 #boot:not([data-journey]) .journey, #boot[data-journey] .tail-light, #boot[data-failed] .journey { display: none; }
 #boot[data-failed] .tail-light { display: none; }
+#boot:has(.no-chip) { padding-block: 7vh 0; scrollbar-width: thin; }
+.no-chip { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s3); }
+#boot .no-chip h1 { width: auto; margin: 0; font-size: calc(58 * var(--u)); }
+.no-chip .chip-text p:last-child, .no-chip .chip-text ol { margin-bottom: 0; }
+/* The buttons stay in sight in a small window, and the text scrolls behind them. */
+.no-chip nav { position: sticky; bottom: 0; align-self: stretch; margin-inline: calc(-1 * var(--edge)); padding: var(--s2) var(--edge) 4vh; background: var(--ink); }
 
 @media (orientation: portrait) {
   .menu[data-garage]::before { background: linear-gradient(rgb(5 7 9 / 0.86) 13%, transparent 24%, transparent 42%, rgb(5 7 9 / 0.92) 54%); }

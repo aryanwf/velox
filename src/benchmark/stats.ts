@@ -30,13 +30,14 @@ export const averageFps = (intervals: readonly number[]): number => perSecond(in
 export const lowFps = (intervals: readonly number[]): number => lowOf(ascending(intervals));
 
 /**
- * How many refreshes of the screen a typical frame takes, 1 to 3, when the frames are tied to them: 1 is the full rate,
- * 2 such as 30 frames a second on a 60 Hz screen. Null when they are not.
+ * How many refreshes of the screen a typical frame takes, 1 to `most`, when the frames are tied to them: 1 is the full
+ * rate, 2 such as 30 frames a second on a 60 Hz screen. Null when they are not.
  */
-export function refreshSteps(medianFrame: number, refresh: number | null): 1 | 2 | 3 | null {
+export function refreshSteps(medianFrame: number, refresh: number | null, most = 3): number | null {
   if (refresh === null || refresh <= 0) return null;
   const interval = 1000 / refresh;
-  return ([1, 2, 3] as const).find((steps) => Math.abs(medianFrame - steps * interval) <= interval * 0.05) ?? null;
+  const steps = Math.round(medianFrame / interval);
+  return steps >= 1 && steps <= most && Math.abs(medianFrame - steps * interval) <= interval * 0.05 ? steps : null;
 }
 
 /**

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { answerNoGpu } from './browser.mjs';
 
 const [folder, runs = '1', label = folder, track = 'boulevard'] = process.argv.slice(2);
 const report = `start-${label.replace(/\W+/g, '-')}.txt`;
@@ -82,7 +83,11 @@ async function visit(context, kind, detail) {
 
 for (let run = 0; run < Number(runs); run++) {
   const profile = mkdtempSync(join(tmpdir(), 'nsr-start-'));
-  const launch = () => chromium.launchPersistentContext(profile, { channel: 'chrome', headless: true, viewport: { width: 1920, height: 1080 }, args });
+  const launch = async () => {
+    const context = await chromium.launchPersistentContext(profile, { channel: 'chrome', headless: true, viewport: { width: 1920, height: 1080 }, args });
+    await answerNoGpu(context);
+    return context;
+  };
   // Cold: an empty profile, so neither files nor shaders are known.
   let context = await launch();
   await visit(context, `cold ${run + 1}`, run === 0);

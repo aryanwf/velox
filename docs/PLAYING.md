@@ -23,8 +23,11 @@ More: [latest progress](PROGRESS.md) · [how it is built](ARCHITECTURE.md) · [t
 | Put the car back on the road | R | X |
 | Pause | Escape or P | Menu |
 | Show frame rate | I | |
+| Next music track | N | |
 
 Everything can be changed in the settings. The car shifts gears itself unless you choose otherwise, and driving aids can be switched off one by one.
+
+There are five music tracks, all made by the game itself. The music builds up as you go faster, tightens in a chase and on the last lap, and calms down in menus and pauses. Under Settings, Sound choose To fit the drive (as at first: one for the menus, one each for the city, motorway and snow, one for the police), Shuffle or a single track; N or the pause menu skips on. M mutes all sound.
 
 The frame rate can stand in the top corner: off (as at first), short, or long with the drawn resolution and the graphics chip. Press I to step through them, or choose under Settings, Graphics.
 

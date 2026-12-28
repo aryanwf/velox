@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
-import { BROWSER, SOFTWARE } from './browser.mjs';
+import { answerNoGpu, BROWSER, SOFTWARE } from './browser.mjs';
 
 const folder = process.argv[2] ?? 'dist';
 const GRAPHICS = /\.(glb|webp|ktx2|bin)(\?|$)/;
@@ -23,6 +23,7 @@ const base = server.resolvedUrls.local[0];
 const profile = await mkdtemp(join(tmpdir(), 'nsr-load-'));
 const open = async () => {
   const context = await chromium.launchPersistentContext(profile, { ...BROWSER, viewport: SOFTWARE ? { width: 640, height: 360 } : { width: 1920, height: 1080 } });
+  await answerNoGpu(context);
   if (SOFTWARE) {
     await context.addInitScript(() => {
       const GL = WebGL2RenderingContext.prototype;

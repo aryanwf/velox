@@ -1,5 +1,5 @@
 import type { EventBus } from '../core/events';
-import { LAP_CAR, RacingLine } from '../core/racingLine';
+import { LAP_CAR, RACE_CLEARANCE, RacingLine } from '../core/racingLine';
 import { Rng } from '../core/rng';
 import type { Track } from '../core/track';
 import type { GameMode, PlayerState, RivalState, SimState, SpeedFeel } from '../core/types';
@@ -23,8 +23,6 @@ import { TUNING } from './tuning';
 
 const CRUISE = 56;
 const NEAR_MISS_GAP = 1.1;
-/** Metres between the edge of the road and the middle of an opponent's car on its line. */
-const RACE_CLEARANCE = 2.2;
 /** Time to extend a combo. */
 export const COMBO_SECONDS = 4;
 
@@ -73,6 +71,7 @@ export class Simulation implements SimState {
   comboTimer = 0;
   /** While true, everybody waits for the start signal and traffic stands still. */
   held = false;
+  replayPaused = false;
   readonly feel: SpeedFeel = { speed: 0, boost: 0, accel: 0 };
   readonly camera = stillCamera();
   readonly me: Racer;

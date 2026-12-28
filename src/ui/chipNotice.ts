@@ -1,5 +1,6 @@
 import { chipKind, chipName } from './chipKind';
 import { h } from './dom';
+import { NO_CHIP_STEPS, RESTART } from './fixSteps';
 import { heading, item, type MenuHost, type Screen } from './screens';
 
 /** A chip the player should hear about. */
@@ -34,27 +35,19 @@ function dismiss(chip: SlowChip): void {
   }
 }
 
-/** What the title screen says in its corner. */
+/** What the title screen says in its corner. Without any chip the loading page has said it already. */
 export function chipLine(host: MenuHost, chip: SlowChip): { readonly el: HTMLElement; refresh(): void } {
-  const [title, note] = chip.kind === 'software'
-    ? ['Graphics acceleration is off', 'The game will be very slow. See how to fix it.']
-    : ['Running on built-in graphics', 'If your computer has a separate graphics card, see how to use it.'];
-  const el = item(title, () => host.show('chip'), note);
+  const el = item('Running on built-in graphics', () => host.show('chip'), 'If your computer has a separate graphics card, see how to use it.');
   el.classList.add('chip-line');
   return { el, refresh: () => (el.hidden = dismissed(chip)) };
 }
 
 export function chipScreen(host: MenuHost, chip: SlowChip): Screen {
   const steps = (...lines: string[]) => h('ol', {}, ...lines.map((line) => h('li', {}, line)));
-  const restart = 'Close the browser completely, then open it and the game again.';
   const text = chip.kind === 'software'
     ? [
         h('p', {}, 'The browser is drawing the game without the help of a graphics chip, so it will be very slow.'),
-        steps(
-          'Open the settings of your browser and turn on graphics acceleration, also called hardware acceleration.',
-          restart,
-          'Still the same? Install the newest graphics driver for your computer.',
-        ),
+        steps(...NO_CHIP_STEPS),
       ]
     : [
         h('p', {}, 'The game is drawn by the graphics built into the processor, and may run slowly.'),
@@ -63,7 +56,7 @@ export function chipScreen(host: MenuHost, chip: SlowChip): Screen {
           'Open Windows Settings > System > Display > Graphics.',
           'Choose your browser. Add it to the list first if it is missing.',
           'Set its graphics preference to High performance and save. Some versions show this under Options.',
-          restart,
+          RESTART,
         ),
         h('p', {}, 'Without a separate card there is nothing to switch. A lower quality under Settings, Graphics may help.'),
       ];
@@ -74,12 +67,13 @@ export function chipScreen(host: MenuHost, chip: SlowChip): Screen {
   const back = item('Back', () => host.back());
   return {
     el: h('section', { class: 'screen wide chip', 'aria-label': 'Graphics chip' },
-      heading(chip.kind === 'software' ? 'No graphics acceleration' : 'Built-in graphics'),
+      heading(chip.kind === 'software' ? 'No GPU found' : 'Built-in graphics'),
       h('div', { class: 'chip-text' }, h('p', { class: 'note' }, `Graphics chip: ${chip.name}`), ...text),
       h('nav', { class: 'list' }, back, never),
     ),
     open() {
-      never.hidden = dismissed(chip);
+      // Without a chip there is nothing on the title screen to put away.
+      never.hidden = chip.kind === 'software' || dismissed(chip);
     },
     focus: () => back.focus(),
   };

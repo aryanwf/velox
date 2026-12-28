@@ -24,6 +24,8 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
 | `src/game/` | Gameplay | `createGame(ctx): GameModule` |
 | `src/ui/` | UI | `createUi(ctx, root, game.ui, vehicles, preferences): UiModule`: HUD, menus, garage, settings |
+| `src/net/` | Multiplayer | protocol, `Session`, `RoomLink`: the browser's side of a race room; imports `src/core/` only |
+| `server/` | Multiplayer | `Room`: the race room itself, and the Cloudflare code that runs it; imports `src/core/` and `src/net/` |
 | `src/core/`, `src/main.ts`, `src/benchmark/`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
 
 - Teams import from `src/core/` and their own folder only, never from each other. `main.ts` connects the modules.
@@ -134,7 +136,9 @@ A track names its map: `city`, `snow` or `highway` (`MapId` in `src/core/track.t
 
 ## Downloads
 
-`src/core/download.ts` downloads every `.glb`, `.webp`, `.ktx2` and `.bin` file under `src/` before the game is loaded, and keeps them in Cache Storage under their content hash. The list is made at build time (`virtual:game-files` in `vite.config.ts`), so a new file needs nothing but its usual import. Later visits download only what has changed. Sounds are synthesised, so there are none to download.
+`src/core/download.ts` downloads every `.glb`, `.webp`, `.ktx2` and `.bin` file under `src/` before the game is loaded, and keeps them in Cache Storage under their content hash. The list is made at build time (`virtual:game-files` in `vite.config.ts`), so a new file needs nothing but its usual import. Later visits download only what has changed. Sounds are synthesised, so there are none to download. The music too: its tracks are written down as chords and patterns in `src/game/audio/tracks/`, and `sequencer.ts` puts their notes on the audio clock a second ahead.
+
+The build also works out every track's racing lines (`src/core/bakedLines.ts`) and adds a file of them per track to that list, so a start need not search for them. `main.ts` reads the one it needs; where there is none, as on the development server and in tests, `RacingLine` finds the line itself. The build runs in Node, whose sine and cosine differ from a browser's in the last bit now and then, so the file and a line found in a browser can differ by a few millionths of a metre.
 
 Read such a file through a three.js loader, or through `fetch(fileUrl(url))`, and have it read before `main.ts` has finished loading: afterwards `releaseFiles()` lets go of the copies in memory.
 
@@ -284,7 +288,7 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - **A null or empty part of the view is not drawn.** A mode with laps sets `session.lap`; when the economy ships, `garage.credits` becomes a number. No UI change is needed.
 - `SHIPPED` in the same file lists systems that UI cannot detect, such as motion blur or liveries. Flip yours in the PR that ships it and its controls appear.
 - The state of the game picks the menu: `menu` shows the title, `paused` the pause menu, and a non-null `results` the results. UI alone handles Enter, Escape, the pause key and the gamepad in menus.
-- `src/boot.ts` runs first and shows real progress from `src/core/progress.ts`: the download in bytes (see Downloads), then the steps that `main.ts` announces. On the first start of a build with a map and quality, the bar also follows every shader that the graphics driver finishes.
+- `src/boot.ts` runs first and shows real progress from `src/core/progress.ts`: the download in bytes (see Downloads), then the steps that `main.ts` announces. On the first start of a build with a map and quality, the bar also follows every shader that the graphics driver finishes. Before anything is downloaded, a browser that draws without a graphics chip gets a full screen first (`src/ui/noGpu.ts`), once a visit; scripts answer it beforehand through the session entry of `src/core/noGpu.ts` (`answerNoGpu` in `scripts/browser.mjs`).
 - Races: `view.events`, `tracks` and `difficulties` fill the screens before a race, `session.grid` the starting grid, `session.dashboard`, `timing` and `map` the instruments, `results.standings` the final order. Assists, gearbox and camera view are in `ctx.preferences`.
 - Ratings run from 0 to 1000 in the classes of `RATING_CLASSES`.
 - **Maps in the menus** come from `src/core/maps.ts`: names, the routes offered, and the conditions (weather and light together) a map can really show. The map reads the chosen one from `?weather=` while it loads, so changing it reloads the page like changing the route. A map with `shipped: false` does not appear anywhere. Length, corners and outline are measured on the track.
@@ -297,6 +301,41 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 ## Events
 
 `ctx.bus` carries `game:started`, `game:reset`, `game:crash`, `game:contact`, `game:honk`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.
+
+## Multiplayer
+
+Private rooms for up to eight on the closed city circuits, without traffic or contact. Each browser simulates its own car; the room sets track, seed, grid, clock and start, checks the positions it is told, and decides the finish order. **The game does not use it yet, and the server is not deployed yet.**
+
+- Plain TypeScript without DOM, three.js or host code. The room has no timers and no clock: every call gets `now`, so tests run whole races in simulated time (`tests/net/`).
+- Control messages are JSON, checked on both sides (`src/net/protocol.ts`). A car is 34 bytes, passed on with the sender's slot (`state.ts`). A change to either raises `PROTOCOL_VERSION` or `STATE_VERSION`.
+- Other cars are drawn a little in the past, between received states (`remote.ts`). Positions are `s` and `x`, so a car's place needs no extra conversion.
+- The room sets how often a car is sent while driving, 10 to 20 times a second (`stateRate`).
+
+**Whoever hosts a `Room`:**
+
+- calls `connect`, `message`, `disconnect` and `alarm` with its clock in ms, sends `output.send`, then closes `output.close`;
+- after every message keeps the sender's `attachment(id)` with its socket, and stores `save()` when `output.changed` (never for a car state). A room that is `closed` is deleted from storage and thrown away;
+- sets the alarm to `output.deadline` when `storage.getAlarm()` says there is none or a later one, and leaves it otherwise: `alarm()` may come early. After every `alarm()` it asks `getAlarm()` again: compared with a remembered value, an alarm that rang early would be lost;
+- on waking passes the record and the attachments of **open** sockets only to the constructor, and closes sockets that have none;
+- hands `takeUsage()` to a daily budget, then keeps every attachment again and stores `save()`. `shutdown('limit', now)` ends a room when the budget is used up.
+
+Stored rows are limited per day, so the room changes its record and deadline only for real changes, and allows about 30 changes in the lobby a minute.
+
+**The server** (`server/`, Cloudflare, free plan):
+
+- The Worker `nsr-rooms` (`worker/`) hosts one `Room` per room code in a Durable Object, with WebSocket Hibernation. It has no public address. A code without a room stores nothing, not even an alarm.
+- A second object keeps the daily budget (`budget.ts`): it grants new rooms, and rooms report what they used every 100 units or so (about 2,000 messages) and on closing. Every row written counts as a unit too. Past 40,000 request units a day (UTC) no room opens, past 60,000 running rooms end with `limit`; 10 rooms at once, 300 a day. These, the allowed origins and the state rate are vars in `wrangler.jsonc`.
+- The website passes `/room/<code>` on to it (`pages/`, one Pages Function, bound in production only). `public/_routes.json` keeps every other path a static file, which costs nothing and works when the day's requests are used up.
+- It has its own dependencies and typecheck: after the game's `npm ci`, run `npm ci`, `npm run typecheck` and `npm run test:live` in `server/` (the last drives players against `wrangler dev` on this machine).
+
+**Whoever uses a `RoomLink`** (`src/net/link.ts`) creates or joins with it and uses its `session`, which is a new one after each return over a lost line; `problem` says why it is over (`UNREACHABLE` is the text for never having got in). The server's address is `ROOM_SERVER` in `socket.ts`; for development set `VITE_ROOM_SERVER=ws://127.0.0.1:8787/room/` and run `npm run dev` in `server/`.
+
+**Whoever uses a `Session`** (as given by a `RoomLink`) calls `frame(own)` once per frame with `readCar()` of the player's car, and:
+
+- loads track, weather, time and the room's seed, puts the car on `track.gridSlot(session.me.grid)` and lets go when `startsIn` reaches 0;
+- allows no pause or rewind, and after a reload during a race puts the car at `session.you`, or the room takes it for a jump;
+- keeps calling `frame` on a timer while the page is hidden: a ready player who is silent for 45 s is set back to not ready;
+- draws `session.remote(slot, out)` as a rival without contact, and shows names as text only.
 
 ## Budgets
 
@@ -330,6 +369,7 @@ URL parameters:
 | `speed=150` | holds this speed in km/h, to compare stills |
 | `tune=1` | sliders for the driving and camera values |
 | `benchmark` | three fixed drives, measured (`src/benchmark/`), on a store of its own in place of `localStorage`; also works on the built game. `size=320x180`, `seconds=` and `warmup=` shorten it for testing, and the result says so |
+| `trial=scale75,msaa2,probe2` | cheaper ways of drawing on trial (`src/core/trials.ts`), off unless named; works on the built game. `benchmark=compare` measures them against the game as it is (`settle=` also shortens it) |
 | `hud=1`, `speed` or `0` | everything, km/h only, nothing |
 | `quality=low`, `medium`, `high` or `ultra` | preset |
 | `stage=0..6`, `wipe=0.5&wipeFrom=0` | development looks of the city, and a line between two of them; development builds only |

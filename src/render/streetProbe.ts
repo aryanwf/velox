@@ -1,5 +1,6 @@
 import { CubeCamera, HalfFloatType, LinearMipmapLinearFilter, Vector3, WebGLCubeRenderTarget, type PerspectiveCamera, type WebGLRenderer } from 'three';
 import { LAYER } from '../core/stages';
+import type { Trials } from '../core/trials';
 import { lerpState, type FrameInfo, type GameContext } from '../core/types';
 import { PROBE_EVERY } from './quality';
 import type { StreetUniforms } from './surfaces';
@@ -21,7 +22,8 @@ export class StreetProbe {
   private drawing = 1;
   private started = false;
   private wait = 0;
-  private readonly every: number;
+  /** Frames per face. */
+  private every: number;
 
   constructor(
     private readonly renderer: WebGLRenderer,
@@ -41,6 +43,12 @@ export class StreetProbe {
       street.uStreetPosA.value.z += dz;
       street.uStreetPosB.value.z += dz;
     });
+  }
+
+  setTrials(trials: Trials): void {
+    const preset = PROBE_EVERY[this.ctx.quality.name];
+    this.every = trials.has('probe2') && preset === 1 ? 2 : preset;
+    this.wait = 0;
   }
 
   /** The second and third cube are otherwise made while driving, when their turn comes. */

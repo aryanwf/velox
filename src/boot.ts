@@ -1,15 +1,19 @@
 import files from 'virtual:game-files';
 import { DownloadError, downloadFiles, forgetFiles, OfflineError, releaseFiles } from './core/download';
 import { journey, routeAddress } from './core/journey';
+import { passNoGpu } from './core/noGpu';
+import { loadPreferences } from './core/preferences';
 import { loading } from './core/progress';
-import { hasWebGL2, isMissingPart, touchOnly } from './core/support';
+import { isMissingPart, touchOnly, webglRenderer } from './core/support';
+import { chipKind, chipName } from './ui/chipKind';
+import { askNoChip, cannotDraw, lacksChip } from './ui/noGpu';
 import './ui/ui.css';
 import './ui/menu.css';
 
-/** What a player's address may say. Everything else is for development: it could skip a race or fake a record. */
-const FOR_PLAYERS = ['track', 'weather', 'time'];
+/** What a player's address may say. `trial` only changes how things are drawn. Everything else is for development: it could skip a race or fake a record. */
+const FOR_PLAYERS = ['track', 'weather', 'time', 'trial'];
 /** More with `?benchmark`, which plays on a store of its own and can fake nothing: see src/benchmark/. */
-const FOR_BENCHMARK = ['benchmark', 'quality', 'size', 'seconds', 'warmup'];
+const FOR_BENCHMARK = ['benchmark', 'quality', 'size', 'seconds', 'warmup', 'settle'];
 if (import.meta.env.PROD) {
   const query = new URLSearchParams(location.search);
   const allowed = query.has('benchmark') ? [...FOR_PLAYERS, ...FOR_BENCHMARK] : FOR_PLAYERS;
@@ -66,11 +70,21 @@ async function warnTouch(bytes: number): Promise<void> {
   }
 }
 
+/** How a game without a graphics chip will start, for the button that goes on. */
+function lightStart(): string {
+  if (new URLSearchParams(location.search).has('benchmark')) return 'The benchmark keeps its standard settings and will take very long.';
+  return loadPreferences().qualityChosen
+    ? 'Starts with the quality you chose. A lower one may help.'
+    : 'Starts with the lowest quality and automatic resolution, for this visit only.';
+}
+
 try {
   // Before anything is downloaded for nothing.
-  if (!hasWebGL2()) throw new Error('This browser has no WebGL 2');
+  const renderer = webglRenderer('webgl2');
+  if (renderer === null) await cannotDraw(screen, lacksChip('WebGL2RenderingContext' in window, webglRenderer('webgl')));
   const everything = files.reduce((sum, [, bytes]) => sum + bytes, 0);
   await warnTouch(everything);
+  if (chipKind(renderer!) === 'software') await passNoGpu(() => askNoChip(screen, chipName(renderer!) || renderer!, lightStart()));
   await downloadFiles(files, {
     progress: (received, total) => loading.download(received, total, everything),
     retrying: () => loading.note('The connection dropped. Trying again.'),

@@ -1,4 +1,4 @@
-import { loadPreferences, parsePreferences, savePreferences, type Preferences } from '../core/preferences';
+import { loadPreferences, parsePreferences, savePreferences, toSave, type Preferences } from '../core/preferences';
 import type { SaveSummary, UiActions } from '../core/ui';
 import { CARS } from './car/cars';
 import { loadSave, parseSave, SAVE_VERSION, storeSave, type Save } from './save';
@@ -81,7 +81,7 @@ function readBackup(): Contents | null {
 
 /** `save` and `preferences` are the ones the running game works with. After a change the page has to reload. */
 export function saveFiles(save: Save, preferences: Preferences): Required<Pick<UiActions, 'exportSave' | 'inspectSave' | 'importSave' | 'inspectBackup' | 'restoreBackup'>> {
-  const now = () => writeSaveFile(save, preferences);
+  const now = () => writeSaveFile(save, toSave(preferences));
   return {
     exportSave: now,
     inspectSave(text) {

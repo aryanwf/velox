@@ -16,7 +16,7 @@ export interface NavTarget {
 }
 
 const ARROWS: Readonly<Record<string, Direction>> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
-const FOCUSABLE = 'button:not([disabled]), [tabindex="0"], input:not([disabled])';
+const FOCUSABLE = 'button:not([disabled]), [tabindex="0"], input:not([disabled]), a[href]';
 const REPEAT_FIRST = 380;
 const REPEAT_NEXT = 110;
 
@@ -90,7 +90,11 @@ export class Navigator {
     }
     // In a bar everything stands side by side, and left and right change the values.
     const inRow = (direction === 'up' || direction === 'down') && this.target.scope()?.hasAttribute('data-row');
-    let next = inRow ? (all[all.indexOf(active) + (direction === 'up' ? -1 : 1)] ?? null) : nearest(active, all, direction);
+    // Up from a corner goes to what comes before it: by distance alone, the widest line would win.
+    const back = direction === 'up' && active.hasAttribute('data-corner');
+    // And a corner is the end of the way, not a short cut: it is reached where nothing else lies in that direction.
+    const inner = all.filter((el) => !el.hasAttribute('data-corner'));
+    let next = inRow || back ? (all[all.indexOf(active) + (direction === 'up' ? -1 : 1)] ?? null) : (nearest(active, inner, direction) ?? nearest(active, all, direction));
     // Lists wrap around.
     if (!next && direction === 'down') next = all[0]!;
     if (!next && direction === 'up') next = all.at(-1)!;

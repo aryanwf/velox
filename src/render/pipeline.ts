@@ -15,6 +15,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { withAllShown } from './allShown';
 import { layerMask, stageFeatures, type Stage } from '../core/stages';
 import type { MapEnvironment } from '../core/environment';
+import type { Trials } from '../core/trials';
 import type { FrameInfo, GameContext, PassTimer } from '../core/types';
 import { ANTIALIAS_FRAGMENT } from './antialias';
 import { Bloom, BLOOM_TIGHT, BLOOM_WIDE } from './bloom';
@@ -23,11 +24,12 @@ import { GRADES, withLook } from './grades';
 import { STAGE_LOOKS, type StageLook } from './looks';
 import type { MapShadows } from './mapShadows';
 import { LENS_DROPS, LensDrops } from './lensDrops';
-import { MotionBlur } from './motionBlur';
+import { MotionBlur, noiseTime } from './motionBlur';
 import { Occlusion } from './occlusion';
 import { FULLSCREEN_VERTEX, OUTPUT_FRAGMENT } from './postShaders';
 import type { Particles } from './particles';
 import { timed } from './passTimes';
+import { UPSCALE_FRAGMENT } from './upscale';
 import type { VehicleBoxes } from './vehicleBoxes';
 import { Volumetrics } from './volumetrics';
 import { Windscreen } from './windscreen';
@@ -99,6 +101,10 @@ export class Pipeline {
     depthWrite: false,
     uniforms: { tColor: { value: this.finalTarget.texture }, uSize: { value: this.size }, uTime: { value: 0 }, uGrain: { value: 0 } },
   });
+  /** Made when the trial `scale75` is first asked for, in place of `antialias`. */
+  private upscale: ShaderMaterial | null = null;
+  /** The pass that puts the finished picture on the canvas. */
+  private last = this.antialias;
   private readonly occlusion: Occlusion;
   looks: (stage: Stage) => StageLook = (stage) => STAGE_LOOKS[stage];
   /** Set on maps that bring their own light. */
@@ -153,6 +159,22 @@ export class Pipeline {
     for (const { depthTexture, width: w, height: h } of [this.sceneTarget, this.mirrorTarget]) Object.assign(depthTexture!.image, { width: w, height: h });
   }
 
+  /** Call before resize(), which gives the targets their new size. */
+  setTrials(trials: Trials): void {
+    const { msaa } = this.ctx.quality;
+    const samples = trials.has('msaa2') ? Math.min(2, msaa) : msaa;
+    if (this.sceneTarget.samples !== samples) {
+      this.sceneTarget.samples = samples;
+      // Made anew, with the new number of samples, when next drawn into.
+      this.sceneTarget.dispose();
+    }
+    if (trials.has('scale75')) {
+      const { vertexShader, uniforms } = this.antialias;
+      this.upscale ??= new ShaderMaterial({ vertexShader, fragmentShader: UPSCALE_FRAGMENT, uniforms, depthTest: false, depthWrite: false });
+      this.last = this.upscale;
+    } else this.last = this.antialias;
+  }
+
   timePasses(timer: PassTimer): void {
     timed(this, 'renderMirror', timer, 'mirror');
     timed(this.occlusion, 'render', timer, 'occlusion');
@@ -164,7 +186,7 @@ export class Pipeline {
     timed(this.bloom, 'render', timer, 'bloom');
     // The other passes draw through the same renderer, each into a target of its own.
     timed(this.renderer, 'render', timer, () => (this.renderer.getRenderTarget() === this.sceneTarget ? 'scene' : null));
-    timed(this.quad, 'render', timer, () => (this.quad.material === this.output ? 'tone and grade' : this.quad.material === this.antialias ? 'edge smoothing' : null));
+    timed(this.quad, 'render', timer, () => (this.quad.material === this.output ? 'tone and grade' : this.quad.material === this.last ? 'edge smoothing' : null));
   }
 
   /** Compiles the materials as they are bound now, for the target the scene is drawn into. */
@@ -250,14 +272,14 @@ export class Pipeline {
     renderer.setRenderTarget(this.finalTarget);
     this.quad.render(renderer);
     const a = this.antialias.uniforms;
-    a['uTime']!.value = frame.time;
+    a['uTime']!.value = noiseTime(frame);
     a['uGrain']!.value = features.grade ? grade.tone[3] : 0;
     renderer.setRenderTarget(null);
     const ratio = renderer.getPixelRatio();
     renderer.setScissorTest(true);
     const enlarge = this.canvas.x / size.x / ratio;
     renderer.setScissor(slice.x * enlarge, 0, slice.width * enlarge, this.canvas.y / ratio);
-    this.quad.material = this.antialias;
+    this.quad.material = this.last;
     this.quad.render(renderer);
     renderer.setScissorTest(false);
   }

@@ -26,6 +26,7 @@ import type { GraphicsSettings } from './settings';
 import type { RoadSpace } from './space';
 import type { Stage, StageMaterials } from './stages';
 import type { Track } from './track';
+import type { Trials } from './trials';
 import type { GameUi } from './ui';
 import type { VehicleConfig, VehicleModelId } from './vehicleConfig';
 import type { WetnessField } from './wetness';
@@ -178,7 +179,12 @@ export interface SimState {
   combo: number;
   nearMisses: number;
   crashes: number;
+  /** A replay is on the screen and the player has stopped it. */
+  readonly replayPaused?: boolean;
 }
+
+/** Nothing on the road moves on: the pause, photo mode, or a stopped replay. */
+export const pictureStands = ({ mode, replayPaused }: SimState): boolean => mode === 'paused' || replayPaused === true;
 
 export interface FrameInfo {
   /** Simulation seconds. Drive every animation from this, never from the wall clock. */
@@ -462,6 +468,8 @@ export interface RenderModule {
   /** `pixelRatio` sets the drawing resolution outright, whatever the screen's scaling. */
   resize(width: number, height: number, pixelRatio?: number): void;
   render(frame: FrameInfo): void;
+  /** Switches the cheaper ways of drawing that are on trial. The next picture shows them. */
+  setTrials(trials: Trials): void;
   /** For the benchmark alone: tells `timer` about every pass from now on. Call after the first frame. */
   timePasses(timer: PassTimer): void;
   readonly stats: { drawCalls: number; triangles: number; textures: number; programs: number };

@@ -152,7 +152,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
   screens.set('title', titleScreen(host, () => firstQuestion(host, plan), () => firstRace(host.view)?.offer.event ?? null, () => {
     Object.assign(plan, firstRace(host.view));
     host.show('setup');
-  }, chip.slow && chipLine(host, chip.slow)));
+  }, chip.slow?.kind === 'built-in' ? chipLine(host, chip.slow) : null));
   for (const { el } of screens.values()) {
     el.hidden = true;
     menu.append(el);

@@ -25,6 +25,13 @@ test('a key does one thing, and no action is left without one', () => {
   expect(keys.handbrake).toEqual(['KeyE']);
 });
 
+test('the key for the next track is given up, as skipping is in the pause menu too', () => {
+  const keys = defaultKeys();
+  expect(bindKey(keys, 'handbrake', 1, 'KeyN')).toBeNull();
+  expect(keys.handbrake).toEqual(['Space', 'KeyN']);
+  expect(keys.nextTrack).toEqual([]);
+});
+
 test('gamepad buttons swap', () => {
   const pad = defaultPad();
   const [a, b] = [pad.handbrake, pad.rewind];

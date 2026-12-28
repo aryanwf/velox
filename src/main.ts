@@ -1,13 +1,17 @@
 // First: the models and pictures below are read while these modules load.
 import './core/downloadedFiles';
 import { PerspectiveCamera, Scene } from 'three';
+import { lines } from 'virtual:game-files';
+import { keepLines } from './core/bakedLines';
 import { SIM_DT } from './core/config';
 import { captureErrors, type DebugState } from './core/debug';
+import { fileUrl } from './core/download';
 import { EventBus } from './core/events';
 import { LightRegistry } from './core/lights';
 import { FixedClock } from './core/loop';
+import { wentOn } from './core/noGpu';
 import { parseParams } from './core/params';
-import { loadPreferences } from './core/preferences';
+import { lightenForVisit, loadPreferences } from './core/preferences';
 import { loading } from './core/progress';
 import { Rng } from './core/rng';
 import { parseSettings, usePreferences } from './core/settings';
@@ -15,6 +19,7 @@ import { RoadSpace } from './core/space';
 import { StageMaterials, toStage } from './core/stages';
 import { loadTrack } from './core/tracks';
 import type { MapId } from './core/track';
+import { parseTrials } from './core/trials';
 import { lerpState, type FrameInfo, type GameContext, type WorldModule } from './core/types';
 import { WetnessField } from './core/wetness';
 import { createGame } from './game';
@@ -29,6 +34,8 @@ const uiRoot = document.querySelector<HTMLElement>('#ui')!;
 // boot.ts has set the player's saved game aside by then.
 const benchmark = new URLSearchParams(location.search).has('benchmark') ? (await import('./benchmark/run')).benchmark : null;
 const preferences = loadPreferences();
+// The benchmark stays the same on every machine.
+if (wentOn && !benchmark) lightenForVisit(preferences);
 const asked = parseParams(location.search);
 // The address wins over the saved choice, for screenshots and checks.
 const chosen = new URLSearchParams(location.search).has('quality') ? asked : { ...asked, quality: preferences.quality };
@@ -36,9 +43,13 @@ const params = benchmark ? { ...chosen, autodrive: true } : chosen;
 const rng = new Rng(params.seed);
 const wetness = new WetnessField(rng.fork('wetness'));
 const render = createRender(canvas, params, wetness);
+render.setTrials(parseTrials(location.search));
 const quality = QUALITY_PRESETS[params.quality];
 
 const track = loadTrack(params.track);
+// Before the road and the game ask for them. Without the file they are found on the spot.
+const lineFile = lines[track.id];
+if (lineFile) keepLines(track, await (await fetch(fileUrl(lineFile))).arrayBuffer());
 
 const ctx: GameContext = {
   scene: new Scene(),
@@ -106,13 +117,16 @@ function drawFrame(): void {
   dirty = false;
 }
 
+/** Back to the first moment, as when the page had just loaded. */
+function restart(): void {
+  clock.reset();
+  lastFrameTime = 0;
+  game.reset(params.seed);
+}
+
 function stepTo(t: number): DebugState {
   frozen = true;
-  if (t < clock.time) {
-    clock.reset();
-    lastFrameTime = 0;
-    game.reset(params.seed);
-  }
+  if (t < clock.time) restart();
   clock.stepTo(t);
   drawFrame();
   return state();
@@ -214,5 +228,5 @@ else {
 await loading.step('Ready', 1);
 lastReal = performance.now();
 ready = true;
-if (benchmark) benchmark.run({ canvas, clock, drawFrame, game, render, uniforms: ctx.uniforms });
+if (benchmark) benchmark.run({ canvas, clock, drawFrame, restart, settings: ctx.settings, game, render, uniforms: ctx.uniforms });
 else requestAnimationFrame(loop);
