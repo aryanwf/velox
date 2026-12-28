@@ -10,9 +10,25 @@ Clipping another car no longer throws yours round as far. Catching a car or lorr
 
 ## The wet city is no longer slippery
 
-28 December 2026, 23:55
+29 December 2026, 01:12
 
-A rainy city now drives much like a dry one. On the usual tyres the car holds about a tenth more in bends, stops from 100 km/h in 36 m instead of 38, and a puddle under one side only nudges it. Semi-slicks in the rain were the worst of it: they now hold about 30 % more than before. They are still the poorest tyre there, but drivable, and the starting grid says so. Rain tyres are still the best in the wet. Opponents keep roughly their old wet pace on the lower two levels; on the upper two they also make fewer mistakes. Snow, the motorway and the dry city are unchanged. Wet times are now easier to beat, so your old best times and ghosts from the rain will fall sooner. In an online race, somebody whose page is still on the older version has less grip than you until they reload. No picture: the change is in how the car handles.
+A rainy city now drives much like a dry one. On the usual tyres the car holds about a tenth more in bends, stops from 100 km/h in 36 m instead of 38, and a puddle under one side only nudges it. Semi-slicks in the rain were the worst of it: they now hold about 30 % more than before. They are still the poorest tyre there, but drivable, and the starting grid says so. Rain tyres are still the best in the wet. Opponents still have the rain as it was, on every level, so they drive it as before and the extra grip is all yours. Snow, the motorway and the dry city are unchanged. Wet times are now easier to beat, so your old best times and ghosts from the rain will fall sooner. In an online race, somebody whose page is still on the older version has less grip than you until they reload. No picture: the change is in how the car handles.
+
+## The frame rate is shown from the start
+
+29 December 2026, 00:39
+
+![A city race starting, with the frame rate, 1 % low and time per frame in small figures in the top right corner](images/progress/frame-rate-on.webp)
+
+The frame rate now stands in the top corner without being asked for, also for players whose saved setting said off; press I or use Settings, Graphics to change it, and off then stays off. Taken on the server, which has no graphics card, so the figures in the picture say nothing about the game's speed.
+
+## The game picks the graphics quality for new players
+
+28 December 2026, 22:40
+
+![The Settings screen: Quality reads Automatic, with Medium under it, on a computer with a small graphics card](images/progress/auto-quality.webp)
+
+A new player no longer starts on High whatever the computer is. From the graphics chip's name, the memory, the processor and the screen, the game starts on Low, Medium or High. If a race then runs slowly, it goes one level down from the next start and says so once. Settings, Graphics, Quality has the new choice Automatic and shows the level it picked. Players who have played before keep what they had. The levels for the chips are estimates that have not been tried on those chips. The picture was taken on the server, which has no graphics card.
 
 ## Tint, underglow, lamp and cabin colours, ride height
 

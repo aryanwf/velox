@@ -34,6 +34,9 @@ export const COMPOUNDS: Readonly<Record<CompoundId, Readonly<Record<GroundKind, 
   studded: { asphalt: 0.76, wetAsphalt: 0.84, puddle: 0.95, pavement: 0.78, packedSnow: 1.55, ice: 2.3, deepSnow: 1.5 },
 };
 
+/** The wet road as opponents still have it, so that the milder one is the player's gain alone. */
+const RIVAL_FRICTION: Partial<Readonly<Record<GroundKind, number>>> = { wetAsphalt: 0.88, puddle: 0.62 };
+
 /** Ground under one wheel: `share` of `other`, the rest `kind`. */
 export interface Patch {
   kind: GroundKind;
@@ -41,14 +44,15 @@ export interface Patch {
   share: number;
 }
 
+const mix = (x: number, y: number, share: number) => x + (y - x) * share;
+
 /** Writes the mixture of a patch for a tyre compound into `out`. */
-export function mixGround({ kind, other, share }: Patch, compound: CompoundId, out: { -readonly [K in keyof Ground]: number }): void {
+export function mixGround({ kind, other, share }: Patch, compound: CompoundId, out: { -readonly [K in keyof Ground]: number }, rival = false): void {
   const a = GROUND[kind];
   const b = GROUND[other];
   const factor = COMPOUNDS[compound];
-  const mix = (x: number, y: number) => x + (y - x) * share;
-  out.friction = mix(a.friction * factor[kind], b.friction * factor[other]);
-  out.peak = mix(a.peak, b.peak);
-  out.shape = mix(a.shape, b.shape);
-  out.drag = mix(a.drag, b.drag);
+  out.friction = mix(((rival && RIVAL_FRICTION[kind]) || a.friction) * factor[kind], ((rival && RIVAL_FRICTION[other]) || b.friction) * factor[other], share);
+  out.peak = mix(a.peak, b.peak, share);
+  out.shape = mix(a.shape, b.shape, share);
+  out.drag = mix(a.drag, b.drag, share);
 }

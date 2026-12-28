@@ -9,6 +9,10 @@ vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async () => (await import('.
 /** A canvas that takes every drawing call and draws nothing. */
 const canvas: unknown = new Proxy(function () {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : canvas), apply: () => canvas, set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => canvas }) });
+vi.stubGlobal('Path2D', class {
+  moveTo() {}
+  lineTo() {}
+});
 
 const { CAR_MODELS } = await import('../../src/vehicles/carModels');
 const { createHero } = await import('../../src/vehicles/hero');

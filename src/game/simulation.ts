@@ -25,8 +25,6 @@ const CRUISE = 56;
 const NEAR_MISS_GAP = 1.1;
 /** Time to extend a combo. */
 export const COMBO_SECONDS = 4;
-/** Opponents plan with less of a wet road than it gives, about what it gave before it was made milder: the gain is the player's. */
-const WET_HELD = 0.936;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -98,7 +96,9 @@ export class Simulation implements SimState {
   private ticks = 0;
   private jolt = 0;
   private raceLine: RacingLine | null = null;
-  private bodies: Body[] = [];
+  /** Filled anew in every step: the cars of the racers, and those with the traffic. */
+  private readonly cars: Body[] = [];
+  private readonly bodies: Body[] = [];
   private racers: Racer[] = [];
 
   constructor(
@@ -161,6 +161,7 @@ export class Simulation implements SimState {
     const racer = new Racer(state, new Pilot(options.style, route), this.lanes, options.spec);
     racer.car.compound = this.compoundFor(racer.car.spec, 'street');
     racer.car.substeps = FEWER_SUBSTEPS;
+    racer.car.rival = true;
     racer.pilot.grip = this.gripOf(racer.car.spec, racer.car.compound, true);
     racer.place(s, x, speed);
     const rival = { racer, state };
@@ -190,9 +191,11 @@ export class Simulation implements SimState {
     }
     this.time += dt;
     if (this.ticks++ % 24 === 0) this.measureGrip();
-    const { racers } = this;
-    const cars = racers.map((r) => r.car);
-    this.bodies = [...cars, ...this.traffic];
+    const { racers, cars, bodies, traffic } = this;
+    cars.length = racers.length;
+    bodies.length = racers.length + traffic.length;
+    for (let i = 0; i < racers.length; i++) cars[i] = bodies[i] = racers[i]!.car;
+    for (let i = 0; i < traffic.length; i++) bodies[racers.length + i] = traffic[i]!;
     this.movePlayer(dt, input, autodrive || this.selfDrive || this.mode === 'menu');
     for (const racer of racers) if (racer !== this.me) this.moveRival(dt, racer);
     if (this.held) this.street.remember();
@@ -256,11 +259,10 @@ export class Simulation implements SimState {
 
   /** The same for one car on the ground measured last. */
   private gripOf({ tyres }: CarSpec, compound: CompoundId, rival = false): number {
-    mixGround(this.patch, compound, this.ground);
+    mixGround(this.patch, compound, this.ground, rival);
     const better = (tyres.front + tyres.rear) / (H7.tyres.front + H7.tyres.rear) - 1;
     // In a bend only part of what the better tyres could do arrives: the car leans on two of them.
-    const held = rival && this.patch.kind === 'wetAsphalt' ? WET_HELD : 1;
-    return this.ground.friction * held * 11.5 * (1 + better * (better > 0 ? 0.25 : 1));
+    return this.ground.friction * 11.5 * (1 + better * (better > 0 ? 0.25 : 1));
   }
 
   private updateFeel(dt: number): void {
@@ -375,9 +377,13 @@ export class Simulation implements SimState {
     const { car } = racer;
     if (Math.abs(car.s - traffic.s) > 24) return;
     const { speed, vx } = car;
-    const hit = this.street.shocked(traffic, null, () => this.street.touch(car, traffic));
+    const hit = this.street.bump(car, traffic);
     if (!hit) return;
-    const shock = Math.hypot(car.speed - speed, car.vx - vx);
+    this.bumped(racer, hit, Math.hypot(car.speed - speed, car.vx - vx));
+  }
+
+  /** A contact of one of the racers with another car. */
+  private bumped(racer: Racer, hit: Contact, shock: number): void {
     if (racer === this.me) this.felt(hit, shock);
     else this.shook(racer, hit, shock);
   }
@@ -388,16 +394,17 @@ export class Simulation implements SimState {
     if (this.heldSpeed !== null) return;
     for (let i = 0; i < racers.length; i++) {
       for (let j = i + 1; j < racers.length; j++) {
-        const pair = [racers[i]!, racers[j]!] as const;
-        if (Math.abs(pair[0].car.s - pair[1].car.s) > 24) continue;
-        const before = pair.map(({ car }) => [car.speed, car.vx] as const);
-        const hit = this.street.touch(pair[0].car, pair[1].car);
+        const a = racers[i]!;
+        const b = racers[j]!;
+        if (Math.abs(a.car.s - b.car.s) > 24) continue;
+        const aSpeed = a.car.speed;
+        const aVx = a.car.vx;
+        const bSpeed = b.car.speed;
+        const bVx = b.car.vx;
+        const hit = this.street.touch(a.car, b.car);
         if (!hit) continue;
-        pair.forEach((racer, k) => {
-          const shock = Math.hypot(racer.car.speed - before[k]![0], racer.car.vx - before[k]![1]);
-          if (racer === this.me) this.felt(hit, shock);
-          else this.shook(racer, hit, shock);
-        });
+        this.bumped(a, hit, Math.hypot(a.car.speed - aSpeed, a.car.vx - aVx));
+        this.bumped(b, hit, Math.hypot(b.car.speed - bSpeed, b.car.vx - bVx));
       }
     }
   }

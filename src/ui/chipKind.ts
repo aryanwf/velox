@@ -45,7 +45,7 @@ export function chipKind(renderer: string): ChipKind {
   if (/intel/i.test(name)) {
     // Cards are A310 to A770 and B50 to B580. The built-in "Arc" has no such number, or one such as B390.
     if (/arc(\(tm\))? (pro )?(a\d{2}|b[5-9]\d)|xe max/i.test(name)) return 'separate';
-    return /\bu?hd\b|\biris\b|\barc\b|intel(\(r\))? graphics/i.test(name) ? 'built-in' : 'unknown';
+    return /\bu?hd\b|\biris\b|\barc\b|\bxe graphics\b|intel(\(r\))? graphics/i.test(name) ? 'built-in' : 'unknown';
   }
   if (/\bamd\b|\bati\b|radeon/i.test(name)) {
     // The small Vega numbers are in processors; 56 and 64 are cards.
