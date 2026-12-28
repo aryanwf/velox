@@ -9,6 +9,10 @@ export const MAX_PLAYERS = 8;
 export const MAX_LAPS = 20;
 export const NAME_LENGTH = 16;
 export const CODE_LENGTH = 6;
+/** The letters of a room code: no I, O, 0 or 1. */
+export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** The address of the game on the web, for a link from a copy that runs on the player's own computer. */
+export const SITE = 'https://veloxrace.pages.dev';
 /** The closed circuits a room may race on. */
 export const CIRCUITS: readonly string[] = ['lantern-mile', 'copperyard', 'ringway', 'boulevard'];
 
@@ -20,6 +24,26 @@ export type Problem = Reason | 'unreachable' | 'world';
 
 export const UNREACHABLE =
   "The race server can't be reached. Check your connection. It may also be that today's free allowance for online races is used up; it starts again at 00:00 UTC.";
+
+/** A name as others may see it: no control, direction or invisible characters. */
+export function cleanName(input: unknown): string {
+  if (typeof input !== 'string') return '';
+  const shown = input
+    .slice(0, 200)
+    .normalize('NFC')
+    .replace(/\s+/gu, ' ')
+    .replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu, '')
+    .replace(/(\p{M}{2})\p{M}+/gu, '$1')
+    .replace(/ +/g, ' ')
+    .trim();
+  return [...shown].slice(0, NAME_LENGTH).join('').trim();
+}
+
+/** What a player typed, as a code, or null. */
+export function parseRoomCode(input: string): string | null {
+  const code = input.toUpperCase().replace(/[\s-]/g, '');
+  return code.length === CODE_LENGTH && [...code].every((c) => CODE_LETTERS.includes(c)) ? code : null;
+}
 
 export interface RaceSettings {
   readonly track: string;
