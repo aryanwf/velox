@@ -1,4 +1,4 @@
-meshoptimizer, the decoder that unpacks the models (part of the Three.js download)
+meshoptimizer: the decoder that unpacks the models and the simplifier that lightens the player's car (both part of the Three.js download)
 https://github.com/zeux/meshoptimizer
 
 MIT License

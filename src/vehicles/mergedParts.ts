@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Mesh, type InterleavedBufferAttribute } from 'three';
-import { dentRanges, showDents, type DentRanges } from './damage';
+import { dentRanges, type DentRanges } from './damage';
 
 /**
  * One geometry with those of `parts` one after another, value for value, so that the picture stays as it is. Null if they
@@ -29,41 +29,66 @@ export function joined(parts: readonly BufferGeometry[]): BufferGeometry | null 
     }
     out.setAttribute(name, new BufferAttribute(array, itemSize, first.normalized));
   }
-  // With a split part, the triangles of all models come first and then those of all split ones: see showDents().
-  const ranges = parts.map(dentRanges);
-  const dented = parts.some((part) => part.userData['dents']);
-  const whole = ranges.reduce((sum, [, n]) => sum + n, 0);
-  const split = dented ? ranges.reduce((sum, [, , , n]) => sum + n, 0) : 0;
+  const { size, lists, from, to, whole } = layout(parts);
   // As small as it can be, so that the whole takes no more of the graphics card than the parts did.
-  const index = count > 0xffff ? new Uint32Array(whole + split) : new Uint16Array(whole + split);
-  let at = 0;
-  for (const which of dented ? [0, 2] : [0]) {
-    let base = 0;
-    parts.forEach((part, i) => {
-      const from = part.index!;
-      const start = ranges[i]![which]!;
-      const end = start + ranges[i]![which + 1]!;
-      for (let k = start; k < end; k++) index[at++] = from.getX(k) + base;
-      base += part.getAttribute('position').count;
-    });
-  }
+  const index = count > 0xffff ? new Uint32Array(size) : new Uint16Array(size);
+  let base = 0;
+  parts.forEach((part, i) => {
+    for (const list of lists) {
+      for (const which of [0, 2] as const) {
+        const [start, length] = [from[i]![list][which], from[i]![list][which + 1]!];
+        for (let k = 0; k < length; k++) index[to[i]![list][which] + k] = part.index!.getX(start + k) + base;
+      }
+    }
+    base += part.getAttribute('position').count;
+  });
   out.setIndex(new BufferAttribute(index, 1));
-  if (dented) {
-    out.userData['dents'] = [0, whole, whole, split] satisfies DentRanges;
-    showDents(out, false);
-  }
+  if (parts.some((part) => part.userData['dents'])) out.userData['dents'] = whole[0];
+  if (parts.some((part) => part.userData['light'])) out.userData['light'] = whole[1];
+  out.setDrawRange(0, whole[0][1]);
   return out;
 }
 
+/** The model's triangles and the light ones, each as they are and split for dents. */
+type Lists = readonly [model: DentRanges, light: DentRanges];
+
+/**
+ * Where the triangles of every part go in the one index: the models' of all of them first, then the split, the light and
+ * the light split ones, as far as any part has them. A part without one kind lends another to that place.
+ */
+function layout(parts: readonly BufferGeometry[]) {
+  const from: Lists[] = parts.map((part) => [dentRanges(part), (part.userData['light'] as DentRanges | undefined) ?? dentRanges(part)]);
+  const dented = parts.some((part) => part.userData['dents']);
+  const lit = parts.some((part) => part.userData['light']);
+  type Places = [number, number, number, number];
+  const to = from.map(([model, light]): [Places, Places] => [[0, model[1], 0, model[3]], [0, light[1], 0, light[3]]]);
+  const whole: [Places, Places] = [[0, 0, 0, 0], [0, 0, 0, 0]];
+  let size = 0;
+  const lists: readonly (0 | 1)[] = lit ? [0, 1] : [0];
+  for (const list of lists) {
+    for (const which of dented ? ([0, 2] as const) : ([0] as const)) {
+      whole[list][which] = size;
+      for (const places of to) {
+        places[list][which] = size;
+        size += places[list][which + 1]!;
+        whole[list][which + 1]! += places[list][which + 1]!;
+      }
+    }
+    if (dented) continue;
+    // Nothing is split: the split ranges are the same ones.
+    for (const places of [...to, whole]) [places[list][2], places[list][3]] = [places[list][0], places[list][1]];
+  }
+  return { size, lists, from, to, whole };
+}
+
 /** A part drawn by itself from the buffers of the whole: its indices `at` these places, inside the bounds of `own`. */
-function within(whole: BufferGeometry, own: BufferGeometry, at: DentRanges): BufferGeometry {
+function within(whole: BufferGeometry, own: BufferGeometry, [model, light]: Lists): BufferGeometry {
   const view = new BufferGeometry();
   for (const [name, attribute] of Object.entries(whole.attributes)) view.setAttribute(name, attribute);
   view.setIndex(whole.index);
-  view.setDrawRange(at[0], at[1]);
-  if (whole.userData['dents']) {
-    view.userData['dents'] = at;
-  }
+  view.setDrawRange(model[0], model[1]);
+  if (whole.userData['dents']) view.userData['dents'] = model;
+  if (whole.userData['light']) view.userData['light'] = light;
   if (!own.boundingSphere) own.computeBoundingSphere();
   if (!own.boundingBox) own.computeBoundingBox();
   view.boundingSphere = own.boundingSphere!.clone();
@@ -147,17 +172,11 @@ export class MergedParts {
     this.mesh.userData['cold'] = false;
     this.drawn = picked;
     if (!this.splits) return;
-    const ranges = shapes.map(dentRanges);
-    let start = 0;
-    // Where the split triangles of the first part begin; unused if none is split.
-    let split = ranges.reduce((sum, [, n]) => sum + n, 0);
+    const { to } = layout(shapes);
     picked.forEach((part, i) => {
-      const [, n, , m] = ranges[i]!;
-      const view = within(whole, shapes[i]!, [start, n, split, m]);
+      const view = within(whole, shapes[i]!, to[i]!);
       this.taken.set(part, [shapes[i]!, view]);
       part.geometry = view;
-      start += n;
-      split += m;
     });
   }
 
