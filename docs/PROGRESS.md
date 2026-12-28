@@ -8,7 +8,7 @@ Pictures from the game, newest first. Times are Indian time.
 
 ![Two pictures from the motorway: by day, a line of orange cones and an arrow board at works on the shoulder; at night, a broken-down lorry with its hazard lights on beside a speckled strip of loose grit](images/progress/motorway-shoulder.webp)
 
-Beyond the solid lines, on both sides, there is now loose grit: it shakes and rattles the car, takes a little grip and holds it to about 180 km/h, and driving there earns no points. A car that only just crosses a line feels little. On the outer shoulder, every few hundred metres, stands a broken-down car or lorry with its hazard lights on, or a short stretch of works with cones, an arrow and a plate announcing it. They are solid. The pictures were taken on the server, which has no graphics card; how the grit feels and how early the lights are seen at speed has to be judged by playing.
+Beyond the solid lines, on both sides, there is now loose grit: it shakes and rattles the car, takes a little grip and holds it to about 150 km/h, and driving there earns no points. A car that only just crosses a line feels little. On the outer shoulder, every few hundred metres, stands a broken-down car or lorry with its hazard lights on, or a short stretch of works with cones, an arrow and a plate announcing it. They are solid. The pictures were taken on the server, which has no graphics card; how the grit feels and how early the lights are seen at speed has to be judged by playing.
 
 ## Tint, underglow, lamp and cabin colours, ride height
 
