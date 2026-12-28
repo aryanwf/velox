@@ -339,7 +339,7 @@ export interface SurfaceFactory {
   standard(params: MeshStandardMaterialParameters, wet?: WetKind, extension?: SurfaceExtension, placement?: Placement): MeshStandardMaterial;
   /** Stage 0: plain diffuse colour, no textures. */
   flat(color: number | Color, options?: { map?: Texture; vertexColors?: boolean }, placement?: Placement): Material;
-  /** A cheaper surface for stand-ins (standIns.ts): diffuse light only, placed, lit and darkened by rain as `standard`. */
+  /** A cheaper surface for stand-ins (standIns.ts): diffuse light only and none from car lamps (headlight and brake glow); placed and darkened by rain as `standard`. */
   plain(params: MeshLambertMaterialParameters, extension?: SurfaceExtension, placement?: Placement): Material;
   /** Depth of a shadow caster. It must be placed, and changed by the extension, exactly like its visible material. */
   depth(extension?: SurfaceExtension, placement?: Placement, params?: MeshDepthMaterialParameters): MeshDepthMaterial;
