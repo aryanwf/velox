@@ -84,6 +84,8 @@
   .screen.room { padding-top: 1.5vh; gap: var(--s1); }
   .lobby .column > h3:first-child, .room:has(.results) footer .note { display: none; }
   .lobby .column .line { min-height: calc(32 * var(--u)); }
+  /* The hint at the lower right must not be run into when a button asks again. */
+  .room .item.act { padding-inline: calc(22 * var(--u)); }
   .room .results[data-race] h2 { font-size: calc(40 * var(--u)); }
   .room .results[data-race] .standings td { padding-block: 0; }
 }
