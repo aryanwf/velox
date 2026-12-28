@@ -14,7 +14,6 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import type { LightEmitter } from '../core/lights';
 import type { MapEnvironment } from '../core/environment';
 import type { GameContext } from '../core/types';
 import { selectFaded, type PooledLight } from './lightPool';
@@ -183,7 +182,6 @@ export class Volumetrics {
   private readonly main = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
   private readonly mirror = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
   private readonly quad = new FullScreenQuad();
-  private readonly candidates: LightEmitter[] = [];
   private readonly selected: PooledLight[] = [];
   private readonly scatter = new ShaderMaterial({
     vertexShader: FULLSCREEN_VERTEX,
@@ -259,7 +257,7 @@ export class Volumetrics {
   prepare(look: Haze, map: MapEnvironment | null = null): void {
     const { camera, lights, quality, space } = this.ctx;
     const u = this.scatter.uniforms as Record<string, { value: any }>;
-    selectFaded(lights, camera.position, Math.min(MAX_LIGHTS, quality.maxVolumetricLights), this.candidates, this.selected, true);
+    selectFaded(lights, camera.position, Math.min(MAX_LIGHTS, quality.maxVolumetricLights), this.selected, true);
     u['uCount']!.value = this.selected.length;
     this.selected.forEach(({ emitter: e, weight }, i) => {
       LAMP_AT.copy(e.position);

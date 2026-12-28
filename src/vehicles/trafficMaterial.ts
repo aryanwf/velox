@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type Color, type Material, type Matrix4, type Texture } from 'three';
 import type { GameContext, SurfaceExtension, Vec3 } from '../core/types';
+import { TrackedAttribute } from './trackedAttribute';
 
 /**
  * Rounds of the police light bar a second, each with one red and one blue flash. Together they must stay below three
@@ -536,9 +537,11 @@ export function withBlurRing(source: BufferGeometry, scale: number, { rim, hubFa
 /** Instances of one model that share the look of their vehicles. */
 export class Fleet {
   readonly mesh: InstancedMesh;
-  private readonly paint: InstancedBufferAttribute;
-  private readonly state: InstancedBufferAttribute;
-  private readonly more: InstancedBufferAttribute;
+  private readonly tracked: TrackedAttribute[] = [];
+  private readonly matrices: TrackedAttribute;
+  private readonly paint: TrackedAttribute;
+  private readonly state: TrackedAttribute;
+  private readonly more: TrackedAttribute;
 
   constructor(source: BufferGeometry, material: Material, private readonly max: number, protected readonly scale: number, private readonly wheelRadius = 0) {
     // Its own geometry object, because the instanced attributes differ; the vertex data stays shared.
@@ -549,25 +552,31 @@ export class Fleet {
     this.paint = this.instanced('iPaint', 4);
     this.state = this.instanced('iState', 4);
     this.more = this.instanced('iMore', 4);
-    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.matrices = this.track(this.mesh.instanceMatrix.setUsage(DynamicDrawUsage));
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
   }
 
-  protected instanced(name: string, size: number): InstancedBufferAttribute {
+  protected instanced(name: string, size: number): TrackedAttribute {
     const attribute = new InstancedBufferAttribute(new Float32Array(this.max * size), size).setUsage(DynamicDrawUsage);
     this.mesh.geometry.setAttribute(name, attribute);
-    return attribute;
+    return this.track(attribute);
+  }
+
+  private track(attribute: InstancedBufferAttribute): TrackedAttribute {
+    const tracked = new TrackedAttribute(attribute);
+    this.tracked.push(tracked);
+    return tracked;
   }
 
   /** `fade` 0..1 shows that share of the pixels; -fade shows exactly the others. */
   add(matrix: Matrix4, look: Look, fade = 1): void {
     const i = this.mesh.count++;
     const { paint } = look;
-    this.mesh.setMatrixAt(i, matrix);
-    this.paint.setXYZW(i, paint.r, paint.g, paint.b, this.wheelRadius > 0 ? look.wear * 0.3 : look.wear);
-    this.state.setXYZW(i, look.brake, look.seed, look.signal, this.scale);
-    this.more.setXYZW(i, this.wheelRadius > 0 ? 0 : look.damage, fade, this.wheelRadius > 0 ? this.wheelRadius : -look.siren, look.lights + look.head);
+    this.matrices.copy(i * 16, matrix.elements);
+    this.paint.set4(i * 4, paint.r, paint.g, paint.b, this.wheelRadius > 0 ? look.wear * 0.3 : look.wear);
+    this.state.set4(i * 4, look.brake, look.seed, look.signal, this.scale);
+    this.more.set4(i * 4, this.wheelRadius > 0 ? 0 : look.damage, fade, this.wheelRadius > 0 ? this.wheelRadius : -look.siren, look.lights + look.head);
   }
 
   begin(): void {
@@ -577,14 +586,14 @@ export class Fleet {
   end(): void {
     this.mesh.visible = this.mesh.count > 0;
     if (this.mesh.count === 0) return;
-    this.mesh.instanceMatrix.needsUpdate = this.paint.needsUpdate = this.state.needsUpdate = this.more.needsUpdate = true;
+    for (const tracked of this.tracked) tracked.send();
   }
 }
 
 /** Turning wheels of one design. Each instance stands at the origin of its car; see CAR_WHEEL. */
 export class WheelFleet extends Fleet {
-  private readonly hub: InstancedBufferAttribute;
-  private readonly turn: InstancedBufferAttribute;
+  private readonly hub: TrackedAttribute;
+  private readonly turn: TrackedAttribute;
 
   constructor(source: BufferGeometry, material: Material, max: number, scale: number, radius: number) {
     super(source, material, max, scale, radius);
@@ -596,12 +605,9 @@ export class WheelFleet extends Fleet {
   addWheel(car: Matrix4, look: Look, fade: number, at: Vec3, aim: number, spin: number, wide: number, tall: number): void {
     const i = this.mesh.count;
     this.add(car, look, fade);
-    this.hub.setXYZW(i, at[0], at[1], at[2], this.scale * wide);
-    this.turn.setXYZ(i, aim, spin, this.scale * tall);
-  }
-
-  override end(): void {
-    super.end();
-    if (this.mesh.count > 0) this.hub.needsUpdate = this.turn.needsUpdate = true;
+    this.hub.set4(i * 4, at[0], at[1], at[2], this.scale * wide);
+    this.turn.set(i * 3, aim);
+    this.turn.set(i * 3 + 1, spin);
+    this.turn.set(i * 3 + 2, this.scale * tall);
   }
 }
