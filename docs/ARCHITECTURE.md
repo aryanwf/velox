@@ -303,7 +303,9 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 
 ## Multiplayer
 
-Private rooms for up to eight on the closed city circuits, without traffic or contact. Each browser simulates its own car; the room sets track, seed, grid, clock and start, checks the positions it is told, and decides the finish order. **The game can race in a room, but no menu leads there yet.**
+Private rooms for up to eight on the closed city circuits, without traffic or contact. Each browser simulates its own car; the room sets track, seed, grid, clock and start, checks the positions it is told, and decides the finish order. Nothing connects until a player creates or joins a room.
+
+**The menus** drive it through `Online` (`src/core/online.ts`), which `main.ts` gets from `src/net/online.ts`. In `src/ui/`, `roomState.ts` works out from `OnlineView` alone which screen is up and what it says, and `online.ts` is the screens. In a room the room decides the menu, so single player, the garage, photo and replay cannot be reached. The pause key opens a menu over the race without stopping anything; `UiActions.handsOff` then keeps keys and pad from the car. A link `?room=CODE` is taken out of the address by `boot.ts` (`src/core/invite.ts`) and fills in the join screen.
 
 - Plain TypeScript without DOM, three.js or host code. The room has no timers and no clock: every call gets `now`, so tests run whole races in simulated time (`tests/net/`).
 - Control messages are JSON, checked on both sides (`src/net/protocol.ts`). A car is 34 bytes, passed on with the sender's slot (`state.ts`). A change to either raises `PROTOCOL_VERSION` or `STATE_VERSION`.
