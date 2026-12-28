@@ -12,6 +12,9 @@ const STARTS_KEY = 'nsr-starts';
 const CREEP = 0.04;
 const CREEP_EVERY = 200;
 const CHECK_EVERY = 50;
+/** A long piece of work lets the screen show something so often, and moves the bar this far each time. */
+const BREATHE_EVERY = 100;
+const BREATH = 0.012;
 
 type Listener = (share: number, label: string) => void;
 
@@ -21,6 +24,10 @@ class LoadProgress {
   private listener: Listener | null = null;
   private shown = 0;
   private label = '';
+  /** The label of the step under way, and where the next one starts. */
+  private current = '';
+  private ahead = 0;
+  private breathed = 0;
   private warning = '';
   /** Where the bar stands when everything has arrived. */
   private from = 0;
@@ -105,12 +112,30 @@ class LoadProgress {
     clearInterval(this.creeping);
     const text = share < 1 ? `Preparing graphics: ${label}` : label;
     this.show(this.after(share), text);
+    this.current = text;
+    this.ahead = this.after(next);
     if (next > share) this.creeping = setInterval(() => this.show(this.shown + (this.after(next) - this.shown) * CREEP, text), CREEP_EVERY);
     // A page in the background gets no animation frames, but should go on loading.
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       setTimeout(resolve, 100);
     });
+    this.breathed = performance.now();
+  }
+
+  /**
+   * Called between the parts of a step's work: now and then the bar moves on towards the next step and the screen is let
+   * show it. Does nothing in a hidden tab, where there is nothing to show and timers are slow.
+   */
+  async breathe(): Promise<void> {
+    if (!this.listener || document.hidden || performance.now() - this.breathed < BREATHE_EVERY) return;
+    this.show(Math.max(this.shown, Math.min(this.ahead, this.shown + BREATH)), this.current);
+    await new Promise<void>((resolve) => {
+      // The task after an animation frame comes when the frame has been drawn.
+      requestAnimationFrame(() => setTimeout(resolve));
+      setTimeout(resolve, 100);
+    });
+    this.breathed = performance.now();
   }
 
   /** `count` returns how many of the shaders are ready, and of how many. Resolves when all are. */
