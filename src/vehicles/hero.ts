@@ -1,4 +1,5 @@
 import { Group, Vector3, type IUniform, type Matrix4, type Mesh } from 'three';
+import { LAYER } from '../core/stages';
 import { trackPoint } from '../core/track';
 import type { AttachPoint, GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
@@ -7,6 +8,7 @@ import { builtModel, fitCar, perModel, snowAfter, tailOf, type BuiltModel, type 
 import { createCockpit } from './cockpit';
 import { createContactShadow } from './contactShadow';
 import { dentShape, LONGEST_EDGE, readyForDents } from './damage';
+import { drawByView, type DrivingView } from './drivingView';
 import { createDecalAtlas } from './heroDecals';
 import { createHeroMaterials } from './heroMaterial';
 import { standOnRoad } from './stance';
@@ -23,8 +25,8 @@ export interface Hero {
   setSnow(amount: number | null): void;
   /** Overrides PlayerState.hits, for screenshots. */
   setHits(hits: readonly number[] | null): void;
-  /** `s` is the distance along the road, `seconds` the time of the simulation. */
-  update(player: PlayerState, x: number, z: number, yaw: number, s: number, time: number, seconds: number): void;
+  /** `s` is the distance along the road, `seconds` the time of the simulation, `driving` whether a drive is under way. */
+  update(player: PlayerState, x: number, z: number, yaw: number, s: number, time: number, seconds: number, driving?: boolean): void;
 }
 
 /** The player's car. All models share one set of materials; only the chosen one is visible. */
@@ -44,6 +46,9 @@ export function createHero(ctx: GameContext): Hero {
   const shadows = perModel((id) => createContactShadow(ctx, cars[id].spec));
   group.add(...Object.values(shadows));
   for (const shadow of Object.values(shadows)) shadow.userData['cold'] = true;
+
+  const view: DrivingView = { driving: false, hit: false, carInverse: materials.uniforms.uCarInverse.value };
+  for (const { group: body, spec } of Object.values(cars)) drawByView(body, LAYER.DETAIL_NO_REFLECT, spec, view);
 
   const prepared = new Set<FittedCar>();
   /**
@@ -108,7 +113,7 @@ export function createHero(ctx: GameContext): Hero {
     setHits(hits) {
       hitsFixed = hits;
     },
-    update(player, x, z, yaw, s, time, seconds) {
+    update(player, x, z, yaw, s, time, seconds, driving = false) {
       // Before anything of it goes to the graphics card: the shapes are still to change.
       prepare();
       const { grade, bank } = ctx.track.sample(s, road);
@@ -130,6 +135,8 @@ export function createHero(ctx: GameContext): Hero {
       const hits = hitsFixed ?? player.hits;
       for (let i = 0; i < 6; i++) uHits.value[i] = hits?.[i] ?? 0;
       uDentMore.value.y = Math.max(...uHits.value);
+      view.driving = driving && uStudio.value < 0.5;
+      view.hit = uDentMore.value.y > 0;
       car.loosen(uHits.value, player.speed, time);
       // A pure function of the distance since the start, so a stepped frame looks like a live one.
       if (snowSince === null || s < snowSince) snowSince = s;

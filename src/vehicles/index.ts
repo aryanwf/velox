@@ -52,7 +52,7 @@ export function createVehicles(ctx: GameContext): VehiclesModule {
     update(frame) {
       const { player } = frame.sim;
       const { s, x, yaw } = lerpState(player, frame.alpha);
-      hero.update(player, x, ctx.space.toZ(s), yaw, s, frame.time, frame.sim.time);
+      hero.update(player, x, ctx.space.toZ(s), yaw, s, frame.time, frame.sim.time, frame.sim.mode === 'playing');
       updateTraffic(frame, parked, oncoming);
       // Patrol cars are drawn with the traffic, which has their model.
       const { rivals } = frame.sim;
