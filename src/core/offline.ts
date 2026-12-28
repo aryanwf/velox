@@ -11,8 +11,12 @@ const PREFIX = 'nsr-shell-';
 /** Says which build the player has run last: the worker offers the copy of no other one. */
 export async function noteBuild(): Promise<void> {
   const build = document.querySelector<HTMLMetaElement>('meta[name="velox-build"]')?.content;
-  if (!build) return;
   try {
+    // A build without a name has no copy, so none may be offered after it.
+    if (!build) {
+      await caches.delete(`${PREFIX}state`);
+      return;
+    }
     await (await caches.open(`${PREFIX}state`)).put('newest', new Response(build));
   } catch {
     // What could not be written must not stay as it was.
