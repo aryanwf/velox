@@ -105,7 +105,6 @@ if (world.oncoming) vehicles.setOncoming(world.oncoming);
 render.setParked(world.parked);
 render.setPlayerModel(() => vehicles.config.model);
 const game = createGame(ctx);
-const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences, render.gpu);
 const clock = new FixedClock((dt) => game.step(dt, vehicles.garage.active));
 // Connects to nothing until a room is made or joined, or the page before this one was in one.
 const online = createOnline(game.online, {
@@ -125,6 +124,8 @@ const online = createOnline(game.online, {
   home: (address) => location.replace(address),
   show: (car) => vehicles.applyConfig(car ?? game.ui.view.garage.config),
 });
+
+const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences, render.gpu, online);
 
 let frozen = params.t !== null;
 let dirty = true;

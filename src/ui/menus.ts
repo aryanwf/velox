@@ -1,3 +1,4 @@
+import type { Online } from '../core/online';
 import type { FrameInfo, GameContext, VehiclesModule } from '../core/types';
 import type { GameUi, RaceSetup, SHIPPED } from '../core/ui';
 import { savePreferences, type Preferences } from '../core/preferences';
@@ -5,6 +6,8 @@ import { chipLine, chipScreen, type SlowChip } from './chipNotice';
 import { Flag, h } from './dom';
 import { drivingHints, gearHints, keyLabel, padLabel, viewHints } from './labels';
 import { Navigator } from './navigation';
+import { createRooms } from './online';
+import { baseScreen, roomPlace } from './roomState';
 import { garageScreen } from './garage';
 import { depart, journey } from '../core/journey';
 import { eventsScreen, firstQuestion, gridScreen, mapsScreen, setupScreen, type Go } from './race';
@@ -29,9 +32,9 @@ export interface Menus {
 
 /**
  * The state of the game decides which menu is at the bottom: title, pause or results. Settings and the like
- * are opened on top of it, and Back returns.
+ * are opened on top of it, and Back returns. In a race room the room decides instead.
  */
-export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HTMLElement, { view, actions }: GameUi, preferences: Preferences, shipped: typeof SHIPPED, calm: () => boolean, changed: () => void, chip: { readonly name: string; readonly slow: SlowChip | null }): Menus {
+export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HTMLElement, { view, actions }: GameUi, preferences: Preferences, shipped: typeof SHIPPED, calm: () => boolean, changed: () => void, chip: { readonly name: string; readonly slow: SlowChip | null }, online: Online): Menus {
   const menu = h('div', { class: 'menu', hidden: '' });
   const hints = h('div', { class: 'hints', 'aria-hidden': 'true' });
   const drivingHint = h('div', { class: 'driving-hint', 'data-off': '' });
@@ -75,7 +78,8 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
       if (stack.length > 0) {
         stack.pop();
         present();
-      } else if (base === 'pause') actions.resume();
+      } else if (current !== null && screens.get(current)!.back) screens.get(current)!.back!();
+      else if (base === 'pause') actions.resume();
       else if (base === 'photo') actions.photo?.(false);
       else if (base === 'replay') actions.replay?.(false);
       else if (base === 'results' || base === 'grid') actions.quit();
@@ -83,7 +87,12 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
   };
 
   const pauseOrResume = (): boolean => {
-    if (mode === 'playing') actions.pause();
+    // Online the race goes on: the key opens and closes a menu over it.
+    if (roomPlace(online.view) === 'race') {
+      if (stack.length > 0) stack.length = 0;
+      else stack.push('room-race');
+      present();
+    } else if (mode === 'playing') actions.pause();
     else if (base === 'pause' && stack.length === 0) actions.resume();
     else return false;
     return true;
@@ -149,6 +158,8 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
   if (actions.replay && actions.setReplay && actions.nextReplayCamera) screens.set('replay', replayScreen(host));
   screens.set('pause', pauseScreen(host));
   screens.set('results', resultsScreen(host));
+  const rooms = createRooms(host, online, root, shipped);
+  for (const [name, screen] of rooms.screens) screens.set(name, screen);
   screens.set('title', titleScreen(host, () => firstQuestion(host, plan), () => firstRace(host.view)?.offer.event ?? null, () => {
     Object.assign(plan, firstRace(host.view));
     host.show('setup');
@@ -171,7 +182,9 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
     if (current !== null) screens.get(current)!.deviceChanged?.();
     const pad = navigator.onPad;
     const hint = (key: string, text: string) => h('span', {}, h('kbd', {}, key), text);
-    const deeper = stack.length > 0 || base !== 'title';
+    // A room is left by its own buttons; only its messages are put away with Back.
+    const under = base?.startsWith('room-') && base !== 'room-message' ? null : base === 'pause' ? 'Resume' : base === 'title' || base === null ? null : 'Title';
+    const back = stack.length > 0 ? (current === 'room-race' ? 'Continue' : 'Back') : under;
     const tabbed = current !== null && screens.get(current)!.tab !== undefined;
     const active = document.activeElement as HTMLElement | null;
     const enter = garageOffer() ? 'Buy' : (active?.dataset['enter'] ?? 'Select');
@@ -179,13 +192,19 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
       ...(tabbed ? [h('span', {}, h('kbd', {}, pad ? padLabel(4) : 'Q'), h('kbd', {}, pad ? padLabel(5) : 'E'), 'Page')] : []),
       ...(active?.hasAttribute('data-adjust') ? [h('span', {}, h('kbd', {}, '←'), h('kbd', {}, '→'), 'Change')] : []),
       ...(enter ? [hint(pad ? padLabel(0) : keyLabel('Enter'), enter)] : []),
-      ...(deeper ? [hint(pad ? padLabel(1) : keyLabel('Escape'), stack.length > 0 ? 'Back' : base === 'pause' ? 'Resume' : 'Title')] : []),
+      ...(back ? [hint(pad ? padLabel(1) : keyLabel('Escape'), back)] : []),
     );
   }
 
   /** The keys on the first drive, then the gears and aids; the gear keys again when the player first changes by hand. */
   function queueHints(): void {
     const { assists } = preferences;
+    // In a room the menu has no way to the assists: the keys alone, and the rest at the next drive alone.
+    if (roomPlace(online.view)) {
+      pending.length = 0;
+      if (!preferences.hintSeen) pending.push('keys');
+      return;
+    }
     const manual = shipped.gearbox && assists.gearbox !== 'automatic';
     pending.length = 0;
     if (!preferences.hintSeen) {
@@ -227,6 +246,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
     }
     const deeper = current === null || (next !== null && stack.includes(next));
     current = next;
+    actions.handsOff?.(next === 'room-race');
     menu.hidden = next === null;
     root.toggleAttribute('data-driving', next === null);
     if (next === null) {
@@ -277,7 +297,8 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
       mode = sim.mode;
       // Alone at the start there is no field to look at.
       if (view.session?.grid && view.session.grid.entrants.length < 2) actions.launch?.();
-      const wanted = view.replay && screens.has('replay') ? 'replay' : view.results ? 'results' : view.session?.grid ? 'grid' : view.photo && screens.has('photo') ? 'photo' : mode === 'paused' ? 'pause' : mode === 'menu' ? 'title' : null;
+      const alone = view.replay && screens.has('replay') ? 'replay' : view.results ? 'results' : view.session?.grid ? 'grid' : view.photo && screens.has('photo') ? 'photo' : mode === 'paused' ? 'pause' : mode === 'menu' ? 'title' : null;
+      const wanted = baseScreen(online.view, alone);
       if (wanted !== base) {
         if (wanted === null) queueHints();
         plan.difficultyId = view.results?.nextDifficulty ?? plan.difficultyId;
@@ -285,12 +306,21 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
         stack.length = 0;
         present();
       }
+      if (base === 'title' && stack.length === 0) {
+        const next = rooms.takeWanted();
+        if (next) {
+          stack.push(...next);
+          present();
+        }
+      }
+      if (rooms.takeChanged() && current !== null) screens.get(current)!.changed?.();
+      rooms.update();
       if (base === null && time >= hintUntil && pending.length > 0) {
         shownHint = pending.shift()!;
         hintUntil = time + HINT_SECONDS;
         writeDrivingHint();
       }
-      noHint.set(base !== null || time >= hintUntil);
+      noHint.set(current !== null || time >= hintUntil);
     },
   };
 }
