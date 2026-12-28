@@ -278,6 +278,8 @@ export class Pipeline {
     const map = this.environment;
     if (features.volumetrics) this.volumetrics.prepare(this.looks(stage), map);
     if (map) this.occlusion.setShafts(map.sun.shafts, map.sun.direction);
+    // Otherwise a mirror for every step would be made on the way, the first time the map's one comes into view.
+    if (map?.mirrorAhead) this.sendMirrors();
     // Dry streets mirror nothing, which saves drawing the city twice.
     if (features.reflections && map?.mirrorY !== null && (map || this.looks(stage).reflection > 0)) {
       this.sendMirrors();

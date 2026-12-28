@@ -30,6 +30,8 @@ export interface MapEnvironment {
   night: number;
   /** Height of the mirror plane in render space, or null while nothing in view reflects, which skips the mirror pass. */
   mirrorY: number | null;
+  /** Set by a map that turns its mirror on along the way, so that it is made with the first picture, while loading. */
+  mirrorAhead?: boolean;
 }
 
 export interface MapSun {
