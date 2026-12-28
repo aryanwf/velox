@@ -84,6 +84,12 @@ const wetness = new WetnessField(rng.fork('wetness'));
 const render = createRender(canvas, params, wetness);
 renderer ||= render.gpu;
 render.setTrials(parseTrials(location.search));
+// A weaker computer on Automatic draws at 75 % and sharpens. Not for scripts, the benchmark or a quality from the address.
+const sharp = !benchmark && !navigator.webdriver && !new URLSearchParams(location.search).has('quality') && autoQuality.sharp();
+const startedAuto = preferences.qualityAuto;
+// Choosing Automatic caps at once. A level picked there applies after a reload: until then the cap stays, unless it is the
+// level in use.
+render.capResolution(() => sharp && (preferences.qualityAuto || (startedAuto && preferences.quality !== params.quality)));
 const quality = QUALITY_PRESETS[params.quality];
 
 const track = loadTrack(params.track);
@@ -154,7 +160,7 @@ const online = createOnline(game.online, {
   show: (car) => vehicles.applyConfig(car ?? game.ui.view.garage.config),
 });
 
-const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences, render.gpu, online, autoQuality);
+const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences, render.gpu, online, autoQuality, render.shown);
 const slowDrive = new SlowDriveWatch(() => autoQuality.lower(params.quality));
 for (const run of ['game:started', 'game:reset'] as const) ctx.bus.on(run, () => slowDrive.restart());
 
