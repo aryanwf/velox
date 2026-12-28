@@ -2,8 +2,9 @@
 //   [--warmup 1800] [--frames 1200] [--quality high] [--exact 1] [--top 40] [--json file]
 // What the game throws away while it is driven: bytes of JavaScript memory per frame and per simulation step, by the
 // function that asked for them, and how often the memory is collected. The game runs its own loop, with its HUD and
-// sound, and drives itself. Its clock is told that every frame took 1/60 s, however long it really did. --exact 1 stops the engine from merging functions into each other, so that the places are
-// named rightly; it adds allocations of its own, so take the totals from a run without it.
+// sound, and drives itself. Its clock is told that every frame took 1/60 s, however long it really did.
+// --exact 1 stops the engine from merging functions into each other, so that the places are named rightly; it adds
+// allocations of its own, so take the totals from a run without it.
 // --online ws://127.0.0.1:8787/room/ [--players 8]: a race of a room instead, on `npm run dev` in server/.
 // Run from the root of the checkout to be measured. With NSR_SOFTWARE=1 nothing is drawn: what the game's own code
 // allocates is the same, what the graphics driver allocates is not.
@@ -20,6 +21,11 @@ const { values: opt } = parseArgs({
     exact: text('0'), top: text('40'), json: { type: 'string' }, online: { type: 'string' }, players: text('4'),
   },
 });
+// A room and its players would count against the daily limit of the live server.
+if (opt.online && !['127.0.0.1', 'localhost'].includes(new URL(opt.online).hostname)) {
+  console.error(`--online takes a room server on this machine only (127.0.0.1 or localhost), not ${opt.online}`);
+  process.exit(1);
+}
 if (opt.online) process.env.VITE_ROOM_SERVER = opt.online;
 if (opt.exact === '1') BROWSER.args.push('--js-flags=--no-turbo-inlining --no-maglev-inlining');
 
