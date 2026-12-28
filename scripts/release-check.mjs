@@ -81,7 +81,7 @@ const watch = async () => {
     served++;
     if (r.status() !== 200) problems.push(`${r.status()} ${r.url()}`);
   });
-  context.on('request', (r) => /\.(glb|webp)(\?|$)/.test(r.url()) && r.url().startsWith(ADDRESS) && graphics.push(r.url()));
+  context.on('request', (r) => /\.(glb|webp|bin)(\?|$)/.test(r.url()) && r.url().startsWith(ADDRESS) && graphics.push(r.url()));
   context.on('requestfailed', (r) => r.url().startsWith(ADDRESS) && problems.push(`failed ${r.url()}`));
   context.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
   context.on('weberror', (e) => problems.push(String(e.error())));

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Plugin } from 'vite';
+import { runnerImport, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { licenceFiles } from './scripts/licences.mjs';
 
@@ -11,21 +11,42 @@ import { licenceFiles } from './scripts/licences.mjs';
 const GRAPHICS = /\.(glb|webp|ktx2|bin)$/;
 const FILES_ID = '\0game-files';
 
-/** The module `virtual:game-files`: address, size and content hash of each of those files, for src/core/download.ts. */
+/**
+ * The module `virtual:game-files`: address, size and content hash of each of those files, for src/core/download.ts.
+ * The build adds a file of racing lines for every track and names it in `lines`; the development server has none.
+ */
 function gameFiles(): Plugin {
   const src = fileURLToPath(new URL('./src', import.meta.url));
+  const entry = (url: string, data: Uint8Array) => `[${url}, ${data.length}, '${createHash('sha256').update(data).digest('hex').slice(0, 12)}']`;
+  let building = false;
   return {
     name: 'nsr-game-files',
+    configResolved(config) {
+      building = config.command === 'build';
+    },
     resolveId: (id) => (id === 'virtual:game-files' ? FILES_ID : null),
-    load(id) {
+    async load(id) {
       if (id !== FILES_ID) return null;
       const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((file) => GRAPHICS.test(file)).map((file) => file.replaceAll('\\', '/')).sort();
+      const imports = files.map((file, i) => `import u${i} from '/src/${file}?url';`);
       const entries = files.map((file, i) => {
-        const data = readFileSync(join(src, file));
         this.addWatchFile(join(src, file));
-        return `[u${i}, ${data.length}, '${createHash('sha256').update(data).digest('hex').slice(0, 12)}']`;
+        return entry(`u${i}`, readFileSync(join(src, file)));
       });
-      return `${files.map((file, i) => `import u${i} from '/src/${file}?url';`).join('\n')}\nexport default [\n${entries.join(',\n')}\n];`;
+      const lines: string[] = [];
+      if (building) {
+        // Run through vite here, not imported above: the game's sources would become part of this configuration.
+        const load = async <T>(file: string) => (await runnerImport<T>(join(src, file), { configFile: false, logLevel: 'error' })).module;
+        const { bakeLines } = await load<typeof import('./src/core/bakedLines')>('core/bakedLines.ts');
+        const { TRACKS, loadTrack } = await load<typeof import('./src/core/tracks')>('core/tracks.ts');
+        for (const track of Object.keys(TRACKS)) {
+          const data = bakeLines(loadTrack(track));
+          const url = `import.meta.ROLLUP_FILE_URL_${this.emitFile({ type: 'asset', name: `line-${track}.bin`, source: data })}`;
+          entries.push(entry(url, data));
+          lines.push(`'${track}': ${url}`);
+        }
+      }
+      return `${imports.join('\n')}\nexport default [\n${entries.join(',\n')}\n];\nexport const lines = {${lines.join(', ')}};`;
     },
     configureServer(server) {
       // Sizes and hashes have to follow the files.
