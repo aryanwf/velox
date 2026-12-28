@@ -54,11 +54,21 @@ export const PART_CATALOG = {
     { id: 'stock', label: 'Stock alloys' },
     { id: 'mesh', label: 'Mesh' },
     { id: 'dish', label: 'Deep dish' },
+    // The designs that cars are sold with (FACTORY_RIMS), for the other cars.
+    { id: 'paired', label: 'Twin five' },
+    { id: 'classic', label: 'Broad five' },
+    { id: 'fine', label: 'Slim ten' },
+    { id: 'star', label: 'Forked seven' },
   ],
   tyres: [
     { id: 'stock', label: 'Sport' },
     { id: 'slick', label: 'Semi-slick' },
     { id: 'rally', label: 'Rally' },
+  ],
+  /** 'large' is a larger rim under a lower tyre; the wheel as a whole stays as it is. */
+  rimSize: [
+    { id: 'stock', label: 'Factory' },
+    { id: 'large', label: 'Larger' },
   ],
 } as const;
 
@@ -66,6 +76,21 @@ export type PartSlot = keyof typeof PART_CATALOG;
 export type PartId<S extends PartSlot> = (typeof PART_CATALOG)[S][number]['id'];
 export type PartSelection = { [S in PartSlot]: PartId<S> };
 export const PART_SLOTS = Object.keys(PART_CATALOG) as PartSlot[];
+/** The slots of a wheel. The others are body parts. */
+export const WHEEL_SLOTS = ['rims', 'rimSize', 'tyres'] as const;
+
+export type RimDesign = PartId<'rims'>;
+
+/** The design of each car's 'stock' rims, as rims() in tools/blender/road.py makes it. Under this id it is 'stock' again. */
+export const FACTORY_RIMS: Readonly<Record<VehicleModelId, RimDesign>> = { h7: 'paired', hatch: 'paired', muscle: 'classic', rally: 'paired', gt: 'fine', hyper: 'star' };
+/** The rims one car can have, its own first. */
+export const rimsFor = (model: VehicleModelId) => PART_CATALOG.rims.filter(({ id }) => id !== FACTORY_RIMS[model]);
+
+/** Colours of the rims and the brake calipers. Null is what the car is sold with. */
+export interface WheelPaint {
+  rim: Paint | null;
+  caliper: HexColor | null;
+}
 
 export const LIVERIES = ['works', 'stripes', 'splinter', 'none', 'band'] as const;
 export type LiveryId = (typeof LIVERIES)[number];
@@ -85,6 +110,7 @@ export interface VehicleConfig {
   /** Up to two digits, or empty for none. */
   number: string;
   parts: PartSelection;
+  wheelPaint: WheelPaint;
 }
 
 type Look = Pick<VehicleConfig, 'wear' | 'livery' | 'number'> & { readonly paint: Partial<Record<PaintZone, Paint>> };
@@ -127,7 +153,9 @@ export function defaultVehicleConfig(model: VehicleModelId = 'h7'): VehicleConfi
       rearBumper: 'stock',
       rims: 'stock',
       tyres: model === 'hatch' || model === 'rally' ? 'rally' : 'stock',
+      rimSize: 'stock',
     },
+    wheelPaint: { rim: null, caliper: null },
   };
 }
 
@@ -165,6 +193,14 @@ export function parseVehicleConfig(input: unknown): VehicleConfig {
     const ids = PART_CATALOG[slot].map((p) => p.id) as string[];
     if (ids.includes(parts[slot] as string)) (out.parts as Record<PartSlot, string>)[slot] = parts[slot] as string;
   }
+  if (out.parts.rims === FACTORY_RIMS[out.model]) out.parts.rims = 'stock';
+  const wheelPaint = record(raw['wheelPaint']);
+  const rim = record(wheelPaint['rim']);
+  // '#' is no colour: what cannot be read stays as sold.
+  const color = hex(rim['color'], '#');
+  if (color !== '#') out.wheelPaint.rim = { color, finish: oneOf(rim['finish'], PAINT_FINISHES, 'metallic') };
+  const caliper = hex(wheelPaint['caliper'], '#');
+  if (caliper !== '#') out.wheelPaint.caliper = caliper;
   return out;
 }
 

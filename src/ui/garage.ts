@@ -3,7 +3,7 @@ import type { VehiclesModule } from '../core/types';
 import type { CarOffer, CarStat, SHIPPED, TuningItem, UpgradeOption } from '../core/ui';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
 import {
-  defaultVehicleConfig, LIVERIES, PAINT_FINISHES, PART_CATALOG, PART_SLOTS,
+  defaultVehicleConfig, LIVERIES, PAINT_FINISHES, PART_CATALOG, PART_SLOTS, WHEEL_SLOTS,
   type HexColor, type PaintZone, type PartSlot, type VehicleConfig, type VehicleModelId,
 } from '../core/vehicleConfig';
 import { choice, slider, stepper, Tabs, type Control } from './controls';
@@ -254,7 +254,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
 
   function partsPage(): Control[] {
     if (!shipped.parts) return [];
-    return PART_SLOTS.map((slot) =>
+    return PART_SLOTS.filter((slot) => !(WHEEL_SLOTS as readonly PartSlot[]).includes(slot)).map((slot) =>
       choice(slotName(slot), PART_CATALOG[slot].map((o) => {
         return [o.id as string, o.label] as const;
       }), () => draft.parts[slot], edit((id) => ((draft.parts as Record<PartSlot, string>)[slot] = id)), '', () => unpaid()?.slot === slot && buyNow(), () => {
