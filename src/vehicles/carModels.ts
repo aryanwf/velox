@@ -5,6 +5,7 @@ import { LAYER } from '../core/stages';
 import type { PlayerState, Vec3, VehicleSpec } from '../core/types';
 import type { PartSlot, VehicleConfig, VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
+import { showDents } from './damage';
 import { moveInsideMirror, MOVES } from './insideMirror';
 import { LooseParts, mayLoosen } from './looseParts';
 import { MergedParts } from './mergedParts';
@@ -87,7 +88,10 @@ export interface FittedCar {
   merge(): void;
   /** Moves wheels, flaps and steering wheel. `s` is the distance driven. Returns the heat of the hottest brake disc. */
   move(player: PlayerState, s: number, time: number): number;
-  /** Bumpers and wing come loose where `hits`, as in PlayerState, are bad enough. */
+  /**
+   * Shows what `hits`, as in PlayerState, do to the shapes: after any hit the split triangles, which can bend, and where
+   * it is bad enough bumpers and wing come loose.
+   */
   loosen(hits: readonly number[], speed: number, time: number): void;
 }
 
@@ -224,6 +228,9 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
     spec,
     loosen(hits, speed, time) {
       looseParts.update(hits, speed, time);
+      // As the shaders do: only a car that was hit has anything to bend.
+      const hit = hits.some((value) => value > 0);
+      for (const node of group.children) if (node instanceof Mesh) showDents(node.geometry, hit);
       for (const unit of merged) unit.rest();
     },
     merge() {

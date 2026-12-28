@@ -25,6 +25,22 @@ export const LONGEST_EDGE = { near: 0.16, rival: 0.3 } as const;
 /** Wheels, brakes and the steering wheel never dent. */
 const TURNS = /(rims|tyres|disc|caliper|flap)_|steering/;
 
+/** Where in the index the triangles of the model are, and where the split ones: userData.dents of a geometry. */
+export type DentRanges = readonly [start: number, count: number, splitStart: number, splitCount: number];
+
+export function dentRanges({ userData, index }: BufferGeometry): DentRanges {
+  return (userData['dents'] as DentRanges | undefined) ?? [0, index!.count, 0, index!.count];
+}
+
+/**
+ * Draws the split triangles of a geometry, which can follow a dent, or those of the model. Both are in the one index,
+ * on the graphics card since the car was made ready, so changing over costs nothing. Nothing to do without splitting.
+ */
+export function showDents(geometry: BufferGeometry, split: boolean): void {
+  const ranges = geometry.userData['dents'] as DentRanges | undefined;
+  if (ranges) geometry.setDrawRange(ranges[split ? 2 : 0], ranges[split ? 3 : 1]);
+}
+
 /**
  * Makes a car ready for dents: see refine(). Takes some milliseconds, so it is done once per model, in the first frame
  * in which it drives, and never at a hit. Not needed any more once the models are exported with short edges.
@@ -49,7 +65,8 @@ export function readyForDents(meshes: readonly Object3D[], spec: Pick<VehicleSpe
 
 /**
  * Splits long edges in place, so that a flat sheet bends together with the panel in front of it. New points lie in the
- * middle of an edge in every attribute, which leaves the look of an intact car as it is. `region` tells where
+ * middle of an edge in every attribute, after the old ones, and the triangles of the model stay in front of the split ones
+ * in the index: see showDents(). `region` tells where
  * a point lies: 0 where edges have to be short, or the number of a convex region where they may stay long. An edge stays
  * if both ends are in the same one. That is the same for both triangles on an edge, so no gap can open between them, and
  * with other shapes the splitting might never end. Returns the triangles added.
@@ -57,7 +74,7 @@ export function readyForDents(meshes: readonly Object3D[], spec: Pick<VehicleSpe
 export function refine(geometry: BufferGeometry, longest: number, region: (x: number, y: number, z: number) => number = () => 0): number {
   const at = geometry.getAttribute('position');
   const { index } = geometry;
-  if (!index) return 0;
+  if (!index || geometry.userData['dents']) return 0;
   let place = new Float64Array(at.count * 4 + 300);
   let used = at.count;
   for (let i = 0; i < at.count; i++) {
@@ -144,7 +161,13 @@ export function refine(geometry: BufferGeometry, longest: number, region: (x: nu
       geometry.setAttribute(name, new InterleavedBufferAttribute(buffer, itemSize, offset, normalized));
     } else geometry.setAttribute(name, new BufferAttribute(grow(attribute as BufferAttribute, attribute.itemSize), attribute.itemSize, attribute.normalized));
   }
-  geometry.setIndex(new BufferAttribute(new Uint32Array(done), 1));
+  // Both in one buffer, no wider than it has to be.
+  const both = used > 0xffff ? new Uint32Array(index.count + done.length) : new Uint16Array(index.count + done.length);
+  for (let i = 0; i < index.count; i++) both[i] = corners[i]!;
+  both.set(done, index.count);
+  geometry.setIndex(new BufferAttribute(both, 1));
+  geometry.userData['dents'] = [0, index.count, index.count, done.length] satisfies DentRanges;
+  showDents(geometry, false);
   return added;
 }
 

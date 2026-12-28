@@ -2,19 +2,19 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Four more small faults fixed
+
+28 December 2026, 19:33
+
+![The driver's view in the rally saloon, before and after: the mirror inside was almost wholly above the picture, and is now whole at the top of the windscreen](images/progress/inside-mirror.webp)
+
+The mirror inside the rally saloon and the grand tourer is now in the driver's view. The online lobby fits small windows; leaving a room takes a second press; and following a link to another room no longer leaves your empty seat in the first. The pictures were taken on the server, which has no graphics card.
+
 ## The game opens without a connection
 
 28 December 2026, 16:00
 
 Once you have played with a connection, the game now opens again without one, on every map: the browser keeps the page and its code (about 1.6 MB) next to the graphics it already kept. With a connection nothing changes, and a new version still arrives on the next visit. Online races and the benchmark still need a connection. If a newer version has been opened but not yet kept, the game does not open offline rather than go back to the older one. Tried in Chromium on the build machine, not in Firefox or Safari.
-
-## Five more small faults fixed
-
-28 December 2026, 14:40
-
-![The driver's view in the rally saloon, before and after: the mirror inside was almost wholly above the picture, and is now whole at the top of the windscreen](images/progress/inside-mirror.webp)
-
-The mirror inside the rally saloon and the grand tourer is now in the driver's view. Traffic no longer appears out of nowhere just in front of an opponent who is far ahead of you, so they crash less. The online lobby fits small windows; leaving a room takes a second press; and following a link to another room no longer leaves your empty seat in the first. The pictures were taken on the server, which has no graphics card.
 
 ## A choice of wheels for every car
 
