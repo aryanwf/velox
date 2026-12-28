@@ -53,6 +53,7 @@ export class Session {
   private stamp = 0;
   private seq = 0;
   private racedFrom: number | null = null;
+  private mine: PlayerView | null = null;
   private readonly packet = new Uint8Array(STATE_BYTES);
   private readonly incoming = carState();
 
@@ -95,7 +96,7 @@ export class Session {
   }
 
   get me(): PlayerView | null {
-    return this.room?.players.find((p) => p.slot === this.slot) ?? null;
+    return this.mine;
   }
 
   setReady(ready: boolean): void {
@@ -211,6 +212,8 @@ export class Session {
       case 'room': {
         const { room } = message;
         this.room = room;
+        // Looked up once: frame() asks for it.
+        this.mine = room.players.find((p) => p.slot === this.slot) ?? null;
         this.track = loadTrack(room.settings.track);
         this.setRate(room.stateRate);
         if (room.start !== null && room.start !== this.racedFrom) {
