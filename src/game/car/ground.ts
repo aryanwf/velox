@@ -71,12 +71,14 @@ export const GRIT = {
   /** m/s from which the power goes, and over how many it is all gone. */
   powerFrom: 36,
   powerOver: 10,
+  /** m/s by which all of it starts sooner beside the median, where nothing stands in the way of a cruiser. */
+  median: 10,
 } as const;
 
-/** Puts `share` 0..1 of the grit under all wheels. Returns the share of the engine's power that still arrives. */
-export function onGrit(grounds: readonly { friction: number; drag: number }[], share: number, speed: number): number {
+/** Puts `share` 0..1 of the grit under all wheels, alike so that it cannot turn the car. Returns the share of the engine's power that still arrives. */
+export function onGrit(grounds: readonly { friction: number; drag: number }[], share: number, speed: number, median = false): number {
   if (share <= 0) return 1;
-  const fast = Math.abs(speed);
+  const fast = Math.abs(speed) + (median ? GRIT.median : 0);
   const drag = GRIT.drag + Math.min(GRIT.most, GRIT.rise * Math.max(0, fast - GRIT.from));
   for (let i = 0; i < grounds.length; i++) {
     grounds[i]!.friction *= 1 - GRIT.grip * share;
