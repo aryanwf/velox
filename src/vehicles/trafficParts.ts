@@ -21,6 +21,27 @@ export const TAGS = 32;
 /** Where the tow truck's light bar stands on the pickup; the shader throws its light from there. */
 export const BEACON: Vec3 = [0.3, 1.93, 0.36];
 
+/**
+ * Where the point `dx` metres to the right of and `forward` metres ahead of a vehicle at offset `x` lies in road
+ * coordinates, in a bend of `curvature`. `turn` is how much the road has turned there, + to the right. The road shader
+ * bends each instance about its own origin, so a second instance that hangs on a first one has to be placed by this.
+ */
+export function inBend(x: number, dx: number, forward: number, curvature: number, out: { x: number; s: number; turn: number }): typeof out {
+  if (Math.abs(curvature) < 1e-5) {
+    out.x = x + dx;
+    out.s = forward;
+    out.turn = 0;
+    return out;
+  }
+  const radius = 1 / curvature;
+  const side = Math.sign(radius);
+  const across = radius - x - dx;
+  out.turn = Math.atan2(side * forward, side * across);
+  out.s = out.turn * radius;
+  out.x = radius - side * Math.hypot(across, forward);
+  return out;
+}
+
 /** sRGB colour, share of paint, roughness, metalness, kind as in trafficMaterial.ts. */
 type Surface = readonly [color: number, paint: number, rough: number, metal: number, kind: number];
 const surface = (color: number, rough: number, metal = 0, kind = 0, paint = 0): Surface => [color, paint, rough, metal, kind];

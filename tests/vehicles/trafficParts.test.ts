@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Box3, BufferGeometry, Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { TRAFFIC_SPECS } from '../../src/core/vehicleSpecs';
-import { partsOf, reachOf, STYLE, TAGS, withParts, type Part } from '../../src/vehicles/trafficParts';
+import { inBend, partsOf, reachOf, STYLE, TAGS, withParts, type Part } from '../../src/vehicles/trafficParts';
 
 const spec = (name: string) => TRAFFIC_SPECS.find((v) => v.name === name)!;
 const triangles = (parts: readonly Part[]) => parts.reduce((sum, { geometry }) => sum + (geometry.index ?? geometry.getAttribute('position')).count / 3, 0);
@@ -81,5 +81,30 @@ describe('parts that styles of traffic add to a body', () => {
     const out = withParts(glass, scale, scale * 2, []);
     expect(out.getAttribute('position').count).toBe(glass.getAttribute('position').count);
     expect(out.getAttribute('position').getX(0) * 2).toBeCloseTo(glass.getAttribute('position').getX(0), 3);
+  });
+});
+
+describe('a second vehicle that hangs on a first one, in a bend', () => {
+  /** Where a point of the road lies, on a circle that the road turns round. */
+  const world = (s: number, x: number, k: number) => {
+    const [radius, heading] = [1 / k, s * k];
+    return { x: radius - (radius - x) * Math.cos(heading), y: (radius - x) * Math.sin(heading) };
+  };
+
+  it('lands where the frame of the first one puts it, in bends either way', () => {
+    for (const k of [1 / 18, -1 / 18, 1 / 120, -1 / 400]) {
+      for (const [x, dx, forward] of [[0, 0, -5.3], [-4, 0.4, -5], [4, -0.3, -6], [1, 1, 3]] as const) {
+        const at = inBend(x, dx, forward, k, { x: 0, s: 0, turn: 0 });
+        const got = world(at.s, at.x, k);
+        // The first one is at s = 0, where the road heads straight ahead.
+        expect(got.x).toBeCloseTo(x + dx, 6);
+        expect(got.y).toBeCloseTo(forward, 6);
+        expect(at.turn).toBeCloseTo(at.s * k, 6);
+      }
+    }
+  });
+
+  it('is a plain offset on a straight road', () => {
+    expect(inBend(2, 0.5, -5, 0, { x: 0, s: 0, turn: 9 })).toEqual({ x: 2.5, s: -5, turn: 0 });
   });
 });

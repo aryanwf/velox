@@ -5,7 +5,7 @@ import { lerpState, type FrameInfo, type GameContext, type OncomingVehicle, type
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import { TRAFFIC_MODELS } from './assets/traffic';
 import { createTrafficMaterials, Fleet, SIREN_STEADY, WheelFleet, withBlurRing, type BlurRing, type Look } from './trafficMaterial';
-import { partsOf, reachOf, STYLE, withParts, type Style } from './trafficParts';
+import { inBend, partsOf, reachOf, STYLE, withParts, type Style } from './trafficParts';
 
 /** Metres from the player's car. */
 const NEAR = 20;
@@ -134,12 +134,7 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
         cars: tow.cars.map((car) => {
           const type = types[TRAFFIC_SPECS.findIndex((spec) => spec.name === car)]!;
           const [front, , rear] = type.spec.wheels;
-          const axle = rear!.position[2];
-          // Nose up, turned about the rear axle, which stays on the road.
-          const tilt = new Matrix4().makeTranslation(0, front!.radius, axle)
-            .multiply(new Matrix4().makeRotationX(Math.atan(tow.lift / (axle - front!.position[2]))))
-            .multiply(new Matrix4().makeTranslation(0, -front!.radius, -axle));
-          return { type, tilt };
+          return { type, front: front!.position[2], rear: rear!.position[2], radius: front!.radius };
         }),
       },
     ]),
@@ -163,18 +158,31 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
   const position = new Vector3();
   const look: Look = { paint: new Color(), wear: 0, brake: 0, seed: 0, signal: 0, damage: 0, lights: 1, head: 0, siren: 0, style: STYLE.plain };
 
+  const lifted = new Vector3();
   const hung = new Vector3();
+  const lean = new Euler();
+  const bend = { x: 0, s: 0, turn: 0 };
   const body = new Matrix4();
+  const truck = new Matrix4();
   const dragged: WheelState[] = Array.from({ length: 4 }, () => ({ steer: 0, spin: 0, travel: 0, camber: 0, slip: 0, load: 0, brakeHeat: 0 }));
 
   /**
-   * The car on the lift, behind a tow truck whose middle is at x, y, z. Its lamps follow the truck's, and its rear
-   * wheels roll. Leaves `look` as the towed car's and `position` elsewhere.
+   * The car on the lift of a tow truck, whose own origin is at `from` with the attitude `attitude`. Its front wheels
+   * hang where the lift is, through the truck's roll, pitch and bob, and its rear wheels roll on the road. Its lamps
+   * follow the truck's. Leaves `look` as the towed car's.
    */
-  function showTowed(tow: NonNullable<ReturnType<typeof tows.get>>, x: number, y: number, z: number, yaw: number, s: number, variant: number, speed: number, distance: number, limit: number): void {
-    const { type, tilt } = tow.cars[Math.floor(fraction(variant * 29.3) * tow.cars.length)]!;
-    hung.set(x + Math.sin(yaw) * tow.car, y, z + Math.cos(yaw) * tow.car);
-    body.compose(hung, rotation.setFromEuler(euler.set(0, yaw, 0, 'YXZ')), one).multiply(tilt);
+  function showTowed(tow: NonNullable<ReturnType<typeof tows.get>>, from: Vector3, attitude: Euler, s: number, variant: number, speed: number, distance: number, limit: number): void {
+    const { type, front, rear, radius } = tow.cars[Math.floor(fraction(variant * 29.3) * tow.cars.length)]!;
+    const behind = tow.car - tow.truck;
+    lifted.set(0, radius + tow.lift, behind + front).applyMatrix4(truck.compose(from, rotation.setFromEuler(attitude), one));
+    inBend(from.x, lifted.x - from.x, from.z - lifted.z, ctx.track.curvature(s), bend);
+    const pitch = Math.atan((lifted.y - radius) / (rear - front));
+    const yaw = attitude.y + bend.turn;
+    // The axle in the cradle leans with the truck, the other one not at all.
+    lean.set(pitch, yaw, attitude.z / 2, 'YXZ');
+    // From the lifted front axle to the car's own origin.
+    hung.set(0, -radius, -front).applyEuler(lean);
+    body.makeRotationFromEuler(lean).setPosition(bend.x + hung.x, lifted.y + hung.y, from.z - bend.s + hung.z);
     dress(type, fraction(variant * 29.3 * tow.cars.length), look.damage);
     look.siren = 0;
     matrix.copy(body).scale(type.scale);
@@ -182,8 +190,8 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
     if (distance >= limit + BLEND) return;
     const { wheels: axles } = type.spec;
     for (let i = 0; i < axles.length; i++) {
-      const { steered, radius } = axles[i]!;
-      dragged[i]!.spin = steered ? 0 : (s % (2 * Math.PI * radius)) / radius;
+      const wheel = axles[i]!;
+      dragged[i]!.spin = wheel.steered ? 0 : (s % (2 * Math.PI * wheel.radius)) / wheel.radius;
     }
     wheels.addDriven(type.spec, body, dragged, speed, look, inside(distance, limit));
   }
@@ -219,14 +227,15 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
     const trailer = trailers.get(type.name);
     const pivot = offsetOf(type);
     const tow = tows.get(type.name);
+    position.set(x + Math.sin(yaw) * pivot, y, z + Math.cos(yaw) * pivot);
+    euler.set(0, yaw, 0, 'YXZ');
     if (tow) {
       const { head } = look;
-      showTowed(tow, x, y, z, yaw, s, variant, 0, distance, limit);
+      showTowed(tow, position, euler, s, variant, 0, distance, limit);
       dress(type, variant, 0);
       look.head = head;
     }
-    position.set(x + Math.sin(yaw) * pivot, y, z + Math.cos(yaw) * pivot);
-    matrix.compose(position, rotation.setFromEuler(euler.set(0, yaw, 0, 'YXZ')), type.scale);
+    matrix.compose(position, rotation.setFromEuler(euler), type.scale);
     show(type, distance, limit);
     if (!trailer?.type) return;
     matrix.compose(position, rotation, trailer.type.scale);
@@ -265,7 +274,10 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
       show(type, distance, NEAR);
       const curvature = ctx.track.curvature(s);
       if (distance < NEAR + BLEND) wheels.add(type.spec, position.setY(0), yaw, s, car.speed, steerOf(car, type.spec, curvature), look, inside(distance, NEAR));
-      if (tow) showTowed(tow, x, 0, space.toZ(s), yaw, s, car.variant, car.speed, distanceFrom(player, s - tow.car), NEAR);
+      if (tow) {
+        position.set(x + Math.sin(yaw) * pivot, bob, space.toZ(s) + Math.cos(yaw) * pivot);
+        showTowed(tow, position, euler.set(car.pitch - 0.010 * car.brake, yaw, -car.roll, 'YXZ'), s, car.variant, car.speed, distanceFrom(player, s - tow.car), NEAR);
+      }
 
       if (!trailer?.type) continue;
       const swing = yaw + (car.hinge ?? hingeOf(car, trailer.reach, curvature));
