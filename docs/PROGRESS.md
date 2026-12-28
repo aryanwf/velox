@@ -10,6 +10,14 @@ Pictures from the game, newest first. Times are Indian time.
 
 With Quality on Automatic, a low or mid-range computer now draws the scene at 75 % of the screen's width and height from the first start, then enlarges and sharpens it: the picture tried out as `?trial=scale75`. Stronger cards, players who picked a quality level and players from before keep their picture. "Adjust resolution" is now Resolution, Automatic or Full, and says what is being drawn. When the game is still slow, Automatic goes lower, but never below half per side; every lowered picture is now sharpened too. At half, far signs and thin poles visibly break up. The picture was taken on the server, which has no graphics card (the chip's name is made up for it), so no speed gain has been measured.
 
+## More things on the road
+
+29 December 2026, 03:05
+
+![A wet city street at dusk: a yellow parcel van with a lit sign on its roof, a pink tuned car with a tall wing and green light under it, a camper van, and further off a car with a canoe on top and a red box lorry](images/progress/traffic-more.webp)
+
+Five more kinds of traffic: parcel vans with a lit sign, tuned cars with a wing and coloured light under them (mostly in town), cars with a canoe or a sagging mattress strapped to the roof, and campers (mostly on the motorway). Lorries, box trucks and city buses now carry the names of made-up firms; the bus adverts are lit. The car on a tow truck's hook stays on the hook in bends and under braking, and the loaded tow truck drives as calmly as a lorry. Taken on the server, which has no graphics card, with the vehicles placed for the picture.
+
 ## Traffic worth looking at
 
 29 December 2026, 02:01
