@@ -220,14 +220,16 @@ export function setupScreen(host: MenuHost, vehicles: VehiclesModule, plan: Plan
 /** The field, waiting for the start. */
 export function gridScreen(host: MenuHost): Screen {
   const title = heading('');
+  const note = h('p', { class: 'note' });
   const field = h('ol', { class: 'grid-field' });
   const list = h('nav', { class: 'list' }, item('Start', () => host.actions.launch?.()), item('Leave the race', () => host.actions.quit()));
   return {
-    el: h('section', { class: 'screen', 'aria-label': 'Starting grid' }, h('div', {}, title, field), list),
+    el: h('section', { class: 'screen', 'aria-label': 'Starting grid' }, h('div', {}, title, note, field), list),
     open() {
       const grid = host.view.session?.grid;
       if (!grid) return;
       title.textContent = grid.event.name;
+      note.textContent = grid.note ?? '';
       field.replaceChildren(
         ...grid.entrants.map((e) =>
           h('li', e.player ? { class: 'you' } : {}, h('b', {}, String(e.place)), h('span', {}, e.name), h('small', {}, e.rating === null ? e.car : `${e.car}, ${ratingText(e.rating)}`)),
