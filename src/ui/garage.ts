@@ -3,8 +3,8 @@ import type { VehiclesModule } from '../core/types';
 import type { CarOffer, CarStat, SHIPPED, TuningItem, UpgradeOption } from '../core/ui';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
 import {
-  defaultVehicleConfig, LIVERIES, PAINT_FINISHES, PART_CATALOG, PART_SLOTS, WHEEL_SLOTS,
-  type HexColor, type PaintZone, type PartSlot, type VehicleConfig, type VehicleModelId,
+  defaultVehicleConfig, FACTORY_RIMS, FACTORY_WHEEL_COLORS, LIVERIES, PAINT_FINISHES, PART_CATALOG, PART_SLOTS, rimsFor, WHEEL_SLOTS,
+  type HexColor, type PaintFinish, type PaintZone, type PartSlot, type VehicleConfig, type VehicleModelId,
 } from '../core/vehicleConfig';
 import { choice, slider, stepper, Tabs, type Control } from './controls';
 import { h, Ticks } from './dom';
@@ -23,6 +23,19 @@ const LAMPS: readonly (readonly [HexColor, string])[] = [
   ['#ff2a10', 'Red'], ['#ff5a1e', 'Orange'], ['#ffb03a', 'Amber'], ['#ff3b6b', 'Pink'], ['#ffffff', 'White'],
 ];
 
+/** Null is the factory's. */
+const RIM_COLORS: readonly (readonly [HexColor | null, string])[] = [
+  [null, 'Factory'], ['#c2c6c9', 'Bright silver'], ['#e9e5d8', 'Works white'], ['#454b4f', 'Graphite'], ['#0b0c0e', 'Black'],
+  ['#b8913f', 'Gold'], ['#8a5a32', 'Bronze'], ['#c23a1e', 'Signal red'], ['#24407a', 'Harbour blue'], ['#2c5b34', 'Racing green'],
+];
+const CALIPER_COLORS: readonly (readonly [HexColor | null, string])[] = [
+  [null, 'Factory'], ['#d9761a', 'Rust orange'], ['#e0b21c', 'Amber'], ['#24407a', 'Harbour blue'], ['#2c5b34', 'Racing green'],
+  ['#8a5a32', 'Bronze'], ['#b8bdbf', 'Silver'], ['#e9e5d8', 'Works white'], ['#1c2023', 'Asphalt'],
+];
+
+/** Where the camera goes to show a wheel: beside the car, a little towards the front. */
+const WHEEL_VIEW = { yaw: 1.95, pitch: 0.07, zoom: 0.85 };
+
 /** Whether black reads better than white on a colour. */
 const light = (color: string): boolean => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
@@ -32,12 +45,13 @@ const light = (color: string): boolean => {
 const word = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
 const slotName = (slot: string): string => word(slot.replace(/([A-Z])/g, (c) => ` ${c.toLowerCase()}`));
 
-/** A row of colours, the last one for any other colour. */
-function swatches(label: string, colors: readonly (readonly [HexColor, string])[], get: () => HexColor, set: (color: HexColor) => void, factory: () => HexColor): Control {
+/** A row of colours, the last one for any other colour. A null colour stands for the factory's. */
+function swatches<C extends HexColor | null>(label: string, colors: readonly (readonly [C, string])[], get: () => C, set: (color: C) => void, factory: () => HexColor): Control {
   const el = h('div', { class: 'swatches', role: 'group', 'aria-label': label });
   const chosen = h('output');
   const buttons = colors.map(([color, name]) => {
-    const button = h('button', { type: 'button', class: 'swatch', style: `--color:${color};--mark:${light(color) ? '#08090b' : '#fff'}`, 'aria-label': name });
+    const shown = color ?? factory();
+    const button = h('button', { type: 'button', class: color === null ? 'swatch factory' : 'swatch', style: `--color:${shown};--mark:${light(shown) ? '#08090b' : '#fff'}`, 'aria-label': name });
     button.addEventListener('click', () => {
       set(color);
       refresh();
@@ -46,7 +60,7 @@ function swatches(label: string, colors: readonly (readonly [HexColor, string])[
   });
   const other = h('input', { type: 'color', class: 'swatch', 'aria-label': 'Another colour' });
   other.addEventListener('input', () => {
-    set(other.value as HexColor);
+    set(other.value as C);
     refresh();
   });
   el.append(...buttons, other);
@@ -54,7 +68,7 @@ function swatches(label: string, colors: readonly (readonly [HexColor, string])[
     const now = get();
     buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(colors[i]![0] === now)));
     chosen.textContent = colors.find(([color]) => color === now)?.[1] ?? (now === factory() ? 'Factory colour' : 'Own colour');
-    other.value = now;
+    other.value = now ?? factory();
   };
   refresh();
   return { el: h('div', { class: 'color-row' }, h('div', { class: 'color-name' }, h('span', { class: 'name' }, label), chosen), el), refresh };
@@ -118,6 +132,8 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   let previewing: VehicleModelId | null = null;
   let current: HTMLElement | null = null;
   let settled = 0;
+  /** The part that was looked at last, which is the one on offer when several are not paid for. */
+  let lastSlot: PartSlot | null = null;
   /** Buys what is on offer. True when something was on offer, bought or not. */
   const buyNow = (): boolean => {
     if (!purchase) return false;
@@ -131,7 +147,13 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   let pitch = 0.16;
   let zoom = 1;
   let heldUntil = 0;
-  const hold = (now: number) => (heldUntil = now + 6000);
+  let onWheels = false;
+  /** Set while the car turns to show a wheel. */
+  let turning = false;
+  const hold = (now: number) => {
+    heldUntil = now + 6000;
+    turning = false;
+  };
 
   const offer = (price: number | null, name: string, run: (() => boolean) | null) => {
     purchase = run;
@@ -155,21 +177,43 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     settled = window.setTimeout(showStats, 250);
   };
 
-  /** The first part on the car that is not paid for. */
-  const unpaid = () => view.garage.parts.find((p) => p.price !== null && draft.parts[p.slot] === p.id);
-  const partName = (slot: PartSlot, id: string) => PART_CATALOG[slot].find((o) => o.id === id)?.label ?? id;
+  /** A part on the car that is not paid for. */
+  const unpaid = () => {
+    const open = view.garage.parts.filter((p) => p.price !== null && draft.parts[p.slot] === p.id);
+    return open.find((p) => p.slot === lastSlot) ?? open[0];
+  };
+  const partName = (slot: PartSlot, id: string) => {
+    const label = PART_CATALOG[slot].find((o) => o.id === id)?.label ?? id;
+    if (slot === 'rimSize') return 'larger rims';
+    return slot === 'rims' || slot === 'tyres' ? `${label} ${slot}` : label;
+  };
+  /** The car as it may be kept: what is only being looked at goes back to what is saved. */
+  const paid = (): VehicleConfig => {
+    const out = structuredClone(draft);
+    for (const p of view.garage.parts) {
+      if (p.price !== null && out.parts[p.slot] === p.id) (out.parts as Record<PartSlot, string>)[p.slot] = view.garage.config.parts[p.slot];
+    }
+    return out;
+  };
+  const showCredits = () => {
+    const money = view.garage.credits;
+    credits.textContent = money === null ? '' : `${thousands(money)} cr`;
+  };
   const apply = () => {
     vehicles.applyConfig(draft);
+    actions.saveConfig(paid());
     const open = unpaid();
     if (!open) {
-      actions.saveConfig(draft);
       offer(null, '', null);
       return;
     }
     offer(open.price, partName(open.slot, open.id), () => {
-      const bought = actions.buyPart(open.slot, open.id);
-      if (bought) actions.saveConfig(draft);
-      return bought;
+      if (!actions.buyPart(open.slot, open.id)) return false;
+      apply();
+      controls.forEach((c) => c.refresh());
+      showCredits();
+      // The page stays as it is, with anything else that is being looked at.
+      return false;
     });
   };
   const edit = <T>(set: (value: T) => void) => (value: T) => {
@@ -252,16 +296,61 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     ];
   }
 
+  /** A choice of parts for one slot, with the price of the one shown. */
+  function partChoice(slot: PartSlot, label: string, options: readonly (readonly [string, string])[], note = ''): Control {
+    const control = choice(label, options, () => draft.parts[slot], edit((id) => {
+      lastSlot = slot;
+      (draft.parts as Record<PartSlot, string>)[slot] = id;
+    }), note, () => unpaid()?.slot === slot && buyNow(), () => {
+      const price = view.garage.parts.find((p) => p.slot === slot && p.id === draft.parts[slot])?.price ?? null;
+      return price === null ? '' : `${thousands(price)} cr`;
+    });
+    control.el.addEventListener('focus', () => {
+      lastSlot = slot;
+      if (unpaid()) apply();
+    });
+    return control;
+  }
+
+  const options = (slot: PartSlot) => PART_CATALOG[slot].map((o) => [o.id as string, o.label] as const);
+
   function partsPage(): Control[] {
     if (!shipped.parts) return [];
-    return PART_SLOTS.filter((slot) => !(WHEEL_SLOTS as readonly PartSlot[]).includes(slot)).map((slot) =>
-      choice(slotName(slot), PART_CATALOG[slot].map((o) => {
-        return [o.id as string, o.label] as const;
-      }), () => draft.parts[slot], edit((id) => ((draft.parts as Record<PartSlot, string>)[slot] = id)), '', () => unpaid()?.slot === slot && buyNow(), () => {
-        const price = view.garage.parts.find((p) => p.slot === slot && p.id === draft.parts[slot])?.price ?? null;
-        return price === null ? '' : `${thousands(price)} cr`;
-      }),
-    );
+    return PART_SLOTS.filter((slot) => !(WHEEL_SLOTS as readonly PartSlot[]).includes(slot)).map((slot) => partChoice(slot, slotName(slot), options(slot)));
+  }
+
+  function wheelsPage(): Control[] {
+    if (!shipped.wheels) return [];
+    const own = PART_CATALOG.rims.find((o) => o.id === FACTORY_RIMS[draft.model])!.label.toLowerCase();
+    const rims = rimsFor(draft.model).map((o) => [o.id as string, o.id === 'stock' ? `Factory ${own}` : o.label] as const);
+    const rimColor = swatches('Rim colour', RIM_COLORS, () => draft.wheelPaint.rim?.color ?? null, edit((color) => {
+      draft.wheelPaint.rim = color === null ? null : { color, finish: draft.wheelPaint.rim?.finish ?? 'metallic' };
+      rimFinish.refresh();
+    }), () => FACTORY_WHEEL_COLORS.rim);
+    const rimFinish = choice<PaintFinish | 'factory'>('Rim finish', [['factory', 'Factory'], ...PAINT_FINISHES.map((f) => [f, word(f)] as const)],
+      () => draft.wheelPaint.rim?.finish ?? 'factory',
+      edit((finish) => {
+        draft.wheelPaint.rim = finish === 'factory' ? null : { color: draft.wheelPaint.rim?.color ?? FACTORY_WHEEL_COLORS.rim, finish };
+        rimColor.refresh();
+      }));
+    return [
+      partChoice('rims', 'Rims', rims),
+      partChoice('rimSize', 'Rim size', options('rimSize')),
+      partChoice('tyres', 'Tyres', options('tyres'), 'Looks only. Grip comes from the kits under Upgrades.'),
+      rimColor,
+      rimFinish,
+      swatches('Brake calipers', CALIPER_COLORS, () => draft.wheelPaint.caliper, edit((color) => (draft.wheelPaint.caliper = color)), () => FACTORY_WHEEL_COLORS.caliper),
+      {
+        el: item('Factory wheels', () => {
+          const { parts, wheelPaint } = defaultVehicleConfig(draft.model);
+          for (const slot of WHEEL_SLOTS) (draft.parts as Record<PartSlot, string>)[slot] = parts[slot];
+          draft.wheelPaint = wheelPaint;
+          apply();
+          controls.forEach((c) => c.refresh());
+        }),
+        refresh() {},
+      },
+    ];
   }
 
   function upgradesPage(): Control[] {
@@ -331,8 +420,11 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     tabs = new Tabs((name) => {
       offer(null, '', null);
       // Colours do not change what the car can do, and the car should be easy to see.
-      el.toggleAttribute('data-bare', name === 'Paint' || name === 'Livery');
-      stats.el.hidden = name === 'Paint' || name === 'Livery' || (view.garage.rating == null && !view.garage.stats?.length);
+      const looks = name === 'Paint' || name === 'Livery' || name === 'Wheels';
+      el.toggleAttribute('data-bare', looks);
+      stats.el.hidden = looks || (view.garage.rating == null && !view.garage.stats?.length);
+      if (name === 'Wheels' && !onWheels) turning = true;
+      onWheels = name === 'Wheels';
       showStats();
       if (previewing) vehicles.applyConfig(draft);
       previewing = null;
@@ -341,11 +433,11 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     page('Cars', carPage());
     page('Paint', paintPage());
     page('Livery', liveryPage());
+    page('Wheels', wheelsPage());
     page('Parts', partsPage());
     page('Upgrades', upgradesPage());
     tuningPage();
-    const money = view.garage.credits;
-    credits.textContent = money === null ? '' : `${thousands(money)} cr`;
+    showCredits();
     header.replaceChildren(heading('Garage'), tabs.bar);
     body.replaceChildren(tabs.body);
     vehicles.applyConfig(draft);
@@ -364,7 +456,8 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     else camera.setViewOffset(w, tall, 0, tall * (0.23 + 0.03 * figures), w, tall);
     // The room beside the panel, less a margin, at the lens the showroom uses.
     const room = Math.tan((17 * Math.PI) / 180) * ((w - panel) / tall - 0.06);
-    vehicles.garage?.orbit(yaw, pitch, zoom * (w > tall ? Math.max(8.2, reach(previewing ?? draft.model, yaw, room)) : 10.2));
+    const near = onWheels ? WHEEL_VIEW.zoom : 1;
+    vehicles.garage?.orbit(yaw, pitch, near * zoom * (w > tall ? Math.max(8.2, reach(previewing ?? draft.model, yaw, room)) : 10.2));
   };
 
   const el = h('section', { class: 'screen garage', 'aria-label': 'Garage' }, header, body, aside);
@@ -393,6 +486,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     close() {
       clearTimeout(settled);
       camera.clearViewOffset();
+      onWheels = turning = false;
       vehicles.garage?.exit();
       vehicles.applyConfig(view.garage.config);
     },
@@ -402,7 +496,14 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
         hold(now);
         yaw += stick.x * seconds * 2.2;
         pitch = Math.min(0.8, Math.max(0.02, pitch + stick.y * seconds));
-      } else if (now > heldUntil && !calm()) yaw += seconds * 0.12;
+      } else if (turning) {
+        const share = calm() ? 1 : Math.min(1, seconds * 5);
+        // The short way round.
+        const left = Math.atan2(Math.sin(WHEEL_VIEW.yaw - yaw), Math.cos(WHEEL_VIEW.yaw - yaw));
+        yaw += left * share;
+        pitch += (WHEEL_VIEW.pitch - pitch) * share;
+        turning = Math.abs(left) > 0.01;
+      } else if (now > heldUntil && !onWheels && !calm()) yaw += seconds * 0.12;
       frame();
     },
   };

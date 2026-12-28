@@ -289,6 +289,8 @@ kbd {
 /* A check mark on the chosen one. */
 .swatch[aria-pressed='true']::after { content: ''; position: absolute; left: 38%; top: 22%; width: 22%; height: 42%; border: solid var(--mark); border-width: 0 calc(4 * var(--u)) calc(4 * var(--u)) 0; rotate: 45deg; }
 .swatch:focus { outline: calc(3 * var(--u)) solid var(--accent); outline-offset: calc(3 * var(--u)); box-shadow: 0 0 0 calc(3 * var(--u)) var(--ink); }
+/* The factory's colour, told apart by a corner. */
+.swatch.factory::before { content: ''; position: absolute; right: 0; bottom: 0; border: solid transparent; border-width: calc(8 * var(--u)); border-right-color: var(--mark); border-bottom-color: var(--mark); }
 input.swatch { background: conic-gradient(#c23a1e, #b39b6b, #2c5b34, #2f7fa3, #4d3a63, #c23a1e); }
 input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper { opacity: 0; }
 

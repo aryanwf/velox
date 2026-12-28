@@ -86,6 +86,9 @@ export const FACTORY_RIMS: Readonly<Record<VehicleModelId, RimDesign>> = { h7: '
 /** The rims one car can have, its own first. */
 export const rimsFor = (model: VehicleModelId) => PART_CATALOG.rims.filter(({ id }) => id !== FACTORY_RIMS[model]);
 
+/** What rims and brake calipers are painted when nothing is chosen. */
+export const FACTORY_WHEEL_COLORS: { readonly rim: HexColor; readonly caliper: HexColor } = { rim: '#74787d', caliper: '#c01a10' };
+
 /** Colours of the rims and the brake calipers. Null is what the car is sold with. */
 export interface WheelPaint {
   rim: Paint | null;
