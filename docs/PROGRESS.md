@@ -4,7 +4,7 @@ Pictures from the game, newest first. Times are Indian time.
 
 ## Tint, underglow, lamp and cabin colours, ride height
 
-28 December 2026, 19:45
+28 December 2026, 20:47
 
 ![Six pictures from the garage: a hypercar with blue windows and purple underglow, a hatchback with yellow headlamps, a blue saloon without its wing over a red glow, a lowered coupe with gold windows, a cream cabin and a tan one](images/progress/car-looks.webp)
 
