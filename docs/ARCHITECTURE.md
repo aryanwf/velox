@@ -142,8 +142,6 @@ The build also works out every track's racing lines (`src/core/bakedLines.ts`) a
 
 Read such a file through a three.js loader, or through `fetch(fileUrl(url))`, and have it read before `main.ts` has finished loading: afterwards `releaseFiles()` lets go of the copies in memory.
 
-On a track through the city, `boot.ts` has its pictures decoded before the game is loaded (`readAhead` in `src/world/surfaceTextures.ts`), so that this goes on while the cars are unpacked.
-
 ### Opening without a connection
 
 The graphics are kept by the page; the page itself and its code are kept by a service worker, which the build writes out as `sw.js` from `src/core/offlineWorker.js`, with every file of the build but the graphics and `licences.txt`, each with its hash. `boot.ts` registers it once the game has loaded; the development server never does, and neither does the release folder.
