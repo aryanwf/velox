@@ -3,7 +3,7 @@ import { Rng } from '../../src/core/rng';
 import { loadTrack } from '../../src/core/tracks';
 import { defaultVehicleConfig } from '../../src/core/vehicleConfig';
 import {
-  CIRCUITS, MAX_PLAYERS, PROTOCOL_VERSION, cleanName, parseClientMessage, parseRoomCode, parseServerMessage, parseSettings, roomCode,
+  CIRCUITS, MAX_MESSAGE, MAX_PLAYERS, PROTOCOL_VERSION, cleanName, parseClientMessage, parseRoomCode, parseServerMessage, parseSettings, roomCode,
 } from '../../src/net/protocol';
 import { RELAY_BYTES, STATE_BYTES, carState, decodeState, encodeState } from '../../src/net/state';
 import { SETTINGS, random } from './network';
@@ -65,6 +65,19 @@ describe('Messages', () => {
     expect(parseClientMessage(JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'Ada', car: {}, settings: SETTINGS }))).toMatchObject({ settings: SETTINGS });
     const odd = parseClientMessage(JSON.stringify({ ...greeting, car: { model: 'tank', wear: 9, number: '<b>' } }));
     expect(odd).toMatchObject({ car: { model: 'h7', wear: 1, number: '31' } });
+  });
+
+  it('carries a car’s wheels, in a message the room still takes', () => {
+    const car = defaultVehicleConfig('muscle');
+    car.parts = { ...car.parts, rims: 'paired', tyres: 'slick', rimSize: 'large' };
+    car.wheelPaint = { rim: { color: '#b8913f', finish: 'metallic' }, caliper: '#24407a' };
+    const text = JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'W'.repeat(16), car, settings: SETTINGS });
+    expect(text.length).toBeLessThan(MAX_MESSAGE);
+    expect(parseClientMessage(text)).toMatchObject({ car });
+    const room = { phase: 'lobby', settings: SETTINGS, seed: 1, stateRate: 20, host: 0, start: null, results: null, players: [{ slot: 0, name: 'Ada', car, ready: false, online: true, grid: 0, finish: null, out: null }] };
+    expect(parseServerMessage(JSON.stringify({ t: 'room', room }))).toMatchObject({ room: { players: [{ car }] } });
+    const odd = parseClientMessage(JSON.stringify({ ...greeting, car: { ...car, parts: { rims: 'turbine', rimSize: 9 }, wheelPaint: 'gold' } }));
+    expect(odd).toMatchObject({ car: { parts: defaultVehicleConfig('muscle').parts, wheelPaint: { rim: null, caliper: null } } });
   });
 
   it('tells another version apart from nonsense', () => {

@@ -172,12 +172,6 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
   menu.addEventListener('focusin', () => writeHints());
   root.append(menu, drivingHint);
 
-  /** Whether Enter would buy what is being tried on. */
-  function garageOffer(): boolean {
-    const buy = current === 'garage' ? menu.querySelector<HTMLButtonElement>('.buy') : null;
-    return buy !== null && !buy.hidden && !buy.disabled && document.activeElement?.hasAttribute('data-adjust') === true;
-  }
-
   function writeHints(): void {
     if (current !== null) screens.get(current)!.deviceChanged?.();
     const pad = navigator.onPad;
@@ -187,7 +181,7 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
     const back = stack.length > 0 ? (current === 'room-race' ? 'Continue' : 'Back') : under;
     const tabbed = current !== null && screens.get(current)!.tab !== undefined;
     const active = document.activeElement as HTMLElement | null;
-    const enter = garageOffer() ? 'Buy' : (active?.dataset['enter'] ?? 'Select');
+    const enter = active?.dataset['enter'] ?? 'Select';
     hints.replaceChildren(
       ...(tabbed ? [h('span', {}, h('kbd', {}, pad ? padLabel(4) : 'Q'), h('kbd', {}, pad ? padLabel(5) : 'E'), 'Page')] : []),
       ...(active?.hasAttribute('data-adjust') ? [h('span', {}, h('kbd', {}, '←'), h('kbd', {}, '→'), 'Change')] : []),

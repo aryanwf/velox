@@ -59,7 +59,11 @@ export function paintZones(config: VehicleConfig, set: (zone: number, color: Col
     if (zone === 'primary' || zone === 'secondary' || zone === 'accent' || zone === 'trim') {
       zoneColor.set(config.paint[zone].color);
       surface = FINISH[config.paint[zone].finish];
-    } else if (zone === 'tail') zoneColor.set(config.lights);
+    } else if (zone === 'rim' && config.wheelPaint.rim) {
+      zoneColor.set(config.wheelPaint.rim.color);
+      surface = FINISH[config.wheelPaint.rim.finish];
+    } else if (zone === 'caliper' && config.wheelPaint.caliper) zoneColor.set(config.wheelPaint.caliper);
+    else if (zone === 'tail') zoneColor.set(config.lights);
     else if (zone === 'glow') zoneColor.set(config.glow);
     else if (zone === 'accent2') zoneColor.set(config.paint.primary.color);
     set(i, zoneColor, surface);
@@ -322,7 +326,8 @@ if (zone < 2) {
   }
 }`}
 vec3 toEye = normalize(cameraPosition - vNsrWorld);
-if (painted) {
+// Rims in the factory's finish have no flakes, so only chosen paint gets here.
+if (painted || (zone == ${ZONES.indexOf('rim')} && carSurface.w > 0.0)) {
   // Pearl and metallic: the hue moves with the angle, flakes glint.
   float facing = clamp(dot(normalize(vStreetNormal), toEye), 0.0, 1.0);
   carBase = mix(carBase, carBase.brg * 0.8 + carBase * 0.4, carSurface.w * 0.45 * pow(1.0 - facing, 1.5));
@@ -331,6 +336,8 @@ if (painted) {
   vec3 flakeStep = fwidth(vCar);
   float glint = 1.0 - smoothstep(0.0006, 0.0024, max(flakeStep.x, max(flakeStep.y, flakeStep.z)));
   carBase *= 1.0 + carSurface.w * (flake - 0.5) * 0.4 * glint;
+}
+if (painted) {
   // Sun-bleached and stained in broad patches.
   carBase *= mix(1.0, 0.74 + 0.42 * big, carWear);
   // Edges chip first: undercoat, then metal.
