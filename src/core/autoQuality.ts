@@ -28,6 +28,8 @@ const HIGH_CARD = /\brtx\b|gtx ?(10[6-8]0|16\d\d)|\brx ?(5[5-9]|6[4-9]|[79]\d)\d
 const TOP_CARD = /rtx ?[2-5]0[7-9]0|\brx ?(6[89]\d\d|7[89]\d\d|9070)|apple m\d+ (max|ultra)/i;
 const STRONG_BUILT_IN = /radeon(\(tm\))? ([6-8][89]0m|80[56]0s)|\barc\b/i;
 const STRONG_APPLE = /apple m\d+ (pro|max|ultra)/i;
+/** Cards that start on `high` with little to spare. */
+const MID_CARD = /gtx ?(10[67]0|16\d\d)|rtx ?(2050|3050)|\brx ?(55|6[45])\d\d/i;
 /** In CSS pixels. Above this the game draws more than 1080p. */
 const VERY_LARGE = 2560 * 1440;
 
@@ -47,13 +49,25 @@ const identified = ({ chip, name }: Device): boolean => chip !== 'unknown' && na
 const below = (level: AutoLevel): AutoLevel => LEVELS[Math.max(0, LEVELS.indexOf(level) - 1)]!;
 const atMost = (level: AutoLevel, most: AutoLevel): AutoLevel => (LEVELS.indexOf(level) > LEVELS.indexOf(most) ? most : level);
 
+/** The lesser of memory and cores, where the browser says. */
+const leastOf = ({ memory, cores }: Device): number => Math.min(memory ?? Infinity, cores || Infinity);
+
 export function autoLevel(device: Device): AutoLevel {
-  const { memory, cores, width, height, name, touch } = device;
+  const { width, height, name, touch } = device;
   if (touch) return 'low';
   let level = byChip(device);
   if (width * height >= VERY_LARGE && identified(device) && !TOP_CARD.test(name)) level = below(level);
-  const least = Math.min(memory ?? Infinity, cores || Infinity);
+  const least = leastOf(device);
   return least <= 2 ? 'low' : least <= 4 ? atMost(level, 'medium') : level;
+}
+
+/**
+ * Whether a device is low or mid-range, so that on Automatic the scene is drawn at 75 % per side at most, enlarged and
+ * sharpened, from the first start. `slowed` says that slow driving has lowered its level. The size of the screen does not
+ * count: a strong card on a very large screen gets a lower level, but not this.
+ */
+export function sharpFor(device: Device, slowed = false): boolean {
+  return slowed || device.touch || byChip(device) !== 'high' || MID_CARD.test(device.name) || leastOf(device) <= 4;
 }
 
 /** Kept apart from the preferences, so that a save file never carries one device's level to another. */
@@ -63,6 +77,8 @@ interface Kept {
   readonly level: AutoLevel;
   /** Lowered after slow driving, and the player not told yet. */
   readonly news?: boolean;
+  /** The level has been lowered after slow driving. */
+  readonly slowed?: boolean;
 }
 
 /** Linux drivers add their versions and the system's to the name: left out, so that an update keeps the level. */
@@ -96,6 +112,8 @@ export interface AutoQuality {
   level(): AutoLevel;
   /** Driving at `running` was too slow: one level lower from the next start on. */
   lower(running: QualityName): void;
+  /** Whether this device is to draw at 75 % and sharpen: see sharpFor(). */
+  sharp(): boolean;
   /** True once, when the game now runs at a level that was lowered to and the player has not been told. */
   takeNews(running: QualityName): boolean;
 }
@@ -116,12 +134,16 @@ export function createAutoQuality(device: () => Device): AutoQuality {
     lower(running) {
       if (running === 'ultra' || running === 'low') return;
       const next = atMost(level(), below(running));
-      if (next !== level()) write(chip(), { level: next, news: true });
+      if (next !== level()) write(chip(), { level: next, news: true, slowed: true });
+    },
+    sharp() {
+      const kept = read(chip());
+      return sharpFor(facts(), Boolean(kept?.slowed || kept?.news));
     },
     takeNews(running) {
       const kept = read(chip());
       if (!kept?.news || kept.level !== running) return false;
-      write(chip(), { level: kept.level });
+      write(chip(), { level: kept.level, slowed: true });
       return true;
     },
   };
