@@ -2,6 +2,12 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Steering that answers at once
+
+29 December 2026, 02:45
+
+With the standard driving aids the car now does what you ask much sooner. Hold a steering key at 100 km/h and it pulls its old hardest turn after 0.18 s instead of 0.28 s, then goes on to turn about 12 % harder, wet or dry. A slide or a hard knock that used to swing the car right round is caught, and steering against a handbrake slide ends it at once. The very shortest taps are as before; a slightly longer one now moves the car a little more. Above about 160 km/h the extra turn-in fades, so the motorway stays calm. Snow, opponents, the car ratings and the other two steering settings are unchanged. A handbrake held for a whole second still swings the car far round, on purpose, for drifting. No picture: the change is in how the car handles, and nobody has tried it by hand yet.
+
 ## Weaker laptops draw at 75 % and sharpen
 
 29 December 2026, 02:20
