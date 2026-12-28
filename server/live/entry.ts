@@ -3,7 +3,7 @@
  * timeouts if TEST_ROOM gives some, and a ledger that can be made to fail.
  */
 import { env } from 'cloudflare:workers';
-import type { Tally } from '../budget';
+import type { LedgerStore, Tally } from '../budget';
 import { ROOM } from '../room';
 import type { Env } from '../worker/env';
 import worker from '../worker/index';
@@ -13,7 +13,7 @@ import { RoomObject as Rooms, type RoomStorage } from '../worker/room-object';
 Object.assign(ROOM, JSON.parse((env as { TEST_ROOM?: string }).TEST_ROOM ?? '{}'));
 
 /** One isolate runs every object here, so these are totals. */
-const counts = { objects: 0, puts: 0, alarmsSet: 0, deletes: 0, alarmReads: 0, grants: 0, reports: 0, units: 0, reported: { messages: 0, connections: 0, alarms: 0, rows: 0 } };
+const counts = { objects: 0, puts: 0, alarmsSet: 0, deletes: 0, alarmReads: 0, ledgerPuts: 0, grants: 0, reports: 0, units: 0, reported: { messages: 0, connections: 0, alarms: 0, rows: 0 } };
 let ledgerBroken = false;
 
 export class RoomObject extends Rooms {
@@ -37,6 +37,11 @@ export class RoomObject extends Rooms {
 }
 
 export class LedgerObject extends Ledger {
+  protected override get storage(): LedgerStore {
+    const real = super.storage;
+    return { get: () => real.get(), put: (ledger) => (counts.ledgerPuts++, real.put(ledger)) };
+  }
+
   override grant(code: string): boolean {
     counts.grants++;
     if (ledgerBroken) throw new Error('broken for a test');
@@ -53,9 +58,9 @@ export class LedgerObject extends Ledger {
     return this.total(super.report(code, tally, closed));
   }
 
-  /** Notes what the ledger has counted for the day. */
+  /** Notes what the ledger has stored as counted for the day. */
   private total(answer: boolean): boolean {
-    counts.units = this.ctx.storage.kv.get<{ units: number }>('ledger')!.units;
+    counts.units = this.ctx.storage.kv.get<{ units: number }>('ledger')?.units ?? 0;
     return answer;
   }
 }

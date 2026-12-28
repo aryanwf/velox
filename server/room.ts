@@ -5,6 +5,8 @@
  *
  * Duties of the host:
  * - Call connect, message, disconnect and alarm with its clock in ms. Send `send`, then close `close`.
+ * - What a new room costs elsewhere is asked for only when admits() says that the `create` will make it, and the
+ *   message is then handled with the same `now`.
  * - After every message, keep the sender's attachment(id) with its socket. Store save() when `changed`. A room that is
  *   `closed` is deleted from storage and thrown away.
  * - Set the alarm to `deadline` when storage.getAlarm() says there is none or a later one, and leave it alone otherwise:
@@ -203,6 +205,13 @@ export class Room {
     return sum;
   }
 
+  /** Whether a `create` from this connection, handled at this `now`, would make the room. Changes nothing. */
+  admits(id: string, now: number): boolean {
+    const peer = this.peers.get(id);
+    if (!peer || this.record || this.closed) return false;
+    return now < peer.opened + ROOM.join && this.tokens(peer, Math.max(0, now - (this.epoch ?? now))) >= 1;
+  }
+
   connect(id: string, now: number): Output {
     return this.handle(now, (t) => {
       const peer: Attachment = { slot: null, link: 0, opened: now, tokens: ROOM.burst, at: t, check: null, messages: 0, connections: 1 };
@@ -220,7 +229,7 @@ export class Room {
         return;
       }
       peer.messages++;
-      peer.tokens = Math.min(ROOM.burst, peer.tokens + (Math.max(0, t - peer.at) * ROOM.rate) / 1000);
+      peer.tokens = this.tokens(peer, t);
       peer.at = t;
       if (peer.tokens < 1) return this.refuse(id, 'rate');
       peer.tokens--;
@@ -290,6 +299,11 @@ export class Room {
     if (room.emptySince !== null) next = Math.min(next, room.emptySince + ROOM.empty);
     for (const seat of room.seats) if (seat.away !== null) next = Math.min(next, seat.away + ROOM.grace);
     return Math.ceil(this.epoch! + next);
+  }
+
+  /** Messages a connection may still send at room time t. */
+  private tokens(peer: Attachment, t: number): number {
+    return Math.min(ROOM.burst, peer.tokens + (Math.max(0, t - peer.at) * ROOM.rate) / 1000);
   }
 
   /** Takes one lobby change out of the room's budget, if there is one. */
