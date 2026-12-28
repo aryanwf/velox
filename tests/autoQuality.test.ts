@@ -70,6 +70,16 @@ describe('the level picked for a device', () => {
     expect(autoLevel(device(nvidia('RTX 4060'), { width: 3440, height: 1440 }))).toBe('medium');
   });
 
+  it('is not lowered for a very large screen when the browser does not say which chip it is', () => {
+    const unnamed = [
+      'WebKit WebGL', '', 'Apple GPU', d3d('Qualcomm', 'Qualcomm(R) Adreno(TM) X1-85 GPU'), `${nvidia('GTX 980')}, or similar`, 'Generic Renderer, or similar',
+    ];
+    for (const renderer of unnamed) {
+      expect(autoLevel(device(renderer, BIG)), renderer).toBe('medium');
+      expect(autoLevel(device(renderer, { ...BIG, cores: 2 })), renderer).toBe('low');
+    }
+  });
+
   it('is held down by little memory or few processor cores', () => {
     const card = nvidia('RTX 4070');
     expect(autoLevel(device(card, { memory: 2 }))).toBe('low');

@@ -41,6 +41,9 @@ function byChip({ chip, name }: Device): AutoLevel {
   return chip === 'apple' && STRONG_APPLE.test(name) ? 'high' : 'medium';
 }
 
+/** Whether the browser says which chip it is. Without that there is nothing to hold a very large screen against. */
+const identified = ({ chip, name }: Device): boolean => chip !== 'unknown' && name !== 'Apple GPU' && !name.endsWith(', or similar');
+
 const below = (level: AutoLevel): AutoLevel => LEVELS[Math.max(0, LEVELS.indexOf(level) - 1)]!;
 const atMost = (level: AutoLevel, most: AutoLevel): AutoLevel => (LEVELS.indexOf(level) > LEVELS.indexOf(most) ? most : level);
 
@@ -48,7 +51,7 @@ export function autoLevel(device: Device): AutoLevel {
   const { memory, cores, width, height, name, touch } = device;
   if (touch) return 'low';
   let level = byChip(device);
-  if (width * height >= VERY_LARGE && !(TOP_CARD.test(name) && !name.endsWith(', or similar'))) level = below(level);
+  if (width * height >= VERY_LARGE && identified(device) && !TOP_CARD.test(name)) level = below(level);
   const least = Math.min(memory ?? Infinity, cores || Infinity);
   return least <= 2 ? 'low' : least <= 4 ? atMost(level, 'medium') : level;
 }
