@@ -61,42 +61,56 @@ export class LapStrip {
     for (const [part, plan] of plans.entries()) {
       const { columns } = plan;
       const bands = columns - 1;
-      const line = (s: number) => {
+      // The three cross-sections at work are filled over and over, and the buffers written one number at a time:
+      // a list for every point and vertex of a long lap costs more than the sums.
+      const blank = () => Array.from({ length: columns }, () => ({ x: 0, y: 0, a: 0, b: 0 }));
+      const line = (s: number, out: StripPoint[]) => {
         const at = ((s % lap) + lap) % lap;
-        return Array.from({ length: columns }, (_, c) => {
-          const p = { x: 0, y: 0, a: 0, b: 0 };
+        for (let c = 0; c < columns; c++) {
+          const p = out[c]!;
+          p.x = p.y = p.a = p.b = 0;
           plan.point(at, c, p);
-          return p;
-        });
+        }
+        return out;
       };
-      let before = line(-step);
-      let here = line(0);
+      let before = line(-step, blank());
+      let here = line(0, blank());
+      let after = blank();
+      const put = (r: number, vertex: number, c: number, left: number, right: number) => {
+        const p = here[c]!;
+        const l = here[left]!;
+        const q = here[right]!;
+        // Tangent across times tangent along (-z).
+        const ax = q.x - l.x;
+        const ay = q.y - l.y;
+        const run = 2 * step;
+        const slope = after[c]!.y - before[c]!.y - (ay / (ax || 1e-3)) * (after[c]!.x - before[c]!.x);
+        const nx = -ay * run;
+        const ny = ax * run;
+        const nz = slope * ax;
+        const size = Math.hypot(nx, ny, nz) || 1;
+        const o = r * width + first + vertex;
+        position[o * 3] = p.x;
+        position[o * 3 + 1] = p.y;
+        position[o * 3 + 2] = -r * step;
+        normal[o * 3] = nx / size;
+        normal[o * 3 + 1] = ny / size;
+        normal[o * 3 + 2] = nz / size;
+        road[o * 2] = p.a;
+        road[o * 2 + 1] = p.b;
+      };
       for (let r = 0; r < rows; r++) {
-        const after = line((r + 1) * step);
-        const put = (vertex: number, c: number, left: number, right: number) => {
-          const p = here[c]!;
-          const l = here[left]!;
-          const q = here[right]!;
-          // Tangent across times tangent along (-z).
-          const ax = q.x - l.x;
-          const ay = q.y - l.y;
-          const run = 2 * step;
-          const slope = after[c]!.y - before[c]!.y - (ay / (ax || 1e-3)) * (after[c]!.x - before[c]!.x);
-          const n = [-ay * run, ax * run, slope * ax];
-          const size = Math.hypot(n[0]!, n[1]!, n[2]!) || 1;
-          const o = r * width + first + vertex;
-          position.set([p.x, p.y, -r * step], o * 3);
-          normal.set([n[0]! / size, n[1]! / size, n[2]! / size], o * 3);
-          road.set([p.a, p.b], o * 2);
-        };
+        line((r + 1) * step, after);
         if (plan.hard) {
           for (let c = 0; c < bands; c++) {
-            put(c * 2, c, c, c + 1);
-            put(c * 2 + 1, c + 1, c, c + 1);
+            put(r, c * 2, c, c, c + 1);
+            put(r, c * 2 + 1, c + 1, c, c + 1);
           }
-        } else for (let c = 0; c < columns; c++) put(c, c, Math.max(0, c - 1), Math.min(columns - 1, c + 1));
+        } else for (let c = 0; c < columns; c++) put(r, c, c, Math.max(0, c - 1), Math.min(columns - 1, c + 1));
+        const spare = before;
         before = here;
         here = after;
+        after = spare;
       }
       for (let r = 0; r < rows - 1; r++) {
         let i = r * this.perRow + firstIndex;

@@ -29,8 +29,22 @@ export class RoadSpace {
   readonly path = new Float32Array(PATH_SAMPLES * 8);
   /** Straight-street z of the first sample. The others follow every TRACK_STEP towards -z. */
   pathZ = 0;
+  /** x, z, heading and height of each stored sample of the lap or route, once more in float64 to take the player's away. */
+  private readonly ground: Float64Array;
+  /** Curvature, grade, bank and where the banking ends of each: they reach the path as they are. */
+  private readonly shape: Float32Array;
 
-  constructor(readonly track: Track) {}
+  /** Reads the whole track once, so that follow() need not ask it again every frame. */
+  constructor(readonly track: Track) {
+    const last = track.length / TRACK_STEP;
+    this.ground = new Float64Array((last + 1) * 4);
+    this.shape = new Float32Array((last + 1) * 4);
+    for (let i = 0; i <= last; i++) {
+      const p = track.stored(i, A);
+      this.ground.set([p.x, p.z, p.heading, p.height], i * 4);
+      this.shape.set([p.curvature, p.grade, p.bank, track.halfWidth(i * TRACK_STEP) + BANK_EDGE], i * 4);
+    }
+  }
 
   toZ(s: number): number {
     return this.originS - s;
@@ -42,7 +56,7 @@ export class RoadSpace {
 
   /** Call once per frame after recentre(). */
   follow(playerS: number): void {
-    const { track, path } = this;
+    const { track, path, ground, shape } = this;
     this.pivotZ = this.toZ(playerS);
     const here = track.sample(playerS, HERE);
     this.curvature = here.curvature;
@@ -52,20 +66,45 @@ export class RoadSpace {
     const cos = Math.cos(here.heading);
     const first = Math.floor(playerS / TRACK_STEP) - PATH_BEHIND;
     this.pathZ = this.toZ(first * TRACK_STEP);
-    for (let i = 0; i < PATH_SAMPLES; i++) {
-      const p = track.stored(first + i, A);
-      const dx = p.x - here.x;
-      const dz = p.z - here.z;
+    // A circuit starts over at its last sample, one turn further on. A route goes on straight and level past its ends.
+    const { closed } = track;
+    const last = ground.length / 4 - 1;
+    // What the heading gains in a lap: every route starts at 0, and row `last` of a circuit is its start again.
+    const turn = closed ? ground[last * 4 + 2]! : 0;
+    let lap = closed ? Math.floor(first / last) : 0;
+    let index = first - lap * last;
+    for (let i = 0; i < PATH_SAMPLES; i++, index++) {
+      let at = index;
+      let past = 0;
+      if (closed) {
+        if (index === last) {
+          at = index = 0;
+          lap++;
+        }
+      } else if (index < 0 || index > last) {
+        at = index < 0 ? 0 : last;
+        past = (index - at) * TRACK_STEP;
+      }
+      const g = at * 4;
+      const roadHeading = ground[g + 2]!;
+      let x = ground[g]!;
+      let z = ground[g + 1]!;
+      if (past !== 0) {
+        x += Math.sin(roadHeading) * past;
+        z -= Math.cos(roadHeading) * past;
+      }
+      const dx = x - here.x;
+      const dz = z - here.z;
       const o = i * 4;
       path[o] = dx * cos + dz * sin;
       path[o + 1] = this.pivotZ - dx * sin + dz * cos;
-      path[o + 2] = p.heading - here.heading;
-      path[o + 3] = p.curvature;
+      path[o + 2] = roadHeading + lap * turn - here.heading;
+      path[o + 3] = past === 0 ? shape[g]! : 0;
       const h = o + PATH_SAMPLES * 4;
-      path[h] = p.height - here.height;
-      path[h + 1] = p.grade;
-      path[h + 2] = p.bank;
-      path[h + 3] = track.halfWidth((first + i) * TRACK_STEP) + BANK_EDGE;
+      path[h] = ground[g + 3]! - here.height;
+      path[h + 1] = past === 0 ? shape[g + 1]! : 0;
+      path[h + 2] = shape[g + 2]!;
+      path[h + 3] = shape[g + 3]!;
     }
   }
 
