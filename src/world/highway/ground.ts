@@ -38,7 +38,8 @@ export function createGround(ctx: GameContext, track: Track, c: CrossSection, un
   const verge = surfaces.standard({ roughness: 1 }, 'none', vergeExtension(c, uniforms));
   const land = surfaces.standard({ roughness: 1 }, 'none', vergeExtension(c, uniforms), 'rigid');
   const barrier = surfaces.standard({ roughness: 1 }, 'none', barrierExtension(c, uniforms));
-  const strip = (plan: StripPlan, material: typeof road, layer: number) => new LapStrip(scene, c.lap, VIEW, plan, material, layer);
+  // What looks alike is drawn at once.
+  const strip = (plan: StripPlan | readonly StripPlan[], material: typeof road, layer: number) => new LapStrip(scene, c.lap, VIEW, plan, material, layer);
 
   const ours: StripPlan = {
     step: STEP,
@@ -103,13 +104,9 @@ export function createGround(ctx: GameContext, track: Track, c: CrossSection, un
   };
 
   const strips = [
-    strip(ours, road, LAYER.GROUND),
-    strip(theirs, road, LAYER.GROUND),
-    strip(side(1), verge, LAYER.GROUND),
-    strip(side(-1), verge, LAYER.GROUND),
-    strip(infill, verge, LAYER.GROUND),
-    strip(wall(rightWall, 1), barrier, LAYER.DETAIL_NO_REFLECT),
-    strip(wall(leftWall, 0), barrier, LAYER.DETAIL_NO_REFLECT),
+    strip([ours, theirs], road, LAYER.GROUND),
+    strip([side(1), side(-1), infill], verge, LAYER.GROUND),
+    strip([wall(rightWall, 1), wall(leftWall, 0)], barrier, LAYER.DETAIL_NO_REFLECT),
   ];
   return { strips, road, verge, land };
 }

@@ -1,4 +1,4 @@
-import { Group, Mesh, type Material, type Object3D } from 'three';
+import { Group, Mesh, type BufferGeometry, type Material, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LAYER } from '../core/stages';
@@ -6,7 +6,8 @@ import type { PlayerState, Vec3, VehicleSpec } from '../core/types';
 import type { PartSlot, VehicleConfig, VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
 import { moveInsideMirror, MOVES } from './insideMirror';
-import { LooseParts } from './looseParts';
+import { LooseParts, mayLoosen } from './looseParts';
+import { MergedParts } from './mergedParts';
 import { createWheelShapes, factoryWheels, wheelSet, type End, type WheelLevel, type WheelSet, type WheelSlot } from './wheelShapes';
 import h7Url from './assets/h7.glb?url';
 import hatchUrl from './assets/hatch.glb?url';
@@ -79,6 +80,11 @@ export interface FittedCar {
   readonly group: Group;
   readonly spec: VehicleSpec;
   choose(config: VehicleConfig): void;
+  /**
+   * From now on, parts that share a material and move together are drawn at once. Call when the shapes are final, that is
+   * after readyForDents().
+   */
+  merge(): void;
   /** Moves wheels, flaps and steering wheel. `s` is the distance driven. Returns the heat of the hottest brake disc. */
   move(player: PlayerState, s: number, time: number): number;
   /** Bumpers and wing come loose where `hits`, as in PlayerState, are bad enough. */
@@ -185,10 +191,45 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
 
   const looseParts = new LooseParts(parts);
 
+  // Made now, so that they are there when render decides what casts shadows. They stay empty until merge().
+  const merged: MergedParts[] = [];
+  const made = new Map<string, BufferGeometry>();
+  for (const node of [group, ...corners.map(({ spinner }) => spinner)]) {
+    const alike = new Map<string, Mesh[]>();
+    for (const mesh of node.children) {
+      if (!(mesh instanceof Mesh)) continue;
+      // What is behind the driver is left out of view in the cockpit, and stays by itself. The light copy is too small for that.
+      const behind = mesh.layers.mask === 1 << LAYER.DETAIL_NO_REFLECT && /^(rearBumper|spoiler)_/.test(mesh.name);
+      const key = `${(mesh.material as Material).id} ${mesh.layers.mask} ${mesh.renderOrder} ${behind}`;
+      alike.set(key, [...(alike.get(key) ?? []), mesh]);
+    }
+    for (const meshes of alike.values()) {
+      if (meshes.length < 2) continue;
+      const unit = new MergedParts(meshes, meshes.some(mayLoosen), made);
+      node.add(unit.mesh);
+      merged.push(unit);
+    }
+  }
+  /** Parts of options that are not chosen. */
+  const off = new Set<Object3D>();
+  let merging = false;
+  const fit = () => {
+    // Only the wholes of this choice are kept: every rim on every tyre would add up.
+    made.clear();
+    for (const unit of merged) unit.fit((mesh) => !off.has(mesh));
+  };
+
   return {
     group,
     spec,
-    loosen: (hits, speed, time) => looseParts.update(hits, speed, time),
+    loosen(hits, speed, time) {
+      looseParts.update(hits, speed, time);
+      for (const unit of merged) unit.rest();
+    },
+    merge() {
+      merging = true;
+      fit();
+    },
     choose(config) {
       fitWheels(wheelSet(config));
       for (const [name, nodes] of parts) {
@@ -200,8 +241,11 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
         for (const node of nodes) {
           node.visible = option === (exists ? wanted : 'stock');
           node.userData['cold'] = !node.visible;
+          if (node.visible) off.delete(node);
+          else off.add(node);
         }
       }
+      if (merging) fit();
     },
     move(player, s, time) {
       let heat = 0;

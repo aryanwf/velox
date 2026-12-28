@@ -142,6 +142,18 @@ The build also works out every track's racing lines (`src/core/bakedLines.ts`) a
 
 Read such a file through a three.js loader, or through `fetch(fileUrl(url))`, and have it read before `main.ts` has finished loading: afterwards `releaseFiles()` lets go of the copies in memory.
 
+### Opening without a connection
+
+The graphics are kept by the page; the page itself and its code are kept by a service worker, which the build writes out as `sw.js` from `src/core/offlineWorker.js`, with every file of the build but the graphics and `licences.txt`, each with its hash. `boot.ts` registers it once the game has loaded; the development server never does, and neither does the release folder.
+
+- **The network is always asked first.** The copy answers only when no answer comes at all, so with a connection a player gets what they would get without the worker. An error from the server is passed on, and a slow connection is waited for.
+- It answers for the game's own page, with any query but `?benchmark`, and for the files of its list. `/room/`, the graphics, other addresses and anything but `GET` are left to the browser.
+- A copy is all of its build or nothing: every file's bytes are checked against its hash, so a half published release or the sign-in page of a public network is not kept.
+- **An older game is never offered once a newer one has run**, since it could not read the newer one's saved game, or would write over it. Each build has a name in `<meta name="velox-build">`. The worker notes the name on every page that arrives and `src/core/offline.ts` on every page that runs, and only the copy of that name is offered. The worker reads this from releases newer than itself, so keep the tag as it is. After a release has been taken back, the name is that of the earlier one again. Back, Forward and a restored tab can show an old page out of the browser's memory, so such a page is noted only if its build has never been seen.
+- It writes only to caches that start with `nsr-shell-`. The saved game and `nsr-files` are not its business; offline, a graphics file that has gone ends in the usual message.
+
+`npm run offline:check` tries all of this in Chrome with real releases on one address. How to take the copy away again: [DEVELOPMENT.md](DEVELOPMENT.md).
+
 ## Nothing new during a race
 
 Shapes and pictures go to the graphics card when they are first drawn, and shaders are built then. Render therefore draws everything once into one pixel before the first picture, whether it is visible or not, and again after `scene:changed` (`src/render/allShown.ts`).
@@ -178,6 +190,7 @@ The city is built in chunks around the player; the highway is built once for the
 
 - A chunk is 64 m (`CHUNK_LENGTH`). Chunk `i` covers `s` from `64 i` to `64 (i + 1)`. Its content depends on the seed and `track.chunk(i)` alone, so every lap shows the same street.
 - The pool of chunks has a fixed size, set by the draw distance. Driving refills at most one chunk per frame; a restart or `stepTo` refills all of them in one frame. Keep filling one under 2 ms.
+- The highway's things that stand along the road (`highway/lapProps.ts`) are drawn in one go for all the blocks in view, and their places sent to the graphics card again only when a block comes or goes. Strips that share a material and a step are one `LapStrip` with several plans.
 - Draw random numbers in the same order at every `propDensity`: roll first, then decide whether to place. Otherwise each quality preset gets a different city.
 - Allocate at start-up and reuse. Modules, materials and emitters live as long as the page, and changing the quality preset reloads it. Anything you do create while driving, you must also `dispose()`.
 
@@ -274,6 +287,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 The physics are those of a car on four tyres (`src/game/car/`), with sizes, weight and centre of gravity from `PLAYER_SPECS`.
 
 - `PlayerState.wheels` is live. `rpm`, `redline` and `gear` are for the dashboard and sound.
+- Meshes of the model that share a material, a layer and the node they move with are drawn as one (`vehicles/mergedParts.ts`), for example rim, tyre and disc, or the body and the parts that rest on it. It is made again only when the chosen parts or their shapes change. A part that can come loose has to be named after its slot (`mayLoosen`), so that it is drawn apart once it does. A mesh that moves by itself needs a node of its own.
 - `bob`, `roll` and `pitch` move the body; the wheels stay on the road by `travel`.
 - The car asks a `Surface` (`src/game/car/car.ts`) for height, ground, curvature, slope, bank and dip at `x` and `s`. Ground kinds and tyre compounds are in `src/game/car/ground.ts`.
 

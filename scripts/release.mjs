@@ -20,6 +20,8 @@ async function files(folder) {
 
 execFileSync(process.execPath, [join('node_modules', 'typescript', 'bin', 'tsc'), '--noEmit'], { stdio: 'inherit' });
 await rm(out, { recursive: true, force: true });
+// The folder is on the player's own computer: there is nothing to keep a copy for.
+process.env.VELOX_OFFLINE = 'off';
 await build({ logLevel: 'warn', build: { outDir: game, emptyOutDir: true } });
 
 const { version } = JSON.parse(await readFile('package.json', 'utf8'));
