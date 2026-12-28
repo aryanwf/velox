@@ -10,7 +10,6 @@ import {
   Texture,
 } from 'three';
 import { fileUrl } from '../core/download';
-import { DEFAULT_TRACK, TRACKS } from '../core/tracks';
 import asphaltAlbedoUrl from './assets/asphalt_albedo.webp';
 import asphaltDetailUrl from './assets/asphalt_orm.webp';
 import manholeAlbedoUrl from './assets/manhole_albedo.webp';
@@ -95,35 +94,6 @@ const WALL_DETAIL_URLS = [
   concreteDetailUrl, brickDetailUrl, plasterDetailUrl, stoneDetailUrl,
   paintedMetalDetailUrl, rustDetailUrl, corrugatedDetailUrl, panelsDetailUrl,
 ];
-/** Every picture that loadSurfaceTextures() reads. */
-const PICTURES = [
-  ...WALL_ALBEDO_URLS, ...WALL_DETAIL_URLS, asphaltAlbedoUrl, asphaltDetailUrl, pavementAlbedoUrl, pavementDetailUrl,
-  roadMaskUrl, roadOilUrl, manholeAlbedoUrl, manholeDetailUrl,
-];
-
-/** Pictures that are decoded ahead of the city and not yet asked for. */
-const ahead = new Map<string, Promise<ImageBitmap>>();
-
-/**
- * For a start on a track through the city, before the game is loaded: decoding runs beside the main thread, so it can go
- * on while the cars are unpacked. Nothing else is made until loadSurfaceTextures().
- */
-export function readAhead(search: string): void {
-  const id = new URLSearchParams(search).get('track') ?? '';
-  if ((TRACKS[id] ?? TRACKS[DEFAULT_TRACK]!).map !== 'city') return;
-  for (const url of PICTURES) {
-    const bitmap = decodeBitmap(url);
-    // A failure is passed on to whoever asks for the picture; until then it is not an unhandled one.
-    bitmap.catch(() => {});
-    ahead.set(url, bitmap);
-  }
-}
-
-/** Frees what was read ahead and never asked for, when the game could not start. */
-export function dropAhead(): void {
-  for (const picture of ahead.values()) void picture.then((bitmap) => bitmap.close(), () => {});
-  ahead.clear();
-}
 
 export async function loadSurfaceTextures(): Promise<SurfaceTextures> {
   const readPixels = createPixelReader();
@@ -147,13 +117,7 @@ export async function loadSurfaceTextures(): Promise<SurfaceTextures> {
   };
 }
 
-function loadBitmap(url: string): Promise<ImageBitmap> {
-  const bitmap = ahead.get(url) ?? decodeBitmap(url);
-  ahead.delete(url);
-  return bitmap;
-}
-
-async function decodeBitmap(url: string): Promise<ImageBitmap> {
+async function loadBitmap(url: string): Promise<ImageBitmap> {
   const response = await fetch(fileUrl(url));
   if (!response.ok) throw new Error(`Texture ${url}: HTTP ${response.status}`);
   // WebGL ignores UNPACK_FLIP_Y for bitmaps, so flip here: the first row is then v = 0.
