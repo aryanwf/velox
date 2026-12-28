@@ -19,6 +19,7 @@ import {
   bridgeTower, inTunnel, onRiver, portalBoxes, RIVER, TOWERS, TUBE_GLOW, TUBE_SURFACE, tubes, TUNNEL, tunnelLid, tunnelTube, valleyGeometry, valleyPlace,
 } from './landmarks';
 import { LAMP, LAMPLIGHT, VIEW, type CrossSection } from './section';
+import { arrowBoard, coneGeometry, shoulderProps, warningPlate } from './shoulder';
 import { cameraPlate, servicesBoard, signAtlas, SIGN_COLORS, SIGN_GRID, SIGN_SIZE, SIGNS } from './signs';
 import { groundHeight, type GroundAt } from './terrain';
 
@@ -76,10 +77,13 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.66, 0.73), smoothstep(0.1,
 /** Floodlights at the foot of the bridge towers. */
 const TOWER_GLOW = 'totalEmissiveRadiance += hwAlbedo * vec3(1.0, 0.78, 0.5) * uHwLamps * 1.2 * exp(-max(vNsrStraight.y, 0.0) / 34.0) * smoothstep(-6.0, 4.0, vNsrStraight.y);';
 
+/** Cones and boards at works: their white throws headlights back, and the orange stands out a little by itself. */
+const CONE_GLOW = 'totalEmissiveRadiance += hwAlbedo * (0.25 + 0.9 * step(0.5, hwAlbedo.g));';
+
 /** Light sources seen from afar: they never get smaller than about a pixel, only dimmer. */
-const glowExtension = (uniforms: HighwayUniforms, always = false): SurfaceExtension => ({
+const glowExtension = (uniforms: HighwayUniforms, always = false, flashing = false): SurfaceExtension => ({
   // Some burn by day as well, when render turns everything else that shines off.
-  key: always ? 'highway-glow-always' : 'highway-glow',
+  key: flashing ? 'highway-glow-flashing' : always ? 'highway-glow-always' : 'highway-glow',
   ownLights: always,
   patch(shader) {
     shader.uniforms['uHwLamps'] = uniforms.uHwLamps;
@@ -96,7 +100,8 @@ const glowExtension = (uniforms: HighwayUniforms, always = false): SurfaceExtens
       float glowR = dot(vGlow, vGlow);
       if (glowR > 1.0) discard;
       diffuseColor = vec4(0.0, 0.0, 0.0, 1.0);
-      totalEmissiveRadiance = vec3((exp(-glowR * 26.0) * 14.0 + 0.5 * pow(1.0 - glowR, 3.0)) * vShare * ${always ? '1.0' : 'uHwLamps'});`,
+      totalEmissiveRadiance = vec3((exp(-glowR * 26.0) * 14.0 + 0.5 * pow(1.0 - glowR, 3.0)) * vShare * ${always ? '1.0' : 'uHwLamps'});
+      ${flashing ? 'totalEmissiveRadiance *= step(fract(uTime * 1.5), 0.5);' : ''}`,
     )}`;
   },
 });
@@ -289,9 +294,9 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   const solid = surfaces.standard({ roughness: 0.75, vertexColors: true }, 'none', propExtension(c, uniforms), 'rigid');
   const lining = surfaces.standard({ roughness: 0.6, vertexColors: true, side: DoubleSide }, 'none', propExtension(c, uniforms), 'road');
   const panels = surfaces.standard({ roughness: 0.8, vertexColors: true, side: DoubleSide }, 'none', propExtension(c, uniforms, 'wall', WALL), 'road');
-  const glowing = (always: boolean) => surfaces.standard(
+  const glowing = (always: boolean, flashing = false) => surfaces.standard(
     { color: 0, emissive: 0xffffff, roughness: 1, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false },
-    'none', glowExtension(uniforms, always), 'rigid',
+    'none', glowExtension(uniforms, always, flashing), 'rigid',
   );
   const glow = glowing(false);
   const out: (LapProps | LapStrip)[] = [];
@@ -532,6 +537,13 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   }
   const face = merge(portalBoxes(track, c).map(([w, h, d, x, y, z], i) => box(w, h, d, x, y, z, i === 4 ? SNOW : CONCRETE)));
   props('tunnel-portals', VIEW.ahead, face, solid, [{ s: TUNNEL.from, x: 0 }, { s: TUNNEL.to, x: 0, yaw: 0 }], LAYER.DETAIL);
+
+  const shoulder = shoulderProps(track);
+  const bright = surfaces.standard({ roughness: 0.7, vertexColors: true }, 'none', { ...propExtension(c, uniforms, 'cone', '', CONE_GLOW), ownLights: true }, 'rigid');
+  props('cones', 600, coneGeometry(), bright, shoulder.cones);
+  props('arrow-boards', 900, arrowBoard(), solid, shoulder.boards);
+  props('warning-plates', 900, warningPlate(), bright, shoulder.plates);
+  props('hazard-lamps', VIEW.ahead, new PlaneGeometry(1.1, 1.1), glowing(true, true), shoulder.lamps, LAYER.DETAIL);
 
   props('lights', VIEW.ahead, new PlaneGeometry(1.1, 1.1), glow, lights, LAYER.DETAIL);
   return { parts: out, parked, flash: glowing(true), bridges: bridges.map((b) => b.s), oncoming: new Oncoming(scene, c, rng.fork('oncoming'), shapes, solid, glow) };

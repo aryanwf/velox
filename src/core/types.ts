@@ -397,6 +397,8 @@ export interface ParkedVehicle {
   readonly type: number;
   /** 0..1, picks paint and wear. */
   readonly variant: number;
+  /** Broken down or at work: its amber lights flash. */
+  readonly hazard?: boolean;
 }
 
 /** A vehicle on a carriageway that nobody can reach: placed by world, drawn by vehicles with its lamps on. */
