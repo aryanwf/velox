@@ -1,5 +1,5 @@
 import { DataTexture, LinearFilter, RepeatWrapping, RGBAFormat } from 'three';
-import { lerpState, type FrameInfo, type GameContext, type VehicleSpec, type VehicleState, type WheelState } from '../core/types';
+import { lerpState, pictureStands, type FrameInfo, type GameContext, type VehicleSpec, type VehicleState, type WheelState } from '../core/types';
 import { PLAYER_SPECS, TRAFFIC_SPECS } from '../core/vehicleSpecs';
 import type { Ground, GroundSampler } from './ground';
 
@@ -53,8 +53,8 @@ export class TyreTracks {
 
   update({ sim, alpha, dt }: FrameInfo, playerSpec: VehicleSpec): void {
     this.wipe(Math.floor((sim.player.s + AHEAD) / ROW));
-    // Nothing dries in a paused game, although its frames go on.
-    this.dry(sim.mode === 'paused' ? 0 : Math.min(dt, 0.1));
+    // Nothing dries in a paused game or a stopped replay, although their frames go on.
+    this.dry(pictureStands(sim) ? 0 : Math.min(dt, 0.1));
     this.drive(-1, sim.player, playerSpec, alpha, (i) => slipOf(sim.player.wheels[i]));
     for (const car of sim.traffic) {
       const away = car.s - sim.player.s;

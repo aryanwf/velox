@@ -1,6 +1,6 @@
 import { HalfFloatType, Matrix4, NearestFilter, RGFormat, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, type WebGLRenderer } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import type { FrameInfo, GameContext } from '../core/types';
+import { pictureStands, type FrameInfo, type GameContext } from '../core/types';
 import { FULLSCREEN_VERTEX } from './postShaders';
 import { ROAD_GLSL } from './surfaces';
 import { MAX_VEHICLES, sideways, type VehicleBoxes } from './vehicleBoxes';
@@ -123,8 +123,8 @@ void main() {
 /** Seconds the shutter stays open, at rest and at full speed feel. 1/60 s at 180 degrees would be 0.008. */
 const SHUTTER = [0.003, 0.021] as const;
 
-/** For noise that changes from frame to frame. It stands while the game is paused, or the picture would crawl. */
-export const noiseTime = ({ sim, time }: FrameInfo): number => (sim.mode === 'paused' ? sim.time : time);
+/** For noise that changes from frame to frame. It stands while the picture does, or it would crawl. */
+export const noiseTime = ({ sim, time }: FrameInfo): number => (pictureStands(sim) ? sim.time : time);
 
 /** `strength` is the player's setting for motion blur, 0..1. */
 export const shutterAt = ({ sim: { feel } }: FrameInfo, strength: number): number =>

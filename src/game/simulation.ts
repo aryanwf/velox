@@ -73,6 +73,7 @@ export class Simulation implements SimState {
   comboTimer = 0;
   /** While true, everybody waits for the start signal and traffic stands still. */
   held = false;
+  replayPaused = false;
   readonly feel: SpeedFeel = { speed: 0, boost: 0, accel: 0 };
   readonly camera = stillCamera();
   readonly me: Racer;
