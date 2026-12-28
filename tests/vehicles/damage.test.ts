@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_SPECS } from '../../src/core/vehicleSpecs';
 import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute } from 'three';
-import { crushOf, dentShape, refine } from '../../src/vehicles/damage';
+import { crushOf, dentRanges, dentShape, refine } from '../../src/vehicles/damage';
 
 describe.each(Object.values(PLAYER_SPECS))('dents of the $name', (spec) => {
   const shape = dentShape(spec);
@@ -35,7 +35,7 @@ describe('long triangles', () => {
     const geometry = sheet();
     const added = refine(geometry, 30);
     const at = geometry.getAttribute('position');
-    const corners = geometry.index!.array;
+    const corners = geometry.index!.array.subarray(dentRanges(geometry)[2]);
     expect(corners.length / 3).toBe(2 + added);
     let area = 0;
     for (let i = 0; i < corners.length; i += 3) {
@@ -55,7 +55,7 @@ describe('long triangles', () => {
     expect(added).toBeGreaterThan(100);
     expect(added).toBeLessThan(20_000);
     const at = geometry.getAttribute('position');
-    const corners = geometry.index!.array;
+    const corners = geometry.index!.array.subarray(dentRanges(geometry)[2]);
     for (let i = 0; i < corners.length; i++) {
       const a = corners[i]!;
       const b = corners[i % 3 === 2 ? i - 2 : i + 1]!;
