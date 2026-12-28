@@ -1,7 +1,7 @@
 import { Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { LightRegistry } from '../../src/core/lights';
-import { defaultVehicleConfig, RIDE_DROP, VEHICLE_MODELS, type VehicleConfig } from '../../src/core/vehicleConfig';
+import { defaultVehicleConfig, parseVehicleConfig, RIDE_DROP, VEHICLE_MODELS, type VehicleConfig } from '../../src/core/vehicleConfig';
 import type { FrameInfo, GameContext, PlayerState } from '../../src/core/types';
 import { PLAYER_SPECS } from '../../src/core/vehicleSpecs';
 import { createRivalState } from '../../src/game/racer';
@@ -126,11 +126,17 @@ describe('a friend’s car without its spoiler', () => {
 });
 
 describe('colours', () => {
-  const zones = (config: VehicleConfig): string[] => {
-    const out: string[] = [];
-    paintZones(config, (_, color: Color) => out.push(color.getHexString()));
-    return out;
-  };
+  it('of the cabin leave the outside strips as sold', () => {
+    for (const model of VEHICLE_MODELS) {
+      let marked = 0;
+      CAR_MODELS[model].traverse((node) => {
+        const uv = (node as Mesh).geometry?.getAttribute('uv1');
+        for (let i = 0; uv && i < uv.count; i++) if (uv.getX(i) * 32 % 1 < 0.375) marked++;
+      });
+      // Whatever the player's car has not taken is still here.
+      expect(marked > 0, model).toBe(model === 'h7' || model === 'hyper');
+    }
+  });
 
   it('of a car as sold are those of before', () => {
     for (const model of VEHICLE_MODELS) {

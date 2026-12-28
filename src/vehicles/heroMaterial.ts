@@ -3,7 +3,7 @@ import { Color, DoubleSide, Matrix4, Vector2, Vector4, type IUniform, type MeshS
 import type { GameContext, SurfaceExtension } from '../core/types';
 import { DENTS } from './damage';
 import { LOOSEST } from './looseParts';
-import { FACTORY_GLASS, LIVERIES, type PaintFinish, type VehicleConfig } from '../core/vehicleConfig';
+import { FACTORY_GLASS, FACTORY_INTERIOR, LIVERIES, type PaintFinish, type VehicleConfig } from '../core/vehicleConfig';
 
 /** Same order as ZONES in tools/blender/carlib.py: the second UV set holds the index. */
 const ZONES = [
@@ -13,6 +13,8 @@ const ZONES = [
 ] as const;
 type Zone = (typeof ZONES)[number];
 const FIRST_LIGHT = ZONES.indexOf('tail');
+/** The zone of the cabin's dashboard and panels. */
+export const CABIN_ZONE = ZONES.indexOf('interior');
 
 /** roughness, metalness, clearcoat, flake */
 const FINISH: Record<PaintFinish, [number, number, number, number]> = {
@@ -285,7 +287,8 @@ const FRAGMENT_PAINT = (decal: boolean) => /* glsl */ `#include <color_fragment>
 int zone = int(vZone);
 bool painted = zone < 4;
 vec4 carSurface = uZoneSurface[zone];
-vec3 carBase = uZoneColor[zone];
+// The few outside strips in the cabin's zone (carModels.ts) are not painted with it.
+vec3 carBase = zone == ${CABIN_ZONE} && fract(vZone) < 0.375 ? vec3(${new Color(FACTORY_INTERIOR.dash).toArray().map((v) => v.toFixed(5)).join(', ')}) : uZoneColor[zone];
 vec3 carGlow = vec3(0.0);
 vec3 masks = ${decal ? 'vec3(1.0, 0.0, 0.0)' : 'clamp(vMasks, 0.0, 1.0)'};
 bool bent = dentMore().y > 0.0 && distance(vCar, vPlace) < ${LOOSEST.toFixed(2)};

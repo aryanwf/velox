@@ -1,10 +1,11 @@
-import { Group, Mesh, type BufferGeometry, type Material, type Object3D } from 'three';
+import { Group, Mesh, Vector3, type BufferGeometry, type Material, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { LAYER } from '../core/stages';
 import type { PlayerState, Vec3, VehicleSpec } from '../core/types';
 import { RIDE_DROP, type PartSlot, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
+import { CABIN_ZONE } from './heroMaterial';
 import { LooseParts, mayLoosen } from './looseParts';
 import { MergedParts } from './mergedParts';
 import { createWheelShapes, factoryWheels, wheelSet, type End, type WheelLevel, type WheelSet, type WheelSlot } from './wheelShapes';
@@ -54,11 +55,39 @@ export function flapSwing(speed: number, time: number, seed: number): number {
   return -(0.55 * wind + 0.09 * wind * Math.sin(time * 31 + seed * 1.9) + 0.05 * wind * Math.sin(time * 47 + seed));
 }
 
+/** Where a strip on the outside of a car is modelled with the cabin's material: behind the h7's cabin, on the hypercar's scuttle. */
+const OUTSIDE: Partial<Record<BuiltModel, (y: number, z: number) => boolean>> = {
+  h7: (y, z) => y > 0.785 && z > 0.715,
+  hyper: (_, z) => z < -0.665,
+};
+/**
+ * Marks those strips, so that they stay as sold whatever the cabin is painted. The second UV set holds the zone and a
+ * half; a quarter tells the paint (heroMaterial.ts) that this is one of them.
+ */
+function keepOutsideAsSold(models: Readonly<Record<BuiltModel, Object3D>>): void {
+  const at = new Vector3();
+  for (const [id, outside] of Object.entries(OUTSIDE)) {
+    for (const node of models[id as BuiltModel].children) {
+      if (!(node instanceof Mesh)) continue;
+      const geometry = node.geometry as BufferGeometry;
+      const position = geometry.getAttribute('position');
+      const uv = geometry.getAttribute('uv1');
+      node.updateMatrix();
+      for (let i = 0; uv && i < uv.count; i++) {
+        if (Math.floor(uv.getX(i) * 32) !== CABIN_ZONE) continue;
+        at.fromBufferAttribute(position, i).applyMatrix4(node.matrix);
+        if (outside(at.y, at.z)) uv.setX(i, (CABIN_ZONE + 0.25) / 32);
+      }
+    }
+  }
+}
+
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const load = async (url: string): Promise<Object3D> => (await loader.loadAsync(url)).scene;
 // Loaded before createVehicles runs, so a frozen screenshot never misses a car.
 const [h7, hatch, muscle, rally, gt, hyper] = await Promise.all([load(h7Url), load(hatchUrl), load(muscleUrl), load(rallyUrl), load(gtUrl), load(hyperUrl)]);
 export const CAR_MODELS: Readonly<Record<BuiltModel, Object3D>> = { h7, hatch, muscle, rally, gt, hyper };
+keepOutsideAsSold(CAR_MODELS);
 /** Every car's wheel parts stay in CAR_MODELS, so that any car can be given another's. */
 const WHEELS = createWheelShapes(CAR_MODELS);
 
