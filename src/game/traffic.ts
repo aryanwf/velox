@@ -29,6 +29,8 @@ const SPAWN_GAP = 22;
 const SPAWN_ROOM = 12;
 /** Longer than this and a vehicle is driven as a heavy one is, whatever it weighs: a tow truck with its load. */
 const LONG = 8;
+/** As far ahead as cars count that would box a driver in with them. */
+const BOXING = 30;
 /** Cars closer than this along the road count as side by side when checking that a lane stays open. */
 const ABREAST = 17;
 /** A racer needs this much road free of the other two lanes to get from one gap to the next at speed. */
@@ -277,6 +279,20 @@ export class Traffic {
     }
   }
 
+  /** The speed of the slowest of the cars just ahead that, with this one, would take every lane; else no limit. */
+  private boxing(car: TrafficCar): number {
+    const lanes = this.lanes(car.s);
+    let taken = 1 << car.lane;
+    let slowest = Infinity;
+    for (const o of this.cars) {
+      const ahead = o.s - car.s;
+      if (ahead < 6 || ahead > BOXING) continue;
+      taken |= 1 << o.lane;
+      slowest = Math.min(slowest, o.speed);
+    }
+    return taken === (1 << lanes.length) - 1 ? Math.max(SLOWEST, slowest) : Infinity;
+  }
+
   /** Contacts among traffic and with the barriers. */
   contacts(): void {
     const { cars } = this;
@@ -389,6 +405,8 @@ export class Traffic {
     if (rank !== 0) cruise += rank * 6;
     else if (!racing && this.paired(car)) cruise -= 2.5;
     else if (behind.gap < 14 && behind.speed < 200 && behind.speed > car.speed - 3 && driver.kind !== 'careful') cruise += 4;
+    // Nobody drives up into the last free lane beside others: a gap stays open behind them.
+    if (rank === 0) cruise = Math.min(cruise, this.boxing(car) - 3);
     const free = 1 - (Math.max(0, car.speed) / cruise) ** 4;
     let accel = 2.2 * free;
     const follow = (gap: number, speed: number) => {
