@@ -149,7 +149,8 @@ Shapes and pictures go to the graphics card when they are first drawn, and shade
 - **`userData.cold = true`** on an object leaves it and all that hangs on it out. That is how only the chosen map and cars take up graphics memory: the player's other cars, opponents that are not in the field and the garage are cold.
 - Whoever takes a cold object into use clears the flag and emits `scene:changed`. Dispose what goes cold.
 - Allocate render targets and use each pass material once in a `warm()` method, so that none waits for the first drive.
-- Check with `node scripts/gpu-count.mjs`: during a race it should count no new textures, buffers, targets or programs. `NSR_SOFTWARE=1` runs it without a graphics card.
+- The resolution may change in any frame, so **buffers keep the size of the full resolution** and a lower step draws into a part of them (`DrawnPart` in `src/render/drawnSize.ts`). `uResolution` is that part. A pass that reads such a buffer by a place in the picture goes through `inUse(uv)` from `drawnGlsl()`, or it reads what is left over from sharper frames; one that reads by pixel uses `texelFetch`. The road mirror alone has a buffer for every step, for its mipmaps. Graphics memory is not given back at a lower step.
+- Check with `node scripts/gpu-count.mjs`: during a race it should count no new textures, buffers, targets or programs, and with `node scripts/step-count.mjs` that changing the resolution creates none either. `NSR_SOFTWARE=1` runs it without a graphics card.
 
 ## Frame order
 
@@ -245,7 +246,7 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 ## Reflections and wetness
 
 - The mirror is a second render of the scene, seen from below the road, at `quality.reflectionScale` of the screen size. **Everything reflected is drawn twice.** Put small or low props on `DETAIL_NO_REFLECT`.
-- **It is one level plane.** On a road that leans, or lies above or below that plane, the image would show the wrong place, so the road shader fades it out: from a slope of 0.3 % on, gone at 1.5 %, and from 3 cm off the plane, gone at 12 cm. There, wet asphalt shows the highlights of the lights near it instead. A map without level wet ground should set `mirrorY` to null, which also saves the second render.
+- **It is one level plane.** On a road that leans, or lies above or below that plane, the image would show the wrong place, so the road shader fades it out: from a slope of 0.3 % on, gone at 1.5 %, and from 3 cm off the plane, gone at 12 cm. There, wet asphalt shows the highlights of the lights near it instead. A map without level wet ground should set `mirrorY` to null, which also saves the second render. A map that only sets it along the way also sets `mirrorAhead`, so that the mirrors are made while loading.
 - The mirror has no clipping plane: a reflected mesh that reaches below the plane can cover the reflection. Keep it above.
 - A mesh can say what the mirror and the street cube may draw instead of it: a simpler material, another geometry, or nothing (`userData.standIn`, `src/core/standIns.ts`). Only the option `simple` on trial uses this. `ctx.surfaces.plain` gives a surface with diffuse light only for it.
 - There is one puddle map (`ctx.wetness`), a 32 m tile. Shaders sample `uPuddleMap` at straight world `xz / 32`; the simulation calls `ctx.wetness.puddleAt(x, s)`. Both read the same data, so spray and grip match what is on screen.

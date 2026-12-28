@@ -1,4 +1,4 @@
-/** Shares of the full resolution. Few and fixed, because each change allocates all render targets again. */
+/** Shares of the full resolution. Few and fixed: render keeps a mirror for each. */
 export const RESOLUTION_STEPS = [1, 0.87, 0.75, 0.65, 0.56] as const;
 const LOWEST = RESOLUTION_STEPS.length - 1;
 

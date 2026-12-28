@@ -2,6 +2,7 @@ import { HalfFloatType, Matrix4, ShaderMaterial, Vector2, Vector3, Vector4, WebG
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { VehicleModelId } from '../core/vehicleConfig';
 import type { FrameInfo, GameContext } from '../core/types';
+import { drawnGlsl, DrawnPart, type Size } from './drawnSize';
 import { FULLSCREEN_VERTEX } from './postShaders';
 
 interface Glass {
@@ -44,7 +45,7 @@ uniform float uRain;
 uniform vec3 uWiper;
 
 uniform vec3 uCamera;
-
+${drawnGlsl()}
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
   q += dot(q, q.yzx + 33.33);
@@ -117,7 +118,7 @@ float since(float angle) {
 }
 
 void main() {
-  vec4 color = texture2D(tColor, vUv);
+  vec4 color = texture2D(tColor, inUse(vUv));
   gl_FragColor = color;
   vec4 far = uUvToWorld * vec4(vUv, 1.0, 1.0);
   vec3 dir = normalize(mat3(uToCar) * (far.xyz / far.w - uCamera));
@@ -135,7 +136,7 @@ void main() {
   float half_ = mix(uHalf.x, uHalf.y, p.y / height);
   if (p.y < 0.0 || p.y > height * 0.97 || abs(p.x) > half_) return;
   // The dashboard, the pillars and the wheel are nearer than the glass, and the roof lining lies against it.
-  vec4 seen = uUvToWorld * vec4(vUv, texture2D(tDepth, vUv).r, 1.0);
+  vec4 seen = uUvToWorld * vec4(vUv, texture2D(tDepth, inUse(vUv)).r, 1.0);
   if (distance(seen.xyz / seen.w, uCamera) < reach + 0.05) return;
 
   // Two wipers side by side, sweeping the same way.
@@ -174,13 +175,13 @@ void main() {
   // A thin film where the wiper has not been for a while: the lights bleed a little.
   float film = smoothstep(0.2, 3.0, wait) * min(uRain, 1.0);
   vec2 px = vec2(0.0028 / uAspect, 0.0028) * film;
-  vec3 soft = 0.25 * (texture2D(tColor, vUv + px).rgb + texture2D(tColor, vUv - px).rgb
-    + texture2D(tColor, vUv + vec2(px.x, -px.y)).rgb + texture2D(tColor, vUv + vec2(-px.x, px.y)).rgb);
+  vec3 soft = 0.25 * (texture2D(tColor, inUse(vUv + px)).rgb + texture2D(tColor, inUse(vUv - px)).rgb
+    + texture2D(tColor, inUse(vUv + vec2(px.x, -px.y))).rgb + texture2D(tColor, inUse(vUv + vec2(-px.x, px.y))).rgb);
   behind = mix(behind, soft, 0.7 * film);
   if (drop.z > 0.0) {
     // A drop is a tiny wide lens: it shows the street upside down.
     vec2 bent = vUv - drop.xy * vec2(0.11 / uAspect, 0.13);
-    vec3 lens = texture2D(tColor, clamp(bent, 0.002, 0.998)).rgb;
+    vec3 lens = texture2D(tColor, inUse(clamp(bent, 0.002, 0.998))).rgb;
     float rim = dot(drop.xy, drop.xy);
     behind = mix(behind, lens * (1.05 - 0.6 * smoothstep(0.35, 1.0, rim)), drop.z);
   }
@@ -194,6 +195,7 @@ export class Windscreen {
   playerModel: () => VehicleModelId = () => 'h7';
   private readonly target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
   private readonly quad = new FullScreenQuad();
+  private readonly part = new DrawnPart();
   private readonly toCar = new Matrix4();
   private readonly eye = new Vector3();
   private readonly material = new ShaderMaterial({
@@ -205,6 +207,7 @@ export class Windscreen {
       tColor: { value: null }, tDepth: { value: null }, uUvToWorld: { value: null }, uToCar: { value: this.toCar }, uEye: { value: this.eye },
       uCamera: { value: null }, uAspect: { value: 1 }, uEdges: { value: new Vector4() }, uHalf: { value: new Vector2() }, uTime: { value: 0 },
       uDriven: { value: 0 }, uSpeed: { value: 0 }, uRain: { value: 0 }, uWiper: { value: new Vector3() },
+      uShare: { value: new Vector2() }, uLast: { value: new Vector2() },
     },
   });
 
@@ -213,9 +216,11 @@ export class Windscreen {
     private readonly ctx: GameContext,
   ) {}
 
-  setSize(width: number, height: number): void {
-    this.target.setSize(width, height);
-    this.material.uniforms['uAspect']!.value = width / height;
+  setSize(drawn: Size, full: Size): void {
+    this.part.set(drawn, full, this.target);
+    (this.material.uniforms['uShare']!.value as Vector2).copy(this.part.share.value);
+    (this.material.uniforms['uLast']!.value as Vector2).copy(this.part.last.value);
+    this.material.uniforms['uAspect']!.value = drawn.width / drawn.height;
   }
 
   /** Builds the shader and the target before anyone first looks out in the rain. */

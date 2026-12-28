@@ -10,6 +10,12 @@ Pictures from the game, newest first. Times are Indian time.
 
 The garage has a Wheels tab. Each car can have six rim designs (its own, Mesh, Deep dish and the ones the other cars are sold with), a larger rim under a lower tyre, three kinds of tyre, any rim colour and finish, and coloured brake calipers. Designs, tyres and the larger size cost 900 credits each, once for all cars; colours are free. Tyres here change the look only: grip still comes from the kits under Upgrades. Other players in an online race see your wheels once the race server has been updated too. The pictures were taken on the server, which has no graphics card, and are brightened to show the wheels.
 
+## Changing the resolution no longer rebuilds the picture buffers
+
+28 December 2026, 13:36
+
+With "Adjust resolution" on, the game keeps its picture buffers at full size and draws into a part of them when it lowers the resolution, so nothing new is made on the graphics card while you drive. That should take away the stutter at each change, but it has not been measured on a graphics card. The price: a lowered resolution no longer frees any graphics memory.
+
 ## Online races with friends
 
 28 December 2026, 11:50

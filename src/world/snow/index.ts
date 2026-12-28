@@ -107,6 +107,7 @@ export function createWorld(ctx: GameContext): WorldModule {
   const lights = createStopLights(ctx, field, hour.night);
   const beacon = createBeacon(ctx, hour.night);
   const lake = findLake(ctx);
+  environment.mirrorAhead = lake !== null;
   const here = trackPoint();
 
   return {

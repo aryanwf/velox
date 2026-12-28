@@ -1,3 +1,5 @@
+import { drawnGlsl } from './drawnSize';
+
 export const FULLSCREEN_VERTEX = /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -20,12 +22,12 @@ uniform vec2 uSize;
 uniform float uWipeX;
 uniform float uBoost;
 uniform vec4 uDrops[LENS_DROPS];
-
+${drawnGlsl()}${drawnGlsl('Bloom')}
 const vec2 VANISHING = vec2(0.5, 0.575);
 
 vec3 light(vec2 uv) {
-  vec3 c = texture2D(tColor, uv).rgb;
-  if (uBloom > 0.0) c += texture2D(tBloom, uv).rgb * uBloom;
+  vec3 c = texture2D(tColor, inUse(uv)).rgb;
+  if (uBloom > 0.0) c += texture2D(tBloom, inUseBloom(uv)).rgb * uBloom;
   return c;
 }
 

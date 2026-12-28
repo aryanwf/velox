@@ -28,6 +28,7 @@ import type { WetnessField } from '../core/wetness';
 import { withAllShown } from './allShown';
 import { CityConditions } from './conditions';
 import { useDrawOrder } from './drawOrder';
+import { drawnSize } from './drawnSize';
 import type { GroundSampler } from './ground';
 import { selectFaded, type PooledLight } from './lightPool';
 import { STAGE_LOOKS } from './looks';
@@ -35,7 +36,7 @@ import { MapShadows } from './mapShadows';
 import { Particles } from './particles';
 import { timed } from './passTimes';
 import { Pipeline } from './pipeline';
-import { BASE_SCALE, FULL_PIXELS, QUALITY_PRESETS, TRIAL_SCALE } from './quality';
+import { FULL_PIXELS, QUALITY_PRESETS } from './quality';
 import { createRain } from './rain';
 import { updateShownMatrices } from './shownMatrices';
 import { createSky, type CitySky } from './sky';
@@ -45,7 +46,7 @@ import { SnowSpray } from './snowSpray';
 import { shutterAt } from './motionBlur';
 import { StreetProbe } from './streetProbe';
 import { StageManager } from './stageManager';
-import { ResolutionGovernor } from './resolution';
+import { RESOLUTION_STEPS, ResolutionGovernor } from './resolution';
 import { createSplashes } from './splashes';
 import { createSpray } from './spray';
 import { StandIns } from './standIns';
@@ -179,15 +180,12 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
 
   /** Sizes everything but the canvas. */
   function sizeTargets(): void {
-    const canvasSize = renderer.getDrawingBufferSize(new Vector2());
-    // Drawing larger than the canvas is only worth it on a small one.
-    const spare = Math.max(1, Math.sqrt(FULL_PIXELS[quality.name] / (canvasSize.x * canvasSize.y)));
+    const canvas = renderer.getDrawingBufferSize(new Vector2());
     const governed = ctx?.settings.dynamicResolution === false ? 1 : governor.scale;
-    // The two ways of lowering the resolution do not stack.
-    const scale = Math.min(BASE_SCALE[quality.name], spare) * (trials.has('scale75') ? Math.min(TRIAL_SCALE, governed) : governed);
-    const size = uniforms.uResolution.value;
-    size.set(Math.max(1, Math.round(canvasSize.x * scale)), Math.max(1, Math.round(canvasSize.y * scale)));
-    pipeline?.resize(size.x, size.y, canvasSize.x, canvasSize.y);
+    const at = (step: number) => drawnSize({ width: canvas.x, height: canvas.y }, quality.name, trials.has('scale75'), step);
+    const drawn = at(governed);
+    uniforms.uResolution.value.set(drawn.width, drawn.height);
+    pipeline?.resize(drawn, RESOLUTION_STEPS.map(at), canvas.x, canvas.y);
   }
 
   /** The one place that looks at the clock: how sharp the picture is may depend on the machine, what it shows may not. */
