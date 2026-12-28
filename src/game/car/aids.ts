@@ -11,6 +11,30 @@ const WALKING = 7;
 /** Seconds for which stability control stays out of the way after the handbrake. */
 const SLIDE_WINDOW = 1.6;
 
+/**
+ * The quick hand: extra help for a person with the standard aids on asphalt, dry or wet. A key that is held turns the
+ * car harder and sooner and a slide is caught earlier; a tap stays nearly as gentle as it was. Autopilots, opponents
+ * and the ratings of the garage drive with DEFAULT_ASSISTS, which do without it.
+ */
+const QUICK = {
+  /** Seconds a key counts as a tap, and seconds from there to the full help. */
+  tap: 0.07,
+  full: 0.06,
+  /** Turning of the whole car towards what is asked, per second: on the way into a bend and out of a slide. */
+  into: 16,
+  catch: 12,
+  /** For so many seconds of a new turn the car is swung this much past what is asked, to bring the tail round. */
+  swing: 0.6,
+  swingTime: 0.3,
+  /** The most it adds, rad/s². */
+  most: 8,
+  /** Rear slip at which stability control steps in, for 0.15 without. */
+  slip: 0.11,
+  /** From this speed, m/s, over so much more, the help to turn in falls to a third: a motorway is no place for twitches. */
+  calmFrom: 45,
+  calmOver: 25,
+};
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const approach = (from: number, to: number, step: number) => from + clamp(to - from, -step, step);
 
@@ -22,7 +46,7 @@ export interface AssistLevels {
   readonly steering: 'assisted' | 'normal' | 'simulation';
   /** The gearbox changes by itself. */
   readonly automatic: boolean;
-  /** A person's own aids, not those of an autopilot or an opponent. */
+  /** A person's own aids: with steering and stability help on, the car answers and catches itself sooner, see QUICK. */
   readonly quick?: boolean;
 }
 
@@ -88,6 +112,10 @@ export class Aids {
   private angle = 0;
   private cut = 1;
   private slideTime = 0;
+  /** Seconds the steering has been held to one side; whether the quick hand is this driver's, and whether it is at work. */
+  private pressed = 0;
+  private player = false;
+  private helped = false;
   /** The brake has been let go since the car came to a stop. */
   private mayReverse = false;
   private readonly release: Wheels = [1, 1, 1, 1];
@@ -95,7 +123,7 @@ export class Aids {
   private readonly order: Order = { angle: 0, steer: 0, throttle: 0, brake: 0, yaw: 0, brakes: [0, 0, 0, 0], gear: null };
 
   reset(): void {
-    this.steer = this.throttle = this.brake = this.angle = this.slideTime = 0;
+    this.steer = this.throttle = this.brake = this.angle = this.slideTime = this.pressed = 0;
     this.cut = 1;
     this.release.fill(1);
     this.absActive = this.tractionActive = this.stabilityActive = false;
@@ -103,6 +131,10 @@ export class Aids {
 
   drive(dt: number, input: Controls, assists: AssistLevels, car: CarView): Order {
     const { order } = this;
+    // A handbrake slide stays the driver's own until it is over.
+    this.player = assists.quick === true && assists.steering === 'assisted' && assists.stability && car.peak < 1.5;
+    this.helped = this.player && this.slideTime === 0 && !input.handbrake;
+    order.yaw = 0;
     order.gear = this.gears(input, assists, car);
     this.pedals(dt, input, assists, car);
     order.angle = this.wheel(dt, input, assists, car);
@@ -154,7 +186,7 @@ export class Aids {
     }
     if (stability && this.slideTime === 0 && u > 8) {
       const rear = Math.abs(Math.atan2(w + yawRate * spec.toRear, u));
-      cut = Math.min(cut, clamp(1 - (rear - 0.17 * car.peak) * 5, 0.15, 1));
+      cut = Math.min(cut, clamp(1 - (rear - (this.helped ? QUICK.slip + 0.02 : 0.17) * car.peak) * 5, 0.15, 1));
     }
     this.cut += (cut - this.cut) * Math.min(1, dt * (cut < this.cut ? 40 : 9));
     this.tractionActive = this.cut < 0.9 && this.throttle > 0.2;
@@ -172,7 +204,10 @@ export class Aids {
     const fast = clamp(speed / 70, 0, 1);
     // Keys turn the wheel at a human pace, slower at speed, and let go of it faster.
     const letGo = input.steer === 0 || input.steer * this.steer < 0;
-    const rate = input.digital ? (letGo ? TUNING.steerBack : TUNING.steerIn * (1 - 0.55 * fast)) : 14;
+    this.pressed = letGo ? 0 : this.pressed + dt;
+    const calm = 1 - 0.67 * clamp((speed - QUICK.calmFrom) / QUICK.calmOver, 0, 1);
+    const firm = this.helped ? clamp((this.pressed - QUICK.tap) / QUICK.full, 0, 1) * calm : 0;
+    const rate = input.digital ? (letGo ? TUNING.steerBack : TUNING.steerIn * (1 - 0.55 * fast * (1 - firm))) : 14;
     this.steer = approach(this.steer, input.steer, dt * rate);
 
     const walking = clamp(1 - (speed - WALKING * 0.5) / WALKING, 0, 1);
@@ -195,7 +230,7 @@ export class Aids {
         // The bend itself is steered as far as the help reaches; the keys come on top. Tight corners are the driver's job.
         const reach = input.across === undefined ? TUNING.holdRoad : 0.92;
         const along = clamp((car.bend * u * u) / most, -reach, reach);
-        let share = along + this.steer * TUNING.steerPeak * (1 - TUNING.steerCalm * fast);
+        let share = along + this.steer * TUNING.steerPeak * (1 - TUNING.steerCalm * fast * (1 - firm));
         const idle = 1 - Math.min(1, Math.abs(this.steer) * 5);
         if (idle > 0) {
           // Hands off, or an autopilot: bring the car to the wanted speed across the road, by default none.
@@ -209,6 +244,19 @@ export class Aids {
           const turn = car.bend + (heading * 1.6) / Math.max(4, u) + (pull * most) / Math.max(16, u * u);
           direct += clamp(Math.atan(wheelbase * turn), -spec.lock, spec.lock) * idle;
         }
+        if (this.helped && u > 8) {
+          const swing = 1 + QUICK.swing * clamp(2 - this.pressed / (QUICK.swingTime * 0.5), 0, 1) * firm;
+          const asked = (-(clamp(share, -1, 1) * most) / u) * swing;
+          const error = asked - yawRate;
+          // No more turning in once the tail is out: that would spin it.
+          const tail = Math.abs(Math.atan2(w + yawRate * spec.toRear, u));
+          const lagging = error * asked > 0 ? firm * (1 - clamp((tail - 0.06) / 0.05, 0, 1)) : 0;
+          const sliding = Math.max(clamp((Math.abs(Math.atan2(w, u)) - 0.04) / 0.05, 0, 1), lagging > 0 ? 0 : clamp((Math.abs(error) - 0.35) / 0.3, 0, 1));
+          let push = error * Math.max(lagging * QUICK.into, sliding * QUICK.catch);
+          // Never the nose further from the way the car is going: at most the spin is taken out of it.
+          if (sliding > 0 && push * w > 0) push = yawRate * w > 0 ? -yawRate * sliding * QUICK.catch : 0;
+          this.order.yaw = clamp(push, -QUICK.most, QUICK.most);
+        }
         // Rotation beyond what the corner needs is the start of a spin.
         const turning = -(clamp(share, -1, 1) * most) / Math.max(8, u);
         const spin = yawRate - turning;
@@ -217,8 +265,8 @@ export class Aids {
       }
       wanted = wanted * (1 - walking) + direct * walking;
     }
-    const quick = steering === 'simulation' ? 2.2 : 4.5;
-    this.angle = approach(this.angle, clamp(wanted, -spec.lock, spec.lock), dt * quick);
+    const swivel = steering === 'simulation' ? 2.2 : this.helped ? 9 : 4.5;
+    this.angle = approach(this.angle, clamp(wanted, -spec.lock, spec.lock), dt * swivel);
     return this.angle;
   }
 
@@ -252,9 +300,11 @@ export class Aids {
     }
 
     this.slideTime = input.handbrake ? SLIDE_WINDOW : Math.max(0, this.slideTime - dt);
+    // Steering against a slide says that it is over.
+    if (this.player && !input.handbrake && input.steer * w > 0) this.slideTime = 0;
     if (!stability || this.slideTime > 0 || u < 8) return;
     const rear = Math.atan2(w + yawRate * spec.toRear, u);
-    const over = Math.abs(rear) - 0.15 * car.peak;
+    const over = Math.abs(rear) - (this.helped ? QUICK.slip : 0.15) * car.peak;
     if (over > 0) {
       // The tail steps out to the side it slides to; braking the front wheel on that side turns the nose back.
       const outer = rear > 0 ? 1 : 0;
