@@ -626,7 +626,12 @@ export class Traffic {
     const blocked = () => this.cars.some((o) => o !== car && (!wide || o.lane === car.lane) && Math.abs(o.s - s) < Math.max(SPAWN_GAP, SPAWN_ROOM + o.halfLength + car.halfLength));
     while (direction > 0 && blocked()) s += SPAWN_GAP / 2;
     if (direction < 0 && blocked()) s = around - LOST_BEHIND;
-    if (shuts(car.lane)) car.lane = Math.max(0, lanes.findIndex((_, lane) => !shuts(lane)));
+    // Slow ones take the free lane nearest their side.
+    const slowSide = heavy || character.keepsRight;
+    if (shuts(car.lane)) {
+      const free = lanes.findIndex((_, i) => !shuts(slowSide ? last - i : i));
+      car.lane = Math.max(0, slowSide && free >= 0 ? last - free : free);
+    }
     while (direction > 0 && blocked()) s += SPAWN_GAP / 2;
     const speeds = wide ? character.wide : character.city;
     const own = (car.variant * 13.7) % 1;
