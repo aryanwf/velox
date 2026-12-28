@@ -38,7 +38,7 @@ describe('the route of the benchmark', () => {
 
   it('knows a comparison, with times of its own', () => {
     const comparison = readOptions('?benchmark=compare');
-    expect(comparison).toMatchObject({ compare: true, width: 1920, height: 1080, warmup: 9, seconds: 6, settle: 1, trials: [] });
+    expect(comparison).toMatchObject({ compare: true, width: 1920, height: 1080, warmup: 9, seconds: 5, settle: 1, trials: [] });
     expect(isStandard(comparison)).toBe(true);
     expect(isStandard(readOptions('?benchmark=compare&settle=0.1'))).toBe(false);
     expect(isStandard(readOptions('?benchmark=compare&seconds=20'))).toBe(false);
