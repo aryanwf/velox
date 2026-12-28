@@ -69,13 +69,13 @@ class Kit {
     this.parts.push({ geometry, surface: surf, style: this.style });
   }
 
-  /** A box with rounded edges; a plain one far away. */
+  /** A box with rounded edges up close; a plain one further away, where an edge is finer than a pixel. */
   box(size: Vec3, at: Vec3, surf: Surface, round = 0.012, turn?: Vec3): void {
     const radius = Math.min(round, 0.45 * Math.min(...size));
     let geometry: BufferGeometry = new BoxGeometry(...size);
     // Too small an edge to see is not worth a hundred triangles.
-    if (this.level < 2 && radius > 0.01) {
-      geometry = new RoundedBoxGeometry(...size, this.level === 0 && radius > 0.025 ? 2 : 1, radius);
+    if (this.level === 0 && radius > 0.01) {
+      geometry = new RoundedBoxGeometry(...size, radius > 0.025 ? 2 : 1, radius);
       geometry.deleteAttribute('uv');
       geometry = mergeVertices(geometry);
     }
@@ -84,12 +84,12 @@ class Kit {
 
   /** `profile` is [radius, height] from the bottom up, turned about the vertical. */
   lathe(profile: readonly (readonly [number, number])[], at: Vec3, surf: Surface, segments = 24, turn?: Vec3): void {
-    const count = Math.max(6, segments >> this.level);
+    const count = Math.max(6, segments >> (2 * this.level));
     this.add(new LatheGeometry(profile.map(([r, y]) => new Vector2(r, y)), count), surf, { at, turn });
   }
 
   ball(radius: number, at: Vec3, surf: Surface, stretch = 1): void {
-    const around = Math.max(6, Math.round([18, 12, 8][this.level]! * (radius < 0.12 ? 0.5 : 1)));
+    const around = Math.max(6, Math.round([18, 10, 7][this.level]! * (radius < 0.12 ? 0.5 : 1)));
     this.add(new SphereGeometry(radius, around, Math.ceil(around * 0.65)).scale(1, stretch, 1), surf, { at });
   }
 
@@ -168,10 +168,10 @@ function iceCream(kit: Kit): void {
   kit.lathe([[0, 2.45], [0.24, 2.45], [0.21, 2.53], [0.11, 2.58], [0, 2.58]], [0, 0, z], M.chrome);
   const radius = (y: number) => 0.09 + ((y - 2.54) / 0.58) * 0.27;
   kit.lathe([[0, 2.54], [0.09, 2.54], [radius(3.12), 3.12]], [0, 0, z], M.waffle, 28);
-  kit.lathe([[0.355, 3.09], [0.39, 3.11], [0.395, 3.16], [0.37, 3.19], [0, 3.19]], [0, 0, z], M.waffle, 28);
-  if (level < 2) {
+  if (level < 2) kit.lathe([[0.355, 3.09], [0.39, 3.11], [0.395, 3.16], [0.37, 3.19], [0, 3.19]], [0, 0, z], M.waffle, 28);
+  if (level === 0) {
     // The crossed ridges of the waffle.
-    const count = level === 0 ? 7 : 5;
+    const count = 7;
     for (const way of [-1, 1]) {
       for (let i = 0; i < count; i++) {
         const path = [0, 1, 2, 3].map((k): Vec3 => {
@@ -185,7 +185,7 @@ function iceCream(kit: Kit): void {
   }
   kit.ball(0.37, [0, 3.34, z], M.strawberry, 0.86);
   kit.ball(0.27, [0.02, 3.67, z + 0.01], M.vanilla, 0.9);
-  if (level < 2) {
+  if (level === 0) {
     // Melted rim of the lower scoop.
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * 2 * Math.PI + 0.3;
@@ -200,9 +200,9 @@ function iceCream(kit: Kit): void {
   const lean: Vec3 = [0, 0, 0.075];
   const flank = (y: number) => 1.02 - (y - 1.15) * 0.075;
   kit.box([0.03, 0.66, 1.34], [flank(1.53) - 0.004, 1.53, 0.95], M.hatch, 0.008, lean);
-  for (const y of [1.18, 1.88]) kit.box([0.06, 0.07, 1.46], [flank(y) + 0.005, y, 0.95], M.white, 0.02, lean);
-  for (const dz of [-0.7, 0.04, 0.7]) kit.box([0.05, 0.66, dz === 0.04 ? 0.035 : 0.07], [flank(1.53) + 0.008, 1.53, 0.95 + dz], M.white, 0.012, lean);
-  if (level < 2) {
+  if (level < 2) for (const y of [1.18, 1.88]) kit.box([0.06, 0.07, 1.46], [flank(y) + 0.005, y, 0.95], M.white, 0.02, lean);
+  if (level < 2) for (const dz of [-0.7, 0.04, 0.7]) kit.box([0.05, 0.66, dz === 0.04 ? 0.035 : 0.07], [flank(1.53) + 0.008, 1.53, 0.95 + dz], M.white, 0.012, lean);
+  if (level === 0) {
     // Behind the glass: jars of toppings on two shelves, and the board of flavours.
     const at = (y: number, dz: number): Vec3 => [flank(y) + 0.012, y, 0.95 + dz];
     for (const [shelf, colors] of [[1.62, [M.strawberry, M.waffle, M.cherry, M.cream]], [1.34, [M.vanilla, M.cherry, M.waffleDark, M.strawberry]]] as const) {
@@ -218,11 +218,12 @@ function iceCream(kit: Kit): void {
       kit.box([0.008, 0.035, 0.24], [flank(1.69 - i * 0.11) + 0.02, 1.69 - i * 0.11, 1.39], M.white, 0, lean);
     }
   }
-  kit.box([0.16, 0.04, 1.5], [flank(1.13) + 0.05, 1.13, 0.95], M.chrome, 0.014);
-  const slats = 8;
+  if (level < 2) kit.box([0.16, 0.04, 1.5], [flank(1.13) + 0.05, 1.13, 0.95], M.chrome, 0.014);
+  // One plain awning far away.
+  const slats = level < 2 ? 8 : 1;
   for (let i = 0; i < slats; i++) {
     const at = 0.95 - 0.76 + (i + 0.5) * (1.52 / slats);
-    const color = i % 2 ? M.cream : M.pink;
+    const color = i % 2 || level === 2 ? M.cream : M.pink;
     kit.box([0.34, 0.03, 1.52 / slats - 0.004], [flank(1.96) + 0.11, 1.965, at], color, 0.008, [0, 0, -0.42]);
     if (level < 2) kit.box([0.025, 0.09, 1.52 / slats - 0.02], [flank(1.96) + 0.265, 1.86, at], color, 0.008);
   }
@@ -230,7 +231,7 @@ function iceCream(kit: Kit): void {
   // A picture of what is sold, on the other flank.
   const left = (y: number) => -(1.02 - (y - 1.15) * 0.075) - 0.006;
   if (level < 2) {
-    const cone = new LatheGeometry([new Vector2(0, -0.3), new Vector2(0.2, 0.14), new Vector2(0, 0.14)], 12).scale(0.07, 1, 1);
+    const cone = new LatheGeometry([new Vector2(0, -0.3), new Vector2(0.2, 0.14), new Vector2(0, 0.14)], level === 0 ? 12 : 6).scale(0.07, 1, 1);
     kit.add(cone, M.waffle, { at: [left(1.5), 1.45, 1.1] });
     for (const [y, dz, r, color] of [[1.66, -0.11, 0.14, M.strawberry], [1.66, 0.11, 0.14, M.vanilla], [1.83, 0, 0.14, M.pink]] as const) {
       kit.lathe([[0, -0.012], [r, -0.012], [r, 0.012], [0, 0.012]], [left(y), y, 1.1 + dz], color, 24, [0, 0, Math.PI / 2]);
@@ -252,11 +253,11 @@ function tow(kit: Kit): void {
   const { level } = kit;
   const [bx, by, bz] = BEACON;
   // Light bar on the cab roof.
-  for (const x of [-0.48, 0.48]) kit.box([0.08, 0.13, 0.12], [x, 1.8, bz], M.black, 0.02);
+  if (level < 2) for (const x of [-0.48, 0.48]) kit.box([0.08, 0.13, 0.12], [x, 1.8, bz], M.black, 0.02);
   kit.box([1.22, 0.05, 0.24], [0, 1.865, bz], M.black, 0.018);
   kit.box([0.5, 0.11, 0.2], [-bx, by, bz], M.beaconLeft, 0.045);
   kit.box([0.5, 0.11, 0.2], [bx, by, bz], M.beaconRight, 0.045);
-  kit.box([0.11, 0.1, 0.18], [0, by - 0.008, bz], M.chrome, 0.025);
+  if (level < 2) kit.box([0.11, 0.1, 0.18], [0, by - 0.008, bz], M.chrome, 0.025);
 
   // A guard behind the cab.
   for (const x of [-0.78, 0.78]) kit.rod([x, 1.18, 1.02], [x, 1.72, 1.02], 0.035, M.gloss);
@@ -267,18 +268,20 @@ function tow(kit: Kit): void {
   kit.box([0.9, 0.3, 0.5], [0, 0.89, 1.4], M.paint, 0.05);
   for (const x of [-0.3, 0.3]) kit.girder([x, 0.92, 1.25], [x * 0.35, 1.78, 1.95], 0.09, 0.09, M.paint);
   kit.girder([0, 1.0, 1.32], [0, 2.14, 3.02], 0.17, 0.2, M.paint);
-  kit.rod([0, 0.85, 2.05], [0, 1.2, 2.04], 0.075, M.black);
-  kit.rod([0, 1.2, 2.04], [0, 1.52, 2.03], 0.045, M.chrome);
+  if (level < 2) {
+    kit.rod([0, 0.85, 2.05], [0, 1.2, 2.04], 0.075, M.black);
+    kit.rod([0, 1.2, 2.04], [0, 1.52, 2.03], 0.045, M.chrome);
+  }
   // Warning bands near the tip.
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < (level < 2 ? 4 : 0); i++) {
     const t = 0.66 + i * 0.075;
     kit.box([0.18, 0.21, 0.07], [0, 1.0 + 1.14 * t, 1.32 + 1.7 * t], i % 2 ? M.black : M.warn, 0.008, [-0.59, 0, 0]);
   }
-  kit.rod([-0.11, 2.14, 3.04], [0.11, 2.14, 3.04], 0.085, M.metal, 16);
+  if (level < 2) kit.rod([-0.11, 2.14, 3.04], [0.11, 2.14, 3.04], 0.085, M.metal, 16);
   // Cable down to the nose of the car, with the hook.
   kit.rod([0, 2.12, 3.12], [0, 1.02, 3.2], 0.014, M.black, 6);
-  kit.box([0.1, 0.14, 0.08], [0, 0.99, 3.2], M.warn, 0.025);
-  if (level < 2) kit.tube([[0, 0.93, 3.2], [0, 0.85, 3.2], [0, 0.81, 3.25], [0, 0.83, 3.3], [0, 0.88, 3.3]], 0.022, M.metal, 8);
+  if (level < 2) kit.box([0.1, 0.14, 0.08], [0, 0.99, 3.2], M.warn, 0.025);
+  if (level === 0) kit.tube([[0, 0.93, 3.2], [0, 0.85, 3.2], [0, 0.81, 3.25], [0, 0.83, 3.3], [0, 0.88, 3.3]], 0.022, M.metal, 8);
 
   // Tool boxes on the sides of the bed.
   for (const x of [-0.8, 0.8]) {
@@ -286,12 +289,13 @@ function tow(kit: Kit): void {
     if (level < 2) kit.box([0.31, 0.02, 0.87], [x, 1.37, 1.75], M.chrome, 0.006);
   }
   // Striped board on the tailgate.
-  for (let i = 0; i < 9; i++) kit.box([0.17, 0.09, 0.05], [-0.68 + i * 0.17, 1.27, 2.62], i % 2 ? M.black : M.warn, 0.008);
+  if (level < 2) for (let i = 0; i < 9; i++) kit.box([0.17, 0.09, 0.05], [-0.68 + i * 0.17, 1.27, 2.62], i % 2 ? M.black : M.warn, 0.008);
+  else kit.box([1.53, 0.09, 0.05], [0, 1.27, 2.62], M.warn);
 
   // The lift: a beam under the tail, a cross bar and a cradle round each front wheel of the car behind.
   kit.girder([0, 0.44, 2.3], [0, 0.17, 3.82], 0.22, 0.12, M.black);
   kit.box([1.9, 0.09, 0.14], [0, 0.14, 3.82], M.black, 0.025);
-  for (const x of [-0.82, 0.82]) {
+  if (level < 2) for (const x of [-0.82, 0.82]) {
     for (const dz of [-0.3, 0.3]) kit.box([0.32, 0.08, 0.09], [x, 0.19, 3.82 + dz], M.warn, 0.02);
     kit.box([0.07, 0.07, 0.66], [x + Math.sign(x) * 0.17, 0.16, 3.82], M.black, 0.02);
   }
@@ -318,12 +322,14 @@ export function reachOf(parts: readonly Part[]): number {
   return reach;
 }
 
-/** The stored numbers of an attribute, whether it is interleaved or not. */
-function raw(geometry: BufferGeometry, name: string): (vertex: number, component: number) => number {
+/** Copies the stored numbers of an attribute, interleaved or not, into every `step`th place of `into` from `first`. */
+function copy(geometry: BufferGeometry, name: string, into: Int16Array | Uint8Array, first: number, step: number, scale = 1): void {
   const attribute = geometry.getAttribute(name);
   const [array, stride, offset]: [TypedArray, number, number] =
     attribute instanceof InterleavedBufferAttribute ? [attribute.data.array, attribute.data.stride, attribute.offset] : [attribute.array, attribute.itemSize, 0];
-  return (vertex, component) => array[vertex * stride + offset + component]!;
+  for (let i = 0; i < attribute.count; i++) {
+    for (let k = 0; k < attribute.itemSize; k++) into[i * step + first + k] = scale === 1 ? array[i * stride + offset + k]! : Math.round(array[i * stride + offset + k]! * scale);
+  }
 }
 
 const byte = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
@@ -340,19 +346,12 @@ export function withParts(source: BufferGeometry, from: number, to: number, part
   const shorts = new Int16Array(count * 8);
   const col = new Uint8Array(count * 4);
   const mat = new Uint8Array(count * 4);
-  const read = Object.fromEntries(['position', 'normal', '_col', '_mat', '_glow', '_extra'].map((name) => [name, raw(source, name)]));
-  for (let i = 0; i < own; i++) {
-    for (let k = 0; k < 3; k++) {
-      shorts[i * 8 + k] = Math.round((read['position']!(i, k) * from) / to);
-      shorts[i * 8 + 4 + k] = read['normal']!(i, k);
-    }
-    shorts[i * 8 + 3] = read['_glow']!(i, 0);
-    shorts[i * 8 + 7] = read['_extra']!(i, 0);
-    for (let k = 0; k < 4; k++) {
-      col[i * 4 + k] = read['_col']!(i, k);
-      mat[i * 4 + k] = read['_mat']!(i, k);
-    }
-  }
+  copy(source, 'position', shorts, 0, 8, from / to);
+  copy(source, '_glow', shorts, 3, 8);
+  copy(source, 'normal', shorts, 4, 8);
+  copy(source, '_extra', shorts, 7, 8);
+  copy(source, '_col', col, 0, 4);
+  copy(source, '_mat', mat, 0, 4);
   const index = Array.from(source.index!.array);
   let at = own;
   for (const { geometry, surface: [color, paint, rough, metal, kind], style } of parts) {
