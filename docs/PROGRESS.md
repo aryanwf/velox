@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Small faults fixed
+
+28 December 2026, 05:23
+
+![The driver's view in the hypercar at night in a storm: drops and a wiper on the windscreen, the mirror outside lower left and the mirror inside at the right](images/progress/small-faults.webp)
+
+The hypercar's driver now sees the mirror on their side and the one inside, and rain falls on its windscreen. A paused picture no longer shimmers, opponents no longer crawl in traffic with a car beside or behind them, replay cameras beside the road no longer look back past the end of the road, the thin dashes in the mirrors by day are gone, and the arrow keys and a controller reach Credits and licences. The picture was taken on the server, which has no graphics card.
+
 ## "No GPU found" before the download
 
 28 December 2026, 01:11

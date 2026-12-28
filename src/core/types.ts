@@ -179,7 +179,12 @@ export interface SimState {
   combo: number;
   nearMisses: number;
   crashes: number;
+  /** A replay is on the screen and the player has stopped it. */
+  readonly replayPaused?: boolean;
 }
+
+/** Nothing on the road moves on: the pause, photo mode, or a stopped replay. */
+export const pictureStands = ({ mode, replayPaused }: SimState): boolean => mode === 'paused' || replayPaused === true;
 
 export interface FrameInfo {
   /** Simulation seconds. Drive every animation from this, never from the wall clock. */
