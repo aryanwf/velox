@@ -10,6 +10,20 @@ Pictures from the game, newest first. Times are Indian time.
 
 The drivers now differ. Some are in a hurry and weave past, some crawl along far behind the car in front, lorries take their time passing each other, some wander in their lane and dab the brakes, and two coupes race each other. Many move over when you come up fast from far behind; nobody pulls out in front of you. Before something that stands on the road they switch their hazard lights on and signal their way round, brake lights run back through a queue, and whoever you cut up flashes the headlights or honks. Traffic now comes in groups with open road between. Limit: headlights flashed at you after cutting in show only in the mirrors and the rear view. The scene in the picture was set up for the shot, on the server, which has no graphics card; how it all reads at speed has to be judged by playing.
 
+## Steering that answers at once
+
+29 December 2026, 02:45
+
+With the standard driving aids the car now does what you ask much sooner. Hold a steering key at 100 km/h and it pulls its old hardest turn after 0.18 s instead of 0.28 s, then goes on to turn about 12 % harder, wet or dry. A hard knock that used to swing the car right round is caught, and steering against a handbrake slide ends it at once. The very shortest taps are as before; a slightly longer one now moves the car a little more. This is in the city only: the motorway and the snow road drive exactly as before, and so do drift events, opponents, the car ratings and the other two steering settings. Touching a wall switches the extra help off for a second, so riding the walls pays no more than it did. A handbrake held for a whole second still swings the car far round, on purpose, for drifting. No picture: the change is in how the car handles, and nobody has tried it by hand yet.
+
+## Weaker laptops draw at 75 % and sharpen
+
+29 December 2026, 02:20
+
+![The Settings screen: Resolution reads Automatic, with "75 % per side, enlarged and sharpened" under it](images/progress/sharp-scale.webp)
+
+With Quality on Automatic, a low or mid-range computer now draws the scene at 75 % of the screen's width and height from the first start, then enlarges and sharpens it: the picture tried out as `?trial=scale75`. Stronger cards, players who picked a quality level and players from before keep their picture. "Adjust resolution" is now Resolution, Automatic or Full, and says what is being drawn. When the game is still slow, Automatic goes lower, but never below half per side; every lowered picture is now sharpened too. At half, far signs and thin poles visibly break up. The picture was taken on the server, which has no graphics card (the chip's name is made up for it), so no speed gain has been measured.
+
 ## Traffic worth looking at
 
 29 December 2026, 02:01
@@ -17,6 +31,7 @@ The drivers now differ. Some are in a hurry and weave past, some crawl along far
 ![A wet city street at dusk: a yellow taxi with a lit roof sign, a pink ice cream van with a giant cone on its roof, and a tow truck with a rusty car on its hook](images/progress/traffic-characters-on-wheels.webp)
 
 Four new vehicles drive in the city and on the motorway: taxis with a lit sign, a rare ice cream van with a giant cone, tow trucks with an amber light and a car on the hook, and rusty old cars with a door from another car and a tired lamp. The other cars come in more cheerful colours. Taken on the server, which has no graphics card, with the vehicles placed for the picture.
+
 ## The motorway's hard shoulder is no longer a free road
 
 29 December 2026, 01:46

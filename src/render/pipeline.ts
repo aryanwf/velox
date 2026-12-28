@@ -118,8 +118,14 @@ export class Pipeline {
       uGrain: { value: 0 },
     },
   });
-  /** Made when the trial `scale75` is first asked for, in place of `antialias`. */
-  private upscale: ShaderMaterial | null = null;
+  /** In place of `antialias` where the scene is enlarged and sharpened. Reads the same buffer. */
+  private readonly upscale = new ShaderMaterial({
+    vertexShader: FULLSCREEN_VERTEX,
+    fragmentShader: UPSCALE_FRAGMENT,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: this.antialias.uniforms,
+  });
   /** The pass that puts the finished picture on the canvas. */
   private last = this.antialias;
   private readonly occlusion: Occlusion;
@@ -165,12 +171,13 @@ export class Pipeline {
 
   /**
    * Size of the picture, the sizes that it has at every step of the resolution (sharpest first), and the size of the
-   * canvas that it is enlarged to.
+   * canvas that it is enlarged to. With `sharpen` a picture smaller than the canvas is sharpened as it is enlarged.
    */
-  resize(drawn: Size, steps: readonly Size[], canvasWidth: number, canvasHeight: number): void {
+  resize(drawn: Size, steps: readonly Size[], canvasWidth: number, canvasHeight: number, sharpen: boolean): void {
     // Buffers have the size of the full resolution, so that a step allocates nothing.
     const full = steps[0]!;
     this.canvas.set(canvasWidth, canvasHeight);
+    this.last = sharpen && this.enlarges(drawn) ? this.upscale : this.antialias;
     this.part.set(drawn, full, this.sceneTarget, this.postTarget, this.blurTarget, this.finalTarget);
     this.occlusion.setSize(drawn, full);
     this.motionBlur.setSize(drawn, full);
@@ -217,11 +224,15 @@ export class Pipeline {
       // Made anew, with the new number of samples, when next drawn into.
       this.sceneTarget.dispose();
     }
-    if (trials.has('scale75')) {
-      const { vertexShader, uniforms } = this.antialias;
-      this.upscale ??= new ShaderMaterial({ vertexShader, fragmentShader: UPSCALE_FRAGMENT, uniforms, depthTest: false, depthWrite: false });
-      this.last = this.upscale;
-    } else this.last = this.antialias;
+  }
+
+  /** Whether the picture on the canvas is sharpened as it is enlarged. */
+  get sharpened(): boolean {
+    return this.last === this.upscale;
+  }
+
+  private enlarges({ width, height }: Size): boolean {
+    return width < this.canvas.x || height < this.canvas.y;
   }
 
   timePasses(timer: PassTimer): void {
@@ -267,6 +278,23 @@ export class Pipeline {
     this.particles.warm(renderer, camera, this.postTarget);
     this.motionBlur.warm(this.postTarget, this.blurTarget);
     this.windscreen.warm();
+    this.warmLastPasses();
+  }
+
+  /**
+   * A step or a setting may need either of the last passes at any time, so both are built now: by drawing to the canvas,
+   * for which a shader is built differently than for a buffer. The picture drawn next covers the pixel.
+   */
+  private warmLastPasses(): void {
+    const { renderer, quad } = this;
+    renderer.setRenderTarget(null);
+    renderer.setScissorTest(true);
+    renderer.setScissor(0, 0, 1, 1);
+    for (const material of [this.antialias, this.upscale]) {
+      quad.material = material;
+      quad.render(renderer);
+    }
+    renderer.setScissorTest(false);
   }
 
   render(stage: Stage, slice: Slice, wipeX: number, frame: FrameInfo, exposure: number): void {
