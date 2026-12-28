@@ -1,5 +1,5 @@
 import type { EventBus } from '../core/events';
-import { gritShare } from '../core/motorway';
+import { gritShare, overLine } from '../core/motorway';
 import { LAP_CAR, RACE_CLEARANCE, RacingLine } from '../core/racingLine';
 import { Rng } from '../core/rng';
 import type { Track } from '../core/track';
@@ -25,6 +25,8 @@ import { TUNING } from './tuning';
 
 const CRUISE = 56;
 const NEAR_MISS_GAP = 1.1;
+/** Metres over a solid line of the motorway from which driving earns nothing. */
+const OFF_LANES = 0.5;
 /** Time to extend a combo. */
 export const COMBO_SECONDS = 4;
 
@@ -372,11 +374,13 @@ export class Simulation implements SimState {
     const p = this.player;
     this.comboTimer -= dt;
     if (this.comboTimer <= 0) this.combo = 0;
-    if (this.mode === 'playing' && !this.held) this.score += Math.max(0, p.speed) * dt * (1 + this.combo * 0.25);
+    // Beside the lanes of the motorway there is no traffic, and nothing to earn.
+    const off = this.road.track !== undefined && overLine(this.road.track, p.s, p.x, this.dynamics.halfWidth) > OFF_LANES;
+    if (this.mode === 'playing' && !this.held && !off) this.score += Math.max(0, p.speed) * dt * (1 + this.combo * 0.25);
     for (const car of this.traffic) {
       if (this.heldSpeed === null) for (const racer of this.racers) this.touch(racer, car);
       const gap = Math.abs(car.x - p.x) - car.halfWidth - this.dynamics.halfWidth;
-      if (gap >= 0 && gap < NEAR_MISS_GAP && car.prevS >= p.prevS && car.s < p.s && !car.wrecked) {
+      if (!off && gap >= 0 && gap < NEAR_MISS_GAP && car.prevS >= p.prevS && car.s < p.s && !car.wrecked) {
         this.combo++;
         this.comboTimer = COMBO_SECONDS;
         this.nearMisses++;
