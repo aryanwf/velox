@@ -52,6 +52,13 @@ export class RoomLink {
     return new RoomLink(code, { kind: 'join', name, car }, options);
   }
 
+  /** Takes back the seat that `token` stands for, as after the page was loaded anew. */
+  static resume(code: string, token: string, options: LinkOptions = {}): RoomLink {
+    const link = new RoomLink(code, { kind: 'resume', token }, options);
+    link.token = token;
+    return link;
+  }
+
   private constructor(code: string, greeting: Greeting, options: LinkOptions) {
     this.code = code;
     this.options = { server: ROOM_SERVER, open: socketTransport, now: () => performance.now(), random: secure, ...options };
