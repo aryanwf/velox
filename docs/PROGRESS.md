@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## More things on the road
+
+29 December 2026, 03:05
+
+![A wet city street at dusk: a yellow parcel van with a lit sign on its roof, a pink tuned car with a tall wing and green light under it, a camper van, and further off a car with a canoe on top and a red box lorry](images/progress/traffic-more.webp)
+
+Five more kinds of traffic: parcel vans with a lit sign, tuned cars with a wing and coloured light under them (mostly in town), cars with a canoe or a sagging mattress strapped to the roof, and campers (mostly on the motorway). Lorries, box trucks and city buses now carry the names of made-up firms; the bus adverts are lit. The car on a tow truck's hook stays on the hook in bends and under braking, and the loaded tow truck drives as calmly as a lorry. Taken on the server, which has no graphics card, with the vehicles placed for the picture.
+
 ## Steering that answers at once
 
 29 December 2026, 02:45
