@@ -43,8 +43,10 @@ export interface Session extends GameUi {
   /** Whether the player has asked for a picture since the last call. */
   shot(): boolean;
   readonly online: GameOnline;
-  /** The car being driven: that of the garage, or the one of an online race. */
+  /** The car on screen: that of the garage, or the one of a race room. */
   readonly model: VehicleModelId;
+  /** A menu is up in a race that goes on: the car is not to be driven. */
+  readonly idle: boolean;
 }
 
 /** What is being driven: a mode on its own, or an event with a difficulty. */
@@ -153,6 +155,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
   let allowed: number | null = null;
   let run: Run | null = null;
   let last: RaceSetup | null = null;
+  let idle = false;
   /** The most help of each aid since the start signal: switching aids off before the line pays nothing. */
   let help: Assists | null = null;
   let topSpeed = 0;
@@ -327,7 +330,10 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     online,
     get model() {
       const { live } = online;
-      return live?.player(live.slot)?.car.model ?? garage.view.config.model;
+      return live?.player(live.slot)?.car.model ?? online.expected ?? garage.view.config.model;
+    },
+    get idle() {
+      return idle && online.live !== null;
     },
     passes(s, x, room) {
       // Asked in every frame, and the answer never changes within a recording.
@@ -435,6 +441,9 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       },
       takePhoto() {
         shutter = view.photo;
+      },
+      handsOff(on) {
+        idle = on;
       },
       resume() {
         photo = false;
