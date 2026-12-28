@@ -8,6 +8,14 @@ Pictures from the game, newest first. Times are Indian time.
 
 Once you have played with a connection, the game now opens again without one, on every map: the browser keeps the page and its code (about 1.6 MB) next to the graphics it already kept. With a connection nothing changes, and a new version still arrives on the next visit. Online races and the benchmark still need a connection. If a newer version has been opened but not yet kept, the game does not open offline rather than go back to the older one. Tried in Chromium on the build machine, not in Firefox or Safari.
 
+## A choice of wheels for every car
+
+28 December 2026, 13:55
+
+![Six wheels in close-up on cars in the garage: different rim designs, gold, bronze and white rims, coloured brake calipers, and larger rims under lower tyres](images/progress/wheels.webp)
+
+The garage has a Wheels tab. Each car can have six rim designs (its own, Mesh, Deep dish and the ones the other cars are sold with), a larger rim under a lower tyre, three kinds of tyre, any rim colour and finish, and coloured brake calipers. Designs, tyres and the larger size cost 900 credits each, once for all cars; colours are free. Tyres here change the look only: grip still comes from the kits under Upgrades. Other players in an online race see your wheels once the race server has been updated too. The pictures were taken on the server, which has no graphics card, and are brightened to show the wheels.
+
 ## Changing the resolution no longer rebuilds the picture buffers
 
 28 December 2026, 13:36
