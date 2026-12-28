@@ -3,6 +3,9 @@
  * WebSocket connection (the request in front and the one to the room), one for 20 incoming messages, one for an alarm,
  * one for a call of this ledger, and one for every row written, by a room or by this ledger. Rows count because a day
  * allows as few of them as requests, and no Durable Object of the account starts once they are used up.
+ *
+ * Anybody can ask for a room as often as they like, so a refusal writes nothing: its requests are added in memory and
+ * stored with the next entry, or forgotten if this object sleeps first.
  */
 import { ROOM, type Usage } from './room';
 
@@ -39,7 +42,7 @@ export const unitsOf = ({ connections, messages, alarms, rows }: Tally): number 
 
 export const newLedger = (): Ledger => ({ day: 0, units: 0, rooms: 0, open: {} });
 
-/** Every call starts here: a new day, lapsed rooms, and the call itself: one request, and one row for the ledger. */
+/** Every call starts here: a new day, lapsed rooms, and the request that the call is. */
 function call(ledger: Ledger, now: number): void {
   const day = Math.floor(now / DAY);
   if (day !== ledger.day) {
@@ -48,7 +51,7 @@ function call(ledger: Ledger, now: number): void {
     ledger.rooms = 0;
   }
   for (const [code, lapses] of Object.entries(ledger.open)) if (now >= lapses) delete ledger.open[code];
-  ledger.units += 2;
+  ledger.units++;
 }
 
 /** Whether the room `code` may be made. */
@@ -61,6 +64,8 @@ export function grant(ledger: Ledger, limits: Limits, code: string, now: number)
     ledger.units += 2;
     return false;
   }
+  // The row that keeps this entry.
+  ledger.units++;
   ledger.open[code] = now + LAPSE;
   ledger.rooms++;
   return true;
@@ -69,7 +74,43 @@ export function grant(ledger: Ledger, limits: Limits, code: string, now: number)
 /** Takes in what a room has used. True when running rooms have to stop. */
 export function report(ledger: Ledger, limits: Limits, code: string, tally: Tally, closed: boolean, now: number): boolean {
   call(ledger, now);
-  ledger.units += unitsOf(tally);
+  // And the row that keeps this entry.
+  ledger.units += 1 + unitsOf(tally);
   if (closed) delete ledger.open[code];
   return ledger.units >= limits.shutdownUnits;
+}
+
+export interface LedgerStore {
+  get(): Ledger | undefined;
+  put(ledger: Ledger): void;
+}
+
+/** The ledger as its host keeps it: in memory, and stored for a room that is granted and for a report only. */
+export class Book {
+  private readonly store: LedgerStore;
+  private readonly limits: Limits;
+  private ledger: Ledger | undefined;
+
+  constructor(store: LedgerStore, limits: Limits) {
+    this.store = store;
+    this.limits = limits;
+  }
+
+  grant(code: string, now: number): boolean {
+    const ledger = this.read();
+    const granted = grant(ledger, this.limits, code, now);
+    if (granted) this.store.put(ledger);
+    return granted;
+  }
+
+  report(code: string, tally: Tally, closed: boolean, now: number): boolean {
+    const ledger = this.read();
+    const stop = report(ledger, this.limits, code, tally, closed, now);
+    this.store.put(ledger);
+    return stop;
+  }
+
+  private read(): Ledger {
+    return (this.ledger ??= this.store.get() ?? newLedger());
+  }
 }
