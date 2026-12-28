@@ -23,7 +23,7 @@ import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type RivalState } from '../core/types';
 import { defaultVehicleConfig, RIDE_DROP, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
-import { builtModel, flapLift, flapSwing, flapPlace, perModel, snowAfter, tailOf, type BuiltModel } from './carModels';
+import { builtModel, flapLift, flapSwing, flapPlace, perModel, snowAfter, tailOf, wheelRise, type BuiltModel } from './carModels';
 import { dentShape, LONGEST_EDGE, readyForDents } from './damage';
 import { drawDecals } from './heroDecals';
 import { plain } from './plainGeometry';
@@ -343,7 +343,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
         const end = i < 2 ? 'F' : 'R';
         const turn = [wheel.steer, wheel.camber, wheel.spin % (2 * Math.PI)];
         heat = Math.max(heat, wheel.brakeHeat);
-        const up = at[1] + wheel.travel + drop;
+        const up = at[1] + wheelRise(wheel.travel, drop);
         wheels[place][`wheel${end}`]?.add(car, matrix, [at[0], up, at[2], side], turn);
         group[`caliper${end}`]?.add(car, matrix, [at[0], up, at[2], side * 2], turn);
         const [fx, fy, fz] = flapPlace(at, radius);

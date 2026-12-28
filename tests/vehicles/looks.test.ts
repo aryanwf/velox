@@ -104,6 +104,10 @@ describe('the player’s car', () => {
     expect(car.drop).toBe(RIDE_DROP.low);
     const axle = PLAYER_SPECS[model].wheels[0]!.position[1] + RIDE_DROP.low;
     expect(car.group.children.some((node) => Math.abs(node.position.y - axle) < 1e-9)).toBe(true);
+    // On a bump, no further into the arch than at the factory's height.
+    const bump = { speed: 0, wheels: PLAYER_SPECS[model].wheels.map(() => ({ travel: 0.06, steer: 0, spin: 0, camber: 0, brakeHeat: 0 })) } as unknown as PlayerState;
+    car.move(bump, 0, 0);
+    expect(car.group.children.some((node) => Math.abs(node.position.y - PLAYER_SPECS[model].wheels[0]!.position[1] - 0.06) < 1e-9)).toBe(true);
     car.choose(made(model));
     expect(drawn()).toBe(whole);
     expect(car.drop).toBe(0);

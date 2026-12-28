@@ -40,6 +40,13 @@ export const tailOf = (id: BuiltModel): [number, number, number, number] => {
 
 /** Mud flaps hang behind the wheel. The wind pushes them back and shakes them; radians. */
 export const flapPlace = ([x, y, z]: Vec3, radius: number): [number, number, number] => [x, y + 0.08, z + radius + 0.055];
+/** About the gap between a tyre and its arch at the factory's height, metres. */
+const ARCH_ROOM = 0.05;
+/**
+ * How far a wheel stands above its place in the body. The body's drop comes on top of the suspension's travel only as far
+ * as the arch has room: a lowered car never takes a wheel further into its arch than the factory's does.
+ */
+export const wheelRise = (travel: number, drop: number): number => Math.min(travel + drop, Math.max(travel, ARCH_ROOM));
 /** A lowered body leaves its mud flaps where they are, clear of the road. */
 export const flapLift = (drop: number): number => Math.max(drop, 0);
 export function flapSwing(speed: number, time: number, seed: number): number {
@@ -261,7 +268,7 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
         const steer = wheel?.steer ?? (steered ? player.podSteer : 0);
         const spin = wheel?.spin ?? s / radius;
         const side = position[0] < 0 ? -1 : 1;
-        hub.position.y = position[1] + (wheel?.travel ?? 0) + drop;
+        hub.position.y = position[1] + wheelRise(wheel?.travel ?? 0, drop);
         hub.rotation.set(0, -steer, -side * (wheel?.camber ?? -0.018), 'YXZ');
         // Turns about the axle of the hub, which points right on both sides, so the sign is the same.
         spinner.rotation.set(-(spin % (2 * Math.PI)), side < 0 ? Math.PI : 0, 0, 'XYZ');
