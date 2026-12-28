@@ -49,6 +49,52 @@ const BARREL = 0.04;
 /** From this far inside the tyre's radius outwards is the tread, which stays. */
 const TREAD = 0.012;
 
+/**
+ * How far the deep dish's blades and hub come out, so that the caliper's pistons do not show through them on narrow
+ * wheels. From tools/blender/road.py: the pistons reach 0.051 - 0.1 width along the axle, the blades' bevelled edge lies
+ * at 0.1 width - 0.006.
+ */
+const dishOut = (width: number): number => Math.max(0, 0.058 - 0.2 * width);
+/** The pieces of a rim that end this far inside its radius are hub and spokes. */
+const CENTRE = 0.025;
+
+/** A copy with the pieces that stay within `within` of the axle moved `by` along it. A piece is what hangs together. */
+function raised(source: BufferGeometry, within: number, by: number): BufferGeometry {
+  const at = source.getAttribute('position');
+  const index = source.index!;
+  const parent: number[] = [];
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
+  // Vertices in one place are one, or every sharp edge would part a piece.
+  const places = new Map<string, number>();
+  const place = Array.from({ length: at.count }, (_, i) => {
+    const key = `${at.getX(i).toFixed(5)} ${at.getY(i).toFixed(5)} ${at.getZ(i).toFixed(5)}`;
+    let found = places.get(key);
+    if (found === undefined) {
+      found = parent.length;
+      parent.push(found);
+      places.set(key, found);
+    }
+    return found;
+  });
+  for (let i = 0; i < index.count; i += 3) {
+    const first = find(place[index.getX(i)]!);
+    parent[find(place[index.getX(i + 1)]!)] = first;
+    parent[find(place[index.getX(i + 2)]!)] = first;
+  }
+  const reach: number[] = [];
+  for (let i = 0; i < at.count; i++) {
+    const piece = find(place[i]!);
+    reach[piece] = Math.max(reach[piece] ?? 0, Math.hypot(at.getY(i), at.getZ(i)));
+  }
+  const out = source.clone();
+  const position = out.getAttribute('position') as BufferAttribute;
+  for (let i = 0; i < at.count; i++) {
+    if (reach[find(place[i]!)]! < within) position.setX(i, at.getX(i) + by);
+  }
+  out.boundingBox = out.boundingSphere = null;
+  return out;
+}
+
 /** New distance from the axle of a point `r` from it, and how much a step outwards grows there. */
 type Remap = (r: number) => readonly [to: number, slope: number];
 
@@ -138,6 +184,11 @@ export function createWheelShapes(models: Readonly<Record<VehicleModelId, Object
   /** At the car's own size. */
   const fitted = (model: VehicleModelId, level: WheelLevel, slot: WheelSlot, end: End, option: string): BufferGeometry | null => {
     const own = filed(model, `${level}${slot}_${option}_${end}`);
+    if (own && slot === 'rims' && option === 'dish') {
+      const { width, rim } = wheelSize(model, end);
+      const by = dishOut(width);
+      return by > 0 ? raised(own, rim - CENTRE, by) : own;
+    }
     if (own || slot !== 'rims') return own;
     const from = designSource(option as RimDesign, model, end);
     const source = from && filed(from, `${level}rims_stock_${end}`);
