@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_SPECS } from '../../src/core/vehicleSpecs';
 import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute } from 'three';
-import { crushOf, dentRanges, dentShape, refine } from '../../src/vehicles/damage';
+import { crushOf, dentRanges, dentShape, refine, showDents } from '../../src/vehicles/damage';
 
 describe.each(Object.values(PLAYER_SPECS))('dents of the $name', (spec) => {
   const shape = dentShape(spec);
@@ -62,6 +62,24 @@ describe('long triangles', () => {
       if (middle(at.getX(a)) && middle(at.getX(b))) continue;
       expect(Math.hypot(at.getX(a) - at.getX(b), at.getY(a) - at.getY(b))).toBeLessThan(12);
     }
+  });
+
+  it('come after those of the model, which stay as they were and are the ones drawn', () => {
+    const geometry = sheet();
+    const own = [...geometry.index!.array];
+    const added = refine(geometry, 30);
+    expect(dentRanges(geometry)).toEqual([0, 6, 6, (2 + added) * 3]);
+    expect([...geometry.index!.array.subarray(0, 6)]).toEqual(own);
+    expect(geometry.index!.array).toBeInstanceOf(Uint16Array);
+    expect(geometry.drawRange).toEqual({ start: 0, count: 6 });
+    showDents(geometry, true);
+    expect(geometry.drawRange).toEqual({ start: 6, count: (2 + added) * 3 });
+    showDents(geometry, false);
+    expect(geometry.drawRange).toEqual({ start: 0, count: 6 });
+    // Once is all it takes.
+    const { index } = geometry;
+    expect(refine(geometry, 30)).toBe(0);
+    expect(geometry.index).toBe(index);
   });
 
   it('are left alone when they are short enough', () => {

@@ -80,7 +80,6 @@ const HURT = [INTACT, [1, 0.9, 0, 0, 0, 0], [0, 0, 0, 0, 1, 1], INTACT];
 
 describe.each(BUILT_MODELS)('the merged %s', (id) => {
   const car = fitCar(id, materials);
-  readyForDents(car.group.children, car.spec, LONGEST_EDGE.near);
   const shoot = (config: VehicleConfig, hits: readonly number[]) => {
     car.choose(config);
     car.move(PLAYER, 123, 4);
@@ -96,6 +95,8 @@ describe.each(BUILT_MODELS)('the merged %s', (id) => {
       if (other instanceof Mesh && other !== node && other.material === node.material) empty.push([names(node), names(other)]);
     }
   });
+  const model = configs(id).map((config) => shoot(config, INTACT).picture);
+  readyForDents(car.group.children, car.spec, LONGEST_EDGE.near);
   const apart = configs(id).map((config) => HURT.map((hits) => shoot(config, hits)));
   car.merge();
   const together = configs(id).map((config) => HURT.map((hits) => shoot(config, hits)));
@@ -105,6 +106,10 @@ describe.each(BUILT_MODELS)('the merged %s', (id) => {
   it('puts the same triangles on screen, intact, damaged and with other wheels', () => {
     together.forEach((shots, c) => shots.forEach((shot, h) => expect(shot.picture, `config ${c}, damage ${h}`).toEqual(apart[c]![h]!.picture)));
     expect(again.picture).toEqual(apart[0]![0]!.picture);
+  });
+
+  it('draws the triangles of the model, value for value, while it is intact', () => {
+    together.forEach((shots, c) => expect(shots[0]!.picture, `config ${c}`).toEqual(model[c]));
   });
 
   it('has the shaders of its parts while it is still empty', () => {
