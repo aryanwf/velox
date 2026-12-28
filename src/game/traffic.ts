@@ -220,6 +220,9 @@ export class Traffic {
     const s = first.s - 9;
     const lanes = this.lanes(s);
     const lane = Math.min(first.lane > 0 ? first.lane - 1 : 1, lanes.length - 1);
+    let taken = 1 << lane;
+    for (const o of this.cars) if (o !== car && Math.abs(o.s - s) < LINE) taken |= 1 << o.lane;
+    if (taken === (1 << lanes.length) - 1) return;
     for (const o of this.cars) if (o !== car && o !== first && o.lane === lane && Math.abs(o.s - s) < SPAWN_ROOM + o.halfLength + car.halfLength) return;
     const driver = this.drivers.get(car)!;
     car.lane = driver.goal = lane;
