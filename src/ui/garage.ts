@@ -167,6 +167,8 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       h('span', {}, `${thousands(price ?? 0)} cr`),
     );
     buy.toggleAttribute('disabled', short);
+    // The list may have just got shorter under the line in hand.
+    if (body.contains(document.activeElement)) document.activeElement!.scrollIntoView({ block: 'nearest' });
   };
   const showStats = (next: UpgradeOption | null = null) =>
     stats.show(view.garage.rating ?? null, view.garage.stats ?? [], next);

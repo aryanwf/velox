@@ -262,7 +262,11 @@ kbd {
 .garage header, .garage .tabs { width: calc(610 * var(--u)); max-width: 100%; }
 .garage .tabs { gap: var(--s1) calc(22 * var(--u)); }
 .garage-body { flex: 1; min-height: 0; display: flex; margin-left: calc(-1 * var(--edge)); width: calc(610 * var(--u) + var(--edge)); max-width: calc(100% + var(--edge)); cursor: default; }
-.garage-body .pages { margin-left: 0; }
+.garage-body .pages { margin-left: 0; scroll-padding-bottom: calc(28 * var(--u)); }
+/* Too narrow a window for the price to stand beside the list: the list ends above it. */
+@media (max-width: 1199px) and (orientation: landscape) {
+  .garage:has(.buy:not([hidden])) .garage-body { margin-bottom: calc(64 * var(--u)); }
+}
 .garage .line { width: calc(100% + var(--edge)); gap: var(--s2); }
 .garage .slider, .garage .choice { width: calc(312 * var(--u)); gap: var(--s2); }
 .garage .choice .value { min-width: 0; }
