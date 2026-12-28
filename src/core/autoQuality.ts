@@ -29,7 +29,7 @@ const TOP_CARD = /rtx ?[2-5]0[7-9]0|\brx ?(6[89]\d\d|7[89]\d\d|9070)|apple m\d+ 
 const STRONG_BUILT_IN = /radeon(\(tm\))? ([6-8][89]0m|80[56]0s)|\barc\b/i;
 const STRONG_APPLE = /apple m\d+ (pro|max|ultra)/i;
 /** Cards that start on `high` with little to spare. */
-const MID_CARD = /gtx ?(10[67]0|16\d\d)|rtx ?(2050|3050)|\brx ?(55|6[45])\d\d/i;
+const MID_CARD = /gtx ?(10[67]0|16\d\d)|rtx ?(2050|3050|a(500|1000|2000)\b|(500|1000) ada\b)|\brx ?((55|6[45])\d\d|56\d\dm\b)/i;
 /** In CSS pixels. Above this the game draws more than 1080p. */
 const VERY_LARGE = 2560 * 1440;
 
