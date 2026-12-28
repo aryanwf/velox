@@ -55,8 +55,8 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
   const { view, preferences } = host;
   let dirty = false;
   let wanted: string[] | null = null;
-  /** What was tried last, for trying it again. */
-  let tried: Intent | null = null;
+  /** Whether the last try was to create a room that never came about: trying again creates, not joins. */
+  let unmade = false;
   let lastCode: string | null = online.view.code;
   /** Which car each player of the race had, for the results: whoever has left is no longer in the room then. */
   const cars = new Map<number, { readonly name: string; readonly model: VehicleModelId }>();
@@ -65,6 +65,7 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
     dirty = true;
     const { code, room } = online.view;
     if (code) lastCode = code;
+    if (room) unmade = false;
     if (room && room.phase !== 'results') for (const p of room.players) cars.set(p.slot, { name: p.name, model: p.car.model });
   };
   online.subscribe(heard);
@@ -172,7 +173,7 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
   const make = act('Create room', () => {
     const name = createYou.name();
     remember(name);
-    tried = { create: true };
+    unmade = true;
     cars.clear();
     online.create(name, createYou.car(), settings);
   });
@@ -193,7 +194,7 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
   const join = act('Join', () => {
     const name = joinYou.name();
     remember(name);
-    tried = { join: code.value };
+    unmade = false;
     cars.clear();
     online.join(code.value, name, joinYou.car());
   });
@@ -466,7 +467,7 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
       leave(lastCode ? { join: lastCode } : null);
       return location.reload();
     }
-    leave(tried && 'create' in tried && !online.view.room ? tried : { join: lastCode ?? '' });
+    leave(unmade ? { create: true } : { join: lastCode ?? '' });
   };
   const message: Screen = {
     el: h('section', { class: 'screen message', 'aria-label': 'Message' }, h('header', {}, messageTitle), h('div', {}, messageText, ways)),

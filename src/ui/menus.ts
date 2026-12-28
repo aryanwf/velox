@@ -261,7 +261,8 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
     screen.el.hidden = false;
     writeHints();
     const known = remembered.get(next);
-    if (!deeper && known?.isConnected && !known.hidden) known.focus();
+    // In a room the next press must not land on a button that leaves it, just because that one was used last.
+    if (!deeper && !next.startsWith('room-') && known?.isConnected && !known.hidden) known.focus();
     else if (screen.focus) screen.focus();
     else navigator.controls()[0]?.focus();
     if (!calm()) {
