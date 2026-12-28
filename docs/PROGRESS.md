@@ -2,6 +2,12 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## The wet city is no longer slippery
+
+29 December 2026, 01:12
+
+A rainy city now drives much like a dry one. On the usual tyres the car holds about a tenth more in bends, stops from 100 km/h in 36 m instead of 38, and a puddle under one side only nudges it. Semi-slicks in the rain were the worst of it: they now hold about 30 % more than before. They are still the poorest tyre there, but drivable, and the starting grid says so. Rain tyres are still the best in the wet. Opponents still have the rain as it was, on every level, so they drive it as before and the extra grip is all yours. Snow, the motorway and the dry city are unchanged. Wet times are now easier to beat, so your old best times and ghosts from the rain will fall sooner. In an online race, somebody whose page is still on the older version has less grip than you until they reload. No picture: the change is in how the car handles.
+
 ## The motorway's hard shoulder is no longer a free road
 
 29 December 2026, 00:55

@@ -4,6 +4,9 @@ import type { TyreSpec } from './spec';
 /** Slip is capped here, in multiples of the peak, so that a spinning wheel recovers quickly. */
 const MOST_SLIP = 9;
 
+/** 0..1 how far a temperature is outside what a compound likes. */
+const off = (degrees: number) => Math.min(1, Math.max(0, degrees / 50));
+
 const stiffness = (shape: number) => Math.tan(Math.PI / (2 * shape));
 
 /** Share of the friction used at a combined slip of `rho` peaks: rises to 1 at 1, then falls. */
@@ -43,7 +46,6 @@ export class Tyre {
 
   /** Share of the friction that heat and wear leave. */
   condition([cold, hot]: readonly [from: number, to: number]): number {
-    const off = (degrees: number) => Math.min(1, Math.max(0, degrees / 50));
     return (1 - 0.06 * off(cold - this.temperature) - 0.09 * off(this.temperature - hot)) * (1 - 0.1 * this.wear);
   }
 

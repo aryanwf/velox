@@ -113,6 +113,7 @@ export class Traffic {
   private following = 0;
   readonly lanes: Lanes;
   readonly flow: Flow;
+  private readonly barrier?: (s: number, side: -1 | 1) => number;
 
   constructor(
     private readonly bus: EventBus,
@@ -122,6 +123,7 @@ export class Traffic {
   ) {
     this.lanes = lanesOf(track);
     this.flow = FLOWS[track?.map ?? 'city'] ?? CITY;
+    if (track) this.barrier = (s, side) => track.edge(s, side) + side * track.runoff;
   }
 
   reset(rng: Rng, count: number, s: number): void {
@@ -270,13 +272,17 @@ export class Traffic {
     const { cars } = this;
     for (let i = 0; i < cars.length; i++) {
       const a = cars[i]!;
-      const wall = this.shocked(a, null, () => hitBarriers(a, this.track ? (s, side) => this.track!.edge(s, side) + side * this.track!.runoff : undefined));
-      if (wall) this.bus.emit('game:contact', { ...wall, player: false });
+      const { speed, vx } = a;
+      const wall = hitBarriers(a, this.barrier);
+      if (wall) {
+        a.hurt(Math.hypot(a.speed - speed, a.vx - vx));
+        this.bus.emit('game:contact', { ...wall, player: false });
+      }
       for (let j = i + 1; j < cars.length; j++) {
         const b = cars[j]!;
         // A cheap look first: twice the length of a bus, because the inside of a bend is shorter.
         if (Math.abs(a.s - b.s) > 24) continue;
-        const hit = this.shocked(a, b, () => this.touch(a, b));
+        const hit = this.bump(a, b);
         if (hit) this.bus.emit('game:contact', { ...hit, player: false });
       }
     }
@@ -287,11 +293,17 @@ export class Traffic {
     return this.track ? collideOn(this.track, a, b) : collide(a, b);
   }
 
-  /** Runs a contact and lets the drivers feel the change in speed it caused. */
-  shocked<T>(a: TrafficCar, b: TrafficCar | null, contact: () => T): T {
-    const before = [a, b].map((c) => (c ? [c.speed, c.vx] : [0, 0]));
-    const hit = contact();
-    if (hit) [a, b].forEach((c, i) => c?.hurt(Math.hypot(c.speed - before[i]![0]!, c.vx - before[i]![1]!)));
+  /** A contact with a traffic car in it: the drivers of the traffic feel the change in speed it caused. */
+  bump(a: Body, b: TrafficCar): Contact | null {
+    const aSpeed = a.speed;
+    const aVx = a.vx;
+    const bSpeed = b.speed;
+    const bVx = b.vx;
+    const hit = this.touch(a, b);
+    if (hit) {
+      if (a instanceof TrafficCar) a.hurt(Math.hypot(a.speed - aSpeed, a.vx - aVx));
+      b.hurt(Math.hypot(b.speed - bSpeed, b.vx - bVx));
+    }
     return hit;
   }
 
@@ -510,9 +522,7 @@ export class Traffic {
     let taken = 1 << lane;
     for (const o of this.cars) {
       if (o === car || Math.abs(o.s - car.s) > LINE) continue;
-      lanes.forEach((x, i) => {
-        if (Math.abs(o.x - x) < o.halfWidth + 1.3) taken |= 1 << i;
-      });
+      for (let i = 0; i < lanes.length; i++) if (Math.abs(o.x - lanes[i]!) < o.halfWidth + 1.3) taken |= 1 << i;
       taken |= 1 << this.drivers.get(o)!.goal;
     }
     return taken === (1 << lanes.length) - 1;
