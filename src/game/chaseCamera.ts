@@ -71,6 +71,8 @@ export interface Looking {
   readonly yaw: number;
   readonly lift: number;
   readonly back: boolean;
+  /** Metres that the car's body sits below its factory height, and the cameras fixed to it with it. */
+  readonly drop?: number;
   /** Metres that the camera at the bumper goes back, from roomAtNose. */
   readonly retreat?: number;
   /** Metres by which the arm behind the car has to be shorter for a lorry, by its direction, length and height. */
@@ -115,7 +117,7 @@ function mount(ctx: GameContext, frame: FrameInfo, motion: CameraMotion, comfort
   const [ex, ey, ez] = [eye[0], eye[1], eye[2] + 0.05 * feel.accel + (view === 'bumper' ? (looking.retreat ?? 0) : 0)];
   camera.position.set(
     x + ex * cos + ez * sin,
-    ey + player.bob - Math.sin(player.pitch) * ez - Math.sin(player.roll) * ex + 0.35 * mix(motion.prevShake, motion.shake) * comfort.shake,
+    ey + player.bob - (looking.drop ?? 0) - Math.sin(player.pitch) * ez - Math.sin(player.roll) * ex + 0.35 * mix(motion.prevShake, motion.shake) * comfort.shake,
     space.toZ(s) - ex * sin + ez * cos,
   );
   const into = space.place({ x: 0, y: 0, z: space.toZ(s + 14) });

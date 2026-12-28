@@ -1,4 +1,6 @@
 import { BoxGeometry, CylinderGeometry, Group, Mesh, PlaneGeometry, type Matrix4, TorusGeometry, type BufferGeometry, type IUniform, type Object3D, type PerspectiveCamera, Vector3 } from 'three';
+import type { Vec3 } from '../core/types';
+import type { Hero } from './hero';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAYER } from '../core/stages';
 import type { GameContext, GarageShowroom, SurfaceExtension } from '../core/types';
@@ -10,18 +12,27 @@ const ROOM_X = 400;
 const box = (w: number, h: number, l: number, x: number, y: number, z: number) => new BoxGeometry(w, h, l).translate(x, y, z);
 const merge = (parts: BufferGeometry[]) => mergeGeometries(parts) as BufferGeometry;
 
+/** Underglow on whatever lies flat under the car. */
+const POOL = /* glsl */ `
+if (vNsrStraight.y < 0.1) {
+  vec2 beyond = max(abs(vNsrStraight.xz - uRoom.xz) - (uGlowBox - vec2(0.3, 0.45)), 0.0);
+  outgoingLight += uGlow * (0.55 * exp(-dot(beyond, beyond) * 6.0));
+}
+`;
+
 /** The street's lights do not reach the room, so its own are computed. `uRoom` is the turntable centre. */
-const lit = (key: string, room: IUniform<Vector3>, paint = '', gloss = ''): SurfaceExtension => ({
+const lit = (key: string, room: IUniform<Vector3>, pool: Hero['pool'], paint = '', gloss = ''): SurfaceExtension => ({
   key,
   patch(shader) {
     shader.uniforms['uRoom'] = room;
+    Object.assign(shader.uniforms, pool);
     shader.fragmentShader =
-      `uniform vec3 uRoom;\n${ROOM_LIGHT}\n` +
+      `uniform vec3 uRoom;\nuniform vec3 uGlow;\nuniform vec2 uGlowBox;\n${ROOM_LIGHT}\n` +
       shader.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>\n${paint}`)
         .replace(
           '#include <opaque_fragment>',
-          `outgoingLight += diffuseColor.rgb * roomLight(vNsrStraight - uRoom, inverseTransformDirection(normal, viewMatrix));\n${gloss}\n#include <opaque_fragment>`,
+          `outgoingLight += diffuseColor.rgb * roomLight(vNsrStraight - uRoom, inverseTransformDirection(normal, viewMatrix));\n${gloss}\n${POOL}\n#include <opaque_fragment>`,
         );
   },
 });
@@ -58,7 +69,14 @@ export interface Garage extends GarageShowroom {
 }
 
 /** A workshop bay with softboxes, beside the street. It uses the normal render pipeline, mirror included. */
-export function createGarage(ctx: GameContext, studio: IUniform<number>, carInverse: IUniform<Matrix4>): Garage {
+export function createGarage(
+  ctx: GameContext,
+  studio: IUniform<number>,
+  carInverse: IUniform<Matrix4>,
+  pool: Hero['pool'],
+  /** The driver's eyes in the car on the turntable, and how far its body is lowered. */
+  driver: () => { readonly eye: Vec3; readonly drop: number },
+): Garage {
   const { surfaces, scene } = ctx;
   const room = new Group();
   room.name = 'garage';
@@ -73,13 +91,13 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
   };
 
   const centre: IUniform<Vector3> = { value: new Vector3(ROOM_X, 0, 0) };
-  const plain = lit('garage', centre);
+  const plain = lit('garage', centre, pool);
   const wall = surfaces.standard({ color: 0x596065, roughness: 0.85 }, 'none', plain, 'fixed');
   const steel = surfaces.standard({ color: 0x33383c, roughness: 0.55 }, 'none', plain, 'fixed');
   const paint = surfaces.standard({ color: 0xb98512, roughness: 0.6 }, 'none', plain, 'fixed');
   const soft = surfaces.standard({ color: 0x111111, emissive: 0xfff1dc, emissiveIntensity: 2.6 }, 'none', undefined, 'fixed');
   const cold = surfaces.standard({ color: 0x111111, emissive: 0x8fdcff, emissiveIntensity: 2 }, 'none', undefined, 'fixed');
-  const floor = surfaces.standard({ color: 0x4a4d4f, roughness: 0.6 }, 'none', lit('garage-floor', centre, FLOOR_PAINT, FLOOR_MIRROR), 'fixed');
+  const floor = surfaces.standard({ color: 0x4a4d4f, roughness: 0.6 }, 'none', lit('garage-floor', centre, pool, FLOOR_PAINT, FLOOR_MIRROR), 'fixed');
 
   add(new PlaneGeometry(26, 26).rotateX(-Math.PI / 2), floor, LAYER.GROUND);
   // Panelled walls with ribs, and a ceiling with beams.
@@ -125,6 +143,7 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
   let yaw = 2.5;
   let pitch = 0.2;
   let distance = 6.6;
+  let seated = false;
   /** What was on screen before, with its layers: rain and splashes switch their own `visible` back on every frame. */
   const hidden = new Map<Object3D, number>();
 
@@ -152,7 +171,13 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
       }
       hidden.clear();
     },
+    sit(nextYaw, nextPitch) {
+      seated = true;
+      yaw = nextYaw;
+      pitch = nextPitch;
+    },
     orbit(nextYaw, nextPitch, nextDistance) {
+      seated = false;
       yaw = nextYaw;
       pitch = Math.min(1.2, Math.max(0.02, nextPitch));
       distance = Math.min(11, Math.max(3.2, nextDistance));
@@ -169,13 +194,24 @@ export function createGarage(ctx: GameContext, studio: IUniform<number>, carInve
       const z = ctx.space.pivotZ;
       room.position.set(ROOM_X, 0, z);
       centre.value.z = z;
-      hero.position.set(ROOM_X, 0.022, z);
+      hero.position.set(ROOM_X, 0.022 - driver().drop, z);
       hero.rotation.set(0, 0, 0);
       hero.updateWorldMatrix(false, false);
       carInverse.value.copy(hero.matrixWorld).invert();
     },
     aim(camera: PerspectiveCamera) {
       if (!active) return;
+      if (seated) {
+        const { eye: [x, y, z], drop } = driver();
+        camera.position.set(ROOM_X + x, 0.022 - drop + y + 0.02, ctx.space.pivotZ + z + 0.06);
+        camera.rotation.set(-pitch, yaw, 0, 'YXZ');
+        camera.fov = camera.aspect < 1 ? 84 : 66;
+        camera.near = 0.06;
+        for (const { mesh } of [...posts, ...panels]) mesh.visible = true;
+        camera.updateProjectionMatrix();
+        return;
+      }
+      camera.near = 0.3;
       const flat = Math.cos(pitch) * distance;
       const z = ctx.space.pivotZ;
       camera.position.set(ROOM_X + Math.sin(yaw) * flat, 0.7 + Math.sin(pitch) * distance, z + Math.cos(yaw) * flat);

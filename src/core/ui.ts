@@ -473,7 +473,10 @@ export const SHIPPED = {
   wear: true,
   livery: true,
   number: true,
-  parts: false,
+  /** Body parts: the spoiler and the ride height. */
+  parts: true,
+  /** Window tint, headlamp and underglow colours, and the colours of the cabin. */
+  colors: true,
   /** Rims, rim size, tyres and the colours of rims and calipers. */
   wheels: true,
   models: true,
