@@ -53,7 +53,7 @@ export class Car implements Body {
   substeps = SUBSTEPS;
   readonly tyres: readonly Tyre[] = [new Tyre(), new Tyre(), new Tyre(), new Tyre()];
   compound: CompoundId = 'street';
-  private readonly grounds = [0, 1, 2, 3].map(() => ({ friction: 1, peak: 1, shape: 1.42, drag: 0 }));
+  private readonly grounds = [0, 1, 2, 3].map(() => ({ friction: 1, peak: 1, shape: 1.42, drag: 0, water: false }));
   private readonly patch: Patch = { kind: 'asphalt', other: 'asphalt', share: 0 };
   /** Turning speed of each wheel, rad/s. */
   readonly omega: Wheels = [0, 0, 0, 0];
@@ -153,6 +153,7 @@ export class Car implements Body {
     const heights = places.map(([f, r], i) => {
       const height = ground.under(p.x + r * cos0 - f * sin0, p.s + r * sin0 + f * cos0, Math.abs(u), patch);
       mixGround(patch, this.compound, grounds[i]!);
+      grounds[i]!.water = patch.kind === 'wetAsphalt' || patch.kind === 'puddle';
       return height;
     });
     const mean = (key: 'friction' | 'peak' | 'shape') => (grounds[0]![key] + grounds[1]![key] + grounds[2]![key] + grounds[3]![key]) / 4;
@@ -264,7 +265,7 @@ export class Car implements Body {
       wheel.slip = wheel.load <= 0 || Math.abs(u) + tread < 1.5 ? 0 : clamp((this.tyres[i]!.rho - 0.9) / 2.2, 0, 1);
       const t = this.tyres[i]!;
       const across = w - this.yawRate * places[i]![0];
-      t.age(dt, Math.hypot(tread - Math.abs(u), across - Math.tan(wheel.steer) * u), Math.abs(u), this.load[i]!, grounds[i]!.friction < 0.95);
+      t.age(dt, Math.hypot(tread - Math.abs(u), across - Math.tan(wheel.steer) * u), Math.abs(u), this.load[i]!, grounds[i]!.water || grounds[i]!.friction < 0.95);
       // Discs glow after a hard stop from high speed and cool within seconds.
       const work = (order.brakes[i]! * Math.abs(omega[i]!)) / 260_000;
       wheel.brakeHeat = clamp(wheel.brakeHeat + (work - wheel.brakeHeat * 0.35) * dt, 0, 1);

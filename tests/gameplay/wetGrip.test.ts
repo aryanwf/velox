@@ -118,6 +118,15 @@ describe('The wet city', () => {
     expect(cornering('ice', 'winter')).toBeCloseTo(0.164, 2);
   });
 
+  it('still cools tyres with its water, rain tyres too', () => {
+    const heat = (kind: GroundKind) => {
+      const { car, drive } = rig(150, 'rain', pad(kind));
+      drive(20, {});
+      return car.tyres[0]!.temperature;
+    };
+    expect(heat('wetAsphalt')).toBeLessThan(heat('asphalt') - 1);
+  });
+
   it('holds opponents to the pace they had, on wet roads only', () => {
     const grip = (weather: 'clear' | 'rain') => {
       const { sim, session } = openSession('copperyard', weather);
