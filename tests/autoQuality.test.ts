@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { autoLevel, createAutoQuality, isNewPlayer, type AutoLevel, type Device } from '../src/core/autoQuality';
+import { autoLevel, createAutoQuality, isNewPlayer, sharpFor, type AutoLevel, type Device } from '../src/core/autoQuality';
 import { lightenForVisit, loadPreferences, parsePreferences, savePreferences, toSave } from '../src/core/preferences';
 import { SlowDriveWatch, type DrivePhase } from '../src/core/slowDrive';
 import { parseSave, SAVE_VERSION } from '../src/game/save';
@@ -94,6 +94,56 @@ describe('the level picked for a device', () => {
   it('is low on a phone or tablet', () => {
     expect(autoLevel(device(apple('M2'), { touch: true }))).toBe('low');
     expect(autoLevel(device(nvidia('RTX 4070'), { touch: true }))).toBe('low');
+  });
+});
+
+describe('who is drawn at 75 % and sharpened', () => {
+  const FULL = [
+    nvidia('RTX 4090'), nvidia('RTX 4070 Laptop GPU'), nvidia('RTX 4050 Laptop GPU'), nvidia('RTX 3060'), nvidia('RTX 2060'), nvidia('GTX 1080 Ti'),
+    // Names that begin like those of the entry-level workstation and laptop cards, and the desktop RX 5600.
+    d3d('NVIDIA', 'NVIDIA RTX A5000'), d3d('NVIDIA', 'NVIDIA RTX A4500'), d3d('NVIDIA', 'NVIDIA RTX A5500 Laptop GPU'),
+    d3d('NVIDIA', 'NVIDIA RTX 5000 Ada Generation Laptop GPU'), d3d('NVIDIA', 'NVIDIA RTX 2000 Ada Generation Laptop GPU'),
+    amd('RX 5600'), amd('RX 5600 XT'),
+    amd('RX 5700 XT'), amd('RX 6600'), amd('RX 7600S'), amd('RX 9070 XT'), intel('Arc(TM) B580 Graphics'), apple('M1 Pro'), apple('M3 Max'),
+  ];
+  const SHARP = [
+    // Mid-range cards that start on high all the same.
+    nvidia('GTX 1650'), nvidia('GTX 1660 Ti'), nvidia('GTX 1060'), nvidia('GTX 1070'), nvidia('RTX 2050'), nvidia('RTX 3050 Laptop GPU'),
+    nvidia('RTX 3050 Ti Laptop GPU'), amd('RX 5500M'), amd('RX 5600M'), amd('RX 6400'), amd('RX 6500M'),
+    d3d('NVIDIA', 'NVIDIA RTX A500 Laptop GPU'), d3d('NVIDIA', 'NVIDIA RTX A1000 6GB Laptop GPU'), d3d('NVIDIA', 'NVIDIA RTX A2000'),
+    d3d('NVIDIA', 'NVIDIA RTX 500 Ada Generation Laptop GPU'), d3d('NVIDIA', 'NVIDIA RTX 1000 Ada Generation Laptop GPU'),
+    // Whatever the chip does not put on high.
+    nvidia('MX450'), nvidia('GTX 1050 Ti'), amd('RX 580 Series'), amd('780M Graphics'), intel('UHD Graphics 620'), intel('Iris(R) Xe Graphics'),
+    apple('M1'), apple('M4'), 'Apple GPU', 'WebKit WebGL', '', `${nvidia('GTX 980')}, or similar`, 'Google SwiftShader',
+  ];
+
+  it.each(FULL)('does not take in %s', (renderer) => expect(sharpFor(device(renderer))).toBe(false));
+  it.each(SHARP)('takes in %s', (renderer) => expect(sharpFor(device(renderer))).toBe(true));
+
+  it('takes in phones, little memory and few cores', () => {
+    const card = nvidia('RTX 4070');
+    for (const more of [{ touch: true }, { memory: 4 }, { cores: 4 }, { cores: 2 }]) expect(sharpFor(device(card, more)), JSON.stringify(more)).toBe(true);
+    expect(sharpFor(device(card, { memory: undefined, cores: undefined }))).toBe(false);
+  });
+
+  it('leaves a strong card alone that is a level lower only for a very large screen', () => {
+    const big = device(nvidia('RTX 4060'), BIG);
+    expect(autoLevel(big)).toBe('medium');
+    expect(sharpFor(big)).toBe(false);
+  });
+
+  it('takes in a device that slow driving has lowered, on later visits too', () => {
+    const strong = () => device(nvidia('RTX 4060'));
+    const auto = createAutoQuality(strong);
+    auto.level();
+    expect(auto.sharp()).toBe(false);
+    auto.lower('high');
+    expect(auto.sharp()).toBe(true);
+    expect(createAutoQuality(strong).takeNews('medium')).toBe(true);
+    expect(createAutoQuality(strong).sharp()).toBe(true);
+    // A level kept from before this was noted, with the player not yet told.
+    stored.set('nsr-auto-quality', JSON.stringify({ [chipName(nvidia('RTX 4060'))]: { level: 'medium', news: true } }));
+    expect(createAutoQuality(strong).sharp()).toBe(true);
   });
 });
 

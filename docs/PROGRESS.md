@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Weaker laptops draw at 75 % and sharpen
+
+29 December 2026, 02:20
+
+![The Settings screen: Resolution reads Automatic, with "75 % per side, enlarged and sharpened" under it](images/progress/sharp-scale.webp)
+
+With Quality on Automatic, a low or mid-range computer now draws the scene at 75 % of the screen's width and height from the first start, then enlarges and sharpens it: the picture tried out as `?trial=scale75`. Stronger cards, players who picked a quality level and players from before keep their picture. "Adjust resolution" is now Resolution, Automatic or Full, and says what is being drawn. When the game is still slow, Automatic goes lower, but never below half per side; every lowered picture is now sharpened too. At half, far signs and thin poles visibly break up. The picture was taken on the server, which has no graphics card (the chip's name is made up for it), so no speed gain has been measured.
+
 ## Traffic worth looking at
 
 29 December 2026, 02:01
