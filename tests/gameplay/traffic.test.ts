@@ -129,6 +129,20 @@ describe('drivers', () => {
     expect(car.damage).toBe(0);
   });
 
+  it('gets a whole queue past a car standing on the road, without a knock', () => {
+    const { traffic, cars } = street(...[0, 1, 2, 3].map((i) => ({ kind: 'commuter' as const, lane: 1, s: 150 - i * 30, speed: 25 })));
+    const standing = racer(250, 0, 0);
+    const passed = new Set<TrafficCar>();
+    drive(traffic, 12, [standing], () => {
+      traffic.contacts();
+      for (const car of cars) {
+        if (car.s > standing.s + 10) passed.add(car);
+        expect(car.damage).toBe(0);
+      }
+    });
+    expect(passed.size).toBe(cars.length);
+  });
+
   it('passes a dab of the brakes back through a queue, one car after the other', () => {
     const { traffic, cars, driver } = street(...[0, 1, 2].map((i) => ({ kind: 'drifter' as const, lane: 1, s: 200 - i * 40, speed: 24 })));
     driver(cars[0]!).dab = 0.5;
