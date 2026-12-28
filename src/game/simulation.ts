@@ -72,6 +72,8 @@ export class Simulation implements SimState {
   /** While true, everybody waits for the start signal and traffic stands still. */
   held = false;
   replayPaused = false;
+  /** The player's car drives itself, as after the line of an online race. */
+  selfDrive = false;
   readonly feel: SpeedFeel = { speed: 0, boost: 0, accel: 0 };
   readonly camera = stillCamera();
   readonly me: Racer;
@@ -135,7 +137,7 @@ export class Simulation implements SimState {
     const lanes = this.lanes(s);
     this.ticks = this.arrivals = 0;
     this.time = this.score = this.combo = this.nearMisses = this.crashes = this.comboTimer = 0;
-    this.held = false;
+    this.held = this.selfDrive = false;
     this.field.length = this.rivals.length = 0;
     this.racers = [this.me];
     this.me.pilot.finish = null;
@@ -162,7 +164,8 @@ export class Simulation implements SimState {
     const rival = { racer, state };
     this.field.push(rival);
     this.rivals.push(state);
-    if (options.kind !== 'ghost') this.racers.push(racer);
+    // Ghosts and the cars of other players are only placed: nothing drives or touches them.
+    if (options.kind !== 'ghost' && options.kind !== 'remote') this.racers.push(racer);
     return rival;
   }
 
@@ -188,7 +191,7 @@ export class Simulation implements SimState {
     const { racers } = this;
     const cars = racers.map((r) => r.car);
     this.bodies = [...cars, ...this.traffic];
-    this.movePlayer(dt, input, autodrive || this.mode === 'menu');
+    this.movePlayer(dt, input, autodrive || this.selfDrive || this.mode === 'menu');
     for (const racer of racers) if (racer !== this.me) this.moveRival(dt, racer);
     if (this.held) this.street.remember();
     else this.street.step(dt, cars);
@@ -197,6 +200,13 @@ export class Simulation implements SimState {
     this.street.contacts();
     this.updateFeel(dt);
     this.moveCamera(dt);
+  }
+
+  /** The player's car stands where it is, and sets off from rest. */
+  halt(): void {
+    this.dynamics.reset();
+    this.player.speed = 0;
+    this.me.remember();
   }
 
   /** Finding it takes about a tenth of a second, so it is asked for once while the game loads. */

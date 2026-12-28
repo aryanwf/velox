@@ -1,3 +1,4 @@
+import { MAX_PLAYERS } from '../core/online';
 import type { HudMode } from '../core/params';
 import type { Preferences } from '../core/preferences';
 import type { GameContext, SimState } from '../core/types';
@@ -87,6 +88,13 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   const lapRow = h('div', { class: 'lap' }, 'Lap ', lap.node, laps.node);
   const aheadRow = h('div', { class: 'gap' }, h('span', {}, 'Ahead'), h('b', {}, ahead.node));
   const behindRow = h('div', { class: 'gap' }, h('span', {}, 'Behind'), h('b', {}, behind.node));
+  /* Online: everybody by name. Made once, one line per seat. */
+  const runners = Array.from({ length: MAX_PLAYERS }, () => {
+    const name = document.createTextNode('');
+    const el = h('li', {}, name);
+    return { name, el, off: hide(el), you: new Flag(el, 'data-you'), gone: new Flag(el, 'data-gone'), over: new Flag(el, 'data-over') };
+  });
+  const runnerList = h('ol', { class: 'runners' }, ...runners.map((r) => r.el));
   const placeBlock = h('div', { class: 'hud-place' }, placeRow, lapRow, aheadRow, behindRow);
 
   /* Top: time */
@@ -151,12 +159,12 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
   const prompt = h('div', { class: 'hud-prompt' }, promptKey, promptText);
   const stuck = new Stuck();
 
-  hud.append(speedBlock, placeBlock, clockBlock, scoreBlock, stateBlock, call, big, prompt, bustRow);
+  hud.append(speedBlock, placeBlock, clockBlock, scoreBlock, runnerList, stateBlock, call, big, prompt, bustRow);
   root.append(hud);
 
   const hidden = {
     revs: hide(revLine), gear: hide(gearBox), lamps: hide(lampRow),
-    place: hide(placeBlock), placeRow: hide(placeRow), lapRow: hide(lapRow), ahead: hide(aheadRow), behind: hide(behindRow),
+    runners: hide(runnerList), place: hide(placeBlock), placeRow: hide(placeRow), lapRow: hide(lapRow), ahead: hide(aheadRow), behind: hide(behindRow),
     clock: hide(clockBlock), split: hide(split), ghost: hide(ghostRow), distance: hide(distanceRow), camera: hide(cameraRow),
     score: hide(pointsRow), combo: hide(comboRow), best: hide(bestRow), last: hide(lastRow), drift: hide(driftRow),
     map: hide(mapBox), tyres: hide(tyreRow), damage: hide(damageRow), heat: hide(heatRow), state: hide(stateBlock),
@@ -270,6 +278,20 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     lapSeen = round?.now ?? 0;
     if (gapAhead !== null) ahead.set(Math.round(gapAhead * 10));
     if (gapBehind !== null) behind.set(Math.round(gapBehind * 10));
+    const order = session?.order;
+    hidden.runners.set(!order);
+    if (!order) return;
+    for (let i = 0; i < runners.length; i++) {
+      const row = runners[i]!;
+      const runner = order[i];
+      row.off.set(!runner);
+      if (!runner) continue;
+      // As text: a name is whatever its owner typed.
+      if (row.name.data !== runner.name) row.name.data = runner.name;
+      row.you.set(runner.player);
+      row.gone.set(runner.status === 'gone');
+      row.over.set(runner.status === 'finished');
+    }
   }
 
   function times(sim: SimState, session: SessionView | null): void {
@@ -390,7 +412,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     const startsIn = session?.startsIn ?? 0;
     if (startsIn > 0) goUntil = sim.time + startsIn + 1;
     else if (!session || session.grid) goUntil = 0;
-    setBig(startsIn > 0 ? String(Math.ceil(startsIn)) : sim.time < goUntil ? 'Go' : session?.wrongWay ? 'Wrong way' : '');
+    setBig(startsIn > 0 ? String(Math.ceil(startsIn)) : sim.time < goUntil ? 'Go' : session?.finished != null ? 'Finished' : session?.wrongWay ? 'Wrong way' : '');
     hidden.big.set(bigText === '');
 
     const bust = session?.bust ?? 0;
@@ -400,7 +422,7 @@ export function createHud(root: HTMLElement, ctx: GameContext, preferences: Pref
     if (!session || session.grid || startsIn > 0) stuck.reset();
     // The throttle is what reaches the engine: open in reverse as well, and never quite shut by traction control.
     const { time, player } = sim;
-    const helpless = session !== null && !session.grid && startsIn === 0 && stuck.update(time, player.s, player.x, player.throttle > 0.02 && !player.handbrake);
+    const helpless = session !== null && !session.grid && session.finished == null && startsIn === 0 && stuck.update(time, player.s, player.x, player.throttle > 0.02 && !player.handbrake);
     const rewind = session?.rewind;
     const back = rewind?.active === true || rewind?.suggested === true;
     // Not over the warning of an arrest, which stands in the same place.

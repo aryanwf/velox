@@ -162,7 +162,8 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   let chosen = '';
   function choose(rivals: readonly RivalState[], player: VehicleModelId): void {
     const racing = new Set(rivals.filter(({ kind }) => kind !== 'ghost').map(({ config }) => builtModel(config.model)));
-    const ghosts = new Set([builtModel(player), builtModel(defaultVehicleConfig().model), ...rivals.filter(({ kind }) => kind === 'ghost').map(({ config }) => builtModel(config.model))]);
+    // The car of another player turns see-through beside this one, so it needs both.
+    const ghosts = new Set([builtModel(player), builtModel(defaultVehicleConfig().model), ...rivals.filter(({ kind }) => kind === 'ghost' || kind === 'remote').map(({ config }) => builtModel(config.model))]);
     const next = `${[...racing].sort()} ${[...ghosts].sort()}`;
     if (next === chosen) return;
     chosen = next;
@@ -215,13 +216,17 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   function add(rival: RivalState, car: number, alpha: number, playerS: number, playerX: number, time: number): void {
     const id = builtModel(rival.config.model);
     const batches = fleets[id];
+    // Painted even while it is not there, so that nothing is left to do when it appears.
     dress(car, rival.config);
+    const opacity = rival.opacity ?? 1;
+    if (opacity <= 0) return;
+    const seeThrough = rival.kind === 'ghost' || opacity < 1;
     const { s, x, yaw } = lerpState(rival, alpha);
     // The shared vertex shader lays this along the track and tilts it with the road ('vehicle' placement).
     matrix.compose(position.set(x, rival.bob, ctx.space.toZ(s)), rotation.setFromEuler(euler.set(rival.pitch, yaw, -rival.roll, 'YXZ')), one);
     const level: Level = Math.hypot(s - playerS, x - playerX) < NEAR ? 'mid' : 'far';
     let heat = 0;
-    for (const group of rival.kind === 'ghost' ? [batches.ghostDepth, batches.ghost] : [batches[level], batches.mirror]) {
+    for (const group of seeThrough ? [batches.ghostDepth, batches.ghost] : [batches[level], batches.mirror]) {
       group['body']!.add(car, matrix, NO_WHEEL, STILL);
       group['glass']?.add(car, matrix, NO_WHEEL, STILL);
       group['decals']?.add(car, matrix, NO_WHEEL, STILL);
@@ -243,7 +248,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     const [frontLeft = 0, frontRight = 0, left = 0, right = 0, rearLeft = 0, rearRight = 0] = rival.hits ?? [];
     put(car, FLEET.dents, frontLeft, frontRight, left, right);
     put(car, FLEET.dents + 1, rearLeft, rearRight, PLAYER_SPECS[id].wheels[2]!.radius, Math.max(frontLeft, frontRight, left, right, rearLeft, rearRight));
-    put(car, FLEET.lights + 2, heat, ctx.track.map === 'snow' ? snowAfter(s - started) : 0, liveryIndex(rival.config), rival.kind === 'ghost' ? Math.min(1, Math.max(0.12, (Math.abs(s - playerS) - 3) / 9)) : 1);
+    put(car, FLEET.lights + 2, heat, ctx.track.map === 'snow' ? snowAfter(s - started) : 0, liveryIndex(rival.config), rival.kind === 'ghost' ? Math.min(1, Math.max(0.12, (Math.abs(s - playerS) - 3) / 9)) : opacity);
   }
 
   atlas.needsUpdate = true;
