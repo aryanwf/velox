@@ -144,7 +144,16 @@ export interface LapTiming {
 export interface MapMarker {
   /** 0..1 along the track. */
   readonly at: number;
-  readonly kind: 'player' | 'rival' | 'ghost' | 'police';
+  /** 'gone' is not drawn. */
+  readonly kind: 'player' | 'rival' | 'ghost' | 'police' | 'gone';
+}
+
+/** One line of the running order of an online race. */
+export interface Runner {
+  /** Plain text: never put it into a page as HTML. */
+  readonly name: string;
+  readonly player: boolean;
+  readonly status: 'driving' | 'finished' | 'gone';
 }
 
 export interface ModeInfo {
@@ -209,6 +218,10 @@ export interface SessionView {
   /** 0..1, how close the police are to an arrest. */
   readonly bust?: number | null;
   readonly drift?: DriftView | null;
+  /** Everybody in an online race, first place first. */
+  readonly order?: readonly Runner[] | null;
+  /** This player's time once over the line of an online race, while the others are still driving. */
+  readonly finished?: number | null;
 }
 
 export interface ResultsView {

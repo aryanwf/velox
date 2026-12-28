@@ -19,6 +19,7 @@ import type { QualitySettings } from './config';
 import type { MapEnvironment } from './environment';
 import type { EventBus } from './events';
 import type { LightRegistry } from './lights';
+import type { OnlineGame } from './online';
 import type { UrlParams } from './params';
 import type { Preferences } from './preferences';
 import type { Rng } from './rng';
@@ -143,16 +144,19 @@ export interface TrafficCarState extends VehicleState {
   wrecked: boolean;
 }
 
-export type RivalKind = 'racer' | 'police' | 'ghost';
+export type RivalKind = 'racer' | 'police' | 'ghost' | 'remote';
 
 /**
- * Another racing car: an opponent, the police, or the ghost of an earlier run (no collisions; draw it see-through).
+ * Another racing car: an opponent, the police, the ghost of an earlier run (no collisions; draw it see-through) or
+ * another player of an online race (no collisions; placed from what arrives, see `opacity`).
  * It has everything the player's car has. `type` and `variant` are for a traffic model as a stand-in.
  */
 export interface RivalState extends PlayerState, TrafficCarState {
   readonly name: string;
   readonly kind: RivalKind;
   readonly config: VehicleConfig;
+  /** For 'remote' cars: 1 solid, less is drawn see-through, 0 not at all. */
+  opacity?: number;
 }
 
 /** How fast it should feel, for everything that sells speed: camera, motion blur, rain, wind. Written once per step. */
@@ -437,6 +441,8 @@ export interface GameModule {
   readonly sim: SimState;
   /** What UI shows and may ask for. */
   readonly ui: GameUi;
+  /** What a race room asks for. */
+  readonly online: OnlineGame;
   /** One fixed step. Must not touch the DOM, three.js objects or the wall clock. `still` holds the run, as while the garage is open. */
   step(dt: number, still?: boolean): void;
   /** Camera and audio; once per rendered frame, after vehicles. */

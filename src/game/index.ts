@@ -72,7 +72,10 @@ export function createGame(ctx: GameContext): GameModule {
   return {
     sim,
     ui: session,
+    online: session.online,
     step(dt, still) {
+      // Online nothing holds the race, not even a look into the garage.
+      if (session.online.live) still = false;
       sim.assists = assistLevels(ctx.preferences.assists);
       if (!still && session.replaying(dt)) return input.read();
       if (!still && !scripted && session.rewinding(input.holds('rewind'))) return input.read();
@@ -112,7 +115,7 @@ export function createGame(ctx: GameContext): GameModule {
         if (Math.abs(dynamics.s - followed) > 30) following.reset();
         followed = dynamics.s;
         const room = (turn: number, arm: number, height: number) => following.update(frame.dt, tooLong(ctx.track, dynamics, sim.obstacles, turn, arm, height));
-        updateCamera(ctx, frame, sim.camera, comfort(), { view, retreat, room, model: session.view.garage.config.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
+        updateCamera(ctx, frame, sim.camera, comfort(), { view, retreat, room, model: session.model, yaw: looking.yaw, lift: looking.lift, back: playing && input.holds('lookBack') });
       }
       placeFinish(session.finish);
       audio.update(frame);
