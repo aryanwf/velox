@@ -1,4 +1,4 @@
-import { Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Scene, Vector3 } from 'three';
+import { Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { LightRegistry } from '../../src/core/lights';
 import { defaultVehicleConfig, RIDE_DROP, VEHICLE_MODELS, type VehicleConfig } from '../../src/core/vehicleConfig';
@@ -16,6 +16,7 @@ vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getCont
 
 const { CAR_MODELS, fitCar } = await import('../../src/vehicles/carModels');
 const { createRivals } = await import('../../src/vehicles/rivals');
+const { LONGEST_EDGE, readyForDents } = await import('../../src/vehicles/damage');
 const { paintZones, tinted } = await import('../../src/vehicles/heroMaterial');
 
 const made = (model: VehicleConfig['model'], change: (config: VehicleConfig) => void = () => {}): VehicleConfig => {
@@ -25,11 +26,13 @@ const made = (model: VehicleConfig['model'], change: (config: VehicleConfig) => 
 };
 const bare = (config: VehicleConfig) => (config.parts.spoiler = 'none');
 
+const drive = longDrive();
+const scene = new Scene();
+const ctx = { scene, space: drive.space, track: drive.track, bus: drive.bus, lights: new LightRegistry(), surfaces: { standard: () => new MeshBasicMaterial() } } as unknown as GameContext;
+// Before any car is fitted, as in the game.
+const update = createRivals(ctx, CAR_MODELS);
+
 describe('rivals with another look', () => {
-  const drive = longDrive();
-  const scene = new Scene();
-  const ctx = { scene, space: drive.space, track: drive.track, bus: drive.bus, lights: new LightRegistry(), surfaces: { standard: () => new MeshBasicMaterial() } } as unknown as GameContext;
-  const update = createRivals(ctx, CAR_MODELS);
   const field = (...configs: VehicleConfig[]) => configs.map((config, i) => createRivalState(i, { name: `r${i}`, kind: 'racer', style: { pace: 0, caution: 0, skill: 0 }, config }));
   const draw = (rivals: ReturnType<typeof field>) => {
     update({ sim: { player: drive.sim.player, rivals }, alpha: 1, time: 1, dt: 0 } as unknown as FrameInfo, 'h7');
@@ -73,19 +76,48 @@ describe('the player’s car', () => {
 
   it.each(VEHICLE_MODELS)('%s can go without its spoiler and sit at another height', (model) => {
     const car = fitCar(model, materials);
+    readyForDents(car.group.children, car.spec, LONGEST_EDGE.near);
     const spoiler: Mesh[] = [];
     car.group.traverse((node) => /^(far_)?(decal_)?spoiler_/.test(node.name) && spoiler.push(node as Mesh));
     expect(spoiler.length).toBeGreaterThan(0);
+    const own = spoiler.reduce((sum, node) => sum + node.geometry.index!.count / 3, 0);
+    car.merge();
+    /** Triangles on screen: the merged wholes and the parts drawn by themselves. */
+    const drawn = (): number => {
+      let sum = 0;
+      car.group.traverseVisible((node) => {
+        const geometry = (node as Mesh).geometry;
+        if (geometry?.index) sum += Math.min(geometry.index.count, geometry.drawRange.count) / 3;
+      });
+      return sum;
+    };
+    car.choose(made(model));
+    const whole = drawn();
     car.choose(made(model, (c) => (bare(c), (c.parts.ride = 'low'))));
+    expect(whole - drawn()).toBe(own);
+    // Hit everywhere, nothing of it comes back to hang loose.
+    car.loosen([1, 1, 1, 1, 1, 1], 30, 4);
     expect(spoiler.every((node) => !node.visible && node.userData['cold'])).toBe(true);
+    car.loosen([0, 0, 0, 0, 0, 0], 30, 4);
     const player = { speed: 0, podSteer: 0 } as PlayerState;
     car.move(player, 0, 0);
     expect(car.drop).toBe(RIDE_DROP.low);
-    const hubs = car.group.children.filter((node) => node instanceof Group).slice(0, 8);
-    expect(hubs.some((node) => Math.abs(node.position.y - (PLAYER_SPECS[model].wheels[0]!.position[1] + RIDE_DROP.low)) < 1e-9)).toBe(true);
+    const axle = PLAYER_SPECS[model].wheels[0]!.position[1] + RIDE_DROP.low;
+    expect(car.group.children.some((node) => Math.abs(node.position.y - axle) < 1e-9)).toBe(true);
     car.choose(made(model));
-    expect(spoiler.every((node) => node.visible)).toBe(true);
+    expect(drawn()).toBe(whole);
     expect(car.drop).toBe(0);
+  });
+});
+
+describe('a friend’s car without its spoiler', () => {
+  it.each(VEHICLE_MODELS.filter((model) => model !== 'rally'))('%s is whole, after the player’s car has taken its parts', (model) => {
+    fitCar(model, { body: new MeshBasicMaterial(), decals: new MeshBasicMaterial(), glass: new MeshBasicMaterial() });
+    update({ sim: { player: drive.sim.player, rivals: [createRivalState(0, { name: 'r', kind: 'remote', style: { pace: 0, caution: 0, skill: 0 }, config: made(model, bare) })] }, alpha: 1, time: 1, dt: 0 } as unknown as FrameInfo, 'rally');
+    for (const place of ['mid', 'far', 'mirror']) {
+      const mesh = scene.getObjectByName(`rivals-${model}-bare-${place}-body`) as InstancedMesh;
+      expect(mesh.geometry.index!.count).toBeGreaterThan(3000);
+    }
   });
 });
 

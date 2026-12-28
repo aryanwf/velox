@@ -6,6 +6,7 @@ import {
   DynamicDrawUsage,
   Euler,
   FloatType,
+  Group,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
@@ -178,6 +179,8 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
   const wheelsOf = (id: BuiltModel, set: WheelSet, name: string) => batchesOf(name, { mid: wheelPieces(id, 'mid', set), far: wheelPieces(id, 'far', set) });
 
   const fleets = perModel((id) => batchesOf(id, { mid: pieces(models[id], 'mid'), far: pieces(models[id], 'far') }));
+  // What the bare bodies are made of later, noted now: the player's car takes these meshes out of the model.
+  const unworn = perModel((id) => new Group().add(...models[id].children.flatMap((node) => (node instanceof Mesh && /^(mid|far)_/.test(node.name) ? [node.clone(false)] : []))));
   /** Body and lettering without the spoiler, by car. Made when somebody drives one so, and then kept. */
   const bare = new Map<BuiltModel, Batches>();
   const isBare = (config: VehicleConfig): boolean => config.parts.spoiler === 'none';
@@ -239,7 +242,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
     for (const { config } of rivals) {
       const id = builtModel(config.model);
       if (!isBare(config) || bare.has(id)) continue;
-      const batches = batchesOf(`${id}-bare`, { mid: pieces(models[id], 'mid', true), far: pieces(models[id], 'far', true) });
+      const batches = batchesOf(`${id}-bare`, { mid: pieces(unworn[id], 'mid', true), far: pieces(unworn[id], 'far', true) });
       dentable(id, batches);
       bare.set(id, batches);
       all.push(...listed(batches));
