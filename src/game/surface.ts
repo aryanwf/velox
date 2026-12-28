@@ -1,3 +1,4 @@
+import { gritShare } from '../core/motorway';
 import { isWet, type RoadCondition } from '../core/roadCondition';
 import { Track, trackPoint, type SurfaceSample } from '../core/track';
 import type { Surface } from './car/car';
@@ -6,6 +7,8 @@ import { TUNING } from './tuning';
 
 /** Height of the lumps in deep snow. */
 const RUTS = 0.03;
+/** Height of the stones beyond the solid lines of the motorway. */
+const STONES = 0.007;
 /** Half the width over which a car feels how the ground beside the road leans. */
 const LEAN = 0.8;
 
@@ -49,11 +52,17 @@ export class TrackSurface implements Surface {
     // The car moves in the plane of the road, so slope and banking act as forces and only what sticks out of it counts here.
     const rough = sample.kind === 'deepSnow' ? RUTS * (Math.sin(s * 1.9 + x * 2.3) + 0.6 * Math.sin(s * 3.7 - x * 1.1)) : 0;
     let above = bumps * TUNING.roughness + rough;
+    const { track } = this;
+    if (track.map === 'highway' && (x > track.line(s, 1) || x < track.line(s, -1))) above += STONES * (Math.sin(s * 7.3 + x * 9) + 0.6 * Math.sin(s * 13.1 - x * 4));
     if (sample.kind === 'pavement') {
       const plane = this.track.sample(s, this.point);
       above += sample.height - plane.height + Math.tan(plane.bank) * x;
     }
     return above;
+  }
+
+  loose(x: number, s: number, halfWidth: number): number {
+    return gritShare(this.track, s, x, halfWidth);
   }
 
   curvature(s: number): number {

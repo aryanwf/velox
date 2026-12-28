@@ -1,3 +1,4 @@
+import { besideMedian } from '../../core/motorway';
 import type { PlayerState, WheelState } from '../../core/types';
 import type { Body } from '../contact';
 import type { Controls } from '../controls';
@@ -5,7 +6,7 @@ import { TUNING } from '../tuning';
 import { Aids, type AssistLevels } from './aids';
 import { Drivetrain, type Wheels } from './drivetrain';
 import { H7 } from './cars';
-import { mixGround, type CompoundId, type Patch } from './ground';
+import { mixGround, onGrit, type CompoundId, type Patch } from './ground';
 import { SETTLE_TIME, settledTurn } from './settle';
 import type { CarSpec } from './spec';
 import { Tyre, WORKING_HEAT } from './tyre';
@@ -54,6 +55,8 @@ export interface Surface {
   dip?(s: number): number;
   /** Where the barrier stands on one side: -1 left, 1 right. */
   barrier?(s: number, side: -1 | 1): number;
+  /** 0..1, how far a car of this half width stands in loose grit. */
+  loose?(x: number, s: number, halfWidth: number): number;
 }
 
 /** A car on four wheels. Forces come only from the tyres, the air and gravity. */
@@ -187,6 +190,7 @@ export class Car implements Body {
       mixGround(patch, this.compound, grounds[i]!, this.rival);
       grounds[i]!.water = patch.kind === 'wetAsphalt' || patch.kind === 'puddle';
     }
+    const power = onGrit(grounds, ground.loose?.(p.x, p.s, spec.halfWidth) ?? 0, u, besideMedian(p.x));
     const slope = ground.slope?.(p.s) ?? 0;
     const bank = ground.bank?.(p.s, p.x) ?? 0;
     // Over a crest the road falls away under the car; in a dip it presses.
@@ -245,7 +249,7 @@ export class Car implements Body {
         turn += r * bodyForward - f * bodyRight;
         omega[i]! -= (h * t.forward * radius[front ? 0 : 1]) / spec.wheelInertia;
       }
-      drivetrain.step(h, omega, order.throttle);
+      drivetrain.step(h, omega, order.throttle * power);
       for (let i = 0; i < 4; i++) {
         const most = (h * order.brakes[i]!) / spec.wheelInertia;
         omega[i] = Math.abs(omega[i]!) <= most ? 0 : omega[i]! - Math.sign(omega[i]!) * most;

@@ -17,6 +17,7 @@ import { createLight, weatherNamed } from './light';
 import { junctions } from './ramps';
 import { createRoadside } from './roadside';
 import { crossSection, VIEW } from './section';
+import { standingVehicles } from './shoulder';
 import { createSky } from './sky';
 
 const [asphaltAlbedo, asphaltDetail, conifers] = await Promise.all([load(albedoUrl, true), load(detailUrl, false), loadConifers()]);
@@ -65,6 +66,8 @@ export function createWorld(ctx: GameContext): WorldModule {
 
   const parked: ParkedVehicle[] = [];
   let parkedLap = Number.NaN;
+  const services: ParkedVehicle[] = [];
+  const standing = standingVehicles(track, parked);
 
   return {
     stats: { chunks: ground.strips.length },
@@ -80,11 +83,13 @@ export function createWorld(ctx: GameContext): WorldModule {
       const nearby = roadside.parked[0];
       const lapOf = nearby ? Math.round((player.s - nearby.s) / c.lap) : 0;
       const inView = nearby && player.s < nearby.s + lapOf * c.lap + 400 && player.s > nearby.s + lapOf * c.lap - PARKED_REACH;
-      if ((inView ? lapOf : Number.NaN) !== parkedLap && !(Number.isNaN(parkedLap) && !inView)) {
+      const changed = (inView ? lapOf : Number.NaN) !== parkedLap && !(Number.isNaN(parkedLap) && !inView);
+      if (changed) {
         parkedLap = inView ? lapOf : Number.NaN;
-        parked.length = 0;
-        if (inView) parked.push(...roadside.parked.map((vehicle) => ({ ...vehicle, s: vehicle.s + lapOf * c.lap })));
+        services.length = 0;
+        if (inView) services.push(...roadside.parked.map((vehicle) => ({ ...vehicle, s: vehicle.s + lapOf * c.lap })));
       }
+      standing(player.s, services, changed);
       moveLamps(player.s);
       flash(sim, alpha);
       const from = player.s - VIEW.behind;
