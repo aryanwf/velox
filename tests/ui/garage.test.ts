@@ -202,6 +202,17 @@ describe('The pages for body, lights and interior', () => {
     expect(seen).toEqual(['low', 'lowest', 'high', 'stock']);
   });
 
+  it.each([['h7', 5], ['muscle', 5], ['gt', 5], ['hyper', 3]] as const)('keeps a spoiler on the %s', (model, count) => {
+    const { applied, tab, step } = garage(model);
+    tab('Body');
+    const seen = new Set(Array.from({ length: count }, () => {
+      step('Spoiler:', 1);
+      return applied.at(-1)!.parts.spoiler;
+    }));
+    expect(seen.size).toBe(count);
+    expect(seen.has('none')).toBe(false);
+  });
+
   it('offers the body kit that suits the car, with one finish for all of it', () => {
     const { applied, saved, tab, line, step } = garage('rally');
     tab('Body');

@@ -103,3 +103,18 @@ it.each(['hyper', 'muscle', 'rally', 'gt'] as const)('shows the driver of the %s
     }
   }
 });
+
+it.each(['muscle', 'rally', 'gt'] as const)('moves the mirror of the %s, its back and its stem, and nothing else', async (model) => {
+  const before = await load(model);
+  const after = await load(model);
+  moveInsideMirror(after, MOVES[model]);
+  for (const name of ['body', 'mid_body', 'far_body']) {
+    const [was, is] = [before, after].map((scene) => (scene.getObjectByName(name) as Mesh).geometry.getAttribute('position'));
+    let moved = 0;
+    for (let i = 0; i < was!.count; i++) if (new Vector3().fromBufferAttribute(was!, i).distanceTo(new Vector3().fromBufferAttribute(is!, i)) > 1e-6) moved++;
+    // Stem, back and glass as tools/blender/road.py makes them; the lighter copy for the road's mirror has fewer points.
+    if (name === 'body') expect(moved).toBe(36 + 96 + 24);
+    else expect(moved, name).toBeGreaterThan(20);
+    expect(moved, name).toBeLessThanOrEqual(36 + 96 + 24);
+  }
+});

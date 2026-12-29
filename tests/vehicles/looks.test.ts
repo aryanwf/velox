@@ -1,7 +1,7 @@
 import { Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { LightRegistry } from '../../src/core/lights';
-import { defaultVehicleConfig, RIDE_DROP, VEHICLE_MODELS, type PartId, type VehicleConfig } from '../../src/core/vehicleConfig';
+import { defaultVehicleConfig, parseVehicleConfig, RIDE_DROP, VEHICLE_MODELS, type PartId, type VehicleConfig } from '../../src/core/vehicleConfig';
 import type { FrameInfo, GameContext, PlayerState } from '../../src/core/types';
 import { PLAYER_SPECS } from '../../src/core/vehicleSpecs';
 import { createRivalState } from '../../src/game/racer';
@@ -157,6 +157,11 @@ describe('a friend’s car without its spoiler', () => {
 });
 
 describe('colours', () => {
+  it('keep the spoiler on the cars that look unfinished without', () => {
+    const bareOnes = VEHICLE_MODELS.filter((model) => parseVehicleConfig(made(model, bare)).parts.spoiler === 'none');
+    expect(bareOnes).toEqual(['hatch', 'rally']);
+  });
+
   const zones = (config: VehicleConfig): string[] => {
     const out: string[] = [];
     paintZones(config, (_, color: Color) => out.push(color.getHexString()));
