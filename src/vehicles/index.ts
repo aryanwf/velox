@@ -1,3 +1,4 @@
+import { forgetFiles } from '../core/download';
 import { lerpState, type GameContext, type OncomingVehicle, type ParkedVehicle, type RivalState, type VehiclesModule } from '../core/types';
 import { defaultVehicleConfig, parseVehicleConfig, VEHICLE_MODELS } from '../core/vehicleConfig';
 import { PLAYER_ATTACH } from '../core/vehicleSpecs';
@@ -18,8 +19,8 @@ export async function createVehicles(ctx: GameContext, pause: () => Promise<void
   // First: the player's car takes its parts out of the model.
   const updateRivals = createRivals(ctx, CAR_MODELS);
   const building = new Map<BuiltModel, Promise<void>>();
-  /** A car could not be built, so nothing is to wait for one. */
-  let broken = false;
+  /** Cars that could not be built: nothing waits for them. */
+  const failed = new Set<BuiltModel>();
   const turn = () => new Promise<void>((resolve) => setTimeout(resolve));
   const build = (id: BuiltModel): Promise<void> => {
     let job = building.get(id);
@@ -29,8 +30,10 @@ export async function createVehicles(ctx: GameContext, pause: () => Promise<void
         for (const _ of updateRivals.adding(id)) await turn();
         hero.add(id);
       })().catch((error: unknown) => {
-        broken = true;
+        failed.add(id);
         console.error(error);
+        // A kept file may be the reason, so the next visit downloads them again, as after a start that failed.
+        if (navigator.onLine) void forgetFiles();
       });
       building.set(id, job);
     }
@@ -77,7 +80,7 @@ export async function createVehicles(ctx: GameContext, pause: () => Promise<void
     },
     applyConfig: hero.applyConfig,
     get loading() {
-      return !broken && (hero.waiting || missing);
+      return hero.waiting || missing;
     },
     async ready(rivals = []) {
       const wanted = rivals.filter((rival) => !isPolice(rival)).flatMap((rival) => carsOf(rival.config));
@@ -113,8 +116,9 @@ export async function createVehicles(ctx: GameContext, pause: () => Promise<void
       missing = false;
       for (const rival of rivals) {
         if (isPolice(rival) || updateRivals.ready(rival.config)) continue;
-        missing = true;
-        void need(carsOf(rival.config));
+        const cars = carsOf(rival.config);
+        missing ||= !cars.some((id) => failed.has(id));
+        void need(cars);
       }
       updateRivals(rivals.some(isPolice) ? { ...frame, sim: { ...frame.sim, rivals: rivals.filter((r) => !isPolice(r)) } } : frame, hero.config.model);
       garage.pose(hero.group);
