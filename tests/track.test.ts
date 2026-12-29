@@ -129,6 +129,16 @@ describe('Track', () => {
     expect(road.surface(100, road.edge(100, -1) - 2, out).kind).toBe('pavement');
   });
 
+  it('reads slope, banking and ground alone as the whole sample has them', () => {
+    const snow = loadTrack('whitepine');
+    const out: SurfaceSample = { height: 0, normal: [0, 1, 0], curvature: 0, kind: 'asphalt', wet: 0, water: 0 };
+    for (let s = 0.7; s < snow.length; s += 7.3) {
+      const p = snow.sample(s);
+      expect([snow.grade(s), snow.banking(s)]).toEqual([p.grade, p.bank]);
+      expect(snow.kind(s, 3)).toBe(snow.surface(s, 3, out).kind);
+    }
+  });
+
   it('squeezes only what lies deep inside a bend', () => {
     expect(drawnOffset(6, 1 / 18)).toBe(6);
     expect(drawnOffset(-60, 1 / 18)).toBe(-60);
@@ -146,6 +156,7 @@ describe('Track', () => {
     expect(track.height(50, 8)).toBeCloseTo(out.height);
     expect(out.normal[0] / out.normal[1]).toBeCloseTo(-0.5);
     expect(out.kind).toBe('deepSnow');
+    expect(track.kind(50, 8)).toBe('deepSnow');
     expect(track.surface(50, 0, out).normal[0]).toBeCloseTo(0);
   });
 });
