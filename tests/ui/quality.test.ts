@@ -3,7 +3,7 @@ import { createAutoQuality } from '../../src/core/autoQuality';
 import { defaultPreferences, type Preferences } from '../../src/core/preferences';
 import { SHIPPED } from '../../src/core/ui';
 import type { MenuHost } from '../../src/ui/screens';
-import { settingsScreen } from '../../src/ui/settings';
+import { resolutionText, settingsScreen } from '../../src/ui/settings';
 import { Fake } from './page';
 
 beforeEach(() => {
@@ -71,4 +71,10 @@ it('offers Automatic or full resolution, and says what is drawn', () => {
   expect(resolution.getAttribute('aria-label')).toBe('Resolution: Full');
   resolution.dispatchEvent(new CustomEvent('adjust', { detail: 1 }));
   expect(preferences.dynamicResolution).toBe(true);
+});
+
+it('names a lower level\'s own resolution, which is not sharpened', () => {
+  expect(resolutionText({ share: 0.7, sharpened: false })).toBe('70 % per side at this quality');
+  expect(resolutionText({ share: 1.2, sharpened: false })).toBe('Full');
+  expect(resolutionText({ share: 0.56, sharpened: true })).toBe('56 % per side, enlarged and sharpened');
 });

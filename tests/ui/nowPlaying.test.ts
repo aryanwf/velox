@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { Announcement } from '../../src/ui/nowPlaying';
+import { defaultKeys } from '../../src/core/preferences';
+import { Announcement, skipsTrack } from '../../src/ui/nowPlaying';
+
+const press = (code: string, extra = {}) => ({ code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, ...extra });
+
+describe('the key for the next track', () => {
+  it('is N, and leaves repeats and shortcuts alone', () => {
+    const keys = defaultKeys().nextTrack;
+    expect(skipsTrack(press('KeyN'), keys)).toBe(true);
+    expect(skipsTrack(press('KeyM'), keys)).toBe(false);
+    for (const extra of [{ repeat: true }, { ctrlKey: true }, { metaKey: true }, { altKey: true }]) expect(skipsTrack(press('KeyN', extra), keys)).toBe(false);
+  });
+});
 
 describe('the name of the track', () => {
   const rain = { track: 'Sodium Rain', on: true };
