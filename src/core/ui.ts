@@ -451,6 +451,8 @@ export interface UiActions {
   inspectBackup?(): SaveSummary | null;
   /** Swaps the backup and the present save. True when it worked: reload the page then. */
   restoreBackup?(): boolean;
+  /** The saved games that have been put aside. */
+  keptSaves?(): readonly KeptSave[];
 }
 
 /**
@@ -459,6 +461,13 @@ export interface UiActions {
  * no room to copy it, or the browser does not let the game save at all.
  */
 export type SaveNotice = 'earlier' | 'restarted' | 'kept' | 'newer' | 'untouched' | 'unsaved';
+
+/** A saved game that was put aside, as the text of a file. */
+export interface KeptSave {
+  /** From a newer version of the game, which can load the file. */
+  readonly newer: boolean;
+  readonly file: string;
+}
 
 export interface GameUi {
   readonly view: UiView;
