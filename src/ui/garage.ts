@@ -3,8 +3,8 @@ import type { VehiclesModule } from '../core/types';
 import type { CarOffer, CarStat, SHIPPED, TuningItem, UpgradeOption } from '../core/ui';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
 import {
-  defaultVehicleConfig, FACTORY_GLASS, FACTORY_HEAD, FACTORY_INTERIOR, FACTORY_RIMS, FACTORY_WHEEL_COLORS, LIVERIES, PAINT_FINISHES, PART_CATALOG, rimsFor, spoilerDesign, spoilersFor, WHEEL_SLOTS,
-  type HexColor, type InteriorZone, type PaintFinish, type PaintZone, type PartSlot, type SpoilerFinish, type VehicleConfig, type VehicleModelId,
+  defaultVehicleConfig, FACTORY_GLASS, FACTORY_HEAD, FACTORY_INTERIOR, FACTORY_RIMS, FACTORY_WHEEL_COLORS, KIT_SLOTS, kitDesign, kitFor, LIVERIES, PAINT_FINISHES, PART_CATALOG, rimsFor, spoilerDesign, spoilersFor, WHEEL_SLOTS,
+  type HexColor, type InteriorZone, type KitSlot, type PaintFinish, type PaintZone, type PartSlot, type SpoilerFinish, type VehicleConfig, type VehicleModelId,
 } from '../core/vehicleConfig';
 import { choice, slider, stepper, Tabs, type Control } from './controls';
 import { h, Ticks } from './dom';
@@ -62,6 +62,12 @@ interface Shot {
 const WHEEL_VIEW: Shot = { yaw: 1.95, pitch: 0.07, zoom: 0.85 };
 const NOSE_VIEW: Shot = { yaw: 2.6, pitch: 0.12, zoom: 0.85 };
 const TAIL_VIEW: Shot = { yaw: 0.6, pitch: 0.2, zoom: 0.9 };
+/** Low and close, where the body kit's parts are. */
+const KIT_LINES: Readonly<Record<KitSlot, readonly [label: string, view: Shot]>> = {
+  frontBumper: ['Front', { yaw: 2.55, pitch: 0.07, zoom: 0.72 }],
+  sideSkirts: ['Side skirts', { yaw: 1.9, pitch: 0.05, zoom: 0.8 }],
+  rearBumper: ['Rear diffuser', { yaw: 0.45, pitch: 0.02, zoom: 0.72 }],
+};
 const SIDE_VIEW: Shot = { yaw: Math.PI / 2, pitch: 0.035, zoom: 0.9 };
 const GLASS_VIEW: Shot = { yaw: 2.1, pitch: 0.16, zoom: 0.85 };
 const GLOW_VIEW: Shot = { yaw: 1.85, pitch: 0.2 };
@@ -252,6 +258,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     if (slot === 'rimSize') return 'larger rims';
     if (slot === 'ride') return `${label.toLowerCase()} ride height`;
     if (slot === 'spoiler') return id === 'none' ? 'spoiler removal' : label.toLowerCase();
+    if ((KIT_SLOTS as readonly string[]).includes(slot)) return label.toLowerCase();
     return slot === 'rims' || slot === 'tyres' ? `${label} ${slot}` : label;
   };
   /** The car as it may be kept: what is only being looked at goes back to what is saved. */
@@ -429,9 +436,30 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
       finish.el.hidden = spoilerDesign(draft) === null;
     } });
     finished.refresh();
+    const kitFinish = choice('Body kit finish', FINISHES, () => draft.kitFinish, edit((v) => (draft.kitFinish = v)));
+    const kitFinished: Control = { el: kitFinish.el, refresh: () => {
+      kitFinish.refresh();
+      kitFinish.el.hidden = KIT_SLOTS.every((slot) => kitDesign(draft, slot) === null);
+    } };
+    kitFinished.refresh();
+    const kit = KIT_SLOTS.flatMap((slot) => {
+      const offered = kitFor(draft.model, slot).map((o) => [o.id as string, o.label] as const);
+      if (offered.length < 2) return [];
+      const [label, view] = KIT_LINES[slot];
+      return [viewed(view, partChoice(slot, label, offered, 'Looks only. Handling stays the same.', () => kitFinished.refresh()))];
+    });
+    // The finish shows the part looked at last, if it is fitted, or else one that is.
+    for (const type of ['focus', 'focusin', 'click', 'adjust']) {
+      kitFinished.el.addEventListener(type, () => {
+        const fitted = KIT_SLOTS.filter((slot) => kitDesign(draft, slot) !== null);
+        show(KIT_LINES[fitted.find((slot) => slot === lastSlot) ?? fitted[0] ?? 'frontBumper'][1]);
+      });
+    }
     return [
       viewed(TAIL_VIEW, partChoice('spoiler', 'Spoiler', spoilers, 'Looks only. Handling stays the same.', () => finished.refresh())),
       finished,
+      ...kit,
+      kitFinished,
       viewed(SIDE_VIEW, partChoice('ride', 'Ride height', options('ride'), 'Looks only. Handling stays the same.')),
     ];
   }
