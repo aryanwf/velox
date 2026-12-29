@@ -17,6 +17,8 @@ const SUBSTEPS = 4;
 /** Enough for cars whose driver is a computer. */
 export const FEWER_SUBSTEPS = 2;
 const REVERSE_LIMIT = 14;
+/** Turn rate that only a car sent spinning by a hit reaches, rad/s. */
+const SPINNING = 4;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -259,10 +261,21 @@ export class Car implements Body {
       sumForward += forward;
       sumRight += right;
       const drag = spec.aero.drag * TUNING.drag * this.airShare;
-      const du = (forward - drag * u * Math.abs(u)) / spec.mass + pullForward - w * this.yawRate;
-      const dw = (right - drag * 3 * w * Math.abs(w)) / spec.mass + pullRight + u * this.yawRate;
+      // The car turns under its own velocity. Added as a straight step, that turn lengthens the velocity every time,
+      // which in a fast spin piles up to any speed at all: there the velocity is turned as it is.
+      const spinning = Math.abs(this.yawRate) > SPINNING;
+      const turning = spinning ? 0 : this.yawRate;
+      const du = (forward - drag * u * Math.abs(u)) / spec.mass + pullForward - w * turning;
+      const dw = (right - drag * 3 * w * Math.abs(w)) / spec.mass + pullRight + u * turning;
       u += du * h;
       w += dw * h;
+      if (spinning) {
+        const sine = Math.sin(this.yawRate * h);
+        const cosine = Math.cos(this.yawRate * h);
+        const before = u;
+        u = before * cosine - w * sine;
+        w = w * cosine + before * sine;
+      }
       this.yawRate += (turn / this.inertia + order.yaw) * h;
       turned += this.yawRate * h;
     }
