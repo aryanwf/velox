@@ -1,5 +1,6 @@
 import { Color, Euler, Matrix4, Quaternion, Vector3, type Material } from 'three';
 import { SIM_DT } from '../core/config';
+import { drawCarsInView, RoadView } from '../core/inView';
 import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type OncomingVehicle, type ParkedVehicle, type TrafficCarState, type VehicleSpec, type WheelSpec, type WheelState } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
@@ -73,6 +74,8 @@ const TOWS: Readonly<Record<string, { readonly truck: number; readonly car: numb
 };
 const FLASHES_PER_SECOND = 1.5;
 
+/** Metres that no vehicle reaches beyond, from where its matrix puts it: the longest is a trailer behind its kingpin. */
+export const TRAFFIC_REACH = 14;
 /** Behind the player counts double: little of it is in view. */
 const distanceFrom = (player: number, s: number) => (s < player ? 2 * (player - s) : s - player);
 const fraction = (v: number) => v - Math.floor(v);
@@ -90,7 +93,8 @@ export async function createTraffic(ctx: GameContext, maxDriving: number, pause:
   const max = maxDriving + MAX_PARKED + MAX_ONCOMING;
   const { scene, space } = ctx;
   const materials = createTrafficMaterials(ctx);
-  const wheels = createWheels(ctx, materials.wheel, max);
+  const view = new RoadView(space);
+  const wheels = createWheels(ctx, view, materials.wheel, max);
 
   const towed = new Set(Object.values(TOWS).flatMap((tow) => tow.cars.map((name) => STYLES[name]?.body ?? name)));
   /** One set of fleets per body, which all the styles of it share. */
@@ -105,6 +109,7 @@ export async function createTraffic(ctx: GameContext, maxDriving: number, pause:
       const own = level === null ? [] : extras[level]!;
       const source = own.length > 0 || scale > model.scale ? withParts(geometry, model.scale, scale, own) : geometry;
       const f = new Fleet(source, material, towed.has(name) ? 2 * max : max, scale);
+      drawCarsInView(f.mesh, view, TRAFFIC_REACH);
       f.mesh.name = `traffic-${name}-${part}`;
       f.mesh.layers.set(layer);
       scene.add(f.mesh);
@@ -116,6 +121,7 @@ export async function createTraffic(ctx: GameContext, maxDriving: number, pause:
     const mirrored = fleet('1', 1, LAYER.REFLECTION_ONLY, materials.body);
     // The same vertex data as in the mirror.
     const middle = new Fleet(mirrored.mesh.geometry, materials.body, towed.has(name) ? 2 * max : max, scale);
+    drawCarsInView(middle.mesh, view, TRAFFIC_REACH);
     middle.mesh.name = `traffic-${name}-1`;
     middle.mesh.layers.set(LAYER.SHARED);
     scene.add(middle.mesh);
@@ -426,11 +432,12 @@ function steerOf(car: TrafficCarState, spec: Pick<VehicleSpec, 'wheelbase'>, cur
 type Wheeled = Pick<VehicleSpec, 'name' | 'wheels'>;
 
 /** Turning wheels of the cars nearby: one instanced mesh per design, however many cars there are. */
-function createWheels({ scene }: GameContext, material: Material, max: number) {
+function createWheels({ scene }: GameContext, view: RoadView, material: Material, max: number) {
   const { parts, scale } = TRAFFIC_MODELS['wheels']!;
   const fleets = new Map(
     Object.entries(DESIGNS).map(([name, [radius]]) => {
       const fleet = new WheelFleet(withBlurRing(parts.get(`wheel_${name}`)!, scale, BLUR[name]!), material, max * 6, scale, radius);
+      drawCarsInView(fleet.mesh, view, TRAFFIC_REACH);
       fleet.mesh.name = `traffic-wheel-${name}`;
       fleet.mesh.layers.set(LAYER.DETAIL_NO_REFLECT);
       scene.add(fleet.mesh);
