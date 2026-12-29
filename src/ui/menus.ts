@@ -93,7 +93,8 @@ export function createMenus(ctx: GameContext, vehicles: VehiclesModule, root: HT
       if (stack.length > 0) stack.length = 0;
       else stack.push('room-race');
       present();
-    } else if (mode === 'playing') actions.pause();
+      // On the starting grid Escape means Back, so it is left unused here.
+    } else if (mode === 'playing' && !view.session?.grid) actions.pause();
     else if (base === 'pause' && stack.length === 0) actions.resume();
     else return false;
     return true;
