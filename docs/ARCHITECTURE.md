@@ -423,7 +423,7 @@ URL parameters:
 | `track=proving&start=240` | a track from `src/core/tracks.ts`, and the metres along it at which to start |
 | `speed=150` | holds this speed in km/h, to compare stills |
 | `tune=1` | sliders for the driving and camera values |
-| `benchmark` | three fixed drives, measured (`src/benchmark/`), on a store of its own in place of `localStorage`; also works on the built game. `size=320x180`, `seconds=` and `warmup=` shorten it for testing, and the result says so |
+| `benchmark` | three fixed drives, the city one again from the driver's seat, measured (`src/benchmark/`), on a store of its own in place of `localStorage`; also works on the built game. `size=320x180`, `seconds=` and `warmup=` shorten it for testing, and the result says so |
 | `trial=scale75,msaa2,probe2,simple` | cheaper ways of drawing on trial (`src/core/trials.ts`), off unless named; works on the built game. `benchmark=compare` measures them against the game as it is (`settle=` also shortens it) |
 | `hud=1`, `speed` or `0` | everything, km/h only, nothing |
 | `quality=low`, `medium`, `high` or `ultra` | preset |
