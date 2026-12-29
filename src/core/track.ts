@@ -139,7 +139,12 @@ export interface Relative {
 /** Metres between stored samples. Shaders read the same samples. */
 export const TRACK_STEP = 2;
 const FINE = 8;
-const mod = (a: number, n: number) => ((a % n) + n) % n;
+/** `((a % n) + n) % n` to the last bit, for n > 0, without its divisions where a sum does: it is asked all the time. */
+export const mod = (a: number, n: number) => {
+  const rest = a >= 0 && a < n ? a : a % n;
+  const up = rest + n;
+  return rest >= 0 && up < 2 * n ? up - n : up % n;
+};
 
 /** Beyond this share of the radius, the inside of a bend is squeezed. */
 const SQUEEZE_FROM = 0.5;
