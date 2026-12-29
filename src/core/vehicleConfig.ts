@@ -42,7 +42,10 @@ export const PART_CATALOG = {
   ],
   spoiler: [
     { id: 'stock', label: 'Factory' },
-    { id: 'gt', label: 'GT wing' },
+    { id: 'lip', label: 'Low lip' },
+    { id: 'ducktail', label: 'Ducktail' },
+    { id: 'wing', label: 'Street wing' },
+    { id: 'gt', label: 'Racing wing' },
     { id: 'none', label: 'No spoiler' },
   ],
   rearBumper: [
@@ -94,8 +97,18 @@ export const FACTORY_RIMS: Readonly<Record<VehicleModelId, RimDesign>> = { h7: '
 export const rimsFor = (model: VehicleModelId) => PART_CATALOG.rims.filter(({ id }) => id !== FACTORY_RIMS[model]);
 /** Their tail looks broken without the spoiler: a dark patch, or on the hypercar a ragged seam. So it stays on. */
 const KEEPS_SPOILER: readonly VehicleModelId[] = ['h7', 'muscle', 'gt', 'hyper'];
+/** Spoilers built in code that do not suit a car: the hypercar's engine cover has a spine that only a wing closes. */
+const SPOILERS_LEFT_OUT: Partial<Record<VehicleModelId, readonly string[]>> = { hyper: ['lip', 'ducktail'] };
 /** The spoilers one car can have. */
-export const spoilersFor = (model: VehicleModelId) => PART_CATALOG.spoiler.filter(({ id }) => id !== 'none' || !KEEPS_SPOILER.includes(model));
+export const spoilersFor = (model: VehicleModelId) =>
+  PART_CATALOG.spoiler.filter(({ id }) => (id === 'none' ? !KEEPS_SPOILER.includes(model) : !SPOILERS_LEFT_OUT[model]?.includes(id)));
+/** The spoilers that are built in code, not taken from the car's model. */
+export const SPOILER_DESIGNS = ['lip', 'ducktail', 'wing', 'gt'] as const;
+export type SpoilerDesign = (typeof SPOILER_DESIGNS)[number];
+export const spoilerDesign = ({ parts }: VehicleConfig): SpoilerDesign | null => SPOILER_DESIGNS.find((id) => id === parts.spoiler) ?? null;
+/** What such a spoiler is finished in. The stands of the wings stay black. */
+export const SPOILER_FINISHES = ['body', 'black', 'carbon'] as const;
+export type SpoilerFinish = (typeof SPOILER_FINISHES)[number];
 
 /** What rims and brake calipers are painted when nothing is chosen. */
 export const FACTORY_WHEEL_COLORS: { readonly rim: HexColor; readonly caliper: HexColor } = { rim: '#74787d', caliper: '#c01a10' };
@@ -135,6 +148,7 @@ export interface VehicleConfig {
   /** Up to two digits, or empty for none. */
   number: string;
   parts: PartSelection;
+  spoilerFinish: SpoilerFinish;
   wheelPaint: WheelPaint;
   interior: Record<InteriorZone, HexColor>;
 }
@@ -187,6 +201,7 @@ export function defaultVehicleConfig(model: VehicleModelId = 'h7'): VehicleConfi
       rimSize: 'stock',
       ride: 'stock',
     },
+    spoilerFinish: 'body',
     wheelPaint: { rim: null, caliper: null },
     interior: { ...FACTORY_INTERIOR },
   };
@@ -229,6 +244,7 @@ export function parseVehicleConfig(input: unknown): VehicleConfig {
   }
   if (out.parts.rims === FACTORY_RIMS[out.model]) out.parts.rims = 'stock';
   if (!spoilersFor(out.model).some(({ id }) => id === out.parts.spoiler)) out.parts.spoiler = 'stock';
+  out.spoilerFinish = oneOf(raw['spoilerFinish'], SPOILER_FINISHES, out.spoilerFinish);
   const wheelPaint = record(raw['wheelPaint']);
   const rim = record(wheelPaint['rim']);
   // '#' is no colour: what cannot be read stays as sold.

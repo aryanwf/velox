@@ -1,16 +1,17 @@
-import { Group, Mesh, type BufferGeometry, type Material, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Mesh, type Material, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { holdFile } from '../core/download';
 import { LAYER } from '../core/stages';
 import type { PlayerState, Vec3, VehicleSpec } from '../core/types';
-import { RIDE_DROP, type PartSlot, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
+import { RIDE_DROP, spoilerDesign, type PartSlot, type SpoilerDesign, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
 import { showDents } from './damage';
 import { moveInsideMirror, MOVES } from './insideMirror';
 import { addLight, underLettering } from './lightShapes';
 import { LooseParts, mayLoosen } from './looseParts';
 import { MergedParts } from './mergedParts';
+import { spoilerShape } from './spoilers';
 import { createWheelShapes, designSource, factoryWheels, wheelSet, type End, type WheelLevel, type WheelSet, type WheelSlot } from './wheelShapes';
 import h7Url from './assets/h7.glb?url';
 import hatchUrl from './assets/hatch.glb?url';
@@ -234,6 +235,28 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
     }
   };
 
+  /** One mesh in the full car and one in the copy for the mirror, for whichever spoiler built in code is chosen. */
+  const spoilers = (['', 'far_'] as const).map((level) => {
+    // Empty, but with the models' attributes: three.js builds shaders for hidden meshes too.
+    const none = new BufferGeometry();
+    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2], ['uv2', 2]] as const) none.setAttribute(name, new BufferAttribute(new Float32Array(0), size));
+    const mesh = new Mesh(none, materials.body);
+    mesh.name = `${level}spoiler_built`;
+    mesh.layers.set(level === 'far_' ? LAYER.REFLECTION_ONLY : LAYER.DETAIL_NO_REFLECT);
+    group.add(mesh);
+    remember('spoiler_built', mesh);
+    return { mesh, level, none, shape: none as BufferGeometry };
+  });
+  const fitSpoiler = (design: SpoilerDesign | null) => {
+    for (const spoiler of spoilers) {
+      const shape = design ? spoilerShape(id, design, spoiler.level) : spoiler.none;
+      if (shape === spoiler.shape) continue;
+      // Only what is chosen stays in the memory of the graphics card.
+      spoiler.shape.dispose();
+      spoiler.mesh.geometry = spoiler.shape = shape;
+    }
+  };
+
   const looseParts = new LooseParts(parts);
   let drop = 0;
 
@@ -273,8 +296,8 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
     const covered = underLettering(lettering);
     const painted: Mesh[] = [];
     group.traverse((node) => {
-      // Glass mirrors the street and would show it, and the steering wheel is small.
-      if (node instanceof Mesh && node.material === materials.body && node.layers.mask === 1 << LAYER.DETAIL_NO_REFLECT && node.name !== 'steering') painted.push(node);
+      // Glass mirrors the street and would show it, and the steering wheel is small. The spoilers built in code are light already.
+      if (node instanceof Mesh && node.material === materials.body && node.layers.mask === 1 << LAYER.DETAIL_NO_REFLECT && !/^(steering|spoiler_built)$/.test(node.name)) painted.push(node);
     });
     for (const node of painted) {
       yield;
@@ -307,19 +330,24 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
     choose(config) {
       drop = RIDE_DROP[config.parts.ride];
       fitWheels(wheelSet(config));
+      const design = spoilerDesign(config);
+      fitSpoiler(design);
       for (const [name, nodes] of parts) {
         const [, slot, option] = /^(?:decal_)?([a-zA-Z]+)_([a-z]+)/.exec(name) ?? [];
         if (!slot || !(slot in config.parts)) continue;
         // Until an option is modelled, the stock part stays on. 'none' needs no model.
         const wanted = config.parts[slot as PartSlot];
-        const exists = wanted === 'none' || [...parts.keys()].some((key) => key.startsWith(`${slot}_${wanted}`));
+        const built = slot === 'spoiler' && design !== null;
+        const exists = built || wanted === 'none' || [...parts.keys()].some((key) => key.startsWith(`${slot}_${wanted}`));
         for (const node of nodes) {
-          node.visible = option === (exists ? wanted : 'stock');
+          node.visible = option === (built ? 'built' : exists ? wanted : 'stock');
           node.userData['cold'] = !node.visible;
           if (node.visible) off.delete(node);
           else off.add(node);
         }
       }
+      // The new part hangs where it is, not where the factory's did.
+      looseParts.measure((node) => !off.has(node));
       if (merging) fit();
     },
     move(player, s, time) {

@@ -1,7 +1,7 @@
 import { Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { LightRegistry } from '../../src/core/lights';
-import { defaultVehicleConfig, parseVehicleConfig, RIDE_DROP, VEHICLE_MODELS, type VehicleConfig } from '../../src/core/vehicleConfig';
+import { defaultVehicleConfig, parseVehicleConfig, RIDE_DROP, VEHICLE_MODELS, type PartId, type VehicleConfig } from '../../src/core/vehicleConfig';
 import type { FrameInfo, GameContext, PlayerState } from '../../src/core/types';
 import { PLAYER_SPECS } from '../../src/core/vehicleSpecs';
 import { createRivalState } from '../../src/game/racer';
@@ -82,7 +82,7 @@ describe('the player’s car', () => {
     const spoiler: Mesh[] = [];
     car.group.traverse((node) => /^(far_)?(decal_)?spoiler_/.test(node.name) && spoiler.push(node as Mesh));
     expect(spoiler.length).toBeGreaterThan(0);
-    const own = spoiler.reduce((sum, node) => sum + node.geometry.index!.count / 3, 0);
+    const own = spoiler.reduce((sum, node) => sum + (node.geometry.index?.count ?? 0) / 3, 0);
     car.merge();
     /** Triangles on screen: the merged wholes and the parts drawn by themselves. */
     const drawn = (): number => {
@@ -113,6 +113,24 @@ describe('the player’s car', () => {
     car.choose(made(model));
     expect(drawn()).toBe(whole);
     expect(car.drop).toBe(0);
+  });
+});
+
+describe('the spoilers built in code', () => {
+  const on = (spoiler: PartId<'spoiler'>) => (config: VehicleConfig) => (config.parts.spoiler = spoiler);
+
+  it('cost rivals no more draws, unless two of one model are out', () => {
+    const count = (...configs: VehicleConfig[]) => {
+      update({ sim: { player: drive.sim.player, rivals: configs.map((config, i) => createRivalState(i, { name: `r${i}`, kind: 'racer', style: { pace: 0, caution: 0, skill: 0 }, config })) }, alpha: 1, time: 1, dt: 0 } as unknown as FrameInfo, 'h7');
+      return (scene.children as InstancedMesh[]).filter((mesh) => mesh.visible && mesh.count > 0).map((mesh) => mesh.name);
+    };
+    const stock = count(made('muscle'), made('muscle'));
+    const winged = count(made('muscle', on('gt')), made('muscle', (c) => (on('gt')(c), (c.spoilerFinish = 'carbon'))));
+    expect(winged).toHaveLength(stock.length);
+    expect(winged).toContain('rivals-muscle-gt-mid-body');
+    expect(winged).not.toContain('rivals-muscle-mid-body');
+    // Body and lettering, near and in the mirror.
+    expect(count(made('muscle', on('gt')), made('muscle', on('lip'))).length - stock.length).toBeLessThanOrEqual(4);
   });
 });
 

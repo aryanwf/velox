@@ -134,6 +134,13 @@ test('a browser from before the rename keeps its save, and its backup can still 
   expect(loadSave().credits).toBe(777);
 });
 
+test('a file of version 8 loads, its cars with the spoiler and finish they had', () => {
+  const files = saveFiles(loadSave(), defaultPreferences());
+  const old = BEFORE_RENAME.replace('"tuning": {} }', '"tuning": {}, "config": { "model": "hatch", "parts": { "spoiler": "none" } } }');
+  expect(files.importSave(old)).toBe(true);
+  expect(loadSave().cars.hatch!.config).toMatchObject({ parts: { spoiler: 'none' }, spoilerFinish: 'body' });
+});
+
 /** A save from before version 8, when a new player had 4,000 credits. */
 const early = (credits: number) => ({ version: 7, credits, reputation: 260 });
 
