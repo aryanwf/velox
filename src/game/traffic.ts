@@ -414,9 +414,12 @@ export class Traffic {
     else if (!racing && this.paired(car)) cruise -= 2.5;
     else if (behind.gap < 14 && behind.speed < 200 && behind.speed > car.speed - 3 && driver.kind !== 'careful') cruise += 4;
     // Nobody drives up into the last free lane beside others: a gap stays open behind them.
-    if (rank === 0) cruise = Math.min(cruise, this.boxing(car) - 3);
+    const hold = rank === 0 ? this.boxing(car) - 3 : Infinity;
+    cruise = Math.min(cruise, Math.max(hold, car.speed));
     const free = 1 - (Math.max(0, car.speed) / cruise) ** 4;
     let accel = 2.2 * free;
+    // Over that limit they ease back, without slamming on the brakes in an empty lane.
+    if (car.speed > hold) accel = Math.min(accel, -3.5);
     const follow = (gap: number, speed: number) => {
       const closing = car.speed - speed;
       // Short of something that stands, there has to be room to pull out.

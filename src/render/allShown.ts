@@ -15,9 +15,14 @@ export function withAllShown(root: Object3D, draw: () => void): void {
       object.frustumCulled = false;
       undo.push(() => Object.assign(object, { visible, frustumCulled }));
     }
-    if (object instanceof InstancedMesh && object.count === 0) {
-      object.count = 1;
-      undo.push(() => (object.count = 0));
+    if (object instanceof InstancedMesh) {
+      // Out of view or not: see core/inView.ts.
+      object.userData['whole'] = true;
+      undo.push(() => (object.userData['whole'] = false));
+      if (object.count === 0) {
+        object.count = 1;
+        undo.push(() => (object.count = 0));
+      }
     }
     const geometry = (object as Mesh).geometry;
     if (geometry instanceof InstancedBufferGeometry && geometry.instanceCount === 0) {

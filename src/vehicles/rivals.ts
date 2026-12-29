@@ -19,6 +19,7 @@ import {
   type Object3D,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { drawCarsInView, RoadView } from '../core/inView';
 import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type RivalState } from '../core/types';
 import { defaultVehicleConfig, RIDE_DROP, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
@@ -39,6 +40,8 @@ export const MAX_RIVALS = COLUMNS * ROWS;
 
 /** Metres: the middle version up to here, the far one beyond. */
 const NEAR = 20;
+/** Metres that nothing of a car reaches beyond, from the point on the road under its middle. */
+export const RIVAL_REACH = 5;
 
 /** Meshes of the model that move with a wheel; the rest is one piece. */
 const WHEEL = /^(rims|tyres|disc|caliper|flap)_(?:[a-z]+_)?([FR])$/;
@@ -78,7 +81,7 @@ class Batch {
   /** The cars in it, one bit each. */
   private cars = 0;
 
-  constructor(geometry: BufferGeometry, material: Material, max: number, name: string) {
+  constructor(geometry: BufferGeometry, material: Material, max: number, name: string, view: RoadView) {
     // Its own attributes, so the same geometry can serve the picture and the mirror with different counts.
     const own = new BufferGeometry();
     for (const [key, value] of Object.entries(geometry.attributes)) own.setAttribute(key, value);
@@ -96,6 +99,7 @@ class Batch {
     this.mesh.frustumCulled = false;
     this.mesh.name = name;
     this.mesh.count = 0;
+    drawCarsInView(this.mesh, view, RIVAL_REACH);
   }
 
   add(car: number, matrix: Matrix4, hub: readonly number[], turn: readonly number[]): void {
@@ -124,6 +128,7 @@ class Batch {
  * All that differs from car to car is in one small texture (`fleet`), a row per car; see FLEET in heroMaterial.ts.
  */
 export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltModel, Object3D>>): (frame: FrameInfo, playerModel: VehicleModelId) => void {
+  const view = new RoadView(ctx.space);
   const data = new Float32Array(FLEET.width * MAX_RIVALS * 4);
   const fleet = new DataTexture(data, FLEET.width, MAX_RIVALS, RGBAFormat, FloatType);
   const canvas = document.createElement('canvas');
@@ -155,7 +160,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Record<BuiltMode
         if (place !== 'mid' && place !== 'far' && (key === 'glass' || key === 'decals')) continue;
         const material = place === 'ghost' || place === 'ghostDepth' ? materials[place] : key === 'glass' ? materials.glass : key === 'decals' ? materials.decals : level === 'far' ? materials.light : materials.body;
         // Each place takes a copy, so that freeing its buffers leaves the others alone.
-        const batch = new Batch(source.clone(), material, /^(wheel|caliper|flap)/.test(key) ? MAX_RIVALS * 2 : MAX_RIVALS, `rivals-${name}-${place}-${key}`);
+        const batch = new Batch(source.clone(), material, /^(wheel|caliper|flap)/.test(key) ? MAX_RIVALS * 2 : MAX_RIVALS, `rivals-${name}-${place}-${key}`, view);
         batch.mesh.layers.set(layer);
         if (key === 'glass' || place === 'ghostDepth') batch.mesh.renderOrder = 2;
         else if (place === 'ghost') batch.mesh.renderOrder = 3;

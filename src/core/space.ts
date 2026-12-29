@@ -22,6 +22,9 @@ export class RoadSpace {
   heading = 0;
   /** Height of the centre line at the player on the map. What is drawn is measured from here. */
   height = 0;
+  /** The player's place on the map. */
+  x = 0;
+  z = 0;
   /**
    * The curve for the shaders, two rows of PATH_SAMPLES texels:
    * x, z, heading, curvature; then height, grade, bank and where the banking ends.
@@ -62,6 +65,8 @@ export class RoadSpace {
     this.curvature = here.curvature;
     this.heading = here.heading;
     this.height = here.height;
+    this.x = here.x;
+    this.z = here.z;
     const sin = Math.sin(here.heading);
     const cos = Math.cos(here.heading);
     const first = Math.floor(playerS / TRACK_STEP) - PATH_BEHIND;
