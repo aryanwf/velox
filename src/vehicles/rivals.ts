@@ -75,6 +75,23 @@ function pieces(id: BuiltModel, model: Object3D, level: Level, spoiler: PartId<'
 
 const STILL = [0, 0, 0] as const;
 const NO_WHEEL = [0, 0, 0, 0] as const;
+/** The cars as sold, only to be read: a new copy of each in every frame was garbage. */
+const AS_SOLD = perModel((id) => defaultVehicleConfig(id));
+const USUAL_MODEL = defaultVehicleConfig().model;
+const FLAPS = perModel((id) => PLAYER_SPECS[id].wheels.map(({ position, radius }) => flapPlace(position, radius)));
+/** Written anew for every car and wheel of every frame: a batch copies what it is given. */
+const HUB: [number, number, number, number] = [0, 0, 0, 0];
+const TURN: [number, number, number] = [0, 0, 0];
+const SWING: [number, number, number] = [0, 0, 0];
+const AT = { s: 0, x: 0, yaw: 0 };
+
+function hubAt(x: number, y: number, z: number, w: number): typeof HUB {
+  HUB[0] = x;
+  HUB[1] = y;
+  HUB[2] = z;
+  HUB[3] = w;
+  return HUB;
+}
 
 /** An instanced mesh plus what each instance tells the shader: which car it is, and where its wheel is. */
 class Batch {
@@ -265,14 +282,14 @@ export function createRivals(ctx: GameContext, models: Readonly<Partial<Record<B
     const racing = new Set(others.map(({ config }) => builtModel(config.model)));
     // The car of another player turns see-through beside this one, so it needs both.
     const seeThrough = rivals.filter(({ kind }) => kind === 'ghost' || kind === 'remote');
-    const stock = [builtModel(player), builtModel(defaultVehicleConfig().model)].filter((id) => fleets[id]);
+    const stock = [builtModel(player), builtModel(USUAL_MODEL)].filter((id) => fleets[id]);
     const ghosts = new Set([...stock, ...seeThrough.map(({ config }) => builtModel(config.model))]);
     const onRacing = new Set(others.map(({ config }) => wheelsKey(config)));
     const onGhosts = new Set([...stock.map((id) => factory[id]), ...seeThrough.map(({ config }) => wheelsKey(config))]);
     // Which bodies are on screen: a model may be out with more than one spoiler.
     const bodies = (configs: readonly VehicleConfig[]) => new Set(configs.map(bodyOf));
     const racingBodies = bodies(others.map(({ config }) => config));
-    const stockBodies = bodies([...stock.map((id) => defaultVehicleConfig(id)), ...seeThrough.map(({ config }) => config)]);
+    const stockBodies = bodies([...stock.map((id) => AS_SOLD[id]), ...seeThrough.map(({ config }) => config)]);
     const next = [racing, ghosts, onRacing, onGhosts, racingBodies, stockBodies].map((set) => [...set].sort()).join(';');
     if (next === chosen) return;
     chosen = next;
@@ -319,7 +336,13 @@ export function createRivals(ctx: GameContext, models: Readonly<Partial<Record<B
 
   const shown: (VehicleConfig | null)[] = Array.from({ length: MAX_RIVALS }, () => null);
   const color = new Color();
-  const put = (car: number, column: number, x: number, y: number, z: number, w: number) => data.set([x, y, z, w], (car * FLEET.width + column) * 4);
+  const put = (car: number, column: number, x: number, y: number, z: number, w: number) => {
+    const at = (car * FLEET.width + column) * 4;
+    data[at] = x;
+    data[at + 1] = y;
+    data[at + 2] = z;
+    data[at + 3] = w;
+  };
 
   /** Paint and lettering change only when a car takes a new place in the list. */
   function dress(car: number, config: VehicleConfig): void {
@@ -364,7 +387,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Partial<Record<B
     const opacity = rival.opacity ?? 1;
     if (opacity <= 0) return;
     const seeThrough = rival.kind === 'ghost' || opacity < 1;
-    const { s, x, yaw } = lerpState(rival, alpha);
+    const { s, x, yaw } = lerpState(rival, alpha, AT);
     // The shared vertex shader lays this along the track and tilts it with the road ('vehicle' placement).
     const drop = RIDE_DROP[rival.config.parts.ride];
     rotation.setFromEuler(euler.set(rival.pitch, yaw, -rival.roll, 'YXZ'));
@@ -374,30 +397,42 @@ export function createRivals(ctx: GameContext, models: Readonly<Partial<Record<B
     const shape = variants.get(bodyOf(rival.config));
     const level: Level = Math.hypot(s - playerS, x - playerX) < NEAR ? 'mid' : 'far';
     let heat = 0;
-    for (const place of seeThrough ? (['ghostDepth', 'ghost'] as const) : ([level, 'mirror'] as const)) {
+    for (let pass = 0; pass < 2; pass++) {
+      const place: Place = seeThrough ? (pass === 0 ? 'ghostDepth' : 'ghost') : pass === 0 ? level : 'mirror';
       const group = batches[place];
       const body = shape?.[place] ?? group;
       body['body']!.add(car, matrix, NO_WHEEL, STILL);
       group['glass']?.add(car, matrix, NO_WHEEL, STILL);
       body['decals']?.add(car, matrix, NO_WHEEL, STILL);
-      PLAYER_SPECS[id].wheels.forEach(({ position: at, radius }, i) => {
+      const fitted = PLAYER_SPECS[id].wheels;
+      for (let i = 0; i < fitted.length; i++) {
+        const at = fitted[i]!.position;
         const wheel = rival.wheels[i]!;
         const side = at[0] < 0 ? -1 : 1;
-        const end = i < 2 ? 'F' : 'R';
-        const turn = [wheel.steer, wheel.camber, wheel.spin % (2 * Math.PI)];
+        const front = i < 2;
+        TURN[0] = wheel.steer;
+        TURN[1] = wheel.camber;
+        TURN[2] = wheel.spin % (2 * Math.PI);
         heat = Math.max(heat, wheel.brakeHeat);
         const up = at[1] + wheelRise(wheel.travel, drop);
-        wheels[place][`wheel${end}`]?.add(car, matrix, [at[0], up, at[2], side], turn);
-        group[`caliper${end}`]?.add(car, matrix, [at[0], up, at[2], side * 2], turn);
-        const [fx, fy, fz] = flapPlace(at, radius);
-        group[`flap${end}`]?.add(car, matrix, [fx, fy + flapLift(drop), fz, 3], [0, 0, flapSwing(rival.speed, time, i + car)]);
-      });
+        wheels[place][front ? 'wheelF' : 'wheelR']?.add(car, matrix, hubAt(at[0], up, at[2], side), TURN);
+        group[front ? 'caliperF' : 'caliperR']?.add(car, matrix, hubAt(at[0], up, at[2], side * 2), TURN);
+        const flap = FLAPS[id][i]!;
+        SWING[2] = flapSwing(rival.speed, time, i + car);
+        group[front ? 'flapF' : 'flapR']?.add(car, matrix, hubAt(flap[0], flap[1] + flapLift(drop), flap[2], 3), SWING);
+      }
     }
     // A wreck's lamps are dead.
     const lamps = rival.wrecked ? 0 : 1;
     put(car, FLEET.lights, (2.6 + 5 * rival.brake) * lamps, 4 * lamps, 6, 6 * lamps);
     put(car, FLEET.lights + 1, 0.8 * lamps, rival.reversing ? 5 * lamps : 0, rival.config.wear, 0);
-    const [frontLeft = 0, frontRight = 0, left = 0, right = 0, rearLeft = 0, rearRight = 0] = rival.hits ?? [];
+    const { hits } = rival;
+    const frontLeft = hits?.[0] ?? 0;
+    const frontRight = hits?.[1] ?? 0;
+    const left = hits?.[2] ?? 0;
+    const right = hits?.[3] ?? 0;
+    const rearLeft = hits?.[4] ?? 0;
+    const rearRight = hits?.[5] ?? 0;
     put(car, FLEET.dents, frontLeft, frontRight, left, right);
     const worst = Math.max(frontLeft, frontRight, left, right, rearLeft, rearRight);
     put(car, FLEET.dents + 1, rearLeft, rearRight, PLAYER_SPECS[id].wheels[2]!.radius, worst);
