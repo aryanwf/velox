@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## New spoilers for every car
+
+29 December 2026, 07:40
+
+![Four cars in the showroom with the new spoilers: a carbon ducktail on the first car, a body-coloured racing wing on the grand tourer, a black ducktail on the muscle coupe and a black racing wing on the rally saloon](images/progress/spoilers.webp)
+
+The garage's Body tab now offers a low lip, a ducktail, a street wing on two stands and a racing wing with end plates, each shaped to the car's tail, in body colour, black or carbon. A design costs 900 credits once, for all cars; the finish is free. They are looks only: handling stays the same. The hypercar gets the two wings and no lip or ducktail, because the spine down its engine cover would end in the air. Friends see them online once the race rooms are updated. Taken on the server, which has no graphics card.
+
 ## Traffic gets out of the way of the police
 
 29 December 2026, 06:38
