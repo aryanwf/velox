@@ -110,7 +110,8 @@ City roads are level, which their mirror needs.
 `src/core/motorway.ts` says what lies beyond the solid lines of a `highway` track, for Gameplay and the map alike. It follows from the track alone, so it is the same in every run and lap and keeps no state.
 
 - **Grit.** `gritShare(track, s, x, halfWidth)` is how far a car is in it, 0..1, from how far its side reaches over a solid line (`track.line(s, side)`). Gameplay takes grip, speed and engine power from it (`car/ground.ts`), alike on all four wheels, and much sooner beside the median, where no obstacle stands; beyond the lines nothing is scored.
-- **Obstacles.** `shoulderSites(track)` lists broken-down vehicles and works on the outer shoulder, clear of the lanes, ramps, tunnel, speed cameras and the start. A vehicle is a body that no impulse moves; the cones of a works zone are a wall (`game/shoulder.ts`). Drivers see both as something standing, once somebody heads out there. The map draws them, and the vehicles are at the head of `WorldModule.parked` with `hazard` set.
+- **Obstacles.** `shoulderSites(track)` lists broken-down vehicles and works on the outer shoulder, clear of the lanes, ramps, tunnel, speed cameras and the start. Vehicles, and at works the arrow board, are bodies that no impulse moves (`game/shoulder.ts`); drivers see a broken-down vehicle, or a works zone as a whole, as something standing, once somebody heads out there, while cameras keep clear of the solid parts only. The map draws them, and the vehicles are at the head of `WorldModule.parked` with `hazard` set.
+- **Cones** give way (`src/core/cones.ts`). Nothing simulates them: `SimState.cones` holds a record per knock (cone, lap, time, start velocity) in a fixed ring, and `conePose` gives where the cone is at any later time, so rewind and replay only have to choose the records and the time. A cone is standing for a car while there is no record of it for that car's lap. `game:cone` tells sound and controller, and `highway/looseCones.ts` writes over the knocked ones among the standing instances.
 
 Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb needs a radius of more than 13 m. Parts of a route need at least 24 m between centre lines. Both are checked in `tests/track.test.ts` for every listed track.
 
@@ -423,7 +424,7 @@ URL parameters:
 | `track=proving&start=240` | a track from `src/core/tracks.ts`, and the metres along it at which to start |
 | `speed=150` | holds this speed in km/h, to compare stills |
 | `tune=1` | sliders for the driving and camera values |
-| `benchmark` | three fixed drives, measured (`src/benchmark/`), on a store of its own in place of `localStorage`; also works on the built game. `size=320x180`, `seconds=` and `warmup=` shorten it for testing, and the result says so |
+| `benchmark` | three fixed drives, the city one again from the driver's seat, measured (`src/benchmark/`), on a store of its own in place of `localStorage`; also works on the built game. `size=320x180`, `seconds=` and `warmup=` shorten it for testing, and the result says so |
 | `trial=scale75,msaa2,probe2,simple` | cheaper ways of drawing on trial (`src/core/trials.ts`), off unless named; works on the built game. `benchmark=compare` measures them against the game as it is (`settle=` also shortens it) |
 | `hud=1`, `speed` or `0` | everything, km/h only, nothing |
 | `quality=low`, `medium`, `high` or `ultra` | preset |

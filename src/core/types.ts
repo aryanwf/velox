@@ -1,3 +1,4 @@
+import type { ConeKnocks } from './cones';
 import type {
   Color,
   IUniform,
@@ -193,6 +194,8 @@ export interface SimState {
   crashes: number;
   /** A replay is on the screen and the player has stopped it. */
   readonly replayPaused?: boolean;
+  /** The cones that have been knocked over. */
+  readonly cones: ConeKnocks;
 }
 
 /** Nothing on the road moves on: the pause, photo mode, or a stopped replay. */

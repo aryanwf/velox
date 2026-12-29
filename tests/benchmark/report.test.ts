@@ -20,6 +20,16 @@ describe('the text a player copies', () => {
     scene('motorway', { measured: null, problem: 'the race varnmoor-sprint could not be started' }),
   ]);
 
+  it('gives the drive from the driver\'s seat a line of its own, named, under the one from behind', () => {
+    const seat = { problem: null, measured: { ...measured, calls: 500 } };
+    const both = reportText(machine, readOptions('?benchmark'), [scene('city', { seat }), scene('snow')]).split('\n');
+    const names = both.filter((line) => line.includes(' fps, ')).map((line) => line.slice(0, line.indexOf(':')));
+    expect(names).toEqual(['City (rain, night)', 'City from the driver\'s seat (rain, night)', 'Snow (snowfall)']);
+    expect(both.find((line) => line.startsWith('City from'))).toContain('| 500 draws');
+    const missing = reportText(machine, readOptions('?benchmark'), [scene('city', { seat: { problem: 'not driven', measured: null } })]);
+    expect(missing).toContain('City from the driver\'s seat (rain, night): not measured\n  note: not driven');
+  });
+
   it('says what it was measured on', () => {
     expect(text.split('\n').slice(0, 4)).toEqual([
       'Velox benchmark, version abc1234',

@@ -1,10 +1,11 @@
 import { LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
 import { fileUrl } from '../../core/download';
 import type { GameContext, ParkedVehicle, WorldModule } from '../../core/types';
-import { lerpState } from '../../core/types';
+import { lerpState, pictureStands } from '../../core/types';
 // Files only, no code: both maps use the same asphalt pictures.
 import albedoUrl from '../assets/asphalt_albedo.webp';
 import detailUrl from '../assets/asphalt_orm.webp';
+import { SIM_DT } from '../../core/config';
 import { loadConifers } from '../shared/conifers';
 import { Forest, plantForest } from './forest';
 import { speedCameras } from '../../core/speedCameras';
@@ -95,6 +96,9 @@ export function createWorld(ctx: GameContext): WorldModule {
       const from = player.s - VIEW.behind;
       const lap = Math.floor(from / c.lap) * c.lap;
       for (const part of [...ground.strips, ...roadside.parts]) part.show(space.toZ(lap), from - lap);
+      // The cones go by the time on screen, which lies between two steps while things move.
+      const still = pictureStands(sim) || sim.cones.back > 0;
+      roadside.cones.show(sim.cones, sim.time - sim.cones.back - (still ? 0 : (1 - alpha) * SIM_DT), Math.floor(from / c.lap));
 
       // The tunnel ahead, or the one just left, keeps out rain and snow.
       const nearest = Math.ceil((player.s - TUNNEL.to - 100) / c.lap) * c.lap;

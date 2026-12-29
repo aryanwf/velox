@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SIM_DT } from '../../src/core/config';
 import { EventBus } from '../../src/core/events';
-import { fenceAt, gritShare, overLine, shoulderSites, type ShoulderSite } from '../../src/core/motorway';
+import { fenceAt, gritShare, overLine, shoulderSites, type ShoulderBox } from '../../src/core/motorway';
 import { Track } from '../../src/core/track';
 import { loadTrack, TRACKS } from '../../src/core/tracks';
 import { TRAFFIC_SPECS } from '../../src/core/vehicleSpecs';
@@ -66,7 +66,7 @@ describe('The shoulder of the motorway', () => {
       const turned = Math.abs(Math.sin(vehicle.yaw)) * (spec.length / 2);
       expect(vehicle.x - spec.width / 2 - turned).toBeGreaterThan(LANE_REACH);
       for (const [s, x] of site.fence) {
-        // The board between two cones reaches a few centimetres further than the line, their feet 0.21 m.
+        // The feet of the cones reach 0.21 m from the line.
         expect(x - 0.21).toBeGreaterThan(LANE_REACH);
         expect(fenceAt(site, s)).toBeCloseTo(x);
       }
@@ -193,19 +193,21 @@ describe('The shoulder of the motorway', () => {
     expect(soft.settling).toBeGreaterThan(0);
   });
 
-  it('leads a car back to the lanes along the cones, which nothing passes', () => {
-    const clear = (site: ShoulderSite, sim: Simulation) => {
-      const { s, x } = sim.player;
-      for (const ds of [-2, 0, 2]) expect(x + sim.dynamics.halfWidth).toBeLessThan(fenceAt(site, track.wrap(s) + ds) + 0.25);
-    };
-    const { sim, hold } = drive(7.3, works.from - 60, 50);
-    hold(5, 7.3, () => clear(works, sim));
-    expect(sim.player.s).toBeGreaterThan(works.to);
-    expect(sim.crashes).toBeGreaterThan(0);
-    expect(sim.player.damage).toBeLessThan(0.3);
-    // From the lane, steering into them.
-    const side = drive(OUTER, works.from + 30, 30);
-    side.hold(1.5, 8, () => clear(works, side.sim));
+  it('lets a car through the cones of the works, but not through the board or the vehicle behind them', () => {
+    const [board, truck] = works.solid as [ShoulderBox, ShoulderBox];
+    // Along the shoulder from before the works, and from between the two.
+    for (const [from, at, speed, ahead] of [[works.from - 60, 7.3, 50, board], [board.s + 4, 7.4, 15, truck]] as const) {
+      const { sim, hold } = drive(at, from, speed);
+      hold(5, at, () => {
+        for (const box of [board, truck]) {
+          const along = Math.abs(track.wrap(sim.player.s) - box.s) - box.halfLength - sim.dynamics.halfLength;
+          const across = Math.abs(sim.player.x - box.x) - box.halfWidth - sim.dynamics.halfWidth;
+          expect(Math.max(along, across)).toBeGreaterThan(-0.75);
+        }
+      });
+      expect(sim.crashes).toBeGreaterThan(0);
+      expect(sim.player.s).toBeLessThan(ahead.s);
+    }
   });
 
   it('lets an opponent who was thrown onto it get going again', () => {

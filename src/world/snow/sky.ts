@@ -23,6 +23,7 @@ import type { Rng } from '../../core/rng';
 import { LAYER } from '../../core/stages';
 import type { GameContext } from '../../core/types';
 import skyUrl from './assets/sky.webp';
+import { bySlice, drawArcInView } from './ringView';
 
 /** Turn of the sun in the picture from its centre, as a share of a full circle. From scripts/snow/pack-sky.py. */
 const SUN_IN_PICTURE = 50 / 360;
@@ -173,6 +174,8 @@ void main() {
 
 const AROUND = 960;
 const RINGS = 36;
+/** How far below the camera the foot of the ring stands, as the vertex shader has it. */
+const BELOW = 0.1;
 
 /** Ridged noise around a circle and outwards, so that it closes. */
 function ridges(rng: Rng): (turn: number, out: number) => number {
@@ -206,7 +209,7 @@ function ridges(rng: Rng): (turn: number, out: number) => number {
 }
 
 /** A ring of peaks around the player, drawn at the distance of the sky: inner foothills first, summits behind. */
-function mountainRing(rng: Rng): BufferGeometry {
+export function mountainRing(rng: Rng): BufferGeometry {
   const height = ridges(rng.fork('ridges'));
   const tall = ridges(rng.fork('massifs'));
   const position = new Float32Array(AROUND * RINGS * 3);
@@ -242,6 +245,8 @@ function mountainRing(rng: Rng): BufferGeometry {
   geometry.setAttribute('position', new BufferAttribute(position, 3));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
+  // Only now, so that the normals are summed in the order of the rings.
+  bySlice(geometry, AROUND);
   return geometry;
 }
 
@@ -258,7 +263,7 @@ void main() {
   vMap = position;
   vPlace = turn * position;
   vUp = turn * normal;
-  gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * (vPlace - vec3(0.0, 0.10, 0.0)), 1.0)).xyww;
+  gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * (vPlace - vec3(0.0, ${BELOW.toFixed(2)}, 0.0)), 1.0)).xyww;
 }
 `;
 
@@ -323,6 +328,7 @@ export function createSky(ctx: GameContext, texture: Texture, noise: IUniform<Te
     mountainRing(ctx.rng.fork('mountains')),
     new ShaderMaterial({ side: BackSide, depthWrite: false, uniforms: { ...uniforms }, vertexShader: MOUNTAIN_VERTEX, fragmentShader: MOUNTAIN_FRAGMENT }),
   );
+  drawArcInView(mountains, uniforms.uHeading, BELOW);
   sky.name = 'snow-sky';
   mountains.name = 'mountains';
   sky.renderOrder = 1000;
