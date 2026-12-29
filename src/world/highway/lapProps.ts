@@ -36,12 +36,31 @@ interface Block {
   readonly colors: Float32Array | null;
 }
 
+/** Where in view one thing is drawn, for moving it. */
+export interface Spot {
+  /** The draw it is in, or -1. */
+  window: number;
+  /** Its place among the instances of that draw, and how often the draw had been filled when it was found. */
+  index: number;
+  fills: number;
+  /** Metres that its block lies behind the first one of the draw, and the start of its block within the lap. */
+  back: number;
+  start: number;
+}
+
+export const createSpot = (): Spot => ({ window: -1, index: 0, fills: 0, back: 0, start: 0 });
+
 /** One draw: the blocks in view that are alike in what they show up in. */
 interface Window {
   readonly mesh: InstancedMesh;
   /** Where the nearest of its blocks begins, and how many blocks it holds. */
   from: number;
   blocks: number;
+  /** The first of its blocks among those in view, and how often its places have been written. */
+  first: number;
+  fills: number;
+  /** What to send again after things in it were moved. */
+  readonly moved: { start: number; count: number };
   probe: boolean;
   casts: boolean;
 }
@@ -66,6 +85,8 @@ export class LapProps {
   /** The blocks in view, nearest first, and where each begins. */
   private readonly inView: Block[] = [];
   private readonly places: number[] = [];
+  /** For every thing, in the order given: its block and its place in it. */
+  private readonly homes: { block: Block; index: number }[] = [];
 
   constructor(
     scene: Scene,
@@ -85,6 +106,7 @@ export class LapProps {
     this.backwards = material.transparent;
     const slots = Math.ceil(lap / BLOCK);
     const sorted = new Map<number, Prop[]>();
+    const order = new Map(props.map((prop, i) => [prop, i]));
     for (const prop of props) {
       const index = Math.min(slots - 1, Math.floor((((prop.s % lap) + lap) % lap) / BLOCK));
       const list = sorted.get(index);
@@ -99,7 +121,9 @@ export class LapProps {
     for (const [index, list] of [...sorted].sort(([a], [b]) => a - b)) {
       const matrices = new Float32Array(list.length * 16);
       const colors = colored ? new Float32Array(list.length * 3) : null;
+      const block = { start: index * BLOCK, count: list.length, matrices, colors };
       list.forEach((prop, i) => {
+        this.homes[order.get(prop)!] = { block, index: i };
         const s = ((prop.s % lap) + lap) % lap;
         position.set(prop.x, prop.y ?? 0, index * BLOCK - s);
         rotation.setFromAxisAngle(UP, prop.yaw ?? 0);
@@ -108,7 +132,7 @@ export class LapProps {
         matrix.compose(position, rotation, scale).toArray(matrices, i * 16);
         if (colors) (prop.color ?? WHITE).toArray(colors, i * 3);
       });
-      this.blocks.push({ start: index * BLOCK, count: list.length, matrices, colors });
+      this.blocks.push(block);
     }
     if (this.blocks.length === 0) return;
 
@@ -131,7 +155,7 @@ export class LapProps {
       mesh.layers.set(layer);
       mesh.receiveShadow = layer === LAYER.GROUND;
       scene.add(mesh);
-      this.windows.push({ mesh, from: Number.NaN, blocks: 0, probe: false, casts: false });
+      this.windows.push({ mesh, from: Number.NaN, blocks: 0, first: 0, fills: 0, moved: { start: 0, count: 0 }, probe: false, casts: false });
     }
   }
 
@@ -191,9 +215,74 @@ export class LapProps {
     }
   }
 
+  /**
+   * Looks up where the thing placed `prop`th is drawn, on the lap that the view starts in or on the `next` one. To be
+   * called after `show`.
+   */
+  find(prop: number, next: boolean, out: Spot): boolean {
+    const home = this.homes[prop]!;
+    for (let w = 0; w < this.windows.length; w++) {
+      const { first, blocks, fills } = this.windows[w]!;
+      let used = 0;
+      for (let i = 0; i < blocks; i++) {
+        const k = this.backwards ? first + blocks - 1 - i : first + i;
+        const block = this.inView[k]!;
+        if (block === home.block && this.places[k]! >= this.lap === next) {
+          out.window = w;
+          out.index = used + home.index;
+          out.fills = fills;
+          out.back = this.windows[w]!.from - this.places[k]!;
+          out.start = block.start;
+          return true;
+        }
+        used += block.count;
+      }
+    }
+    out.window = -1;
+    return false;
+  }
+
+  /** Draws the thing at a spot elsewhere: `matrix` as for a prop, with z measured from the start of its block. */
+  move(spot: Spot, matrix: Matrix4): void {
+    const matrices = this.windows[spot.window]!.mesh.instanceMatrix.array as Float32Array;
+    matrix.toArray(matrices, spot.index * 16);
+    matrices[spot.index * 16 + 14]! += spot.back;
+    this.resend(spot);
+  }
+
+  /** Puts it back where it was placed, unless the draw has been filled anew since. */
+  restore(spot: Spot, prop: number): void {
+    const window = this.windows[spot.window];
+    if (!window || window.fills !== spot.fills) return;
+    const { block, index } = this.homes[prop]!;
+    const matrices = window.mesh.instanceMatrix.array as Float32Array;
+    const to = spot.index * 16;
+    for (let i = 0; i < 16; i++) matrices[to + i] = block.matrices[index * 16 + i]!;
+    matrices[to + 14]! += spot.back;
+    this.resend(spot);
+  }
+
+  private resend({ window, index }: Spot): void {
+    const { mesh, moved } = this.windows[window]!;
+    const { updateRanges } = mesh.instanceMatrix;
+    const from = index * 16;
+    // One range that is kept and widened until it has been sent, so that nothing is made.
+    if (!updateRanges.includes(moved)) {
+      moved.start = from;
+      moved.count = 16;
+      updateRanges.push(moved);
+    } else {
+      const end = Math.max(moved.start + moved.count, from + 16);
+      moved.start = Math.min(moved.start, from);
+      moved.count = end - moved.start;
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+
   /** Copies `count` blocks in view, from the one at `start`, into the window, unless it holds them already. */
   private fill(window: Window, start: number, count: number): void {
     const { mesh } = window;
+    window.first = start;
     if (count === 0) {
       window.blocks = 0;
       window.from = Number.NaN;
@@ -204,6 +293,7 @@ export class LapProps {
     if (window.from === from && window.blocks === count) return;
     window.from = from;
     window.blocks = count;
+    window.fills++;
     const matrices = mesh.instanceMatrix.array as Float32Array;
     const colors = mesh.instanceColor?.array as Float32Array | undefined;
     let used = 0;

@@ -1,6 +1,6 @@
 import { BoxGeometry, BufferAttribute, Color, CylinderGeometry, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { fenceAt, shoulderSites, WARNING, WORKS } from '../../core/motorway';
+import { shoulderCones, shoulderSites, WARNING } from '../../core/motorway';
 import type { Track } from '../../core/track';
 import type { ParkedVehicle } from '../../core/types';
 import { TRAFFIC_SPECS } from '../../core/vehicleSpecs';
@@ -8,8 +8,7 @@ import type { Prop } from './lapProps';
 
 /** What stands on the shoulder: broken-down vehicles and works. Where it all is comes from core; here is how it looks. */
 
-/** Metres between two cones, and metres behind the player and ahead to which the vehicles are on the road. */
-const SPACING = 3;
+/** Metres behind the player and ahead to which the vehicles are on the road. */
 const BEHIND = 100;
 const AHEAD = 1200;
 /** Vehicles are lowered by this share of their clearance here, and lifted by as much where they are drawn. */
@@ -31,16 +30,15 @@ const box = (w: number, h: number, d: number, x: number, y: number, z: number, h
 const ORANGE = 0xf05000;
 const WHITE = 0xe8ecef;
 const DARK = 0x14171a;
+/** The foot of a cone, a dull orange, so that a tumbling one does not show as a dark plate. */
+const FOOT = 0x8a3404;
 
-/** A cone, and the red and white board that leads from it to the next one. */
 export function coneGeometry(): BufferGeometry {
-  const parts = [
-    box(0.42, 0.06, 0.42, 0, 0.03, 0, DARK),
+  return mergeGeometries([
+    paint(new CylinderGeometry(0.17, 0.19, 0.045, 8).translate(0, 0.0225, 0), FOOT),
     paint(new CylinderGeometry(0.035, 0.16, 0.8, 8).translate(0, 0.46, 0), ORANGE),
     paint(new CylinderGeometry(0.083, 0.108, 0.16, 8).translate(0, 0.54, 0), WHITE),
-  ];
-  for (let i = 0; i < 4; i++) parts.push(box(0.06, 0.2, SPACING / 4, 0, 0.72, -(i + 0.5) * (SPACING / 4), i % 2 ? WHITE : 0xc01408));
-  return mergeGeometries(parts)!;
+  ])!;
 }
 
 /** A board on two posts at the back of a works zone, for the lamps of its arrow. */
@@ -75,7 +73,8 @@ export interface ShoulderProps {
 }
 
 export function shoulderProps(track: Track): ShoulderProps {
-  const cones: Prop[] = [];
+  // In the order of their ids, by which the knocked ones are found again.
+  const cones: Prop[] = shoulderCones(track).map(({ s, x }) => ({ s, x }));
   const boards: Prop[] = [];
   const plates: Prop[] = [];
   const lamps: Prop[] = [];
@@ -88,23 +87,8 @@ export function shoulderProps(track: Track): ShoulderProps {
     for (const side of [-1, 1]) lamp(back, x + side * (spec.width / 2 - 0.2), low);
     if (site.kind === 'breakdown') continue;
     lamp(s - 1, x, spec.height + 0.15, 0.8);
-    // Cones every few metres along the fence, each turned towards the next.
-    for (let i = 1; i < site.fence.length; i++) {
-      const [from, left] = site.fence[i - 1]!;
-      const [to, right] = site.fence[i]!;
-      const along = to - from;
-      const long = Math.hypot(along, right - left);
-      const count = Math.round(long / SPACING);
-      for (let k = 0; k < count; k++) {
-        const at = from + (along * k) / count;
-        cones.push({ s: at, x: fenceAt(site, at), yaw: Math.atan2(left - right, along), scale: [1, 1, long / count / SPACING] });
-      }
-    }
-    const [end, edge] = site.fence[site.fence.length - 1]!;
-    cones.push({ s: end, x: edge, scale: [1, 1, 0.01] });
     // An arrow towards the lanes.
-    const at = site.from + WORKS.taper - 4;
-    const middle = x + 0.05;
+    const { s: at, x: middle } = site.solid[0]!;
     boards.push({ s: at, x: middle });
     for (const [dx, dy] of [[-0.75, 0], [-0.5, 0.22], [-0.5, -0.22], [-0.25, 0.42], [-0.25, -0.42], [-0.4, 0], [-0.05, 0], [0.3, 0], [0.65, 0]] as const) {
       lamp(at - 0.1, middle + dx, 2.1 + dy, 0.32);

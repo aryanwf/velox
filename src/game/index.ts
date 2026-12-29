@@ -51,6 +51,11 @@ export function createGame(ctx: GameContext): GameModule {
   const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 
   const degrees = (radians: number) => ((radians * 180) / Math.PI).toFixed(1);
+  /** A short tick in the controller for a cone, handed on with the next frame. */
+  let tick = 0;
+  bus.on('game:cone', ({ player }) => {
+    if (player) tick = 0.35;
+  });
   const updatePanel = import.meta.env.DEV && query.get('tune') === '1'
     ? createTunePanel(() => {
         const p = sim.player;
@@ -126,7 +131,8 @@ export function createGame(ctx: GameContext): GameModule {
         const { wheels, damageFlash, brake, throttle } = sim.player;
         const slide = (a: number, b: number) => Math.max(wheels[a]!.slip, wheels[b]!.slip);
         // The triggers tremble when the brakes or the driven wheels are at their limit.
-        input.rumble(damageFlash ** 2, 0.35 * slide(0, 2), sim.dynamics.aids.absActive ? 0.5 * brake : 0, 0.45 * throttle * slide(2, 3));
+        input.rumble(damageFlash ** 2, Math.max(tick, 0.35 * slide(0, 2)), sim.dynamics.aids.absActive ? 0.5 * brake : 0, 0.45 * throttle * slide(2, 3));
+        tick = 0;
       }
       updatePanel();
     },

@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## The cones at roadworks fly
+
+29 December 2026, 08:52
+
+![The motorway at night: cones thrown into the air and into the lanes ahead of the player's car, which is driving through a line of them on the hard shoulder](images/progress/loose-cones.webp)
+
+The cones at the motorway's works now fall over and fly when a car hits them, yours or anyone else's, with a hollow knock, a small jolt and a tick in the controller. They cost hardly any speed and do no damage, and stand in their places again on the next lap or in a new race. Rewind and replay show them as they were. The red and white boards between the cones are gone. The arrow board and the works vehicle behind the cones are still solid, so the shoulder is no more a free road than before. The scene was set up for the shot, on the server, which has no graphics card.
+
 ## Relaxed is now easy to win
 
 29 December 2026, 08:45
