@@ -313,6 +313,8 @@ if (import.meta.env.DEV) window.__game = {
 
 // The car of the garage, which the menus have just asked for.
 await vehicles.ready();
+// The benchmark drives its race without a wait, so it needs every car from the start.
+if (benchmark) await vehicles.unpackRest(async () => {});
 await vehicles.prepare(breathe);
 resize();
 await loading.step('setting up the shaders', 0.38);
