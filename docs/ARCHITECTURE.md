@@ -315,6 +315,8 @@ The physics are those of a car on four tyres (`src/game/car/`), with sizes, weig
 - **Who is at the wheel** is a table in `src/game/drivers.ts`: a character (speeds, distance kept, how readily it changes lanes, how long it signals, manners) and, by vehicle name, the shares in which vehicles get them. A car keeps its character until it is recycled. A new vehicle needs a row of shares, a new way of driving a row of characters. Cars 0 and 1 are the pair that race each other, on roads with at least 8 cars.
 - **Fairness.** Every move is announced: indicator before a lane change, brake lights, and hazard lights before something that stands. Nobody moves into a lane that somebody much faster reaches within the signal and the change. A driver makes way only with time for both; otherwise it holds its lane. `makeRoom` and `closesRoad` keep a line open past any group, whoever is in it.
 - **Coming and going.** Cars appear beyond `Flow.spawn` ahead of the player, or from behind a slow one, in groups with open road between, and not just in front of an opponent. Far ahead they do not run away from a slow player.
+- **Police chases.** Every driver moves out of the way of a patrol car (`Traffic.sirens`) with the same care. While one is out, nobody makes way for the car on the run, and only drivers behind it make way for the blue lights, so that the way is not cleared for it.
+- A patrol car does not shove a car that is off the throttle, nearly stopped or facing backwards: it pulls up short or waits in front (`Pilot.holding`). Below Sharp an arrest takes longer and none comes at the start of a chase (`modes/pursuit.ts`).
 - A traffic car's state, its driver included, is part of rewind; indicator, hazard and flash are recorded for replays.
 
 ## Camera and framing

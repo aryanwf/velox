@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Traffic gets out of the way of the police
+
+29 December 2026, 06:38
+
+![The motorway at night: a patrol car with its lights on beside the player, the traffic ahead of it in the other lanes](images/progress/police-way.webp)
+
+Drivers now move over for a patrol car's blue lights, and no longer make way for the car that is running from it. Patrol cars hold a car that has stopped or spun instead of pushing it along. On Relaxed and Steady an arrest takes longer, and there is none in the first seconds of a chase. The scene was set up for the shot, on the server, which has no graphics card.
+
 ## A saved game can no longer be written over unnoticed
 
 29 December 2026, 06:36

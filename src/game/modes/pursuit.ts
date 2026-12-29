@@ -13,8 +13,19 @@ const OUT_OF_SIGHT = 160;
 const HIDE = 7;
 /** An arrest: slow, with a patrol car this close, for this long. */
 const CLOSE = 12;
+/** And to a car that stands, where one that shot past may only be able to wait ahead of it. */
+const CLOSE_STOPPED = 22;
 const SLOW = 7;
 const ARREST = 3;
+/** A car off the throttle for this long, slow or facing backwards is not being driven along: patrol cars hold it. */
+const IDLE = 0.6;
+/**
+ * Below this level an arrest takes longer, and none comes in the first seconds of a chase: both grow with the distance to
+ * it. At 0.15, Relaxed, that is 6 s beside a patrol car and none before 32 s; at 0.5, Steady, 4.4 s and 20 s.
+ */
+const MERCY_BELOW = 0.8;
+const MERCY_ARREST = 4.6;
+const MERCY_GRACE = 40;
 /** Patrol cars that have fallen this far behind give up, and a new one joins from ahead or behind. */
 const GIVE_UP = 420;
 /** And those who have shot past this far. */
@@ -59,6 +70,8 @@ export function pursuit(): Rules {
   let time = 0;
   let hidden = 0;
   let arrest = 0;
+  /** Seconds the player has been off the throttle. */
+  let idle = 0;
   let bounty = 0;
   let caught = false;
   /** 0 on the top level .. 1. */
@@ -67,6 +80,9 @@ export function pursuit(): Rules {
   let seen = false;
   const sight = () => OUT_OF_SIGHT - EASE.sight * ease;
   const hide = () => HIDE - EASE.hide * ease;
+  /** How far below the levels without mercy. */
+  const mercy = () => Math.max(0, MERCY_BELOW - (1 - ease));
+  const arrestTime = () => ARREST + MERCY_ARREST * mercy();
 
   const join = (sim: Simulation) => {
     const { s } = sim.player;
@@ -104,7 +120,7 @@ export function pursuit(): Rules {
       rng = new Rng(seed).fork('pursuit');
       patrol = [];
       lapses = new Map();
-      heat = time = hidden = arrest = bounty = 0;
+      heat = time = hidden = arrest = idle = bounty = 0;
       caught = false;
       sim.reset(seed);
     },
@@ -126,8 +142,12 @@ export function pursuit(): Rules {
         patrol = active;
       }
 
+      idle = player.throttle < 0.1 ? idle + dt : 0;
+      const holding = idle > IDLE || Math.abs(player.speed) < SLOW || Math.cos(player.yaw) < 0;
+
       for (const car of patrol) {
         const { pilot } = car.racer;
+        pilot.holding = holding;
         const lapse = lapses.get(car);
         if (!lapse) {
           if (!rng.chance(LAPSE.chance * ease * dt)) continue;
@@ -146,14 +166,15 @@ export function pursuit(): Rules {
 
       seen ||= near < sight();
       hidden = seen && near > sight() ? hidden + dt : 0;
-      arrest = near < CLOSE && Math.abs(player.speed) < SLOW ? arrest + dt : Math.max(0, arrest - dt * 0.7);
-      caught = arrest >= ARREST;
+      const early = time < HEAD_START + MERCY_GRACE * mercy();
+      arrest = !early && near < (Math.abs(player.speed) < 1 ? CLOSE_STOPPED : CLOSE) && Math.abs(player.speed) < SLOW ? arrest + dt : Math.max(0, arrest - dt * 0.7);
+      caught = arrest >= arrestTime();
       return caught || hidden >= hide() ? outcome() : null;
     },
     stop: () => outcome(),
     show(sim, view) {
       view.heat = heat;
-      view.bust = Math.min(1, arrest / ARREST);
+      view.bust = Math.min(1, arrest / arrestTime());
       view.clock = { seconds: time, countdown: false };
       const behind = patrol.map(({ state }) => (sim.player.s - state.s) / Math.max(12, sim.player.speed)).filter((g) => g > 0);
       const ahead = patrol.map(({ state }) => (state.s - sim.player.s) / Math.max(12, sim.player.speed)).filter((g) => g > 0);
