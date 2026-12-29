@@ -381,6 +381,8 @@ export interface UiView {
   readonly photoCamera?: PhotoSettings;
   /** What the player has earned so far. It opens events; null or absent without a career. */
   readonly reputation?: number | null;
+  /** What happened to the saved game on this visit, if the player should know. */
+  readonly saveNotice?: SaveNotice | null;
 }
 
 /** What is in a saved game. */
@@ -450,6 +452,13 @@ export interface UiActions {
   /** Swaps the backup and the present save. True when it worked: reload the page then. */
   restoreBackup?(): boolean;
 }
+
+/**
+ * Why the saved game is not as the player left it: an earlier copy was read, or nothing could be and the game starts
+ * anew, a damaged one was put aside during the visit, it is from a newer version, it is left as it is because there is
+ * no room to copy it, or the browser does not let the game save at all.
+ */
+export type SaveNotice = 'earlier' | 'restarted' | 'kept' | 'newer' | 'untouched' | 'unsaved';
 
 export interface GameUi {
   readonly view: UiView;
