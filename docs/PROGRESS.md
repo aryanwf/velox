@@ -6,7 +6,7 @@ Pictures from the game, newest first. Times are Indian time.
 
 29 December 2026, 06:36
 
-![The title screen with a panel in the upper right corner: the saved game is from a newer version of Velox, not all of it may show here, and a copy is kept under Settings, Save game](images/progress/saved-game-kept.webp)
+![The title screen with a panel in the upper right corner: the saved game is from a newer version of Velox, playing here saves without what is new, and a copy is kept under Settings, Save game](images/progress/saved-game-kept.webp)
 
 A saved game that cannot be read, or that a newer version of Velox wrote (say after opening an old page kept offline), is now copied aside before anything is stored over it. The title screen says what happened, and Settings, Save game offers the copy as a file. A damaged save gives way to the last good one instead of starting you anew. Also: a car that finishes long after the winner keeps its time instead of "Out"; the muscle coupe's inside mirror is whole; cancelling a connection takes a second press; and joining a room no longer scrolls in a small window. Taken on the server, which has no graphics card.
 
