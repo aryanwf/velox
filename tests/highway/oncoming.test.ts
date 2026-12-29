@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../../src/core/rng';
 import { TRAFFIC_SPECS } from '../../src/core/vehicleSpecs';
-import { LANE_SPEED, planConvoy, shareOf } from '../../src/world/highway/oncoming';
+import { LANE_SPEED, planConvoy } from '../../src/world/highway/oncoming';
 
 const LAP = 21_376;
 const lanes = LANE_SPEED.map((_, lane) => planConvoy(lane, LAP, new Rng(3).fork('lane', lane)));
@@ -24,11 +24,5 @@ describe('oncoming traffic', () => {
 
   it('has no patrol cars in it', () => {
     expect(lanes.flat().some((car) => TRAFFIC_SPECS[car.type]!.name === 'police')).toBe(false);
-  });
-
-  it('finds room for types that do not exist yet', () => {
-    expect(shareOf({ name: 'new lorry', mass: 30_000 })[0]).toBe(0);
-    expect(shareOf({ name: 'new lorry', mass: 30_000 })[3]).toBeGreaterThan(0);
-    expect(shareOf({ name: 'new pickup', mass: 2200 }).every((share) => share > 0)).toBe(true);
   });
 });

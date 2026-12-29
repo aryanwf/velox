@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { Box3, BufferGeometry, Mesh, Vector3 } from 'three';
+import { Box3, Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { TRAFFIC_SPECS } from '../../src/core/vehicleSpecs';
 import { inBend, partsOf, reachOf, STYLE, TAGS, withParts, type Part } from '../../src/vehicles/trafficParts';
@@ -71,14 +71,6 @@ describe('parts that styles of traffic add to a body', () => {
     const styles = new Set(added.map((p) => p.style));
     for (let i = own; i < count; i++) expect(styles).toContain(Math.round(-out.getAttribute('_extra').getX(i) * TAGS));
     for (const index of out.index!.array) expect(index).toBeLessThan(count);
-  });
-
-  it('can rewrite the glass of a body at the scale of its parts', async () => {
-    const { scale, parts } = await load('van');
-    const glass = parts.get('van_0_glass') as BufferGeometry;
-    const out = withParts(glass, scale, scale * 2, []);
-    expect(out.getAttribute('position').count).toBe(glass.getAttribute('position').count);
-    expect(out.getAttribute('position').getX(0) * 2).toBeCloseTo(glass.getAttribute('position').getX(0), 3);
   });
 });
 

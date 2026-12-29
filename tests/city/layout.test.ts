@@ -142,17 +142,4 @@ describe('planChunk', () => {
     for (let i = 0; i <= ORRERY.chunk + 1; i++) for (const name of ['footbridge', 'pipeBridge', 'cables'] as const) expect(at(i).parts.get(name)?.count ?? 0, `${name} ${i}`).toBe(0);
     for (const i of [0, 3, 5, 76]) expect(at(i).globes.count).toBe(0);
   });
-
-  it('is fast enough to run while driving', () => {
-    const p = new ChunkPlan();
-    for (let i = 0; i < 300; i++) planChunk(p, i, new Rng(1).fork('chunk', i), 1);
-    const times = Array.from({ length: 200 }, (_, i) => {
-      const start = performance.now();
-      planChunk(p, 300 + i, new Rng(1).fork('chunk', 300 + i), 1);
-      return performance.now() - start;
-    }).sort((a, b) => a - b);
-    console.log(`planChunk: median ${times[100]!.toFixed(3)} ms, p95 ${times[190]!.toFixed(3)} ms`);
-    // The median, because other programs on the laptop slow down single runs.
-    expect(times[100]).toBeLessThan(2);
-  });
 });

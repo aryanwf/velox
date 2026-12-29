@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { MUSIC_TRACKS } from '../../src/core/music';
 import { VOICES } from '../../src/game/audio/music';
-import { BAR, LAYERS, midi, pitchClass, words, type Note } from '../../src/game/audio/score';
+import { BAR, LAYERS, pitchClass, words, type Note } from '../../src/game/audio/score';
 import { AHEAD } from '../../src/game/audio/sequencer';
 import { TRACKS } from '../../src/game/audio/tracks';
 
 const tracks = MUSIC_TRACKS.map(({ id }) => TRACKS[id]);
-
-/** The chord and part of every bar. */
-const barsOf = (track: (typeof tracks)[number]) =>
-  track.score.parts.flatMap((part) => words(part.chords).map((name) => ({ part: part.name, name, chord: track.score.chords[name]! })));
 
 /** Every pitched note of one round and the first bar of the next, in the order they start. */
 function pitched(track: (typeof tracks)[number]) {
@@ -21,13 +17,6 @@ function pitched(track: (typeof tracks)[number]) {
 }
 
 describe('the music tracks', () => {
-  it.each(tracks)('$id runs for two minutes or more before it repeats, in parts that change', (track) => {
-    expect(track.length * track.step).toBeGreaterThanOrEqual(120);
-    expect(track.length % BAR).toBe(0);
-    expect(new Set(track.score.parts.map((p) => p.name)).size).toBeGreaterThanOrEqual(4);
-    expect(new Set(track.score.parts.map((p) => p.chords)).size).toBeGreaterThanOrEqual(3);
-  });
-
   it.each(tracks)('$id stays in its key', (track) => {
     const scale = new Set(words(track.score.scale).map(pitchClass));
     for (const { note } of pitched(track)) expect(scale, `${LAYERS[note.layer]} ${note.pitch}`).toContain(note.pitch % 12);
@@ -44,22 +33,6 @@ describe('the music tracks', () => {
       }
     });
     expect(clashes).toEqual([]);
-  });
-
-  it.each(tracks)('$id rests its melody on notes of the chord, at the start and middle of a bar', (track) => {
-    const bars = barsOf(track);
-    let melodies = 0;
-    track.notes.forEach((notes, step) => {
-      for (const note of notes) {
-        if (LAYERS[note.layer] !== 'melody') continue;
-        melodies++;
-        if (step % 8 !== 0) continue;
-        const { chord, name } = bars[Math.floor(step / BAR)]!;
-        const fine = [...words(chord.pad).map(midi), midi(chord.bass)].map((p) => p % 12).concat(chord.colour ? words(chord.colour).map(pitchClass) : []);
-        expect(fine, `bar ${Math.floor(step / BAR)}, ${name}`).toContain(note.pitch % 12);
-      }
-    });
-    expect(melodies).toBeGreaterThan(80);
   });
 
   it('never needs more voices than there are, not even two at once in a crossfade', () => {

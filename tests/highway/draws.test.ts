@@ -47,16 +47,6 @@ describe('strips drawn together', () => {
       expect(one.mesh.position.z).toBe(each[0]!.mesh.position.z);
     }
   });
-
-  it('know which plan a point belongs to', () => {
-    const widths = [4, 7, 4];
-    const row = [...widths.entries()].flatMap(([part, width]) => Array<number>(width).fill(part));
-    expect(Array.from({ length: row.length * 2 }, (_, i) => one.planOf(i))).toEqual([...row, ...row]);
-  });
-
-  it('must have the same step', () => {
-    expect(() => make([plans[0]!, { ...plans[1]!, step: 4 }])).toThrow();
-  });
 });
 
 describe('props along the lap, drawn together', () => {

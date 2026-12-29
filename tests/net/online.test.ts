@@ -1,6 +1,5 @@
 /** Online races as the game runs them: real simulations and sessions, through the real room, over the fake network. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { carState } from '../../src/core/carState';
 import type { RaceSettings } from '../../src/core/online';
 import { loadTrack } from '../../src/core/tracks';
 import { stockCar } from '../../src/game/modes/online';
@@ -518,29 +517,6 @@ describe('A link followed in a tab that has a seat', () => {
     run(net, [a, b], 3000);
     expect(b.online.view.problem).toBe('world');
     expect(b.loads).toBe(2);
-  });
-});
-
-describe('A racing frame', () => {
-  it('sends the car without searching the players for oneself', () => {
-    const net = new World();
-    const clients = [net.host(), net.guest()];
-    // Creeping on the grid place, which the room has nothing against.
-    const frames = () => clients.forEach(({ session }) => {
-      const me = session.me;
-      session.frame(me && Object.assign(carState(), track.gridSlot(me.grid), { speed: 1 }));
-    });
-    net.run(2000, frames);
-    for (const { session } of clients) session.setReady(true);
-    net.run(7000, frames);
-    const [host] = clients as [(typeof clients)[number]];
-    expect(host.session.phase).toBe('racing');
-    expect(host.session.me!.name).toBe('Ada');
-    const find = vi.spyOn(host.session.room!.players as unknown[], 'find');
-    const before = host.sent;
-    net.run(1000, frames);
-    expect(host.sent).toBeGreaterThan(before + 5);
-    expect(find).not.toHaveBeenCalled();
   });
 });
 

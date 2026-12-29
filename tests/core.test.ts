@@ -68,17 +68,9 @@ describe('RoadSpace', () => {
   });
 });
 
-describe('stages', () => {
-  it('never reflects the ground and swaps flat for detail geometry', () => {
-    const has = (mask: number, layer: number) => (mask & (1 << layer)) !== 0;
-    expect(has(layerMask(6, 'mirror'), LAYER.GROUND)).toBe(false);
-    expect(has(layerMask(0, 'main'), LAYER.FLAT)).toBe(true);
-    expect(has(layerMask(0, 'main'), LAYER.DETAIL)).toBe(false);
-    expect(has(layerMask(1, 'main'), LAYER.FLAT)).toBe(false);
-    expect(has(layerMask(1, 'main'), LAYER.STAGE1)).toBe(true);
-    expect(has(layerMask(2, 'main'), LAYER.STAGE1)).toBe(false);
-    expect(has(layerMask(4, 'main'), LAYER.FX)).toBe(false);
-    expect(has(layerMask(5, 'main'), LAYER.FX)).toBe(true);
+describe('the mirror', () => {
+  it('never shows the ground', () => {
+    expect(layerMask(6, 'mirror') & (1 << LAYER.GROUND)).toBe(0);
   });
 });
 

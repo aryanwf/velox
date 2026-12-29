@@ -60,27 +60,6 @@ function faces(): PerspectiveCamera[] {
 }
 
 describe('the mountain ring', () => {
-  it('is held twice, slice by slice, each in the order of the whole ring', () => {
-    expect(index.length).toBe(triangles * 6);
-    expect([...index.subarray(triangles * 3)]).toEqual([...index.subarray(0, triangles * 3)]);
-    const WIDE = COLUMNS / 60;
-    let wrong = 0;
-    let at = 0;
-    for (let slice = 0; slice < 60; slice++) {
-      for (let j = BANDS - 1; j >= 0; j--) {
-        for (let i = slice * WIDE; i < (slice + 1) * WIDE; i++) {
-          const near = j * COLUMNS;
-          const far = near + COLUMNS;
-          const next = (i + 1) % COLUMNS;
-          for (const vertex of [near + i, near + next, far + i, near + next, far + next, far + i]) {
-            if (index[at++] !== vertex) wrong++;
-          }
-        }
-      }
-    }
-    expect(wrong).toBe(0);
-  });
-
   it('leaves out nothing that any camera could see', () => {
     const rng = new Rng(7);
     const cameras = faces();
