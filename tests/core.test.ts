@@ -62,6 +62,20 @@ describe('RoadSpace', () => {
     }
   });
 
+  it('leans and lifts what stands beside the road as the road does', () => {
+    const track = loadTrack('whitepine');
+    const space = new RoadSpace(track);
+    const banked = track.corners.find((c) => c.angle > 0)!.apex;
+    const player = banked - 100;
+    space.follow(player);
+    expect(Math.abs(track.banking(banked))).toBeGreaterThan(0.01);
+    for (const s of [player, banked, banked + 80]) {
+      const point = { x: 4, y: 0, z: space.toZ(s) };
+      space.place(point);
+      expect(point.y).toBeCloseTo(track.height(s, 4) - track.height(player, 0), 1);
+    }
+  });
+
   it('shifts by whole chunks and texture tiles', () => {
     expect(ORIGIN_STEP % CHUNK_LENGTH).toBe(0);
     expect(ORIGIN_STEP % PUDDLE_TILE).toBe(0);
