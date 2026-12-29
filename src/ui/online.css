@@ -68,7 +68,11 @@
   .room .heading { font-size: calc(36 * var(--u)); }
   .room-code { font-size: calc(48 * var(--u)); }
   .column .line { min-height: calc(40 * var(--u)); font-size: calc(19 * var(--u)); }
-  .pad-key { height: calc(36 * var(--u)); }
+  /* The code and its letters fit under the heading without scrolling: four rows of nine, with Delete in the last. */
+  .code-field { font-size: calc(38 * var(--u)); }
+  .column .code-field + .note { margin-block: 0 var(--s1); }
+  .keypad { grid-template-columns: repeat(9, 1fr); }
+  .pad-key { height: calc(32 * var(--u)); }
   .room .item.act { padding-block: calc(5 * var(--u)); }
   /* The players have the longer lines, and get the wider column. */
   .lobby .columns { grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); column-gap: var(--s4); }
