@@ -122,3 +122,48 @@ describe('Pursuit', () => {
     expect(outcome?.title).not.toBe('You gave up');
   }, 60_000);
 });
+
+describe('A patrol car beside a stopped driver', () => {
+  /** A chase at `level` in which the car is stood on the spot after a few seconds, facing `yaw`, and left alone. */
+  const stand = (level: number, yaw: number) => {
+    const track = loadTrack('boulevard');
+    const sim = new Simulation(1, new EventBus(), new TrackSurface(track, () => 0));
+    const rules = pursuit();
+    rules.start(sim, { track, seed: 1, level });
+    sim.mode = 'playing';
+    let stood = false;
+    let beside: number | null = null;
+    let fastest = 0;
+    let outcome: Outcome | null = null;
+    for (let i = 0; i < 90 / SIM_DT && !outcome; i++) {
+      if (sim.time > 8 && !stood) {
+        sim.me.place(sim.player.s, sim.player.x, 0);
+        sim.player.yaw = yaw;
+        stood = true;
+      }
+      sim.step(SIM_DT, neutral(), !stood);
+      outcome = rules.step(sim, SIM_DT);
+      if (beside === null && stood && sim.rivals.some((r) => Math.hypot(r.s - sim.player.s, r.x - sim.player.x) < 12)) beside = sim.time;
+      if (beside !== null) fastest = Math.max(fastest, Math.abs(sim.player.speed));
+    }
+    return { sim, outcome, beside: beside!, fastest };
+  };
+
+  it.each([['the right way', 0], ['backwards', Math.PI]])('holds a stopped car that faces %s instead of pushing it along', (_, yaw) => {
+    const { outcome, fastest } = stand(1, yaw);
+    expect(outcome?.title).toBe('Busted');
+    expect(fastest).toBeLessThan(9);
+  }, 60_000);
+
+  it('takes its time about an arrest on the easier levels, and makes none at the start of a chase', () => {
+    const works = stand(1, 0);
+    const steady = stand(0.5, 0);
+    const relaxed = stand(0.15, 0);
+    for (const run of [works, steady, relaxed]) expect(run.outcome?.title).toBe('Busted');
+    expect(works.sim.time - works.beside).toBeLessThan(5);
+    expect(steady.sim.time - steady.beside).toBeGreaterThan(4);
+    expect(steady.sim.time).toBeGreaterThan(20);
+    expect(relaxed.sim.time - relaxed.beside).toBeGreaterThan(5.5);
+    expect(relaxed.sim.time).toBeGreaterThan(32);
+  }, 60_000);
+});
