@@ -84,6 +84,8 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
   const ghosts: GhostStore = {
     load: (id) => validGhost(save.ghosts[id + surface], track),
     store(id, ghost) {
+      // One that loading would throw away must not take the place of a good one.
+      if (!validGhost(ghost, track)) return;
       save.ghosts[id + surface] = ghost;
       renew(EVENTS.find((e) => e.modeId === 'trial' && e.trackId === id)!.id + surface);
       storeSave(save);
@@ -255,7 +257,7 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     const { value } = outcome.headline;
     const old = save.bests[id + surface];
     // Going back makes a run easier, not worth less; but its result is not compared with those driven in one go.
-    const record = rewinds === 0 && outcome.counts && value > 0 && (old === undefined || (rules.best.better === 'higher' ? value > old : value < old));
+    const record = rewinds === 0 && outcome.counts && Number.isFinite(value) && value > 0 && (old === undefined || (rules.best.better === 'higher' ? value > old : value < old));
     if (record) {
       save.bests[id + surface] = value;
       renew(id + surface);
