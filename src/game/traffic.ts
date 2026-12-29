@@ -112,6 +112,28 @@ const THERE = gapScratch();
 const SAFE_FRONT = gapScratch();
 const SAFE_BACK = gapScratch();
 
+/**
+ * The traffic cars and after them the racers, one row of numbers each, noted at the start of a step and kept up to date
+ * through it. Every driver looks at all the others several times over, and asking the cars themselves was most of the
+ * work of a step. Outside the class like the answers above.
+ */
+const S = 0;
+const X = 1;
+const SPEED = 2;
+const HALF_LENGTH = 3;
+const HALF_WIDTH = 4;
+/** Metres less of free road behind or in front of one that stands at an angle. */
+const SKEW = 5;
+const BRAKED = 6;
+/** Of traffic only: its lane, the lane it is heading for, and its cruising speed, 0 as a wreck. */
+const LANE = 7;
+const GOAL = 8;
+const CRUISE = 9;
+const ROW = 10;
+let rows = new Float64Array(48 * ROW);
+
+const skew = (yaw: number, halfLength: number, halfWidth: number) => Math.abs(Math.sin(yaw)) * (halfLength - halfWidth) * 0.3;
+
 /** Ground traffic: every car holds its own speed, keeps its distance, signals, changes lanes and avoids wrecks. */
 export class Traffic {
   readonly cars: TrafficCar[] = [];
@@ -170,9 +192,15 @@ export class Traffic {
   step(dt: number, racers: readonly Body[]): void {
     const player = racers[0]!;
     if (this.clock++ % 30 === 0) this.makeRoom(racers);
-    for (const car of this.cars) {
+    this.lineUp(racers);
+    for (let i = 0; i < this.cars.length; i++) {
+      const car = this.cars[i]!;
       const driver = this.drivers.get(car)!;
-      if (this.gone(car, player)) this.replace(car, driver, racers);
+      if (this.gone(car, player)) {
+        this.replace(car, driver, racers);
+        // It has moved, and may have moved or slowed others.
+        this.lineUp(racers);
+      }
       car.remember();
       driver.startled = Math.max(0, driver.startled - dt);
       driver.stay = Math.max(0, driver.stay - dt);
@@ -181,6 +209,7 @@ export class Traffic {
       if (car.wrecked) {
         car.hazard = 0;
         car.step(dt, 0, car.x, this.track);
+        this.note(i, car, driver);
         continue;
       }
       const lanes = this.lanes(car.s);
@@ -203,7 +232,42 @@ export class Traffic {
       }
       car.hazard = driver.warn > 0 && driver.goal === car.lane ? 1 : 0;
       car.step(dt, accel, lanes[car.lane]! + car.offset, this.track);
+      this.note(i, car, driver);
     }
+  }
+
+  private lineUp(racers: readonly Body[]): void {
+    const { cars } = this;
+    const size = (cars.length + racers.length) * ROW;
+    if (size > rows.length) rows = new Float64Array(2 * size);
+    for (let i = 0; i < cars.length; i++) this.note(i, cars[i]!, this.drivers.get(cars[i]!)!);
+    // The racers do not move while the traffic does.
+    for (let i = 0; i < racers.length; i++) {
+      const r = racers[i]!;
+      const row = (cars.length + i) * ROW;
+      rows[row + S] = r.s;
+      rows[row + X] = r.x;
+      rows[row + SPEED] = r.speed;
+      rows[row + HALF_LENGTH] = r.halfLength;
+      rows[row + HALF_WIDTH] = r.halfWidth;
+      rows[row + SKEW] = skew(r.yaw, r.halfLength, r.halfWidth);
+      rows[row + BRAKED] = 0;
+    }
+  }
+
+  private note(i: number, car: TrafficCar, driver: Driver): void {
+    const row = i * ROW;
+    const { length, width } = car.spec;
+    rows[row + S] = car.s;
+    rows[row + X] = car.x;
+    rows[row + SPEED] = car.speed;
+    rows[row + HALF_LENGTH] = length / 2;
+    rows[row + HALF_WIDTH] = width / 2;
+    rows[row + SKEW] = skew(car.yaw, length / 2, width / 2);
+    rows[row + BRAKED] = car.braked;
+    rows[row + LANE] = car.lane;
+    rows[row + GOAL] = driver.goal;
+    rows[row + CRUISE] = car.wrecked ? 0 : driver.cruise;
   }
 
   /** Out of reach of the player, so that it can come again somewhere else. */
@@ -288,11 +352,12 @@ export class Traffic {
     const lanes = this.lanes(car.s);
     let taken = 1 << car.lane;
     let slowest = Infinity;
-    for (const o of this.cars) {
-      const ahead = o.s - car.s;
+    const { s } = car;
+    for (let row = 0, end = this.cars.length * ROW; row < end; row += ROW) {
+      const ahead = rows[row + S]! - s;
       if (ahead < 6 || ahead > BOXING) continue;
-      taken |= 1 << o.lane;
-      slowest = Math.min(slowest, o.speed);
+      taken |= 1 << rows[row + LANE]!;
+      slowest = Math.min(slowest, rows[row + SPEED]!);
     }
     return taken === (1 << lanes.length) - 1 ? Math.max(SLOWEST, slowest) : Infinity;
   }
@@ -350,23 +415,20 @@ export class Traffic {
   }
 
   /** Nearest thing ahead or behind that overlaps a strip of road, with the free gap to it. */
-  /** One loop without a call inside it: each call that is not inlined would make new numbers, for every car looked at. */
   private nearest(out: Gap, car: TrafficCar, x: number, direction: 1 | -1, racers: readonly Body[], margin = 0.25): Gap {
     const { cars } = this;
+    const { s, halfLength, halfWidth } = car;
     let gap = 300;
     let speed = Infinity;
     let braked = 0;
-    for (let i = 0; i < cars.length + racers.length; i++) {
-      const o: Body = i < cars.length ? cars[i]! : racers[i - cars.length]!;
-      if (o === car) continue;
-      const ds = (o.s - car.s) * direction;
-      if (ds < 0 || Math.abs(o.x - x) > o.halfWidth + car.halfWidth + margin) continue;
-      const turned = Math.abs(Math.sin(o.yaw)) * (o.halfLength - o.halfWidth);
-      const free = ds - o.halfLength - car.halfLength - turned * 0.3;
-      if (free < gap) {
+    for (let i = 0, row = 0, count = cars.length + racers.length; i < count; i++, row += ROW) {
+      const ds = (rows[row + S]! - s) * direction;
+      if (ds < 0 || Math.abs(rows[row + X]! - x) > rows[row + HALF_WIDTH]! + halfWidth + margin) continue;
+      const free = ds - rows[row + HALF_LENGTH]! - halfLength - rows[row + SKEW]!;
+      if (free < gap && cars[i] !== car) {
         gap = free;
-        speed = o.speed;
-        braked = i < cars.length ? cars[i]!.braked : 0;
+        speed = rows[row + SPEED]!;
+        braked = rows[row + BRAKED]!;
       }
     }
     out.gap = gap;
@@ -547,11 +609,13 @@ export class Traffic {
 
   /** Whether somebody close by is already on the way into that lane, though not there yet. */
   private wanted(car: TrafficCar, lane: number): boolean {
-    for (const o of this.cars) {
-      if (o === car || (o.lane !== lane && this.drivers.get(o)!.goal !== lane)) continue;
-      const room = o.halfLength + car.halfLength + 4;
-      const ds = o.s - car.s;
-      if (ds < room + Math.max(0, car.speed - o.speed) * 1.5 && -ds < room + Math.max(0, o.speed - car.speed) * 1.7) return true;
+    const { cars } = this;
+    for (let i = 0, row = 0; i < cars.length; i++, row += ROW) {
+      if ((rows[row + LANE] !== lane && rows[row + GOAL] !== lane) || cars[i] === car) continue;
+      const room = rows[row + HALF_LENGTH]! + car.halfLength + 4;
+      const ds = rows[row + S]! - car.s;
+      const speed = rows[row + SPEED]!;
+      if (ds < room + Math.max(0, car.speed - speed) * 1.5 && -ds < room + Math.max(0, speed - car.speed) * 1.7) return true;
     }
     return false;
   }
@@ -568,8 +632,12 @@ export class Traffic {
 
   /** Driving beside another car, slightly behind it: the one who drops back, so that a gap opens. */
   private paired(car: TrafficCar): boolean {
-    for (const o of this.cars) {
-      if (o !== car && (o.s > car.s || (o.s === car.s && o.id > car.id)) && o.s - car.s < 9 && Math.abs(o.x - car.x) < 5.5 && Math.abs(o.x - car.x) > 2) return true;
+    const { cars } = this;
+    for (let i = 0, row = 0; i < cars.length; i++, row += ROW) {
+      const ahead = rows[row + S]! - car.s;
+      if (ahead < 0 || ahead >= 9 || (ahead === 0 && cars[i]!.id <= car.id)) continue;
+      const aside = Math.abs(rows[row + X]! - car.x);
+      if (aside < 5.5 && aside > 2) return true;
     }
     return false;
   }
@@ -580,11 +648,11 @@ export class Traffic {
     let taken = 1 << car.lane;
     let slower = 0;
     let faster = 0;
-    for (const o of this.cars) {
-      if (o === car || Math.abs(o.s - car.s) > ABREAST) continue;
-      taken |= 1 << o.lane;
-      const other = o.wrecked ? 0 : this.drivers.get(o)!.cruise;
-      if (other < cruise) slower++;
+    const { cars } = this;
+    for (let i = 0, row = 0; i < cars.length; i++, row += ROW) {
+      if (Math.abs(rows[row + S]! - car.s) > ABREAST || cars[i] === car) continue;
+      taken |= 1 << rows[row + LANE]!;
+      if (rows[row + CRUISE]! < cruise) slower++;
       else faster++;
     }
     if (taken !== (1 << lanes.length) - 1) return 0;
@@ -595,10 +663,11 @@ export class Traffic {
   private closesRoad(car: TrafficCar, lane: number): boolean {
     const lanes = this.lanes(car.s);
     let taken = 1 << lane;
-    for (const o of this.cars) {
-      if (o === car || Math.abs(o.s - car.s) > LINE) continue;
-      for (let i = 0; i < lanes.length; i++) if (Math.abs(o.x - lanes[i]!) < o.halfWidth + 1.3) taken |= 1 << i;
-      taken |= 1 << this.drivers.get(o)!.goal;
+    const { cars } = this;
+    for (let n = 0, row = 0; n < cars.length; n++, row += ROW) {
+      if (Math.abs(rows[row + S]! - car.s) > LINE || cars[n] === car) continue;
+      for (let i = 0; i < lanes.length; i++) if (Math.abs(rows[row + X]! - lanes[i]!) < rows[row + HALF_WIDTH]! + 1.3) taken |= 1 << i;
+      taken |= 1 << rows[row + GOAL]!;
     }
     return taken === (1 << lanes.length) - 1;
   }
