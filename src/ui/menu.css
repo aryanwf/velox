@@ -76,8 +76,11 @@
 .title .credits-link:focus { outline: none; background: var(--accent); color: var(--ink); box-shadow: 0 0 0 calc(7 * var(--u)) var(--accent); }
 @media (forced-colors: active) { .title .credits-link:focus { outline: 3px solid; } }
 
-/* A word of warning in the free corner of the title screen: the menu itself already reaches the foot of the page. */
-.title .chip-line { position: absolute; top: 9vh; right: var(--edge); width: calc(430 * var(--u)); margin: 0; padding: var(--s3); background: var(--panel); font-size: calc(24 * var(--u)); }
+/* Words of warning in the free corner of the title screen: the menu itself already reaches the foot of the page. */
+.title .corner { position: absolute; top: 9vh; right: var(--edge); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); width: calc(430 * var(--u)); }
+.title .chip-line { margin: 0; padding: var(--s3); background: var(--panel); font-size: calc(24 * var(--u)); }
+.save-line { box-sizing: border-box; width: 100%; margin: 0; padding: var(--s2) var(--s3); background: var(--panel); border-left: max(2px, calc(5 * var(--u))) solid var(--ember); font-size: calc(20 * var(--u)); }
+.save-line:empty { display: none; }
 .chip-line > span::before { content: ''; display: inline-block; width: 0.45em; height: 0.45em; margin-right: 0.45em; border-radius: 50%; background: var(--ember); }
 .item[hidden] { display: none; }
 .chip-text { max-width: calc(760 * var(--u)); color: rgb(255 255 255 / 0.84); }
@@ -401,7 +404,7 @@ input.swatch::-webkit-color-swatch, input.swatch::-webkit-color-swatch-wrapper {
   /* No free corner beside the name here, and short windows have no free room at all: the warning and the credits link
      take their place in the list of things that scroll, which ends above the key hints. */
   .title { bottom: calc(5vh + 32 * var(--u)); padding-bottom: 2vh; }
-  .title .chip-line { position: relative; inset: auto; width: auto; margin-bottom: auto; }
+  .title .corner { position: static; width: auto; margin-bottom: auto; }
   .title > div { order: 1; margin-top: auto; }
   .title .credits-link { position: static; order: 2; align-self: flex-end; margin-top: calc(-1 * var(--s3)); }
   .driving-hint:not([data-text]) { display: grid; grid-template-columns: repeat(3, auto); bottom: 4vh; }

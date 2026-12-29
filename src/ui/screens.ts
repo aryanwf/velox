@@ -1,5 +1,5 @@
 import type { Preferences } from '../core/preferences';
-import type { EventInfo, Figure, ModeInfo, ResultsView, UiActions, UiView } from '../core/ui';
+import type { EventInfo, Figure, ModeInfo, ResultsView, SaveNotice, UiActions, UiView } from '../core/ui';
 import { h, Ticks } from './dom';
 import { delta, figure, lapTime, ordinal, rewindsText, thousands } from './format';
 
@@ -99,10 +99,20 @@ function standing(view: UiView): string {
   return next ? `${have}. ${next.name} opens at ${thousands(next.reputation!)}.` : have;
 }
 
+const SAVE_NOTICES: Record<SaveNotice, string> = {
+  earlier: 'Your saved game could not be read, so an earlier copy of it was loaded. The damaged one is kept: Settings, Save game.',
+  restarted: 'Your saved game could not be read, so this is a new game. The damaged one is kept: Settings, Save game.',
+  kept: 'A saved game that could not be read has been put aside: Settings, Save game.',
+  newer: 'Your saved game is from a newer version of Velox, so not all of it may show here. A copy is kept: Settings, Save game.',
+  untouched: 'Your saved game is damaged or from a newer version, and there is no room to copy it. It is left as it is: progress is not being saved.',
+  unsaved: 'This browser does not let Velox save, so progress is lost when the page closes.',
+};
+
 /** `ask` names the first screen of a race, or null when there is no map or route to choose. `first` is a new player's first race, and `begin` leads to it. `warning` is a line in the corner that may hide itself. `news` is a line for the player, or ''. */
 export function titleScreen(host: MenuHost, ask: () => string | null, first: () => EventInfo | null, begin: () => void, warning: { readonly el: HTMLElement; refresh(): void } | null = null, news: () => string = () => ''): Screen {
   const best = h('p', { class: 'note' });
   const told = h('p', { class: 'note', role: 'status' });
+  const saved = h('p', { class: 'save-line', role: 'status' });
   const drive = item('Drive', () => {
     const { modes } = host.view;
     const question = ask();
@@ -119,12 +129,14 @@ export function titleScreen(host: MenuHost, ask: () => string | null, first: () 
   const el = h('section', { class: 'screen title', 'aria-label': 'Title' }, h('header', {}, h('h1', {}, 'Velox'), tailLight()), h('div', {}, told, best, list));
   el.append(creditsLink());
   // Outside the list and after it, so that it is not highlighted by itself; Up from the first line reaches it.
-  if (warning) el.append(warning.el);
+  el.append(h('div', { class: 'corner' }, saved, ...(warning ? [warning.el] : [])));
   return {
     el,
     open() {
       warning?.refresh();
       told.textContent = news();
+      const { saveNotice } = host.view;
+      saved.textContent = saveNotice ? SAVE_NOTICES[saveNotice] : '';
       const only = host.view.modes.length === 1 ? host.view.modes[0]!.best : null;
       const event = first();
       start.hidden = event === null;
