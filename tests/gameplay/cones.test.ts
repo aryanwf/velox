@@ -14,8 +14,8 @@ import { TrackSurface } from '../../src/game/surface';
 const track = loadTrack('varnmoor');
 const works = shoulderSites(track).find((s) => s.kind === 'works')!;
 const cones = shoulderCones(track);
-/** A cone of the run along the lane. */
-const inner = works.cones.find((c) => c.s > works.from + 34)!;
+/** A cone of the run along the lane, past the vehicle. */
+const inner = works.cones.find((c) => c.s > works.from + 53)!;
 const edge = track.edge(inner.s, 1);
 /** Half over the solid line: through the cones, clear of everything behind them. */
 const CLIPPING = inner.x - HYPER.halfWidth - 0.05;
@@ -60,6 +60,17 @@ describe('The cones of the works', () => {
     expect(sim.camera.shake).not.toBe(clear.sim.camera.shake);
   });
 
+  it('leave the camera its room while the car is among them', () => {
+    const { sim, run } = drive();
+    run(0.5);
+    const { s, x } = sim.player;
+    const others = sim.obstacles.filter(({ body }) => body !== sim.dynamics);
+    expect(others.length).toBeGreaterThan(0);
+    for (const { body } of others) {
+      expect(Math.abs(body.s - s) > body.halfLength + HYPER.halfLength || Math.abs(body.x - x) > body.halfWidth + HYPER.halfWidth).toBe(true);
+    }
+  });
+
   it('are pushed over by a car that only crawls into them', () => {
     const { sim, knocked } = drive(inner.x, inner.s - HYPER.halfLength - 0.3, 2);
     for (let i = 0; i < 120; i++) sim.step(SIM_DT, neutral(), false);
@@ -67,7 +78,7 @@ describe('The cones of the works', () => {
   });
 
   it('fly ahead and away from the car, tumble, and come to rest on their side', () => {
-    const { sim, run, knocked } = drive(CLIPPING, works.from + 30, 50);
+    const { sim, run, knocked } = drive(CLIPPING, works.from + 53, 50);
     run(0.6);
     const slot = 0;
     const cone = cones[knocked[0]!.cone]!;
@@ -97,6 +108,19 @@ describe('The cones of the works', () => {
     // Towards the lanes there is nothing in the way.
     knocks.set(0, inner.id, 0, 0, 40, -7, 4);
     expect(conePose(inner, edge, knocks, 0, 20, createConePose()).x).toBeLessThan(inner.x - 4);
+  });
+
+  it('do not go through the works vehicle', () => {
+    const knocks = new ConeKnocks();
+    const { beside } = inner;
+    const face = beside.x - beside.halfWidth;
+    for (const cone of works.cones) {
+      knocks.set(0, cone.id, 0, 0, 30, 8, 5);
+      for (let age = 0; age < 6; age += 0.05) {
+        const { s, x } = conePose(cone, edge, knocks, 0, age, createConePose());
+        if (cone.s < beside.s - beside.halfLength && Math.abs(s - beside.s) < beside.halfLength) expect(x).toBeLessThanOrEqual(Math.max(cone.x, face));
+      }
+    }
   });
 
   it('are harmless once down, and back in their places on the next lap and in a new race', () => {

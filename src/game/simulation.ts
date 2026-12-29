@@ -130,12 +130,12 @@ export class Simulation implements SimState {
 
   /** Every car on the road that can be touched. */
   get everybody(): readonly Body[] {
-    return [...this.racers.map((r) => r.car), ...this.traffic, ...this.shoulder.near];
+    return [...this.racers.map((r) => r.car), ...this.traffic, ...this.shoulder.solid];
   }
 
   /** The same, with their heights, for cameras. Racing cars are all about as low as each other. */
   get obstacles(): readonly Obstacle[] {
-    const standing = this.shoulder.near.map((body) => ({ body, height: 4 }));
+    const standing = this.shoulder.solid.map((body) => ({ body, height: 4 }));
     return [...this.racers.map((r) => ({ body: r.car, height: 1.6 })), ...this.traffic.map((car) => ({ body: car, height: car.spec.height })), ...standing];
   }
 

@@ -128,6 +128,11 @@ export function conePose(cone: Cone, edge: number, { slots }: ConeKnocks, slot: 
     } else dx = Math.min(dx, rail + RAIL.behind - cone.x);
   }
 
+  // The works vehicle turns it along its side, with no jump where the side begins and ends.
+  const { s: middle, x: across, halfLength, halfWidth } = cone.beside;
+  const off = Math.abs(cone.s + ds - middle) - halfLength;
+  if (cone.s < middle + halfLength) dx = Math.min(dx, Math.max(0, across - halfWidth - CONE_RADIUS + Math.max(0, off) - cone.x));
+
   const end = air + slideFor;
   const done = end > 0 ? Math.min(1, age / end) : 1;
   const eased = 1 - (1 - done) * (1 - done);

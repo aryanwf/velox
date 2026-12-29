@@ -49,6 +49,8 @@ export class Shoulder {
   private readonly all: readonly Standing[];
   /** What is within reach of the racers, placed on their lap. */
   readonly near: Standing[] = [];
+  /** The solid parts of those, for the cameras: between the cones there is room. */
+  readonly solid: Standing[] = [];
   /** How far right of the centre line a car's side has to be before drivers need to look for what stands there. */
   private readonly watched: number;
   /** How far right a car has to reach to touch a cone. */
@@ -79,20 +81,28 @@ export class Shoulder {
 
   /** Fills `near` with what is around the cars, the player's first, who looks furthest. */
   gather(cars: readonly Body[]): readonly Standing[] {
-    const { all, near } = this;
+    const { all, near, solid } = this;
     // Written over and cut short, not emptied: an emptied list is allocated anew.
     let found = 0;
+    let parts = 0;
     for (let i = 0; i < all.length; i++) {
       const o = all[i]!;
       for (let j = 0; j < cars.length; j++) {
         const { s } = cars[j]!;
         if (!this.within(o, s, j === 0 ? 150 : 40, j === 0 ? 900 : 260)) continue;
-        o.s = o.site.box.s + this.lap(o, s);
+        const lap = this.lap(o, s);
+        o.s = o.site.box.s + lap;
         near[found++] = o;
+        for (let k = 0; k < o.parts.length; k++) {
+          const part = o.parts[k]!;
+          part.s = part.box.s + lap;
+          solid[parts++] = part;
+        }
         break;
       }
     }
     near.length = found;
+    solid.length = parts;
     return near;
   }
 

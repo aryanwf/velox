@@ -68,6 +68,8 @@ export interface Cone {
   /** Metres within the lap, and across the road. */
   readonly s: number;
   readonly x: number;
+  /** The works vehicle, which a flying cone does not go through. */
+  readonly beside: ShoulderBox;
 }
 
 export interface ShoulderSite {
@@ -142,7 +144,8 @@ function layOut(track: Track): ShoulderSite[] {
       const outer = wall - CONES_IN;
       const vehicle = { s: s + WORKS.taper + 18, x: wall - spec.width / 2 - 0.2, yaw: 0, type: type(name), variant: rng.next() };
       const fence = [[s, outer], [s + WORKS.taper, inner], [s + WORKS.taper + WORKS.run, inner], [s + length, outer]] as const;
-      const cones = conesAlong(fence, placed);
+      const parked = { s: vehicle.s, x: vehicle.x, halfLength: spec.length / 2, halfWidth: spec.width / 2 };
+      const cones = conesAlong(fence, placed, parked);
       placed += cones.length;
       sites.push({
         kind: 'works',
@@ -151,7 +154,7 @@ function layOut(track: Track): ShoulderSite[] {
         box: { s: s + length / 2, x: (inner - CONES_IN + wall) / 2, halfLength: length / 2, halfWidth: (wall - inner + CONES_IN) / 2 },
         solid: [
           { s: s + WORKS.taper - BOARD.early, x: vehicle.x + 0.05, halfLength: BOARD.halfLength, halfWidth: BOARD.halfWidth },
-          { s: vehicle.s, x: vehicle.x, halfLength: spec.length / 2, halfWidth: spec.width / 2 },
+          parked,
         ],
         vehicle,
         fence,
@@ -170,9 +173,9 @@ function layOut(track: Track): ShoulderSite[] {
 }
 
 /** Cones every few metres along the line, and one at its end. */
-function conesAlong(fence: ShoulderSite['fence'], first: number): Cone[] {
+function conesAlong(fence: ShoulderSite['fence'], first: number, beside: ShoulderBox): Cone[] {
   const cones: Cone[] = [];
-  const put = (s: number, x: number) => cones.push({ id: first + cones.length, s, x });
+  const put = (s: number, x: number) => cones.push({ id: first + cones.length, s, x, beside });
   for (let i = 1; i < fence.length; i++) {
     const [from, left] = fence[i - 1]!;
     const [to, right] = fence[i]!;
