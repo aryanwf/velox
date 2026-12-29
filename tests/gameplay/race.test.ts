@@ -73,15 +73,34 @@ describe('Race', () => {
     expect(mine.seconds).toBe(outcome!.headline.value);
   }, 60_000);
 
-  it('starts the player last on the lower levels and third on the upper ones, as the menu says', () => {
-    for (const { level, summary } of DIFFICULTIES) {
+  it('starts the player last on Steady and third on the other levels, as the menu says', () => {
+    for (const { id, level, summary } of DIFFICULTIES) {
       const { sim } = runRace('lantern-mile', { laps: 1, opponents: 5, traffic: 0 }, level, 0);
       const place = 1 + sim.rivals.filter((r) => r.s > sim.player.s).length;
-      expect(place).toBe(level < 0.7 ? 6 : 3);
+      expect(place).toBe(id === 'steady' ? 6 : 3);
       expect(summary).toContain(place === 3 ? 'You start third.' : 'You start last.');
       // Nobody shares a place.
       expect(new Set([sim.player.s, ...sim.rivals.map((r) => r.s)]).size).toBe(6);
     }
+  });
+
+  /** How the first opponent of the grid drives. */
+  const drives = (level: number, traffic: number) => runRace('lantern-mile', { laps: 1, opponents: 3, traffic }, level, 0).sim.field[0]!.racer.pilot.style;
+
+  it('leaves Sharp and Works drivers as they were', () => {
+    const numbers = [0.8, 1].flatMap((level) => [0, 4].map((traffic) => drives(level, traffic))).map((s) => [s.pace, s.skill, s.caution, s.slips].map((v) => +v!.toFixed(4)));
+    // Top speed, share of grip, room wanted and lapses, without and with traffic.
+    expect(numbers).toEqual([
+      [76.5, 0.6505, 0.7, 0.336], [64.312, 0.6505, 0.798, 0.336],
+      [94.9, 0.7473, 0.7, 0.2], [83, 0.7473, 0.7, 0.2],
+    ]);
+  });
+
+  it('gives Relaxed opponents less grip than Steady ones and less speed in traffic', () => {
+    const [relaxed, steady, sharp] = [0.15, 0.5, 0.8].map((level) => drives(level, 4));
+    expect(relaxed!.skill).toBeLessThan(steady!.skill - 0.05);
+    expect(steady!.skill).toBeLessThan(sharp!.skill - 0.05);
+    expect(relaxed!.pace).toBeLessThan(steady!.pace);
   });
 
   it('does not reward leaning on the walls: flat out all the way is slower than the slowest opponent', () => {
