@@ -189,8 +189,10 @@ export class Pilot {
     }
     // Last resort: something is right in front and the plan did not see it coming.
     for (const o of others) {
+      // Cheapest look first: half of them are behind.
+      if (o === self || o.s < self.s) continue;
       const gap = o.s - self.s - o.halfLength - self.halfLength;
-      if (o === self || o.s < self.s || gap > 90) continue;
+      if (gap > 90) continue;
       if (Math.abs(o.x + o.vx * 0.3 - self.x - self.vx * 0.3) > o.halfWidth + self.halfWidth + 0.15) continue;
       const closing = self.speed - o.speed;
       if (closing > 0 && (closing * closing) / (2 * Math.max(0.5, gap - 2)) > 7) wanted = Math.min(wanted, o.speed - 2);
@@ -217,8 +219,9 @@ export class Pilot {
     const { crowd } = this;
     if (crowd > 0) {
       for (const o of others) {
+        if (o === self || o.s < self.s) continue;
         const gap = o.s - self.s - o.halfLength - self.halfLength;
-        if (o === self || o.s < self.s || gap > 40 || Math.abs(o.x - self.x) > o.halfWidth + self.halfWidth + PACKED_ROOM * crowd) continue;
+        if (gap > 40 || Math.abs(o.x - self.x) > o.halfWidth + self.halfWidth + PACKED_ROOM * crowd) continue;
         wanted = Math.min(wanted, Math.sqrt(Math.max(0, o.speed) ** 2 + 2 * PACKED_BRAKES * Math.max(0, gap - PACKED_GAP * crowd)));
       }
     }
