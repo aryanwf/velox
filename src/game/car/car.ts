@@ -88,7 +88,6 @@ export class Car implements Body {
   readonly omega: Wheels = [0, 0, 0, 0];
   private readonly load: Wheels = [0, 0, 0, 0];
   private readonly squeeze: Wheels = [0, 0, 0, 0];
-  private lastThrottle = 0;
   private heaveRate = 0;
   private rollRate = 0;
   private pitchRate = 0;
@@ -323,9 +322,6 @@ export class Car implements Body {
       wheel.brakeHeat = clamp(wheel.brakeHeat + (work - wheel.brakeHeat * 0.35) * dt, 0, 1);
     }
     p.reversing = drivetrain.gear < 0;
-    const pops = drivetrain.shifting > 0 || (this.lastThrottle > 0.6 && p.throttle < 0.2 && p.rpm > p.redline * 0.55);
-    p.exhaustFlame = pops ? 1 : Math.max(0, (p.exhaustFlame ?? 0) - dt * 6);
-    this.lastThrottle = p.throttle;
     this.report();
   }
 

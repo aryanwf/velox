@@ -181,7 +181,6 @@ export class Racer {
     p.x = this.goodX;
     if (!Number.isFinite(p.damage)) p.damage = 0;
     p.hits?.forEach((hit, i, hits) => Number.isFinite(hit) || (hits[i] = 0));
-    p.exhaustFlame = 0;
     this.stunned = this.tow = 0;
     car.airShare = 1;
     car.renewTyres();

@@ -100,11 +100,8 @@ export interface PlayerState extends VehicleState {
   handbrake: boolean;
   /** 0..1, decays after a crash. */
   damageFlash: number;
-  /* Optional until Gameplay writes them; Vehicles then stops deriving its own. */
   /** In reverse gear: white lights at the back. */
   reversing?: boolean;
-  /** 0..1, flame at the exhausts: overrun pops, gear changes, boost. */
-  exhaustFlame?: number;
   /** 0 intact .. 1 wrecked, lasting. Drives scratches, dents and loose parts. */
   damage: number;
   /**
