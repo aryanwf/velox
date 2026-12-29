@@ -1,4 +1,4 @@
-import { Box3, Matrix4, Vector3, type Object3D } from 'three';
+import { Box3, Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 
 /** A part starts to come off when the body behind it is hurt this badly, and hangs in full from the second value. */
 const GIVES = [0.68, 0.95] as const;
@@ -26,6 +26,7 @@ export const hitsOn = (part: LoosePart, hits: readonly number[]): readonly [left
   part === 'frontBumper' ? [hits[0] ?? 0, hits[1] ?? 0] : [hits[4] ?? 0, hits[5] ?? 0];
 
 const PIVOT = new Vector3();
+const SIZE = new Box3();
 const TURN = new Matrix4();
 
 /**
@@ -74,6 +75,20 @@ export class LooseParts {
         if (!one.isEmpty() && Number.isFinite(one.min.x)) box.union(one);
       }
       if (!box.isEmpty()) this.parts.push({ part, box, nodes: own.map((node) => ({ node, rest: node.matrix.clone() })) });
+    }
+  }
+
+  /** Takes the size of each part again, from those of its nodes that are on the car. */
+  measure(fitted: (node: Object3D) => boolean): void {
+    for (const { nodes, box } of this.parts) {
+      const on = new Box3();
+      for (const { node, rest } of nodes) {
+        const { geometry } = node as Mesh;
+        if (!fitted(node) || !geometry) continue;
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+        on.union(SIZE.copy(geometry.boundingBox!).applyMatrix4(rest));
+      }
+      if (!on.isEmpty()) box.copy(on);
     }
   }
 
