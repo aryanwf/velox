@@ -141,6 +141,13 @@ test('a file of version 8 loads, its cars with the spoiler and finish they had',
   expect(loadSave().cars.hatch!.config).toMatchObject({ parts: { spoiler: 'none' }, spoilerFinish: 'body' });
 });
 
+test('a file of version 9 loads, with its spoiler and no body kit', () => {
+  const files = saveFiles(loadSave(), defaultPreferences());
+  const old = BEFORE_RENAME.replace('"version": 8', '"version": 9').replace('"tuning": {} }', '"tuning": {}, "config": { "model": "hatch", "parts": { "spoiler": "wing" }, "spoilerFinish": "carbon" } }');
+  expect(files.importSave(old)).toBe(true);
+  expect(loadSave().cars.hatch!.config).toMatchObject({ parts: { spoiler: 'wing', frontBumper: 'stock', sideSkirts: 'stock', rearBumper: 'stock' }, spoilerFinish: 'carbon', kitFinish: 'black' });
+});
+
 /** A save from before version 8, when a new player had 4,000 credits. */
 const early = (credits: number) => ({ version: 7, credits, reputation: 260 });
 

@@ -1,8 +1,9 @@
-import { Mesh, MeshBasicMaterial, type BufferGeometry } from 'three';
+import { Mesh, MeshBasicMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { defaultVehicleConfig, parseVehicleConfig, SPOILER_DESIGNS, spoilersFor, VEHICLE_MODELS, type VehicleModelId } from '../../src/core/vehicleConfig';
 import { PLAYER_SPECS } from '../../src/core/vehicleSpecs';
 import { allCars } from './carFiles';
+import { along, openEdges, points, triangles, type Triangle } from './shapes';
 
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async () => (await import('./carFiles')).loaderFromDisk());
 
@@ -13,8 +14,6 @@ const { plain } = await import('../../src/vehicles/plainGeometry');
 const { DEPTHS, deckEnd, spoilerShape } = await import('../../src/vehicles/spoilers');
 const { DECKS, FITS } = await import('../../src/vehicles/spoilerFits');
 const { BLACK_ZONE, SPOILER_ZONE } = await import('../../src/vehicles/heroMaterial');
-
-type Triangle = readonly number[];
 
 /** The painted body of a car behind its middle, as triangles. Read before any test takes the models apart. */
 const bodies = Object.fromEntries(VEHICLE_MODELS.map((id) => {
@@ -34,18 +33,7 @@ const bodies = Object.fromEntries(VEHICLE_MODELS.map((id) => {
 })) as unknown as Record<VehicleModelId, Triangle[]>;
 
 /** Heights of the triangles above and below (x, z). */
-function heights(list: readonly Triangle[], x: number, z: number): number[] {
-  const out: number[] = [];
-  for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of list as number[][]) {
-    const d = (bz! - cz!) * (ax! - cx!) + (cx! - bx!) * (az! - cz!);
-    if (Math.abs(d) < 1e-12) continue;
-    const u = ((bz! - cz!) * (x - cx!) + (cx! - bx!) * (z - cz!)) / d;
-    const v = ((cz! - az!) * (x - cx!) + (ax! - cx!) * (z - cz!)) / d;
-    if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
-    out.push(u * ay! + v * by! + (1 - u - v) * cy!);
-  }
-  return out;
-}
+const heights = (list: readonly Triangle[], x: number, z: number): number[] => along(list, 1, x, z);
 
 /** Height of the body under (x, z), or null where there is none. */
 const surface = (id: VehicleModelId, x: number, z: number): number | null => {
@@ -57,21 +45,6 @@ const surface = (id: VehicleModelId, x: number, z: number): number | null => {
 const panels = (id: VehicleModelId, x: number, z: number): number | null => {
   const found = [-0.012, 0, 0.012].flatMap((aside) => surface(id, x + aside, z) ?? []);
   return found.length > 0 ? Math.max(...found) : null;
-};
-
-function triangles(shape: BufferGeometry): Triangle[] {
-  const at = shape.getAttribute('position');
-  const index = shape.index!;
-  return Array.from({ length: index.count / 3 }, (_, t) => [0, 1, 2].flatMap((k) => {
-    const i = index.getX(t * 3 + k);
-    return [at.getX(i), at.getY(i), at.getZ(i)];
-  }));
-}
-
-const points = (shape: BufferGeometry) => {
-  const at = shape.getAttribute('position');
-  const zone = shape.getAttribute('uv1');
-  return Array.from({ length: at.count }, (_, i) => ({ x: at.getX(i), y: at.getY(i), z: at.getZ(i), zone: Math.round(zone.getX(i) * 32) }));
 };
 
 const fitted = VEHICLE_MODELS.flatMap((id) => spoilersFor(id).flatMap(({ id: design }) => SPOILER_DESIGNS.filter((d) => d === design).map((d) => [id, d] as const)));
@@ -107,20 +80,7 @@ describe.each(fitted)('%s with %s', (id, design) => {
         expect(shape.getAttribute(name).count).toBe(shape.getAttribute('position').count);
       }
       expect([...shape.getAttribute('position').array].every(Number.isFinite)).toBe(true);
-      // Every edge is shared by two triangles that run along it in opposite directions.
-      const at = shape.getAttribute('position');
-      const place = (i: number) => `${at.getX(i).toFixed(4)} ${at.getY(i).toFixed(4)} ${at.getZ(i).toFixed(4)}`;
-      const edges = new Map<string, number>();
-      const index = shape.index!;
-      for (let i = 0; i < index.count; i += 3) {
-        for (let k = 0; k < 3; k++) {
-          const [a, b] = [place(index.getX(i + k)), place(index.getX(i + ((k + 1) % 3)))];
-          if (a === b) continue;
-          edges.set(`${a}|${b}`, (edges.get(`${a}|${b}`) ?? 0) + 1);
-          edges.set(`${b}|${a}`, (edges.get(`${b}|${a}`) ?? 0) - 1);
-        }
-      }
-      expect([...edges.values()].filter((n) => n !== 0).length, level).toBe(0);
+      expect(openEdges(shape), level).toBe(0);
     }
     expect(full.index!.count / 3).toBeLessThan(6000);
     expect(spoilerShape(id, design, 'far_').index!.count / 3).toBeLessThan(900);

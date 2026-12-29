@@ -22,15 +22,16 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { drawCarsInView, RoadView } from '../core/inView';
 import { LAYER } from '../core/stages';
 import { lerpState, type FrameInfo, type GameContext, type RivalState } from '../core/types';
-import { defaultVehicleConfig, RIDE_DROP, SPOILER_DESIGNS, type PartId, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
+import { defaultVehicleConfig, KIT_DESIGNS, KIT_SLOTS, RIDE_DROP, SPOILER_DESIGNS, type PartSelection, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
+import { kitShape } from './bodyKit';
 import { BUILT_MODELS, builtModel, carsOf, flapLift, flapSwing, flapPlace, perModel, snowAfter, tailOf, wheelRise, type BuiltModel } from './carModels';
 import { dentShape, LONGEST_EDGE, readyForDents, showDents } from './damage';
 import { drawDecals } from './heroDecals';
 import { plain } from './plainGeometry';
 import { shadeOf } from './spoilerFits';
 import { spoilerShape } from './spoilers';
-import { CABIN_ENDS, createRivalMaterials, FLEET, liveryIndex, paintZones, spoilerZone, tinted, type RivalMaterials } from './heroMaterial';
+import { CABIN_ENDS, createRivalMaterials, FLEET, kitZone, liveryIndex, paintZones, spoilerZone, tinted, type RivalMaterials } from './heroMaterial';
 import { TrackedAttribute } from './trackedAttribute';
 import { createWheelShapes, factoryWheels, wheelKey, wheelSet, type End, type WheelSet } from './wheelShapes';
 
@@ -49,15 +50,23 @@ export const RIVAL_REACH = 5;
 const WHEEL = /^(rims|tyres|disc|caliper|flap)_(?:[a-z]+_)?([FR])$/;
 type Level = 'mid' | 'far';
 
+/** The slots that give a car's body a shape of its own. */
+const SHAPING = ['spoiler', ...KIT_SLOTS] as const;
+
 /**
- * The stock body parts, brake calipers and mud flaps of one level, sorted into what is drawn together. With another
- * `spoiler` than the factory's, only what differs for it is returned: body and lettering.
+ * The stock body parts, brake calipers and mud flaps of one level, sorted into what is drawn together. For another body
+ * than the factory's, with `other` parts, only what differs for it is returned: body and lettering.
  */
-function pieces(id: BuiltModel, model: Object3D, level: Level, spoiler: PartId<'spoiler'> = 'stock') {
-  const other = spoiler !== 'stock';
+function pieces(id: BuiltModel, model: Object3D, level: Level, other?: PartSelection) {
+  const spoiler = other?.spoiler ?? 'stock';
   const design = SPOILER_DESIGNS.find((built) => built === spoiler);
   const sorted: Record<string, BufferGeometry[]> = {};
-  if (design) sorted['body'] = [spoilerShape(id, design, `${level}_`).clone()];
+  const added = design ? [spoilerShape(id, design, `${level}_`)] : [];
+  for (const slot of KIT_SLOTS) {
+    const kit = KIT_DESIGNS.find((built) => built === other?.[slot]);
+    if (kit) added.push(kitShape(id, kit, `${level}_`));
+  }
+  if (added.length > 0) sorted['body'] = added.map((shape) => shape.clone());
   for (const node of model.children) {
     if (!(node instanceof Mesh) || !node.name.startsWith(`${level}_`)) continue;
     const name = node.name.slice(level.length + 1);
@@ -67,7 +76,7 @@ function pieces(id: BuiltModel, model: Object3D, level: Level, spoiler: PartId<'
     const [, slot, option] = /^(?:decal_)?(spoiler|hood|frontBumper|rearBumper|sideSkirts)_([a-z]+)/.exec(name) ?? [];
     if (option && option !== 'stock') continue;
     const key = wheel ? `${wheel[1]}${wheel[2]}` : name === 'glass' ? 'glass' : name.startsWith('decal') ? 'decals' : 'body';
-    if (other && (slot === 'spoiler' || (key !== 'body' && key !== 'decals'))) continue;
+    if (other && ((slot === 'spoiler' && spoiler !== 'stock') || (key !== 'body' && key !== 'decals'))) continue;
     (sorted[key] ??= []).push(plain(node));
   }
   return Object.fromEntries(Object.entries(sorted).map(([key, list]) => [key, mergeGeometries(list) as BufferGeometry]));
@@ -215,9 +224,18 @@ export function createRivals(ctx: GameContext, models: Readonly<Partial<Record<B
   const fleets: Partial<Record<BuiltModel, Batches>> = {};
   /** What bodies with another spoiler are made of later, noted when a car is added: the player's car takes these meshes out of the model. */
   const unworn: Partial<Record<BuiltModel, Object3D>> = {};
-  /** Body and lettering with another spoiler than the factory's, or none. Made when somebody drives one so, and then kept. */
+  /** Body and lettering of other shapes than the factory's. Made when somebody drives one so, and then kept. */
   const variants = new Map<string, Batches>();
-  const bodyOf = (config: VehicleConfig): string => `${builtModel(config.model)} ${config.parts.spoiler}`;
+  const bodies = new WeakMap<VehicleConfig, string>();
+  /** Which body a car is drawn with: its model and, after the space, what is not the factory's. */
+  const bodyOf = (config: VehicleConfig): string => {
+    let key = bodies.get(config);
+    if (key === undefined) {
+      const changed = SHAPING.flatMap((slot) => (config.parts[slot] === 'stock' ? [] : [config.parts[slot] === 'none' ? 'bare' : config.parts[slot]]));
+      bodies.set(config, (key = `${builtModel(config.model)} ${changed.join('-')}`));
+    }
+    return key;
+  };
   /** Splits the long triangles of a body, so that it can be dented. */
   const dentable = (id: BuiltModel, { mid }: Batches) => {
     const meshes = [mid['body'], mid['glass'], mid['decals']].flatMap((batch) => (batch ? [batch.mesh] : []));
@@ -286,19 +304,18 @@ export function createRivals(ctx: GameContext, models: Readonly<Partial<Record<B
     const ghosts = new Set([...stock, ...seeThrough.map(({ config }) => builtModel(config.model))]);
     const onRacing = new Set(others.map(({ config }) => wheelsKey(config)));
     const onGhosts = new Set([...stock.map((id) => factory[id]), ...seeThrough.map(({ config }) => wheelsKey(config))]);
-    // Which bodies are on screen: a model may be out with more than one spoiler.
-    const bodies = (configs: readonly VehicleConfig[]) => new Set(configs.map(bodyOf));
-    const racingBodies = bodies(others.map(({ config }) => config));
-    const stockBodies = bodies([...stock.map((id) => AS_SOLD[id]), ...seeThrough.map(({ config }) => config)]);
+    // Which bodies are on screen: a model may be out with more than one.
+    const shapesOf = (configs: readonly VehicleConfig[]) => new Set(configs.map(bodyOf));
+    const racingBodies = shapesOf(others.map(({ config }) => config));
+    const stockBodies = shapesOf([...stock.map((id) => AS_SOLD[id]), ...seeThrough.map(({ config }) => config)]);
     const next = [racing, ghosts, onRacing, onGhosts, racingBodies, stockBodies].map((set) => [...set].sort()).join(';');
     if (next === chosen) return;
     chosen = next;
     for (const { config } of rivals) {
       const id = builtModel(config.model);
-      const { spoiler } = config.parts;
-      if (spoiler === 'stock' || variants.has(bodyOf(config))) continue;
-      const name = `${id}-${spoiler === 'none' ? 'bare' : spoiler}`;
-      const batches = batchesOf(name, { mid: pieces(id, unworn[id]!, 'mid', spoiler), far: pieces(id, unworn[id]!, 'far', spoiler) });
+      const body = bodyOf(config);
+      if (body === `${id} ` || variants.has(body)) continue;
+      const batches = batchesOf(body.replace(' ', '-'), { mid: pieces(id, unworn[id]!, 'mid', config.parts), far: pieces(id, unworn[id]!, 'far', config.parts) });
       dentable(id, batches);
       variants.set(bodyOf(config), batches);
       all.push(...listed(batches));
@@ -309,7 +326,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Partial<Record<B
       if (key === 'body' || key === 'decals') return on.has(body);
       return models_.has(body.split(' ')[0] as BuiltModel);
     };
-    for (const [id, batches] of Object.entries(fleets)) warm(batches!, wantedBody(`${id} stock`));
+    for (const [id, batches] of Object.entries(fleets)) warm(batches!, wantedBody(`${id} `));
     for (const [body, batches] of variants) warm(batches, wantedBody(body));
     for (const { config } of rivals) {
       const key = wheelsKey(config);
@@ -425,7 +442,7 @@ export function createRivals(ctx: GameContext, models: Readonly<Partial<Record<B
     // A wreck's lamps are dead.
     const lamps = rival.wrecked ? 0 : 1;
     put(car, FLEET.lights, (2.6 + 5 * rival.brake) * lamps, 4 * lamps, 6, 6 * lamps);
-    put(car, FLEET.lights + 1, 0.8 * lamps, rival.reversing ? 5 * lamps : 0, rival.config.wear, 0);
+    put(car, FLEET.lights + 1, 0.8 * lamps, rival.reversing ? 5 * lamps : 0, rival.config.wear, kitZone(rival.config));
     const { hits } = rival;
     const frontLeft = hits?.[0] ?? 0;
     const frontRight = hits?.[1] ?? 0;

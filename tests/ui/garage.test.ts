@@ -170,7 +170,7 @@ describe('The pages for body, lights and interior', () => {
     const saved: VehicleConfig[] = [];
     const camera: string[] = [];
     const config = defaultVehicleConfig(model);
-    const parts = [{ slot: 'spoiler', id: 'none', price: 900 }, { slot: 'spoiler', id: 'lip', price: 900 }, { slot: 'ride', id: 'low', price: 900 }, { slot: 'ride', id: 'lowest', price: null }];
+    const parts = [{ slot: 'spoiler', id: 'none', price: 900 }, { slot: 'spoiler', id: 'lip', price: 900 }, { slot: 'ride', id: 'low', price: 900 }, { slot: 'ride', id: 'lowest', price: null }, { slot: 'sideSkirts', id: 'blade', price: 900 }, { slot: 'sideSkirts', id: 'deep', price: 900 }];
     const host = {
       view: { garage: { config, credits: 50_000, upgrades: [], parts, cars: [] } },
       actions: { saveConfig: (c: VehicleConfig) => saved.push(c), buyPart: vi.fn(() => true) },
@@ -224,6 +224,31 @@ describe('The pages for body, lights and interior', () => {
     }));
     expect(seen.size).toBe(count);
     expect(seen.has('none')).toBe(false);
+  });
+
+  it('offers the body kit that suits the car, with one finish for all of it', () => {
+    const { applied, saved, tab, line, step } = garage('rally');
+    tab('Body');
+    const finish = () => line('Body kit finish') as unknown as { hidden: boolean };
+    expect(finish().hidden).toBe(true);
+    const seen = (name: string, slot: 'frontBumper' | 'sideSkirts', count: number) => Array.from({ length: count }, () => {
+      step(name, 1);
+      return applied.at(-1)!.parts[slot];
+    });
+    expect(seen('Front add-on:', 'frontBumper', 2)).toEqual(['lip', 'stock']);
+    expect(seen('Side skirts:', 'sideSkirts', 3)).toEqual(['blade', 'deep', 'stock']);
+    step('Side skirts:', 1);
+    expect(finish().hidden).toBe(false);
+    step('Body kit finish', 1);
+    // The finish is free; the part that is only looked at is not kept.
+    expect(saved.at(-1)!).toMatchObject({ kitFinish: 'carbon', parts: { sideSkirts: 'stock' } });
+  });
+
+  it('has no line for what a car cannot take', () => {
+    const { tab, line, find } = garage('h7');
+    tab('Body');
+    expect(line('Side skirts:')).toBeDefined();
+    expect(find((node) => node.getAttribute('aria-label')?.startsWith('Front add-on') === true)).toBeUndefined();
   });
 
   it('offers a finish for the spoilers built in code, and for no other', () => {

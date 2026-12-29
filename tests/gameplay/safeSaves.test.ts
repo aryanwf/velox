@@ -29,7 +29,7 @@ describe('saves of every version', () => {
     ['1', { bestScore: 900, config: {} }],
     ['1, with nothing but a car', { config: {} }],
     ...[2, 3].map((version): [string, object] => [String(version), { version, config: {}, bests: { free: 900 }, ghosts: {}, car: {} }]),
-    ...[4, 5, 6, 7, 8, SAVE_VERSION].map((version): [string, object] => [String(version), { version, model: 'h7', bests: { free: 900 }, credits: 10, cars: {} }]),
+    ...[4, 5, 6, 7, 8, 9, SAVE_VERSION].map((version): [string, object] => [String(version), { version, model: 'h7', bests: { free: 900 }, credits: 10, cars: {} }]),
     ['of the benchmark', { reputation: 1000 }],
   ];
   it.each(old)('%s loads, and is not taken for damaged', (_, save) => {
