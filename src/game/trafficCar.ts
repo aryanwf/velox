@@ -31,6 +31,11 @@ export class TrafficCar implements TrafficCarState, Body {
   variant = 0;
   lane = 1;
   indicator: -1 | 0 | 1 = 0;
+  hazard: 0 | 1 = 0;
+  /** Seconds left of flashing the headlights. */
+  flash = 0;
+  /** Seconds the brake lights have been on. */
+  braked = 0;
   damage = 0;
   wrecked = false;
 
@@ -71,7 +76,8 @@ export class TrafficCar implements TrafficCarState, Body {
     this.speed = speed;
     this.yaw = this.steer = this.throttle = this.brake = this.roll = this.pitch = this.bob = 0;
     this.vx = this.yawRate = this.loose = this.stopped = this.damage = this.offset = 0;
-    this.rollRate = this.pitchRate = this.indicator = 0;
+    this.rollRate = this.pitchRate = this.indicator = this.hazard = 0;
+    this.flash = this.braked = 0;
     this.wrecked = false;
     this.remember();
   }
@@ -108,6 +114,8 @@ export class TrafficCar implements TrafficCarState, Body {
     const push = held ? accel : -Math.sign(u) * (this.wrecked ? 5.5 : 4);
     this.brake = this.wrecked ? 0 : held ? clamp(-accel / 6 - 0.1, 0, 1) : 1;
     this.throttle = held ? clamp(accel / 3, 0, 1) : 0;
+    this.braked = this.brake > 0.08 ? this.braked + dt : 0;
+    this.flash = Math.max(0, this.flash - dt);
 
     u = push < 0 && Math.abs(u) < -push * dt * 1.01 ? 0 : u + push * dt;
     const grip = SIDE_GRIP * (this.wrecked ? 0.75 : 1);

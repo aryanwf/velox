@@ -16,8 +16,8 @@ type Car = VehicleState & Partial<PlayerState> & Partial<TrafficCarState>;
 type Numbers = Record<string, number>;
 
 /** What is mixed between two frames, and what is taken as it is. */
-const SMOOTH = ['s', 'x', 'yaw', 'roll', 'pitch', 'bob', 'speed', 'steer', 'throttle', 'brake', 'slip', 'podSteer', 'rpm', 'thrust', 'damage', 'damageFlash', 'exhaustFlame'] as const;
-const PLAIN = ['gear', 'type', 'variant', 'indicator'] as const;
+const SMOOTH = ['s', 'x', 'yaw', 'roll', 'pitch', 'bob', 'speed', 'steer', 'throttle', 'brake', 'slip', 'podSteer', 'rpm', 'thrust', 'damage', 'damageFlash', 'exhaustFlame', 'flash'] as const;
+const PLAIN = ['gear', 'type', 'variant', 'indicator', 'hazard'] as const;
 const WHEEL = ['steer', 'spin', 'travel', 'camber', 'slip', 'load', 'brakeHeat'] as const;
 
 const sizeOf = (car: Car) => SMOOTH.length + PLAIN.length + (car.hits?.length ?? 0) + (car.wheels?.length ?? 0) * WHEEL.length;
