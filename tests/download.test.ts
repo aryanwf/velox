@@ -80,6 +80,15 @@ it('downloads once, then only what has changed, and throws old files away', asyn
   expect([...cache.keys()].sort()).toEqual(['http://game.test/a.glb?v=aaaa', 'http://game.test/b.webp?v=new']);
 });
 
+it('downloads again what was kept in part', async () => {
+  const files = { 'a.glb': 'aaaa' };
+  const cache = new Map([['http://game.test/a.glb?v=aaaa', new Blob(['aa'])]]);
+  const page = await open(files, cache);
+  await page.downloadFiles(list(files), quiet);
+  expect(page.asked).toEqual(['a.glb']);
+  expect(await [...cache.values()][0]!.text()).toBe('aaaa');
+});
+
 it('asks again after a failure', async () => {
   const files = { 'a.glb': 'aaaa' };
   const retrying = vi.fn();
