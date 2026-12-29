@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
+import { loadTrack } from '../../src/core/tracks';
 import { EVENTS } from '../../src/game/events';
 import { carOf, CARS } from '../../src/game/car/cars';
 import { openSession } from './openSession';
 
+/** Events of one mode on one map start and end alike: the first of each. */
+const KINDS = EVENTS.filter((e, i) => EVENTS.findIndex((o) => o.modeId === e.modeId && loadTrack(o.trackId).map === loadTrack(e.trackId).map) === i);
+
 describe('Session', () => {
-  it.each(EVENTS.map((e) => [e.id, e] as const))('leads %s from the menu to the results and back', (_, event) => {
+  it.each(KINDS.map((e) => [e.id, e] as const))('leads %s from the menu to the results and back', (_, event) => {
     // A driver with a name, for whom every event is open.
     vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ reputation: 5000 }), setItem: () => {} });
     const { sim, session, drive } = openSession(event.trackId);

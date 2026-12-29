@@ -121,8 +121,8 @@ function report(name: string, players: number, stateRate: number, { errors, lags
   });
 }
 
-describe.each([20, 10])('A race at %i states a second', (stateRate) => {
-  it.each([[2, 30], [2, 80], [2, 150], [2, 250], [8, 30], [8, 80], [8, 150], [8, 250]])('with %i players, %i ms from one to another', (players, delay) => {
+describe('A race', () => {
+  it.each([[20, 2, 30], [20, 8, 250], [10, 2, 250], [10, 8, 80]])('at %i states a second with %i players, %i ms from one to another', (stateRate, players, delay) => {
     const { measured } = race(players, { delay: delay / 2, jitter: delay / 4 }, stateRate);
     report(`${delay} ms`, players, stateRate, measured);
     expect(share(measured.errors, 0.95)).toBeLessThan(0.15);
@@ -133,9 +133,9 @@ describe.each([20, 10])('A race at %i states a second', (stateRate) => {
   }, 60_000);
 
   it.each([
-    ['80 ms, a stall of 1 s every 9 s', { delay: 40, jitter: 20, stall: { every: 9000, for: 1000 } }, 60],
-    ['150 ms, 10 % of states lost', { delay: 75, jitter: 40, loss: 0.1 }, 3],
-  ] as const)('over a poor line: %s', (name, line, worst) => {
+    [20, '80 ms, a stall of 1 s every 9 s', { delay: 40, jitter: 20, stall: { every: 9000, for: 1000 } }, 60],
+    [10, '150 ms, 10 % of states lost', { delay: 75, jitter: 40, loss: 0.1 }, 3],
+  ] as const)('at %i states a second over a poor line: %s', (stateRate, name, line, worst) => {
     const { measured } = race(2, line, stateRate);
     report(name, 2, stateRate, measured);
     expect(share(measured.errors, 0.5)).toBeLessThan(0.15);

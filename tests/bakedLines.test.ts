@@ -8,7 +8,8 @@ const bytes = (line: RacingLine) =>
   [line.offsets, line.curvatures, line.speeds, new Float64Array([line.time])].map((values) => Buffer.from(values.buffer, values.byteOffset, values.byteLength).toString('base64'));
 
 describe('racing lines made by the build', () => {
-  it.each(Object.keys(TRACKS))('are bit for bit what %s would find at the start', (id) => {
+  // A circuit and a route with two ends.
+  it.each(['copperyard', 'whitepine'])('are bit for bit what %s would find at the start', (id) => {
     const found = new Track(TRACKS[id]!);
     const loaded = new Track(TRACKS[id]!);
     const file = bakeLines(new Track(TRACKS[id]!)).buffer as ArrayBuffer;

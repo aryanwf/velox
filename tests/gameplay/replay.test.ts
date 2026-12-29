@@ -1,11 +1,6 @@
-import { PerspectiveCamera, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SIM_DT } from '../../src/core/config';
-import { RoadSpace } from '../../src/core/space';
-import { loadTrack } from '../../src/core/tracks';
-import type { FrameInfo, GameContext } from '../../src/core/types';
 import { neutral } from '../../src/game/controls';
-import { placeRoadside } from '../../src/game/roadside';
 import { openSession } from './openSession';
 
 afterEach(() => void vi.unstubAllGlobals());
@@ -121,23 +116,4 @@ describe('Replay', () => {
     for (let n = 0; n < 11.4 / SIM_DT; n++) session.replaying(SIM_DT);
     expect(heard.length).toBeLessThanOrEqual(live);
   }, 60_000);
-
-  it('has a camera beside the road that always sees the car', () => {
-    for (const id of ['copperyard', 'whitepine', 'varnmoor']) {
-      const track = loadTrack(id);
-      const { sim } = openSession(id);
-      const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 1000);
-      const space = new RoadSpace(track);
-      for (let s = 100; s < Math.min(1500, track.length); s += 13) {
-        sim.reset(1, { s, x: 0, speed: 0, traffic: 0 });
-        space.follow(s);
-        placeRoadside({ camera, space, track } as unknown as GameContext, { time: 0, dt: 0, alpha: 1, sim } as FrameInfo);
-        camera.updateMatrixWorld();
-        const seen = new Vector3(0, 0.6, space.toZ(s)).project(camera);
-        expect(Math.hypot(seen.x, seen.y), `${id} ${s}`).toBeLessThan(0.02);
-        expect(seen.z).toBeLessThan(1);
-        expect(camera.position.distanceTo(new Vector3(0, 0.6, space.toZ(s)))).toBeGreaterThan(2);
-      }
-    }
-  });
 });

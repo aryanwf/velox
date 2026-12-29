@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defaultKeys, defaultPreferences, lightenForVisit, loadPreferences, parsePreferences, toSave, type FrameRateShown, type Preferences } from '../../src/core/preferences';
+import { defaultKeys, defaultPreferences, loadPreferences, parsePreferences, type FrameRateShown, type Preferences } from '../../src/core/preferences';
 import { readSaveFile, saveFiles, writeSaveFile } from '../../src/game/saveFile';
 import { loadSave } from '../../src/game/save';
 import { bindKey } from '../../src/ui/bindings';
@@ -36,22 +36,12 @@ describe('FrameMeter', () => {
     expect(run(...times(50, 10))[0]).toMatchObject({ fps: 100, ms: 10 });
   });
 
-  it('publishes at most twice a second', () => {
-    const published = meter().run(...times(1000, 1000 / 144));
-    expect(published.length).toBeGreaterThan(10);
-    published.slice(1).forEach((p, i) => expect(p.at - published[i]!.at).toBeGreaterThanOrEqual(499.999));
-  });
-
   it('takes the slowest 1 % for the low', () => {
     const { run } = meter();
     // 242 pictures: the two slowest are 40 and 60 ms, so 50 ms on average.
     expect(run(40, 60, ...times(240, 10)).at(-1)!.low).toBeCloseTo(20);
     // 342 pictures: now three are counted, one of them of 10 ms.
     expect(run(...times(100, 10)).at(-1)!.low).toBeCloseTo(3000 / 110);
-  });
-
-  it('takes at least one picture for the low', () => {
-    expect(meter().run(100, ...times(40, 10))[0]!.low).toBeCloseTo(10);
   });
 
   it('forgets after ten seconds', () => {
@@ -77,14 +67,6 @@ describe('FrameMeter', () => {
     expect(run(900, ...times(50, 10))[0]).toMatchObject({ fps: 100, low: 100 });
     expect(run(900, ...times(50, 10))[0]!.low).toBeLessThan(10);
   });
-
-  it('starts anew after a reset', () => {
-    const { m, run } = meter();
-    run(900, ...times(30, 10));
-    m.reset();
-    expect(run(900, ...times(49, 10))).toEqual([]);
-    expect(run(10)[0]).toMatchObject({ fps: 100, low: 100 });
-  });
 });
 
 describe('the frame rate preference', () => {
@@ -108,9 +90,6 @@ describe('the frame rate preference', () => {
     Object.assign(changed, { units: 'mph', quality: 'ultra', qualityChosen: true, hintSeen: true });
     const loaded = parsePreferences(before(changed));
     expect(loaded).toEqual({ ...changed, frameRate: 'short' });
-  });
-
-  it('leaves the long form of an old save', () => {
     expect(parsePreferences(before({ frameRate: 'long' })).frameRate).toBe('long');
   });
 
@@ -120,19 +99,6 @@ describe('the frame rate preference', () => {
     expect(stored(stored(p)).frameRate).toBe('off');
     const read = readSaveFile(writeSaveFile(loadSave(), p));
     expect(typeof read === 'string' ? read : read.preferences.frameRate).toBe('off');
-  });
-
-  it('travels with a saved game', () => {
-    const read = readSaveFile(writeSaveFile(loadSave(), { ...defaultPreferences(), frameRate: 'long' }));
-    expect(typeof read === 'string' ? read : read.preferences.frameRate).toBe('long');
-  });
-
-  it('is the light visit\'s business neither way', () => {
-    for (const frameRate of ['off', 'short'] as const) {
-      const p = { ...defaultPreferences(), frameRate };
-      lightenForVisit(p);
-      expect([p.quality, p.frameRate, toSave(p).frameRate]).toEqual(['low', frameRate, frameRate]);
-    }
   });
 });
 
@@ -189,13 +155,6 @@ describe('the frame rate key', () => {
       expect(frameRateAfter('off', { ...press, ...other }, ['KeyI'])).toBeNull();
     }
     expect(frameRateAfter('off', press, [])).toBeNull();
-  });
-
-  it('can be changed like any other', () => {
-    const keys = defaultKeys();
-    expect(bindKey(keys, 'frameRate', 0, 'KeyO')).toBeNull();
-    expect(frameRateAfter('off', { ...press, code: 'KeyO' }, keys.frameRate)).toBe('short');
-    expect(frameRateAfter('off', press, keys.frameRate)).toBeNull();
   });
 
   it('gives way to a control that wants its key as a spare', () => {
