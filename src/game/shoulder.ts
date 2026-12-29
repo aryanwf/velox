@@ -1,12 +1,14 @@
-import { fenceAt, shoulderSites, type ShoulderSite } from '../core/motorway';
+import { CONE_RADIUS, scatter, type ConeKnocks } from '../core/cones';
+import type { GameEvents } from '../core/events';
+import { shoulderSites, type ShoulderBox, type ShoulderSite } from '../core/motorway';
 import type { Track } from '../core/track';
 import { collideOn, type Body, type Contact } from './contact';
 
-/** How much speed scraping along the cones takes with it, per m/s that a car is pushed back. */
-const SCRAPE = 0.4;
-
 /** Metres short of the nearest thing from which a car counts as near the shoulder. */
 const STRAY = 0.8;
+/** A cone takes this share of a car's speed with it, and at most this much of it in m/s. */
+const CONE_DRAG = 0.004;
+const CONE_DRAG_MOST = 0.12;
 
 /** Something that stands on the shoulder, as the cars and drivers see it. No impulse moves it. */
 export class Standing implements Body {
@@ -22,42 +24,24 @@ export class Standing implements Body {
   readonly halfWidth: number;
   /** Tells drivers that it will not get out of the way. */
   readonly fixed = true;
+  /** What of it a car cannot get through; at works less than what drivers see. */
+  readonly parts: readonly Standing[];
 
-  constructor(readonly site: ShoulderSite) {
-    this.halfLength = site.box.halfLength;
-    this.halfWidth = site.box.halfWidth;
+  constructor(
+    readonly site: ShoulderSite,
+    readonly box: ShoulderBox = site.box,
+  ) {
+    this.halfLength = box.halfLength;
+    this.halfWidth = box.halfWidth;
+    this.parts = box === site.box ? site.solid.map((solid) => (solid === box ? this : new Standing(site, solid))) : [];
     this.settle();
   }
 
   settle(): void {
-    this.s = this.site.box.s;
-    this.x = this.site.box.x;
+    this.s = this.box.s;
+    this.x = this.box.x;
     this.yaw = this.speed = this.vx = this.yawRate = 0;
   }
-}
-
-/** A works zone is solid as a whole: its cones are a wall that leads cars back to the lanes. */
-function hitFence(car: Body, { site }: Standing, lap: number): Contact | null {
-  const s = car.s - lap;
-  const sin = Math.abs(Math.sin(car.yaw));
-  const cos = Math.abs(Math.cos(car.yaw));
-  const long = cos * car.halfLength + sin * car.halfWidth;
-  // The nearer end of the car counts where the line runs at an angle.
-  const rear = fenceAt(site, s - long);
-  const front = fenceAt(site, s + long);
-  const limit = Math.min(rear, front, fenceAt(site, s));
-  const over = car.x + cos * car.halfWidth + sin * car.halfLength - limit;
-  if (!(over > 0)) return null;
-  /** Metres that the line moves in per metre along it. */
-  const slope = limit === front ? front - fenceAt(site, s + long - 1) : 0;
-  const closing = car.vx - (Number.isFinite(slope) ? slope : 0) * car.speed;
-  car.x -= over;
-  if (closing <= 0) return { s: car.s, x: limit, impact: 0, slide: Math.abs(car.speed) };
-  car.vx -= closing * 1.1;
-  car.speed -= Math.sign(car.speed) * Math.min(Math.abs(car.speed), closing * SCRAPE);
-  car.yawRate += Math.min(0.5, closing * 0.03);
-  car.knock?.(-closing * SCRAPE * car.mass, -closing * car.mass);
-  return { s: car.s, x: limit, impact: closing, slide: Math.abs(car.speed) };
 }
 
 /** What stands on the shoulder of the motorway, for the cars: where it is, and what happens to whoever hits it. */
@@ -67,10 +51,13 @@ export class Shoulder {
   readonly near: Standing[] = [];
   /** How far right of the centre line a car's side has to be before drivers need to look for what stands there. */
   private readonly watched: number;
+  /** How far right a car has to reach to touch a cone. */
+  private readonly coned: number;
 
   constructor(private readonly track?: Track) {
     this.all = track ? shoulderSites(track).map((site) => new Standing(site)) : [];
     this.watched = Math.min(...this.all.map((o) => o.site.box.x - o.halfWidth)) - STRAY;
+    this.coned = Math.min(...this.all.flatMap((o) => o.site.cones.map((cone) => cone.x))) - CONE_RADIUS;
   }
 
   /** Whether any of the cars has left the lanes towards what stands on the shoulder. */
@@ -121,17 +108,55 @@ export class Shoulder {
       const o = near[i]!;
       const lap = this.lap(o, car.s);
       if (Math.abs(o.site.box.s + lap - car.s) > o.halfLength + car.halfLength + 2) continue;
-      if (o.site.kind === 'works') {
-        const hit = hitFence(car, o, lap);
+      for (let k = 0; k < o.parts.length; k++) {
+        const part = o.parts[k]!;
+        part.s = part.box.s + lap;
+        const hit = collideOn(this.track!, car, part);
+        part.settle();
+        part.s += lap;
         if (hit) return hit;
-        continue;
       }
-      o.s = o.site.box.s + lap;
-      const hit = collideOn(this.track!, car, o);
-      o.x = o.site.box.x;
-      o.s = o.site.box.s + lap;
-      o.yaw = o.speed = o.vx = o.yawRate = 0;
-      if (hit) return hit;
+    }
+    return null;
+  }
+
+  /**
+   * Knocks over a cone that the car is on, if one still stands for it, and says how it flies off. The car hardly
+   * slows, and nothing else happens to it.
+   */
+  knock(car: Body, knocks: ConeKnocks, time: number): Omit<GameEvents['game:cone'], 'player'> | null {
+    const { near } = this;
+    const reach = car.halfLength + car.halfWidth + CONE_RADIUS;
+    if (car.x + reach < this.coned) return null;
+    for (let i = 0; i < near.length; i++) {
+      const o = near[i]!;
+      const { cones } = o.site;
+      if (cones.length === 0) continue;
+      const shift = this.lap(o, car.s);
+      if (Math.abs(o.site.box.s + shift - car.s) > o.halfLength + reach) continue;
+      const lap = Math.round(shift / this.track!.length);
+      const sin = Math.sin(car.yaw);
+      const cos = Math.cos(car.yaw);
+      for (let k = 0; k < cones.length; k++) {
+        const cone = cones[k]!;
+        const ds = cone.s + shift - car.s;
+        if (Math.abs(ds) > reach) continue;
+        const dx = cone.x - car.x;
+        const ahead = ds * cos - dx * sin;
+        const right = ds * sin + dx * cos;
+        if (Math.abs(ahead) > car.halfLength + CONE_RADIUS || Math.abs(right) > car.halfWidth + CONE_RADIUS || !knocks.standing(cone.id, lap)) continue;
+        const speed = Math.abs(car.speed);
+        const seed = Math.round(car.speed * 64);
+        // Away from the middle of the car, ahead of it, and up far enough to be over it or beside it when it gets there.
+        const side = Math.abs(right) > 0.1 ? Math.sign(right) : cone.id % 2 ? 1 : -1;
+        const aside = side * (1 + 0.08 * speed) * (0.8 + 0.6 * scatter(cone.id, seed));
+        const vs = car.speed * (1.08 + 0.17 * scatter(seed, cone.id)) + aside * sin;
+        const vx = car.vx + aside * cos;
+        const vy = Math.min(7.5, 0.8 + 0.11 * speed) * (0.65 + 0.65 * scatter(cone.id + lap, seed + 1));
+        knocks.add(cone.id, lap, time, vs, vx, vy);
+        car.speed -= Math.sign(car.speed) * Math.min(CONE_DRAG_MOST, speed * CONE_DRAG);
+        return { cone: cone.id, lap, vs, vx, vy, s: cone.s + shift, x: cone.x, impact: speed };
+      }
     }
     return null;
   }

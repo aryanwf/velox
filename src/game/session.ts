@@ -147,9 +147,12 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
   const markers: Mutable<MapMarker>[] = [];
   const rewind = new Rewind(sim);
   const recording = new Recording(sim);
-  const replay = new Replay(sim, recording, (hit) => ctx.bus.emit('game:contact', hit));
+  const replay = new Replay(sim, recording, (hit) => ctx.bus.emit('game:contact', hit), (knock) => ctx.bus.emit('game:cone', knock));
   ctx.bus.on('game:contact', (hit) => {
     if (!replay.active && view.session && !view.session.grid) recording.touch(hit);
+  });
+  ctx.bus.on('game:cone', (knock) => {
+    if (!replay.active && view.session && !view.session.grid) recording.knock(knock);
   });
   let replayCamera = 0;
   const passed = new Map<number, boolean>();

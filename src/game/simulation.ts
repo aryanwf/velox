@@ -1,3 +1,4 @@
+import { ConeKnocks } from '../core/cones';
 import type { EventBus } from '../core/events';
 import { gritShare, overLine } from '../core/motorway';
 import { LAP_CAR, RACE_CLEARANCE, RacingLine } from '../core/racingLine';
@@ -76,6 +77,7 @@ export class Simulation implements SimState {
   /** While true, everybody waits for the start signal and traffic stands still. */
   held = false;
   replayPaused = false;
+  readonly cones = new ConeKnocks();
   /** The player's car drives itself, as after the line of an online race. */
   selfDrive = false;
   readonly feel: SpeedFeel = { speed: 0, boost: 0, accel: 0 };
@@ -153,6 +155,7 @@ export class Simulation implements SimState {
     this.time = this.score = this.combo = this.nearMisses = this.crashes = this.comboTimer = 0;
     this.held = this.selfDrive = false;
     this.field.length = this.rivals.length = this.street.sirens.length = 0;
+    this.cones.clear();
     this.racers = [this.me];
     this.me.pilot.finish = null;
     const map = this.road.track?.map;
@@ -448,6 +451,16 @@ export class Simulation implements SimState {
       car.hurt(Math.hypot(car.speed - speed, car.vx - vx));
       this.bus.emit('game:contact', { ...hit, player: false });
     }
+    for (let i = 0; i < racers.length; i++) this.knock(racers[i]!.car, racers[i] === this.me);
+    for (let i = 0; i < traffic.length; i++) this.knock(traffic[i]!, false);
+  }
+
+  /** Whatever cone of the works a car is on goes flying. */
+  private knock(car: Body, player: boolean): void {
+    const knock = this.shoulder.knock(car, this.cones, this.time);
+    if (!knock) return;
+    if (player) this.jolt = Math.max(this.jolt, clamp(knock.impact / 200, 0.04, 0.25));
+    this.bus.emit('game:cone', { ...knock, player });
   }
 
   /** Racers against each other. */

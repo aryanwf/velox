@@ -1,3 +1,4 @@
+import { ConeKnocks } from '../core/cones';
 import { Rng } from '../core/rng';
 import type { VehicleState } from '../core/types';
 import { Aids } from './car/aids';
@@ -20,7 +21,7 @@ const PACE = 1.7;
 const JUMP = 40;
 
 /** Classes whose fields are the state of the game. Anything else, such as a track or the event bus, stays as it is. */
-const STATEFUL = new Set<unknown>([Simulation, Racer, Car, Aids, Drivetrain, Tyre, Pilot, Traffic, TrafficCar, Rng, Object, Array, Map, Uint8Array, Float32Array, Float64Array]);
+const STATEFUL = new Set<unknown>([Simulation, Racer, Car, Aids, Drivetrain, Tyre, Pilot, Traffic, TrafficCar, Rng, ConeKnocks, Object, Array, Map, Uint8Array, Float32Array, Float64Array]);
 
 type Bag = Record<string, unknown>;
 
@@ -142,6 +143,7 @@ interface Moment {
   readonly poses: readonly Pose[];
   readonly camera: readonly [x: number, yaw: number, pull: number];
   readonly rules: unknown;
+  readonly time: number;
 }
 
 /** Takes the player back in time while a key is held, and lets the race go on from there. */
@@ -173,7 +175,7 @@ export class Rewind {
     const { sim } = this;
     const { camera } = sim;
     const poses = [sim.player, ...sim.rivals, ...sim.traffic].map((v): Pose => [v, v.s, v.x, v.yaw, v.roll, v.pitch]);
-    this.moments.push({ snapshot: new Snapshot(sim), poses, camera: [camera.x, camera.yaw, camera.pull], rules: this.rules.save() });
+    this.moments.push({ snapshot: new Snapshot(sim), poses, camera: [camera.x, camera.yaw, camera.pull], rules: this.rules.save(), time: sim.time });
     if (this.moments.length > KEPT) this.moments.shift();
   }
 
@@ -217,6 +219,8 @@ export class Rewind {
       Object.assign(vehicle, { prevS: jumped ? place : vehicle.s, prevX: jumped ? x : vehicle.x, prevYaw: jumped ? yaw : vehicle.yaw });
       Object.assign(vehicle, { s: place, x: mix(x, next[2]), yaw: mix(yaw, next[3]), roll: mix(roll, next[4]), pitch: mix(pitch, next[5]) });
     });
+    // The cones are shown as they were at the moment on screen.
+    this.sim.cones.back = this.sim.time - mix(from.time, to.time);
     const { camera } = this.sim;
     Object.assign(camera, { prevX: camera.x, prevYaw: camera.yaw, prevPull: camera.pull, prevShake: 0, shake: 0 });
     Object.assign(camera, { x: mix(from.camera[0], to.camera[0]), yaw: mix(from.camera[1], to.camera[1]), pull: mix(from.camera[2], to.camera[2]) });

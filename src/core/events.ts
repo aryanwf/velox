@@ -11,6 +11,11 @@ export interface GameEvents {
    * `slide` the scraping speed, m/s. `player` tells whether the hero is involved.
    */
   'game:contact': { impact: number; slide: number; x: number; s: number; player: boolean };
+  /**
+   * A car has knocked over a cone of the motorway's works: which, on which lap, and how it flies off (m/s along the
+   * road, across it and up). `impact` is the speed of the hit.
+   */
+  'game:cone': { cone: number; lap: number; vs: number; vx: number; vy: number; s: number; x: number; impact: number; player: boolean };
   /** A driver uses the horn after a near miss or behind a slow player. */
   'game:honk': { trafficId: number; x: number; s: number };
   'game:nearMiss': { trafficId: number; gap: number; combo: number };

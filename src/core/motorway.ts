@@ -35,6 +35,10 @@ export const gritShare = (track: Track, s: number, x: number, halfWidth: number)
 /** A works zone: cones lead in from the wall, run along the shoulder, and lead back. Metres. */
 export const WORKS = { taper: 30, run: 36, close: 9 } as const;
 const WORKS_LENGTH = WORKS.taper + WORKS.run + WORKS.close;
+/** Metres between two cones, or a little more or less to fit the line. */
+const CONE_SPACING = 3;
+/** The board with the arrow: metres before the run of cones ends its way out, and half its length and width. */
+const BOARD = { early: 4, halfLength: 0.2, halfWidth: 1.05 } as const;
 /** Metres from the solid line to the run of cones, and from the barrier to their first and last one. */
 const CONES_OUT = 0.65;
 const CONES_IN = 0.2;
@@ -50,16 +54,36 @@ export interface ShoulderVehicle {
   readonly variant: number;
 }
 
+/** A box on the road: s of its middle, offset, and half its length and width. */
+export interface ShoulderBox {
+  readonly s: number;
+  readonly x: number;
+  readonly halfLength: number;
+  readonly halfWidth: number;
+}
+
+export interface Cone {
+  /** Its place in `shoulderCones`. */
+  readonly id: number;
+  /** Metres within the lap, and across the road. */
+  readonly s: number;
+  readonly x: number;
+}
+
 export interface ShoulderSite {
   readonly kind: 'breakdown' | 'works';
   /** Metres within the lap where it begins and ends. */
   readonly from: number;
   readonly to: number;
-  /** The box around everything that stands there: s of its middle, offset, and half its length and width. */
-  readonly box: { readonly s: number; readonly x: number; readonly halfLength: number; readonly halfWidth: number };
+  /** The box around everything that stands there, which drivers and cameras look at. */
+  readonly box: ShoulderBox;
+  /** What no car gets through: the vehicle, and at works the board with the arrow before it. */
+  readonly solid: readonly ShoulderBox[];
   readonly vehicle: ShoulderVehicle;
-  /** The cones of a works zone as corners of a line, [s, x]; nothing passes between it and the barrier. */
+  /** The line along which the cones of a works zone stand, as its corners, [s, x]. */
   readonly fence: readonly (readonly [number, number])[];
+  /** The cones along that line, which give way to whoever hits them. */
+  readonly cones: readonly Cone[];
 }
 
 const type = (name: string) => TRAFFIC_SPECS.findIndex((spec) => spec.name === name);
@@ -100,6 +124,7 @@ function layOut(track: Track): ShoulderSite[] {
   const rng = new Rng([...track.id].reduce((seed, letter) => seed * 31 + letter.charCodeAt(0), 7) >>> 0).fork('shoulder');
   const ramps = rampStretches(track);
   const sites: ShoulderSite[] = [];
+  let placed = 0;
   let s = START_FREE[0] + rng.range(0, 200);
   while (s < track.length - START_FREE[1]) {
     const works = sites.length % 5 === 2;
@@ -115,23 +140,48 @@ function layOut(track: Track): ShoulderSite[] {
     if (works) {
       const inner = line + CONES_OUT;
       const outer = wall - CONES_IN;
+      const vehicle = { s: s + WORKS.taper + 18, x: wall - spec.width / 2 - 0.2, yaw: 0, type: type(name), variant: rng.next() };
+      const fence = [[s, outer], [s + WORKS.taper, inner], [s + WORKS.taper + WORKS.run, inner], [s + length, outer]] as const;
+      const cones = conesAlong(fence, placed);
+      placed += cones.length;
       sites.push({
         kind: 'works',
         from: s,
         to: s + length,
         box: { s: s + length / 2, x: (inner - CONES_IN + wall) / 2, halfLength: length / 2, halfWidth: (wall - inner + CONES_IN) / 2 },
-        vehicle: { s: s + WORKS.taper + 18, x: wall - spec.width / 2 - 0.2, yaw: 0, type: type(name), variant: rng.next() },
-        fence: [[s, outer], [s + WORKS.taper, inner], [s + WORKS.taper + WORKS.run, inner], [s + length, outer]],
+        solid: [
+          { s: s + WORKS.taper - BOARD.early, x: vehicle.x + 0.05, halfLength: BOARD.halfLength, halfWidth: BOARD.halfWidth },
+          { s: vehicle.s, x: vehicle.x, halfLength: spec.length / 2, halfWidth: spec.width / 2 },
+        ],
+        vehicle,
+        fence,
+        cones,
       });
     } else {
       // Halfway out on the shoulder, clear of the lane even for a lorry.
       const x = Math.min(wall - spec.width / 2 - 0.3, line + 0.55 + spec.width / 2 + rng.range(0, 0.2));
       const vehicle = { s: s + length / 2, x, yaw: length > 8 ? 0 : rng.range(-0.015, 0.015), type: type(name), variant: rng.next() };
-      sites.push({ kind: 'breakdown', from: s, to: s + length, box: { s: vehicle.s, x, halfLength: length / 2, halfWidth: spec.width / 2 }, vehicle, fence: [] });
+      const box = { s: vehicle.s, x, halfLength: length / 2, halfWidth: spec.width / 2 };
+      sites.push({ kind: 'breakdown', from: s, to: s + length, box, solid: [box], vehicle, fence: [], cones: [] });
     }
     s += length + rng.range(...GAP);
   }
   return sites;
+}
+
+/** Cones every few metres along the line, and one at its end. */
+function conesAlong(fence: ShoulderSite['fence'], first: number): Cone[] {
+  const cones: Cone[] = [];
+  const put = (s: number, x: number) => cones.push({ id: first + cones.length, s, x });
+  for (let i = 1; i < fence.length; i++) {
+    const [from, left] = fence[i - 1]!;
+    const [to, right] = fence[i]!;
+    const count = Math.round(Math.hypot(to - from, right - left) / CONE_SPACING);
+    for (let k = 0; k < count; k++) put(from + ((to - from) * k) / count, left + ((right - left) * k) / count);
+  }
+  const [end, edge] = fence[fence.length - 1]!;
+  put(end, edge);
+  return cones;
 }
 
 const laid = new WeakMap<Track, readonly ShoulderSite[]>();
@@ -141,6 +191,15 @@ export function shoulderSites(track: Track): readonly ShoulderSite[] {
   let sites = laid.get(track);
   if (!sites) laid.set(track, (sites = layOut(track)));
   return sites;
+}
+
+const placedCones = new WeakMap<Track, readonly Cone[]>();
+
+/** Every cone of a track, by its id. */
+export function shoulderCones(track: Track): readonly Cone[] {
+  let cones = placedCones.get(track);
+  if (!cones) placedCones.set(track, (cones = shoulderSites(track).flatMap((site) => site.cones)));
+  return cones;
 }
 
 /** Offset of a works zone's cones at `s` within the lap; Infinity beside them. */

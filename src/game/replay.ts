@@ -1,3 +1,4 @@
+import { KNOCK_SLOTS, type ConeKnocks } from '../core/cones';
 import type { GameEvents } from '../core/events';
 import type { PlayerState, TrafficCarState, VehicleState } from '../core/types';
 import { TRAFFIC_SPECS } from '../core/vehicleSpecs';
@@ -9,6 +10,7 @@ const EVERY = 8;
 const MOST = 9000;
 /** Cars that rub along a wall touch it at every step. */
 const MOST_HITS = 20_000;
+const MOST_KNOCKS = 2000;
 /** A car that jumps further than this between two frames has been put somewhere else. */
 const JUMP = 40;
 
@@ -29,6 +31,9 @@ export class Recording {
   private steps = 0;
   /** Contacts, for the sparks and the noise, with the step they came in. */
   private hits: { readonly step: number; readonly hit: GameEvents['game:contact'] }[] = [];
+  private knocks: { readonly step: number; readonly knock: GameEvents['game:cone'] }[] = [];
+  /** How many knocks the cones were last shown with. */
+  private shown = -1;
   /** False once cars came or went: such a run cannot be shown. */
   private whole = true;
 
@@ -42,6 +47,7 @@ export class Recording {
   clear(): void {
     this.frames.length = this.steps = 0;
     this.hits = [];
+    this.knocks = [];
     this.cars = this.present();
     this.whole = true;
   }
@@ -84,11 +90,37 @@ export class Recording {
     return this.hits.filter(({ step }) => step >= from * 120 && step < to * 120).map(({ hit }) => hit);
   }
 
+  /** Whenever a cone is knocked over during a run. */
+  knock(knock: GameEvents['game:cone']): void {
+    if (this.whole && this.knocks.length < MOST_KNOCKS) this.knocks.push({ step: this.steps, knock });
+  }
+
+  /** The cones knocked over between two times, seconds. */
+  knockedBetween(from: number, to: number): GameEvents['game:cone'][] {
+    return this.knocks.filter(({ step }) => step >= from * 120 && step < to * 120).map(({ knock }) => knock);
+  }
+
+  /** Lays the cones as they were at a time of the recording. `afresh` when something else may have moved them since. */
+  layCones(seconds: number, cones: ConeKnocks, afresh = false): void {
+    const { knocks } = this;
+    let count = 0;
+    while (count < knocks.length && knocks[count]!.step <= seconds * 120) count++;
+    if (!afresh && count === this.shown) return;
+    this.shown = count;
+    cones.clear();
+    for (let i = Math.max(0, count - KNOCK_SLOTS); i < count; i++) {
+      const { step, knock } = knocks[i]!;
+      // Each keeps its slot for as long as it is remembered.
+      cones.set(i % KNOCK_SLOTS, knock.cone, knock.lap, step / 120, knock.vs, knock.vx, knock.vy);
+    }
+  }
+
   /** The player has gone back in time by so many steps: that part never happened. */
   cut(steps: number): void {
     this.steps = Math.max(0, this.steps - steps);
     this.frames.length = Math.min(this.frames.length, Math.ceil(this.steps / EVERY));
     this.hits = this.hits.filter(({ step }) => step < this.steps);
+    this.knocks = this.knocks.filter(({ step }) => step < this.steps);
   }
 
   /** Whether anybody drives through a place at any time, with `room` metres to spare. `apart` gives the distance along the road. */
@@ -147,6 +179,8 @@ export class Replay {
     readonly recording: Recording,
     /** Told about every contact as it is shown again. */
     private readonly touched: (hit: GameEvents['game:contact']) => void = () => {},
+    /** The same for every cone knocked over. */
+    private readonly knocked: (knock: GameEvents['game:cone']) => void = () => {},
   ) {}
 
   get active(): boolean {
@@ -161,6 +195,7 @@ export class Replay {
     this.speed = 1;
     this.recording.show(0);
     this.recording.show(0);
+    this.recording.layCones(0, this.sim.cones, true);
   }
 
   stop(): void {
@@ -176,7 +211,11 @@ export class Replay {
     // What depends on the time of the run, such as sparks, moves and stands still with it.
     this.sim.time = this.now;
     this.sim.replayPaused = this.paused;
-    if (this.now > before) this.recording.between(before, this.now).forEach(this.touched);
+    if (this.now > before) {
+      this.recording.between(before, this.now).forEach(this.touched);
+      this.recording.knockedBetween(before, this.now).forEach(this.knocked);
+    }
+    this.recording.layCones(this.now, this.sim.cones);
     this.recording.show(this.now);
     const { camera, player } = this.sim;
     Object.assign(camera, { prevX: camera.x, prevYaw: camera.yaw, prevPull: camera.pull, prevShake: 0, shake: 0 });
