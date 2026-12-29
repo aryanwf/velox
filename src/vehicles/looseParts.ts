@@ -78,13 +78,16 @@ export class LooseParts {
     }
   }
 
-  /** Takes the size of each part again, from those of its nodes that are on the car. */
+  /**
+   * Takes the size of each part again, from those of its nodes that are on the car. What the body kit adds is left out:
+   * how far a bumper drops is the factory's, kit or not.
+   */
   measure(fitted: (node: Object3D) => boolean): void {
     for (const { nodes, box } of this.parts) {
       const on = new Box3();
       for (const { node, rest } of nodes) {
         const { geometry } = node as Mesh;
-        if (!fitted(node) || !geometry) continue;
+        if (!fitted(node) || !geometry || node.name.endsWith('_kit')) continue;
         if (!geometry.boundingBox) geometry.computeBoundingBox();
         on.union(SIZE.copy(geometry.boundingBox!).applyMatrix4(rest));
       }
