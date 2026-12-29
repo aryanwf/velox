@@ -58,8 +58,11 @@ const boldnessOf = (level: number, traffic: boolean) =>
   traffic ? (level < EASY ? 40 : 46.6 - 34.9 * level + 71.3 * level * level) : 66.9 - 52 * level + 80 * level * level;
 /** Room wanted in traffic: on the lower levels they overtake with care, or everybody would be held up alike. */
 const careOf = (level: number) => 1.7 - 0.7 * level;
-/** Where the player starts, 0 in front: at the back, and third on the two upper levels, where nobody could win from there. */
-const startOf = (level: number, opponents: number) => (level < HARD ? opponents : Math.min(2, opponents));
+/**
+ * Where the player starts, 0 in front. Third on the easiest level, so that nobody has to fight through the whole field
+ * first, and on the two upper ones, where nobody could win from the back. Last on the standard one.
+ */
+const startOf = (level: number, opponents: number) => (level >= EASY && level < HARD ? opponents : Math.min(2, opponents));
 /** How much of a driver's talent shows. More, and the best one drives away while the player is still among the last. */
 const TALENT = 0.6;
 /** How much more often they lose their attention on the lower levels. Not more than this, because in a long race it adds up to a kilometre. */
