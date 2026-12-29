@@ -159,3 +159,9 @@
   .hud-state .map { position: fixed; right: var(--edge); top: calc(5vh + 262 * var(--u)); }
   .hud:has(.drift:not([hidden])) .hud-state .map { top: calc(5vh + 370 * var(--u)); }
 }
+
+/* In a low window the figures upper left reach far down, so the map below them gets smaller. */
+@media (max-height: 640px) and (orientation: landscape) {
+  .hud-state { gap: var(--s2); }
+  .map .track-map { width: 24vh; height: 24vh; }
+}
