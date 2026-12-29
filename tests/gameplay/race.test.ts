@@ -54,6 +54,24 @@ describe('Race', () => {
     expect([...times].sort((a, b) => a - b)).toEqual(times);
   }, 180_000);
 
+  it('gives a slower car a time after a long race, and none to one that has hardly moved', () => {
+    const { sim, rules, tick, go } = runRace('lantern-mile', { metres: 300, opponents: 2, traffic: 0 }, 0.5, 0);
+    go();
+    for (let i = 0; i < 4 / SIM_DT; i++) tick();
+    // As if the player had won after 400 s, with one opponent two thirds of the way and the other hardly past the start.
+    const memory = rules.memory!.save() as { green: number; entries: { finished: number | null; s: number }[] };
+    memory.green -= 400;
+    memory.entries[0]!.finished = 400;
+    memory.entries[0]!.s = 300;
+    memory.entries[1]!.s = 200;
+    memory.entries[2]!.s = 60;
+    rules.memory!.load(memory);
+    const [first, slower, stuck] = rules.stop(sim).standings!.map((e) => e.seconds);
+    expect(first).toBe(400);
+    expect(slower).toBeGreaterThan(520);
+    expect(stuck).toBeNull();
+  }, 60_000);
+
   it('keeps the time of a car that finishes long after the winner', () => {
     const { sim, rules, tick, go } = runRace('lantern-mile', { metres: 300, opponents: 2, traffic: 0 }, 0.5, 0);
     go();
