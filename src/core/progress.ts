@@ -12,9 +12,9 @@ const STARTS_KEY = 'nsr-starts';
 const CREEP = 0.04;
 const CREEP_EVERY = 200;
 const CHECK_EVERY = 50;
-/** A long piece of work lets the screen show something so often, and moves the bar this far each time. */
+/** A long piece of work lets the screen show something so often, and moves the bar this much closer to the next step. */
 const BREATHE_EVERY = 100;
-const BREATH = 0.012;
+const BREATH = 0.12;
 
 type Listener = (share: number, label: string) => void;
 
@@ -129,7 +129,7 @@ class LoadProgress {
    */
   async breathe(): Promise<void> {
     if (!this.listener || document.hidden || performance.now() - this.breathed < BREATHE_EVERY) return;
-    this.show(Math.max(this.shown, Math.min(this.ahead, this.shown + BREATH)), this.current);
+    this.show(this.shown + Math.max(0, this.ahead - this.shown) * BREATH, this.current);
     await new Promise<void>((resolve) => {
       // The task after an animation frame comes when the frame has been drawn.
       requestAnimationFrame(() => setTimeout(resolve));
