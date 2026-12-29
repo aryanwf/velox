@@ -2,6 +2,14 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Tidier in small windows, and Escape on the starting grid
+
+29 December 2026, 05:48
+
+![The race display in a 960 by 540 window: place and lap upper left with the mini-map well below them, and the name of the music above the speed, clear of the key hints along the bottom](images/progress/hud-small-window.webp)
+
+In a small window the mini-map no longer covers your lap and the gap to the cars ahead and behind, and the name of the music no longer prints over the key hints of your first drive. On the starting grid, Escape now takes you back to the title, as the hint says; before, nothing seemed to happen and the race then began paused. Taken on the server, which has no graphics card, with only the race display drawn.
+
 ## Traffic with a character
 
 29 December 2026, 04:27

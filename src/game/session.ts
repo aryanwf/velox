@@ -433,8 +433,8 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       },
       pause() {
         photo = false;
-        // Online the world goes on whatever is opened.
-        if (sim.mode === 'playing' && !online.live) sim.mode = 'paused';
+        // Online the world goes on whatever is opened. On the grid nothing runs yet, and a pause would outlast the start.
+        if (sim.mode === 'playing' && !online.live && !view.session?.grid) sim.mode = 'paused';
       },
       photo(on) {
         photo = on;
