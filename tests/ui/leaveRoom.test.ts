@@ -22,7 +22,7 @@ beforeEach(() => {
 afterEach(() => void vi.unstubAllGlobals());
 
 /** One screen of a room with two players, driven by the real navigation. */
-function room(name: 'room-lobby' | 'room-results') {
+function room(name: 'room-connecting' | 'room-lobby' | 'room-results') {
   const players = ['Ada', 'Bo'].map((driver, slot) => ({ slot, name: driver, car: defaultVehicleConfig('h7'), ready: false, online: true, grid: slot, finish: null, out: null }));
   const results = name === 'room-results' ? players.map((p, i) => ({ slot: p.slot, name: p.name, place: i + 1, time: 60_000, status: 'finished' as const })) : null;
   const view: OnlineView = {
@@ -36,7 +36,8 @@ function room(name: 'room-lobby' | 'room-results') {
   const el = screen.el as unknown as Fake;
   const pages = new Navigator({ scope: () => screen.el, back: () => screen.back!(), tab() {}, pause: () => false, pausePad: () => false, capture: () => false }, () => {});
   screen.open();
-  screen.focus!();
+  if (screen.focus) screen.focus();
+  else pages.controls()[0]!.focus();
   let time = 0;
   const tap = (button: number) => {
     buttons[button]!.value = 1;
@@ -45,7 +46,7 @@ function room(name: 'room-lobby' | 'room-results') {
     pages.poll((time += 16));
   };
   const active = () => document.activeElement as unknown as Fake;
-  const quit = el.all.find((e) => e.tag === 'button' && e.firstElementChild?.textContent === 'Leave the room')!;
+  const quit = el.all.find((e) => e.tag === 'button' && e.firstElementChild?.textContent === (name === 'room-connecting' ? 'Cancel' : 'Leave the room'))!;
   const says = () => quit.firstElementChild!.textContent;
   return { screen, tap, active, quit, says, leave, start: active() };
 }
@@ -87,4 +88,17 @@ describe.each(['room-lobby', 'room-results'] as const)('Leaving a room from %s',
     quit.click();
     expect(leave).toHaveBeenCalledTimes(1);
   });
+});
+
+it('takes a second press to cancel connecting after B and then A on a controller', () => {
+  const { tap, says, leave } = room('room-connecting');
+  tap(1);
+  tap(0);
+  expect(leave).not.toHaveBeenCalled();
+  expect(says()).toBe('Press again to cancel');
+  tap(1);
+  expect(says()).toBe('Cancel');
+  tap(0);
+  tap(0);
+  expect(leave).toHaveBeenCalledTimes(1);
 });
