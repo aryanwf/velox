@@ -189,10 +189,11 @@ export interface WheelShapes {
   get(model: VehicleModelId, level: WheelLevel, slot: WheelSlot, end: End, set: WheelSet): BufferGeometry | null;
 }
 
-export function createWheelShapes(models: Readonly<Record<VehicleModelId, Object3D>>): WheelShapes {
+/** `models` may still be filling up: a car's own and the one it borrows rims from have to be there when asked. */
+export function createWheelShapes(models: Readonly<Partial<Record<VehicleModelId, Object3D>>>): WheelShapes {
   const made = new Map<string, BufferGeometry | null>();
   const filed = (model: VehicleModelId, name: string): BufferGeometry | null => {
-    const node = models[model].children.find((child) => child.name === name);
+    const node = models[model]?.children.find((child) => child.name === name);
     return node instanceof Mesh ? node.geometry : null;
   };
 

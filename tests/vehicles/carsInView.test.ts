@@ -1,6 +1,7 @@
 import { Box3, BoxGeometry, Frustum, InstancedMesh, Matrix4, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { drawCarsInView, RoadView } from '../../src/core/inView';
+import { allCars } from './carFiles';
 import { Rng } from '../../src/core/rng';
 import { RoadSpace } from '../../src/core/space';
 import { loadTrack } from '../../src/core/tracks';
@@ -15,6 +16,7 @@ vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getCont
 describe('cars out of view', () => {
   it('reach no further than they are looked for, the opponents', async () => {
     const { CAR_MODELS } = await import('../../src/vehicles/carModels');
+    await allCars();
     const { RIVAL_REACH } = await import('../../src/vehicles/rivals');
     for (const [name, model] of Object.entries(CAR_MODELS)) {
       model.updateMatrixWorld(true);
@@ -33,7 +35,7 @@ describe('cars out of view', () => {
     space.follow(1000);
     const scene = new Scene();
     const ctx = { scene, space, track, preferences: { reducedMotion: 'off' }, surfaces: { standard: () => new MeshBasicMaterial() } };
-    const traffic = createTraffic(ctx as unknown as GameContext, 64);
+    const traffic = await createTraffic(ctx as unknown as GameContext, 64);
     const meshes = scene.children as InstancedMesh[];
 
     const drawn = new Set<InstancedMesh>();

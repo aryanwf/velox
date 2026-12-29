@@ -442,6 +442,14 @@ export interface VehiclesModule {
   setParked(vehicles: readonly ParkedVehicle[]): void;
   /** The same for vehicles on a carriageway of their own. */
   setOncoming(vehicles: readonly OncomingVehicle[]): void;
+  /** A car of the field, or the one asked for with applyConfig(), is still being unpacked and is not drawn yet. */
+  readonly loading: boolean;
+  /** Unpacks what has been asked for and the cars of `rivals`, and resolves when all are there: false if they were. */
+  ready(rivals?: readonly RivalState[]): Promise<boolean>;
+  /** Makes the player's car ready to be drawn, with `pause` between the steps. Otherwise the next update() does. */
+  prepare(pause: () => Promise<void>): Promise<void>;
+  /** Unpacks the other cars, one at a time, each once `spare` resolves. */
+  unpackRest(spare: () => Promise<void>): Promise<void>;
   readonly garage: GarageShowroom;
   update(frame: FrameInfo): void;
 }

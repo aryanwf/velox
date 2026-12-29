@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { GameContext, PlayerState, SurfaceExtension } from '../../src/core/types';
 import { defaultVehicleConfig, type VehicleConfig, type VehicleModelId } from '../../src/core/vehicleConfig';
 import { longDrive } from '../longDrive';
+import { allCars } from './carFiles';
 
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async () => (await import('./carFiles')).loaderFromDisk());
 
@@ -16,6 +17,7 @@ vi.stubGlobal('Path2D', class {
 
 const { CAR_MODELS } = await import('../../src/vehicles/carModels');
 const { createHero } = await import('../../src/vehicles/hero');
+await allCars();
 const { createWheelShapes, wheelSet } = await import('../../src/vehicles/wheelShapes');
 
 /** Every triangle of the geometries, as sums of hashes of everything its corners carry, whatever holds it. */
@@ -83,7 +85,7 @@ function spinning(car: Group): Mesh[][] {
 /** What should be on each of those: the chosen rim and tyre, and the car's own brake disc. */
 function wanted(config: VehicleConfig) {
   const model = config.model as 'gt';
-  const file = (name: string) => (CAR_MODELS[model].children.find((node) => node.name === name) as Mesh).geometry;
+  const file = (name: string) => (CAR_MODELS[model]!.children.find((node) => node.name === name) as Mesh).geometry;
   const out: [number, number][] = [];
   for (const end of ['F', 'F', 'R', 'R'] as const) {
     for (const level of ['', 'far_'] as const) {

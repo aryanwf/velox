@@ -5,7 +5,9 @@ import { LAYER } from '../../src/core/stages';
 import type { PlayerState } from '../../src/core/types';
 import { defaultVehicleConfig, parseVehicleConfig, PART_CATALOG, rimsFor, type VehicleConfig } from '../../src/core/vehicleConfig';
 import { BUILT_MODELS, fitCar, type FittedCar } from '../../src/vehicles/carModels';
+await allCars();
 import { LONGEST_EDGE, readyForDents } from '../../src/vehicles/damage';
+import { allCars } from './carFiles';
 
 // The real models, read from disk: there is no server to load them from.
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async (original) => {
