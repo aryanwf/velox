@@ -16,7 +16,7 @@ import type { Mutable, Outcome, Rules } from './modes/rules';
 import { validGhost, type GhostStore } from './modes/timeTrial';
 import { Recording, Replay } from './replay';
 import { Rewind } from './rewind';
-import { loadSave, storeSave } from './save';
+import { loadSave, saveNotice, storeSave } from './save';
 import { saveFiles } from './saveFile';
 import { COMBO_SECONDS, type Simulation } from './simulation';
 
@@ -133,6 +133,9 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     },
     get reputation() {
       return save.reputation;
+    },
+    get saveNotice() {
+      return saveNotice();
     },
     get replay() {
       return replay.active ? { now: replay.now, of: recording.seconds, camera: REPLAY_CAMERAS[replayCamera]!, paused: replay.paused, speed: replay.speed } : null;

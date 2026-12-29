@@ -69,7 +69,7 @@ const unpacking: Partial<Record<BuiltModel, Promise<void>>> = {};
 
 export function loadCar(id: BuiltModel): Promise<void> {
   return (unpacking[id] ??= loader.loadAsync(files[id]).then(({ scene }) => {
-    if (id === 'rally' || id === 'gt') moveInsideMirror(scene, MOVES[id]);
+    if (id in MOVES) moveInsideMirror(scene, MOVES[id as keyof typeof MOVES]);
     CAR_MODELS[id] = scene;
     if (files[id].startsWith('blob:')) URL.revokeObjectURL(files[id]);
   }));

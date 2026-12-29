@@ -11,7 +11,7 @@ import { LapCounter, TOP_PACE } from './laps';
 import type { Outcome, Rules } from './rules';
 
 const COUNTDOWN = 3;
-/** Whoever is still driving this long after the winner is not classified, seconds. */
+/** Whoever is still driving this long after the winner gets no time, seconds. */
 const TIME_LIMIT = 120;
 /** Metres between two cars that have stopped after the finish. */
 const PARKING = 9;
@@ -130,10 +130,12 @@ export function race(format: RaceFormat): Rules {
     const estimate = (e: Entry) => (e.s > 50 ? ((sim.time - green) * distance) / e.s : null);
     const seconds = (e: Entry) => e.finished ?? (e.player ? null : estimate(e));
     const limit = (winner.finished ?? time) + TIME_LIMIT;
-    const standings = order().map((e, i) => {
+    // The limit is for the estimates only: whoever has finished has a time of their own.
+    const classified = (e: Entry) => {
       const at = seconds(e);
-      return { place: i + 1, name: e.name, car: e.car, rating: null, player: e.player, seconds: at !== null && at < limit ? at : null, bestLap: circuit ? e.bestLap : null };
-    });
+      return e.finished ?? (at !== null && at < limit ? at : null);
+    };
+    const standings = order().map((e, i) => ({ place: i + 1, name: e.name, car: e.car, rating: null, player: e.player, seconds: classified(e), bestLap: circuit ? e.bestLap : null }));
     return {
       title: !done ? 'Retired' : entries.length === 1 ? 'Stage complete' : place.now === 1 ? 'You win' : place.now <= 3 ? 'On the podium' : 'Race finished',
       won: done && place.now === 1,
