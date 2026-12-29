@@ -54,6 +54,25 @@ describe('Race', () => {
     expect([...times].sort((a, b) => a - b)).toEqual(times);
   }, 180_000);
 
+  it('keeps the time of a car that finishes long after the winner', () => {
+    const { sim, rules, tick, go } = runRace('lantern-mile', { metres: 300, opponents: 2, traffic: 0 }, 0.5, 0);
+    go();
+    for (let i = 0; i < 4 / SIM_DT; i++) tick();
+    // As if the start had been 200 s earlier, one opponent had won at once and the other had crawled ever since.
+    const memory = rules.memory!.save() as { green: number; entries: { finished: number | null; s: number }[] };
+    memory.green -= 200;
+    memory.entries[1]!.finished = 20;
+    memory.entries[1]!.s = 300;
+    rules.memory!.load(memory);
+    // Retiring now: the one who has finished has a time, those still on the road are far past the limit.
+    expect(rules.stop(sim).standings!.map((e) => e.seconds)).toEqual([20, null, null]);
+    let outcome: Outcome | null = null;
+    for (let i = 0; i < 60 / SIM_DT && !outcome; i++) outcome = tick();
+    const mine = outcome!.standings!.find((e) => e.player)!;
+    expect(mine.seconds).toBeGreaterThan(200);
+    expect(mine.seconds).toBe(outcome!.headline.value);
+  }, 60_000);
+
   it('starts the player last on the lower levels and third on the upper ones, as the menu says', () => {
     for (const { level, summary } of DIFFICULTIES) {
       const { sim } = runRace('lantern-mile', { laps: 1, opponents: 5, traffic: 0 }, level, 0);
