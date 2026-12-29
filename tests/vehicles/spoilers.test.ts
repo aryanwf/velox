@@ -204,15 +204,26 @@ it.each(VEHICLE_MODELS)('the %s wears them in place of its own, through damage a
     });
     return sum;
   };
+  /** Draw calls of the car. */
+  const draws = (): number => {
+    let sum = 0;
+    car.group.traverseVisible((node) => {
+      if ((node as Mesh).geometry?.index?.count) sum++;
+    });
+    return sum;
+  };
   const stock = defaultVehicleConfig(model);
   car.choose(stock);
   const whole = drawn();
+  const pieces = draws();
   for (const design of SPOILER_DESIGNS) {
     if (!spoilersFor(model).some(({ id }) => id === design)) continue;
     car.choose({ ...stock, parts: { ...stock.parts, spoiler: design } });
     const added = (['', 'far_'] as const).reduce((sum, level) => sum + spoilerShape(model, design, level).index!.count / 3, 0);
     const expected = whole + added - own;
     expect(drawn(), design).toBe(expected);
+    // Drawn with what it hangs beside, as the factory's is.
+    expect(draws(), design).toBeLessThanOrEqual(pieces);
     const built = car.group.getObjectByName('spoiler_built') as Mesh;
     const triangles = built.geometry.index!.count;
     // Hit everywhere it comes loose, and nothing is left to make: it was built with short edges.
