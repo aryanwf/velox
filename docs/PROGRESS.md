@@ -2,13 +2,13 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
-## A splitter, side skirts and a diffuser
+## Side skirts, a front lip and a splitter
 
-29 December 2026, 09:16
+29 December 2026, 10:16
 
-![Four cars in the showroom with the new parts: a black splitter and deep skirts on the muscle coupe, a carbon splitter and side blades on the first car, a black lip and skirts on the hatchback and a body-coloured diffuser and skirts on the grand tourer](images/progress/body-kit.webp)
+![Four cars in the showroom with the new parts: a black splitter and deep skirts on the muscle coupe, a front lip and deep skirts on the hatchback, a front lip and side blades on the rally saloon and deep skirts on the first car](images/progress/body-kit.webp)
 
-The garage's Body tab now also offers a front lip or a splitter, two kinds of side skirt (thin blades or deeper skirts) and a rear diffuser, each shaped to the car, in body colour, black or carbon. A design costs 900 credits once, for all cars; the finish is free. They are looks only: handling stays the same. Not every car takes everything: the first car and the hypercar have a splitter and a diffuser of their own already, so they get no lip and no diffuser, and the muscle coupe gets no diffuser because of its exhaust pipes. From the chase camera they can hardly be seen; they show in the garage, in replays and in photo mode. Friends see them online once the race rooms are updated. Taken on the server, which has no graphics card.
+The garage's Body tab now also offers two kinds of side skirt for every car (thin blades or deeper skirts), a deep front lip for the rally hatch and rally saloon, and a splitter for the muscle coupe, each shaped to the car, in body colour, black or carbon. A design costs 900 credits once, for all cars; the finish is free. They are looks only: handling stays the same. The first car, the grand tourer and the hypercar have a splitter of their own already, so they get no front part. A rear diffuser was tried and left out: it did not look right. Friends see the new parts online once the race rooms are updated. Taken on the server, which has no graphics card.
 
 ## The cones at roadworks fly
 
