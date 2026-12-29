@@ -1,6 +1,6 @@
 # Architecture
 
-How the game fits together, and what the teams may rely on. The game is a racer with road cars on three maps: the city at night, a motorway in winter and a snow stage. The look of the city is in [ART_BIBLE.md](ART_BIBLE.md); how we ship is in [CONTRIBUTING.md](../CONTRIBUTING.md). Types quoted here live in `src/core/`; if this file and the code disagree, the code is right and this file needs a PR.
+How the game fits together, and what its parts may rely on. The game is a racer with road cars on three maps: the city at night, a motorway in winter and a snow stage. The look of the city is in [ART_BIBLE.md](ART_BIBLE.md); how we ship is in [CONTRIBUTING.md](../CONTRIBUTING.md). Types quoted here live in `src/core/`; if this file and the code disagree, the code is right and this file needs a PR.
 
 ## Renderer: WebGL2
 
@@ -15,7 +15,7 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 
 ## File ownership
 
-| Path | Owner | Exports |
+| Path | Part | Exports |
 |---|---|---|
 | `src/world/`, except the map folders below | City | `createWorld(ctx): WorldModule` |
 | `src/world/highway/` | Highway | the same |
@@ -23,15 +23,15 @@ WebGPU was not benchmarked. This is a judgement about risk, not a measured resul
 | `src/vehicles/` | Vehicles | `createVehicles(ctx): VehiclesModule` |
 | `src/render/` | Graphics | `createRender(canvas, params, wetness): RenderModule`, `QUALITY_PRESETS` |
 | `src/game/` | Gameplay | `createGame(ctx): GameModule` |
-| `src/ui/` | UI | `createUi(ctx, root, game.ui, vehicles, preferences, gpu, online): UiModule`: HUD, menus, garage, settings |
+| `src/ui/` | UI | `createUi(ctx, root, game.ui, vehicles, preferences, gpu, online, …): UiModule`: HUD, menus, garage, settings |
 | `src/net/` | Multiplayer | protocol, `Session`, `RoomLink`, `createOnline`: the browser's side of a race room; imports `src/core/` only |
 | `server/` | Multiplayer | `Room`: the race room itself, and the Cloudflare code that runs it; imports `src/core/` and `src/net/` |
 | `src/core/`, `src/main.ts`, `src/benchmark/`, `scripts/`, `index.html`, config files | Foundation | shared types and services |
 
-- Teams import from `src/core/` and their own folder only, never from each other. `main.ts` connects the modules.
-- A change to `src/core/` goes in its own small PR, so that other teams see it. Adding is fine; renaming or changing meaning needs agreement from the teams that use it.
-- Team tests go in `tests/<team>/`. Gameplay also updates `scripts/play.mjs` when the controls or menus change.
-- New npm dependencies need a foundation PR.
+- A part imports from `src/core/` and its own folder only, never from another one (the benchmark borrows small helpers from `src/ui/`). `main.ts` connects the modules.
+- A change to `src/core/` reaches every part: adding is fine, renaming or changing meaning means changing all who use it.
+- Tests go in `tests/<part>/`. `scripts/play.mjs` follows the controls and menus.
+- A new npm dependency goes in its own PR.
 
 ## Units and axes
 
@@ -96,7 +96,7 @@ City roads are level, which their mirror needs.
 - A position is `s` along the centre line and `x` to the right of it, as before. **Curvature is in 1/m, and + turns right.** `s` keeps growing over laps; `track.wrap(s)`, `track.lap(s)` and `track.chunk(index)` give the place within the lap.
 - A definition is a list of segments: length, radius, ease (metres to turn into the bend), district and kerb distance. For a circuit the straights are adjusted until the ends meet and the lap is a whole number of chunks, so lengths need only be roughly right. A layout that cannot close throws.
 - **Driving on a bend.** `ds/dt = speed * track.progress(s, x)`, because the inside of a bend is shorter. While the road turns by `w = curvature * ds/dt`, a car that goes straight sees its `yaw` grow by `w` per second, its `vx` change by `-w * speed` and its `speed` by `+w * vx`.
-- `track.surface(s, x, out, water)` gives height, normal, kind of surface, water and curvature for one wheel, and `track.height(s, x)` the height alone. `SURFACES` lists the kinds, from dry asphalt to deep snow. Their grip is in Gameplay's tyre model.
+- `track.surface(s, x, out, water)` gives height, normal, kind of surface, water and curvature for one wheel, and `track.height(s, x)` the height alone. `SurfaceKind` names the kinds, from dry asphalt to deep snow. Their grip is in Gameplay's tyre model.
 - **Height and banking** are per segment: `climb` in metres, `bank` in radians, + lowering the right side. The city uses neither. In content, `y` is the height above the road at that `s` and `x`, banking included. What stands beside the road rises and falls with it but stays upright.
 - **Lanes.** `track.lanes(s)` gives the open ones, `track.edge(s, side)` the edges of the road, `track.oncomingLanes()` the other carriageway. Do not read `ROAD.lanes` outside City. Ramps are scenery: a route does not branch.
 - **Beside the road.** `track.runoff` is how far a car can leave the road before it meets something solid.
@@ -139,7 +139,7 @@ Limits: the road must stay below half the radius of every bend, so a 6.5 m kerb 
 A track names its map: `city`, `snow` or `highway` (`MapId` in `src/core/track.ts`). `main.ts` loads only the map the track needs, from the `MAPS` table.
 
 - A map folder must not import from another one. Shared helpers go to `src/world/shared/`.
-- Changing to a track on another map reloads the page. `WorldModule.dispose` is there for unloading without that: it must free every geometry, texture and material it made, and remove its lights.
+- Changing to a track on another map reloads the page, so a map never has to be unloaded.
 - Set `drawDistance` on the world if the map ends elsewhere than `quality.drawDistance`.
 - Render height 0 is the height of the centre line at the player, so the world sinks as the car climbs.
 
@@ -228,7 +228,7 @@ The city's look lives in `src/render/looks.ts`. Any other map describes its own 
 
 - `render.setEnvironment(env)` once, before the first frame. After that the map changes the object in place in `update()`.
 - `shadows` is read once, at the first frame. The rest may change every frame.
-- Everything in it works except falling snow: `precipitation.kind` accepts `'snow'`, but render draws only rain.
+- Falling snow is `precipitation.kind: 'snow'`.
 
 ## Materials
 
@@ -280,16 +280,15 @@ lamp.position.z = ctx.space.toZ(s);   // the owner keeps it up to date
 
 ## Vehicles
 
-**Everything drives on wheels.** `VehicleSpec` in `src/core/vehicleSpecs.ts` gives length, width, height, ground clearance, wheels, wheelbase, track, mass and centre of gravity. Gameplay uses it for physics and hit boxes, and Vehicles builds models that fit. `PLAYER_SPECS` has one entry per playable car; `HERO_SPEC` is the first car, the Tessark 31. `pods`, `thrusters` and `hoverHeight` are left from the hovercars and go once nobody reads them.
+**Everything drives on wheels.** `VehicleSpec` in `src/core/vehicleSpecs.ts` gives length, width, height, ground clearance, wheels, wheelbase, track, mass and centre of gravity. Gameplay uses it for physics and hit boxes, and Vehicles builds models that fit. `PLAYER_SPECS` has one entry per playable car; `HERO_SPEC` is the first car, the Tessark 31. `hoverHeight` is the ground clearance; its name is left from the hovercars.
 
 - Gameplay publishes one `WheelState` per wheel on `PlayerState.wheels`: steer, spin, travel, camber, slip, load and brake heat. It also sets `reversing`.
-- `PlayerState` also carries `steer`, `throttle`, `brake`, `slip`, `handbrake` and `damageFlash` for animation. `pods`, `podSteer`, `thrust` and `boost` are left from the hovercars: do not build on them.
+- `PlayerState` also carries `steer`, `throttle`, `brake`, `slip`, `handbrake` and `damageFlash` for animation. `podSteer` (the front wheels' angle), `boost` and `boostCharge` (both always 0) are left from the hovercars: do not build on them.
 - Every vehicle, traffic included, carries `roll`, `pitch` and `bob`. Apply them as `rotation.set(pitch, yaw, -roll, 'YXZ')`.
 - `TrafficCarState.type` indexes `TRAFFIC_SPECS`. `type` and `variant` change when a car is recycled, so read them every frame.
 - Traffic is instanced per type: draw calls must not grow with the number of cars.
 - **A new kind of traffic need not have a model or draw calls of its own.** It can be a style of another type's body (`STYLES` in `vehicles/traffic.ts`): the two share their instanced meshes. What a style adds in shape is built in code (`vehicles/trafficParts.ts`), appended to the body at load time and folded away on every other style by the vertex shader; what it only paints, such as a chequered band or rust, is in `vehicles/trafficMaterial.ts`. The names and pictures of made-up firms on lorries, box trucks, vans and buses are drawn at load into the number plates' texture (`vehicles/liveries.ts`) and laid on flat sides by the same shader: no file, no extra texture or draw call. Every instance of the body pays for the vertices of all its parts, so keep them lean. A type still needs its spec, paint, weights and its shares of the oncoming lanes.
 - `VehicleConfig` (`src/core/vehicleConfig.ts`) is how a car looks: paint, lights, wear, livery, number and parts. It is plain JSON. Save it as is, load it through `parseVehicleConfig`, show it with `vehicles.applyConfig(config)`. `PART_CATALOG` lists the options with labels for the garage UI.
-- `vehicles.attachPoint(name, out)` gives exhausts, wheels, lamps, spark points and the driver's eyes (`cockpit`) on the moving body. The curve does not move anything this close to the player.
 - Gameplay sets `damage` on every vehicle, and `indicator`, `hazard`, `flash` and `wrecked` on traffic. Heave is `bob`. Brake lights of traffic are drawn on or off.
 - The player and rivals also carry `hits`, where the car was struck: six values, front, side and rear, left and right. `vehicles/damage.ts` turns them into dents in the shaders, after splitting long flank triangles once per model. The model's own triangles and the split ones share one index, and a car draws the split ones only once it has been hit (`showDents`; rivals of one model are split together). `?hits=1,0.5,0,0,0,0` sets them for screenshots. A replay records them.
 - **Cars are unpacked as they are needed.** A start reads the stock car, the one in the garage and those of a race chosen on the page before; the rest follow one at a time while no run is on screen (`unpackRest`). Whatever asks for a car that is not there yet jumps the queue: `applyConfig` keeps the car before on screen until it has come, and a race outside a room stands still while `vehicles.loading`. Build a car's parts in `adding()` of `vehicles/rivals.ts` and in `add()` of `vehicles/hero.ts`, never for all cars at the start.
@@ -325,14 +324,14 @@ The physics are those of a car on four tyres (`src/game/car/`), with sizes, weig
 
 Horizon at 42.5 % from the top, in portrait and landscape. The camera is owned by Gameplay and is a pure function of simulation state, so a stepped frame looks like a live one. Any smoothing belongs in `game.step`.
 
-Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`, not `player.speed`, so that it all changes together: `feel.speed` 0..1, `feel.boost` 0..1, `feel.accel` -1..1.
+Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`, not `player.speed`, so that it all changes together: `feel.speed` 0..1, `feel.accel` -1..1 (`feel.boost` is always 0).
 
 ## UI
 
 `src/core/ui.ts` is the contract between Gameplay and UI.
 
 - Gameplay keeps `game.ui.view` up to date, changing it in place. UI reads it once per frame and asks for things only through `game.ui.actions`.
-- **A null or empty part of the view is not drawn.** A mode with laps sets `session.lap`; when the economy ships, `garage.credits` becomes a number. No UI change is needed.
+- **A null or empty part of the view is not drawn.** A mode with laps sets `session.lap`; without an economy, `garage.credits` is null. No UI change is needed.
 - `SHIPPED` in the same file lists systems that UI cannot detect, such as motion blur or liveries. Flip yours in the PR that ships it and its controls appear.
 - The state of the game picks the menu: `menu` shows the title, `paused` the pause menu, and a non-null `results` the results. UI alone handles Enter, Escape, the pause key and the gamepad in menus.
 - `src/boot.ts` runs first and shows real progress from `src/core/progress.ts`: the download in bytes (see Downloads), then the steps that `main.ts` announces. On the first start of a build with a map and quality, the bar also follows every shader that the graphics driver finishes. Before anything is downloaded, a browser that draws without a graphics chip gets a full screen first (`src/ui/noGpu.ts`), once a visit; scripts answer it beforehand through the session entry of `src/core/noGpu.ts` (`answerNoGpu` in `scripts/browser.mjs`).
@@ -348,7 +347,7 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 
 ## Events
 
-`ctx.bus` carries `game:started`, `game:reset`, `game:crash`, `game:contact`, `game:honk`, `game:nearMiss` and `origin:shift`. Add new ones to `GameEvents` in `src/core/events.ts`.
+`ctx.bus` carries the events of `GameEvents` in `src/core/events.ts`, such as `game:reset`, `game:contact` and `origin:shift`. Add new ones there.
 
 ## Multiplayer
 
