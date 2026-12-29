@@ -12,10 +12,12 @@ export interface Scene {
   readonly eventId: string;
   readonly condition: string;
   readonly time: string | null;
+  /** Driven a second time, from the driver's seat, and listed beside the first. */
+  readonly seat?: boolean;
 }
 
 export const SCENES: readonly Scene[] = [
-  { id: 'city', name: 'City', shows: 'rain, night', trackId: 'boulevard', eventId: 'boulevard-sprint', condition: 'rain', time: 'night' },
+  { id: 'city', name: 'City', shows: 'rain, night', trackId: 'boulevard', eventId: 'boulevard-sprint', condition: 'rain', time: 'night', seat: true },
   { id: 'snow', name: 'Snow', shows: 'snowfall', trackId: 'whitepine', eventId: 'whitepine-rally', condition: 'snowfall', time: null },
   { id: 'motorway', name: 'Motorway', shows: 'day', trackId: 'varnmoor', eventId: 'varnmoor-sprint', condition: 'day', time: null },
 ];

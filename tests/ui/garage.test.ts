@@ -170,7 +170,7 @@ describe('The pages for body, lights and interior', () => {
     const saved: VehicleConfig[] = [];
     const camera: string[] = [];
     const config = defaultVehicleConfig(model);
-    const parts = [{ slot: 'spoiler', id: 'none', price: 900 }, { slot: 'ride', id: 'low', price: 900 }, { slot: 'ride', id: 'lowest', price: null }];
+    const parts = [{ slot: 'spoiler', id: 'none', price: 900 }, { slot: 'spoiler', id: 'lip', price: 900 }, { slot: 'ride', id: 'low', price: 900 }, { slot: 'ride', id: 'lowest', price: null }];
     const host = {
       view: { garage: { config, credits: 50_000, upgrades: [], parts, cars: [] } },
       actions: { saveConfig: (c: VehicleConfig) => saved.push(c), buyPart: vi.fn(() => true) },
@@ -196,15 +196,18 @@ describe('The pages for body, lights and interior', () => {
     return { applied, saved, camera, find, tab, line, swatch, step, frame };
   }
 
-  it('offers the spoiler on or off, and four ride heights', () => {
+  it('offers each spoiler or none, and four ride heights', () => {
     const { applied, saved, tab, line, step } = garage();
     tab('Body');
-    step('Spoiler', 1);
-    expect(applied.at(-1)!.parts.spoiler).toBe('none');
+    const spoilers = [1, 2, 3, 4, 5].map(() => {
+      step('Spoiler:', 1);
+      return applied.at(-1)!.parts.spoiler;
+    });
+    expect(spoilers).toEqual(['lip', 'ducktail', 'wing', 'gt', 'none']);
     // Not paid for: looked at, not kept.
     expect(saved.at(-1)!.parts.spoiler).toBe('stock');
-    step('Spoiler', 1);
-    expect(line('Spoiler').getAttribute('aria-label')).toBe('Spoiler: Factory');
+    step('Spoiler:', 1);
+    expect(line('Spoiler:').getAttribute('aria-label')).toBe('Spoiler: Factory');
     const seen = [1, 2, 3, 4].map(() => {
       step('Ride height', 1);
       return applied.at(-1)!.parts.ride;
@@ -212,10 +215,29 @@ describe('The pages for body, lights and interior', () => {
     expect(seen).toEqual(['low', 'lowest', 'high', 'stock']);
   });
 
-  it.each(['h7', 'muscle', 'gt', 'hyper'] as const)('offers no spoiler choice on the %s', (model) => {
-    const { tab, find } = garage(model);
+  it.each([['h7', 5], ['muscle', 5], ['gt', 5], ['hyper', 3]] as const)('keeps a spoiler on the %s', (model, count) => {
+    const { applied, tab, step } = garage(model);
     tab('Body');
-    expect(find((node) => node.getAttribute('aria-label')?.startsWith('Spoiler') === true)).toBeUndefined();
+    const seen = new Set(Array.from({ length: count }, () => {
+      step('Spoiler:', 1);
+      return applied.at(-1)!.parts.spoiler;
+    }));
+    expect(seen.size).toBe(count);
+    expect(seen.has('none')).toBe(false);
+  });
+
+  it('offers a finish for the spoilers built in code, and for no other', () => {
+    const { saved, tab, line, step } = garage('h7');
+    tab('Body');
+    const finish = () => line('Spoiler finish') as unknown as { hidden: boolean };
+    expect(finish().hidden).toBe(true);
+    step('Spoiler:', 1);
+    expect(finish().hidden).toBe(false);
+    step('Spoiler finish', -1);
+    // The finish is free: it is kept while the spoiler is only looked at.
+    expect(saved.at(-1)!).toMatchObject({ spoilerFinish: 'carbon', parts: { spoiler: 'stock' } });
+    step('Spoiler:', -1);
+    expect(finish().hidden).toBe(true);
   });
 
   it('keeps chosen colours, and the factory’s swatch brings the factory’s back', () => {

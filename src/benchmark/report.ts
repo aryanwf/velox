@@ -39,14 +39,20 @@ export interface Measured {
   readonly triangles: number;
 }
 
-export interface SceneResult {
-  /** Of a comparison, which then has no `measured`. */
-  readonly comparison?: Comparison | null;
-  readonly id: string;
+/** One drive of a scene. */
+export interface Drive {
   /** Why there is nothing, or less than there should be. */
   readonly problem: string | null;
-  readonly restarted: boolean;
   readonly measured: Measured | null;
+}
+
+export interface SceneResult extends Drive {
+  /** Of a comparison, which then has no `measured`. */
+  readonly comparison?: Comparison | null;
+  /** The same scene driven again from the driver's seat, where the plan asks for that. */
+  readonly seat?: Drive;
+  readonly id: string;
+  readonly restarted: boolean;
 }
 
 export function browserName(agent: string): string {
@@ -84,6 +90,18 @@ export function remarks(result: SceneResult, refresh: number | null): string[] {
   return out;
 }
 
+/** The drives of a scene as rows of their own: the one from behind the car, then any from the driver's seat. */
+export function drives(results: readonly SceneResult[]): { name: string; shows: string; result: SceneResult }[] {
+  return results.flatMap((result) => {
+    const scene = SCENES.find((s) => s.id === result.id);
+    const name = scene?.name ?? result.id;
+    const shows = scene?.shows ?? '';
+    const behind = { name, shows, result };
+    if (!result.seat) return [behind];
+    return [behind, { name: `${name} from the driver's seat`, shows, result: { id: result.id, restarted: false, ...result.seat } }];
+  });
+}
+
 /** What the numbers were measured on. */
 export function headerLines(title: string, machine: Machine, options: Options, startedOver: boolean): string[] {
   const { window: [width, height], scene: [sceneWidth, sceneHeight] } = machine;
@@ -103,9 +121,8 @@ export function headerLines(title: string, machine: Machine, options: Options, s
 
 export function reportText(machine: Machine, options: Options, results: readonly SceneResult[], startedOver = false): string {
   const lines = headerLines('Velox benchmark', machine, options, startedOver);
-  for (const result of results) {
-    const scene = SCENES.find((s) => s.id === result.id);
-    const name = scene ? `${scene.name} (${scene.shows})` : result.id;
+  for (const { name: scene, shows, result } of drives(results)) {
+    const name = shows ? `${scene} (${shows})` : scene;
     const notes = remarks(result, machine.refresh);
     const m = result.measured;
     if (m) {

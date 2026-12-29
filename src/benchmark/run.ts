@@ -1,11 +1,12 @@
 /** Drives the scene of this page by computer, measures it, and goes on to the next or shows the result. */
 import type { FixedClock } from '../core/loop';
+import type { Preferences } from '../core/preferences';
 import type { GraphicsSettings } from '../core/settings';
 import type { GameModule, RenderModule, SharedUniforms } from '../core/types';
 import { CardTimer, type TimerExtension } from './cardTimer';
 import { compareRun } from './compareRun';
 import { DIFFICULTY, keepCarry, sceneAddress, SCENES, startAddress, type Carry } from './plan';
-import { browserName, type Machine, type Measured, type SceneResult } from './report';
+import { browserName, type Drive, type Machine, type Measured, type SceneResult } from './report';
 import { failedBox, padPresses, resultScreen, runningBox } from './screen';
 import { leave, page, VERSION, type BenchmarkPage } from './setup';
 import { averageFps, fasterThanRefresh, lowFps, mean, percentile, spread } from './stats';
@@ -17,6 +18,8 @@ export interface BenchmarkHost {
   drawFrame(): void;
   /** Puts clock and game back to the first moment. */
   restart(): void;
+  /** The game's own, which the benchmark has set aside: changed for this page only and never saved. */
+  readonly preferences: Preferences;
   readonly settings: GraphicsSettings;
   readonly game: GameModule;
   readonly render: RenderModule;
@@ -53,6 +56,10 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
 
   let phase: 'idle' | 'drive' | 'settle' | 'over' = 'idle';
   let timer: CardTimer | null = null;
+  let timed = false;
+  /** The drive from behind the car, once it is done and the one from the driver's seat is under way. */
+  let behind: Drive | null = null;
+  let outran = false;
   let spoiled = false;
   let problem: string | null = null;
   let last: number | null = null;
@@ -76,7 +83,7 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
     leave();
   };
   const box = runningBox(stop);
-  const title = `${scene.name}, scene ${index + 1} of ${SCENES.length}`;
+  let title = `${scene.name}, scene ${index + 1} of ${SCENES.length}`;
   const why = carry.restarted ? ' again, the tab was hidden' : carry.startedOver ? ', started over: the earlier results were too old' : '';
   box.show(`${title}: getting ready${why}`, 0);
 
@@ -98,7 +105,11 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
     raceStart = clock.time;
     wallStart = performance.now();
     if (extension) timer = new CardTimer(gl, extension);
-    if (timer) render.timePasses(timer);
+    // Once for the page: each drive has a timer of its own.
+    if (timer && !timed) {
+      timed = true;
+      render.timePasses({ push: (name) => timer?.push(name), pop: () => timer?.pop() });
+    }
     phase = 'drive';
   };
 
@@ -127,16 +138,37 @@ function run({ options, carry }: BenchmarkPage, host: BenchmarkHost): void {
     scene: [uniforms.uResolution.value.x, uniforms.uResolution.value.y],
   };
 
+  /** The same race again from its start, seen from the driver's seat: the same stretch of road. */
+  const sitDown = () => {
+    host.preferences.cameraView = 'cockpit';
+    title = `${scene.name} from the driver's seat, scene ${index + 1} of ${SCENES.length}`;
+    intervals.length = cpu.length = calls.length = triangles.length = 0;
+    measureStart = null;
+    measuredLast = false;
+    waited = 0;
+    host.restart();
+    start();
+    requestAnimationFrame(tick);
+  };
+
   const finish = () => {
-    phase = 'over';
     const found = measured();
     const covered = found?.seconds ?? 0;
     if (!problem && covered < options.seconds - EXACT) problem = `cut short after ${covered.toFixed(1)} of ${options.seconds} s`;
-    const result: SceneResult = { id: scene.id, problem, restarted: carry.restarted, measured: found };
     timer?.dispose();
+    timer = null;
     const made = machine();
     // A rate that the frames outrun is not the screen's, and says nothing about what holds them back.
-    const steady = fasterThanRefresh(intervals, made.refresh) ? { ...made, refresh: null } : made;
+    outran ||= fasterThanRefresh(intervals, made.refresh);
+    const drive: Drive = { problem, measured: found };
+    if (scene.seat && !behind && !problem) {
+      behind = drive;
+      return sitDown();
+    }
+    phase = 'over';
+    const seat = behind ? drive : scene.seat ? { problem: 'not driven, because the drive before it did not end as it should', measured: null } : undefined;
+    const result: SceneResult = { id: scene.id, restarted: carry.restarted, ...(behind ?? drive), ...(seat && { seat }) };
+    const steady = outran ? { ...made, refresh: null } : made;
     const next: Carry = { results: [...carry.results, result], machine: steady, restarted: false, startedOver: carry.startedOver };
     let failed = '';
     if (next.results.length < SCENES.length) {

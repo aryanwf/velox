@@ -10,6 +10,20 @@ Pictures from the game, newest first. Times are Indian time.
 
 The cones at the motorway's works now fall over and fly when a car hits them, yours or anyone else's, with a hollow knock, a small jolt and a tick in the controller. They cost hardly any speed and do no damage, and stand in their places again on the next lap or in a new race. Rewind and replay show them as they were. The red and white boards between the cones are gone. The arrow board and the works vehicle behind the cones are still solid, so the shoulder is no more a free road than before. The scene was set up for the shot, on the server, which has no graphics card.
 
+## Relaxed is now easy to win
+
+29 December 2026, 08:45
+
+On Relaxed you now start third instead of last, and the opponents take the bends more slowly and drive a little slower through traffic. In simulated races a clumsy driver in the first car, who came in the first three in 3 races of 10 before, now does so in 9 of 10 and wins about 7. Somebody of average skill wins nearly every race, often by a long way. On Steady the opponents are slightly slower in the bends, which shows on the tracks without traffic. Sharp and Works drivers are exactly as before. No picture: the change is in how the opponents drive, and nobody has tried it by hand yet.
+
+## New spoilers for every car
+
+29 December 2026, 07:40
+
+![Four cars in the showroom with the new spoilers: a carbon ducktail on the first car, a body-coloured racing wing on the grand tourer, a black ducktail on the muscle coupe and a black racing wing on the rally saloon](images/progress/spoilers.webp)
+
+The garage's Body tab now offers a low lip, a ducktail, a street wing on two stands and a racing wing with end plates, each shaped to the car's tail, in body colour, black or carbon. A design costs 900 credits once, for all cars; the finish is free. They are looks only: handling stays the same. The hypercar gets the two wings and no lip or ducktail, because the spine down its engine cover would end in the air. Friends see them online once the race rooms are updated. Taken on the server, which has no graphics card.
+
 ## Traffic gets out of the way of the police
 
 29 December 2026, 06:38

@@ -341,5 +341,5 @@ const spare = () => new Promise<void>((resolve) => {
   setTimeout(check, 300);
 });
 if (!frozen && !benchmark) void vehicles.unpackRest(spare);
-if (benchmark) benchmark.run({ canvas, clock, drawFrame, restart, settings: ctx.settings, game, render, uniforms: ctx.uniforms });
+if (benchmark) benchmark.run({ canvas, clock, drawFrame, restart, preferences, settings: ctx.settings, game, render, uniforms: ctx.uniforms });
 else requestAnimationFrame(loop);

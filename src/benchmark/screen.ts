@@ -3,7 +3,7 @@ import { h } from '../ui/dom';
 import { cells, comparisonText, HEADINGS, noiseCells, sceneNotes, WHICH_IS_BETTER } from './comparison';
 import { gamepads, hearEscape, hearKeys } from './input';
 import { SCENES, type Carry, type Options } from './plan';
-import { biggest, cardText, remarks, reportText, triangleText, type Machine, type SceneResult } from './report';
+import { biggest, cardText, drives, remarks, reportText, triangleText, type Machine, type SceneResult } from './report';
 import { pictureViewer, type PictureSet } from './viewer';
 import './benchmark.css';
 
@@ -65,8 +65,7 @@ export interface ResultActions {
 }
 
 function measurementTable(machine: Machine, results: readonly SceneResult[]): HTMLElement {
-  const rows = results.map((result) => {
-    const scene = SCENES.find((s) => s.id === result.id);
+  const rows = drives(results).map(({ name, result }) => {
     const m = result.measured;
     const cells = m
       ? [m.fps.toFixed(1), m.low.toFixed(1), `${m.frame.median.toFixed(1)} / ${m.frame.p95.toFixed(1)}`, `${m.cpu.median.toFixed(1)} / ${m.cpu.p95.toFixed(1)}`, cardText(m.card)]
@@ -77,7 +76,7 @@ function measurementTable(machine: Machine, results: readonly SceneResult[]): HT
       ...remarks(result, machine.refresh),
     ].filter(Boolean);
     return h('tbody', {},
-      h('tr', {}, h('th', { scope: 'row' }, scene?.name ?? result.id), ...cells.map((cell) => h('td', {}, cell))),
+      h('tr', {}, h('th', { scope: 'row' }, name), ...cells.map((cell) => h('td', {}, cell))),
       h('tr', { class: 'notes' }, h('td', { colspan: '6' }, notes.join(' · '))),
     );
   });

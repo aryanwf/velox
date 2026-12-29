@@ -69,7 +69,7 @@ export function settingsScreen(host: MenuHost, shipped: typeof SHIPPED, chip: st
   lightNote.hidden = !isLightened(p);
   const reload = item('Reload with this quality', () => location.reload(), 'A race in progress is lost.');
   const fitReload = () => (reload.hidden = p.quality === loadedQuality);
-  const benchmark = item('Run benchmark (about 2 minutes)', () => location.assign('?benchmark'), 'Drives three fixed scenes by itself and shows how fast this computer draws them.');
+  const benchmark = item('Run benchmark (about 3 minutes)', () => location.assign('?benchmark'), 'Drives three fixed scenes by itself, the city also from the driver\'s seat, and shows how fast this computer draws them.');
   tabs.add('Graphics', page(
     // At the top, where it is seen without scrolling: the player may be asked to read it out.
     h('p', { class: 'note' }, `Graphics chip: ${chip || 'the browser does not say'}`),
