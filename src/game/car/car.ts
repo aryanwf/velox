@@ -321,11 +321,6 @@ export class Car implements Body {
       // Discs glow after a hard stop from high speed and cool within seconds.
       const work = (order.brakes[i]! * Math.abs(omega[i]!)) / 260_000;
       wheel.brakeHeat = clamp(wheel.brakeHeat + (work - wheel.brakeHeat * 0.35) * dt, 0, 1);
-      const pod = p.pods[i];
-      if (pod) {
-        pod.compression = wheel.travel;
-        pod.load = wheel.load;
-      }
     }
     p.reversing = drivetrain.gear < 0;
     const pops = drivetrain.shifting > 0 || (this.lastThrottle > 0.6 && p.throttle < 0.2 && p.rpm > p.redline * 0.55);
@@ -350,7 +345,6 @@ export class Car implements Body {
     p.rpm = drivetrain.rpm;
     p.redline = spec.engine.redline;
     p.gear = drivetrain.shifting > 0 ? 0 : drivetrain.gear;
-    p.thrust = p.throttle;
   }
 
   /** Springs, dampers, anti-roll bars and air press the wheels onto the road and move the body. */

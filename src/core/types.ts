@@ -84,14 +84,6 @@ export interface WheelState {
   brakeHeat: number;
 }
 
-/** @deprecated The cars have wheels: use WheelState. One hover pod, in the order of VehicleSpec.pods. */
-export interface PodState {
-  /** Metres closer to the ground than at rest; negative when stretched. */
-  compression: number;
-  /** Lift relative to rest: 1 at rest, 0 with no lift. */
-  load: number;
-}
-
 export interface PlayerState extends VehicleState {
   /** In the order of VehicleSpec.wheels. */
   readonly wheels: readonly WheelState[];
@@ -103,14 +95,11 @@ export interface PlayerState extends VehicleState {
   boost: number;
   /** 0..1, boost left. */
   boostCharge: number;
-  /** Main jet output after spool-up, 0..1. */
-  thrust: number;
   /** Angle between the nose and the direction of travel, radians, + when sliding to the right of the nose. */
   slip: number;
-  /** Front pod steering angle, radians, + points right. */
+  /** Front wheel steering angle, radians, + points right. */
   podSteer: number;
   handbrake: boolean;
-  readonly pods: readonly PodState[];
   /** 0..1, decays after a crash. */
   damageFlash: number;
   /* Optional until Gameplay writes them; Vehicles then stops deriving its own. */
@@ -149,7 +138,7 @@ export interface TrafficCarState extends VehicleState {
    * While it is missing, Vehicles derives it from the turn rate.
    */
   hinge?: number;
-  /** Out of control for good: lights fail, hazards flash, pods sag. */
+  /** Out of control for good: lights fail, hazards flash, the body sags. */
   wrecked: boolean;
 }
 
@@ -218,14 +207,10 @@ export interface VehicleSpec {
   readonly name: string;
   readonly length: number;
   readonly width: number;
-  /** Top of the vehicle above the road, hover gap included. */
+  /** Top of the vehicle above the road, ground clearance included. */
   readonly height: number;
   /** Ground clearance under the body. */
   readonly hoverHeight: number;
-  /** @deprecated Use `wheels`. Kept until the physics has moved over; the first car still has the hovercar's positions here. */
-  readonly pods: readonly Vec3[];
-  /** @deprecated Use the exhaust attach points. */
-  readonly thrusters: readonly Vec3[];
   /** Kilograms, for collisions. */
   readonly mass: number;
   /** Front left, front right, rear left, rear right. */
@@ -397,7 +382,7 @@ export interface StageController {
 export interface ParkedVehicle {
   readonly s: number;
   readonly x: number;
-  /** Height of the ground it stands on, less its hover gap. */
+  /** Height of the ground it stands on, less 0.7 of its ground clearance. */
   readonly y: number;
   readonly yaw: number;
   /** Index into TRAFFIC_SPECS. */

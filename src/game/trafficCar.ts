@@ -129,7 +129,7 @@ export class TrafficCar implements TrafficCarState, Body {
       this.steer = clamp(reach / 2.6, -1, 1);
       this.yawRate += ((course - this.yaw) * 14 - this.yawRate * 6.5) * dt;
     } else {
-      // A slide turns the nose towards the direction of travel, like the hero's rear pods do.
+      // A slide turns the nose towards the direction of travel, like the hero's rear wheels do.
       this.yawRate += (clamp(-w * 0.12, -0.8, 0.8) * (Math.abs(u) > 3 ? 1 : 0) - this.yawRate * (this.wrecked ? 1.1 : 1.6)) * dt;
       if (this.wrecked && Math.abs(u) + Math.abs(w) < 0.5) this.yawRate *= 1 - Math.min(1, dt * 6);
     }
@@ -151,7 +151,7 @@ export class TrafficCar implements TrafficCarState, Body {
     this.stopped = Math.abs(this.speed) < 0.5 ? this.stopped + dt : 0;
     if (!held && this.stopped > 1 && Math.abs(this.yaw) > 0.7) this.wrecked = true;
 
-    // Body motion on its pods: into the turn when driven, sagging on dead pods as a wreck.
+    // Body motion: into the turn when driven, sagging as a wreck.
     const lean = this.wrecked ? 0.07 * (this.variant > 0.5 ? 1 : -1) : clamp(side * 0.006, -0.05, 0.05);
     const nod = this.wrecked ? -0.02 : clamp(push * 0.004, -0.035, 0.02);
     this.rollRate += ((lean - this.roll) * 110 - this.rollRate * 7) * dt;
