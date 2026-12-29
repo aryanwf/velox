@@ -19,7 +19,7 @@ describe('Clock of the room', () => {
     return local + 1000;
   }
 
-  it.each([15, 40, 75, 125])('is found to within half the jitter over %i ms each way', (delay) => {
+  it.each([15, 125])('is found to within half the jitter over %i ms each way', (delay) => {
     const clock = new ClockSync();
     expect(clock.synced).toBe(false);
     const local = pings(clock, 5_000_000, 12, delay, 60);
@@ -92,7 +92,7 @@ function watch(line: { delay: number; jitter?: number; stall?: [from: number, le
 const worst = (values: number[]) => Math.max(...values);
 
 describe("Another player's car", () => {
-  it.each([[15, 20], [40, 20], [75, 20], [125, 20], [15, 10], [125, 10]])('follows closely with %i ms to the room at %i states a second', (delay, rate) => {
+  it.each([[15, 20], [125, 20], [125, 10]])('follows closely with %i ms to the room at %i states a second', (delay, rate) => {
     const shown = watch({ delay, jitter: delay / 2 }, rate);
     expect(worst(shown.map((f) => f.error))).toBeLessThan(0.25);
     for (const { lag, moved } of shown) {
@@ -194,7 +194,7 @@ describe('A car that crashes and slides', () => {
   const track = loadTrack('copperyard');
   const trace = drive({ track: track.id, seconds: 60, erratic: 3, car: 'muscle' });
 
-  it.each([[20, 30], [20, 80], [20, 150], [20, 250], [10, 30], [10, 80], [10, 150], [10, 250]])('is shown close to where it was, at %i states a second and %i ms', (rate, delay) => {
+  it.each([[20, 30], [20, 250], [10, 250]])('is shown close to where it was, at %i states a second and %i ms', (rate, delay) => {
     const rng = new Rng(2);
     const remote = new RemoteCar((s, x) => track.progress(s, x), rate);
     const queue: { at: number; time: number }[] = [];

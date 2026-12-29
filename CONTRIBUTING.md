@@ -18,6 +18,13 @@ npm run shot -- --t 12 --bench 1
 npm run play
 ```
 
+## Tests
+
+- A test earns its place when it guards something a player or a save would lose: a save that no longer loads, wrong pay, a race that is refused, a freeze, a wall driven through, something visible that is gone. A fault that has really happened gets one.
+- Not worth a test: a value copied from the code, what the type checker already says, the same behaviour a second time, a detail that changes at every rework.
+- A proof that a rework gives the same result as before belongs in the PR text, not in the repository, and neither does a copy of the old code.
+- Keep simulations as short as still reaches the situation they guard.
+
 ## Commits
 
 - Every commit message and PR title follows [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): summary`, for example `feat(career): raise the starting credits`. Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `chore`, `style`, `ci`, `revert`.

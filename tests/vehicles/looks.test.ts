@@ -168,15 +168,6 @@ describe('colours', () => {
     return out;
   };
 
-  it('of a car as sold are those of before', () => {
-    for (const model of VEHICLE_MODELS) {
-      const out = zones(made(model));
-      // ZONES in heroMaterial.ts.
-      expect([out[11], out[13], out[21], out[22]]).toEqual(['e6f1ff', '1c1a18', '17161a', 'a01414']);
-      expect(tinted(made(model))).toBe(0);
-    }
-  });
-
   it('chosen reach their zones, and the glass says that it is tinted', () => {
     const config = made('gt', (c) => Object.assign(c, { head: '#ffc21a', glass: '#14325a', interior: { dash: '#111111', leather: '#222222', belt: '#333333' } }));
     const out = zones(config);
@@ -187,7 +178,6 @@ describe('colours', () => {
   it('of headlamps keep the road as brightly lit', () => {
     const light = (c: Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
     const factory = beamColor('#e6f1ff', new Color());
-    expect(factory.toArray()).toEqual([0.93, 0.97, 1]);
     for (const head of ['#ffc21a', '#7fb2ff', '#ff3b30', '#000000']) expect(light(beamColor(head, new Color()))).toBeCloseTo(light(factory));
   });
 });

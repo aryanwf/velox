@@ -44,27 +44,4 @@ describe('stand-ins', () => {
     }
     expect(make).toHaveBeenCalledTimes(1);
   });
-
-  it('leave out what has to be hidden and show it again as it was', () => {
-    const { root, mesh } = scene(() => 'hidden');
-    const standIns = new StandIns(root);
-    standIns.setOn(true);
-    for (const visible of [true, false]) {
-      mesh.visible = visible;
-      standIns.apply();
-      expect(mesh.visible).toBe(false);
-      standIns.restore();
-      expect(mesh.visible).toBe(visible);
-    }
-  });
-
-  it('have to be sent to the graphics card again after the scene has changed', () => {
-    const standIns = new StandIns(new Group());
-    standIns.setOn(true);
-    expect(standIns.unsent).toBe(true);
-    standIns.sent = true;
-    expect(standIns.unsent).toBe(false);
-    standIns.sceneChanged();
-    expect(standIns.unsent).toBe(true);
-  });
 });

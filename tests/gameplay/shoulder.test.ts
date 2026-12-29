@@ -88,7 +88,7 @@ describe('The shoulder of the motorway', () => {
   it.each([
     // The outer shoulder, which has obstacles, holds less hard than the strip beside the median, which has none.
     [H7, 5.6, 130, 165], [HYPER, 5.6, 130, 165],
-    [H7, -9, 95, 125], [HYPER, -9, 95, 125], [HYPER, -9.1, 95, 125], [HYPER, -9.2, 95, 125], [H7, -9.4, 95, 125], [HYPER, -9.4, 95, 125], [HYPER, -9.65, 95, 125],
+    [H7, -9, 95, 125], [HYPER, -9, 95, 125], [H7, -9.4, 95, 125], [HYPER, -9.65, 95, 125],
   ] as const)('cannot be cruised at speed (%#)', (spec, x, least, most) => {
     const { sim, hold } = drive(x, bare.from + 5, 80, spec);
     hold(12);

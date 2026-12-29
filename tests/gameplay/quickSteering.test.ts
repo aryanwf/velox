@@ -67,11 +67,6 @@ function path(assists: AssistLevels, kind: GroundKind, script: (drive: ReturnTyp
 }
 
 describe('Steering with the standard aids', () => {
-  it('is what a person has with the standard settings, and nobody else', () => {
-    expect(MINE.quick).toBe(true);
-    expect(DEFAULT_ASSISTS.quick).toBeUndefined();
-  });
-
   it.each(['asphalt', 'wetAsphalt'] as const)('brings the full turn sooner and turns harder on %s', (kind) => {
     for (const kmh of [100, 150]) {
       // What the car could do at most before, nearly.

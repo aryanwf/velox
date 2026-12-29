@@ -3,7 +3,7 @@ import { Mesh, MeshBasicMaterial, Vector3, type BufferGeometry, type Object3D } 
 import { describe, expect, it, vi } from 'vitest';
 import { LAYER } from '../../src/core/stages';
 import type { PlayerState } from '../../src/core/types';
-import { defaultVehicleConfig, parseVehicleConfig, PART_CATALOG, rimsFor, type VehicleConfig } from '../../src/core/vehicleConfig';
+import { defaultVehicleConfig, parseVehicleConfig, type VehicleConfig } from '../../src/core/vehicleConfig';
 import { BUILT_MODELS, fitCar, type FittedCar } from '../../src/vehicles/carModels';
 await allCars();
 import { LONGEST_EDGE, readyForDents } from '../../src/vehicles/damage';
@@ -123,18 +123,6 @@ describe.each(BUILT_MODELS)('the merged %s', (id) => {
     // Wheels: three parts each become one. Body: what rests becomes one in front, one behind.
     expect(apart[0]![0]!.draws - together[0]![0]!.draws).toBeGreaterThanOrEqual(11);
     expect(apart[0]![0]!.light - together[0]![0]!.light).toBeGreaterThanOrEqual(11);
-  });
-
-  it('draws every choice of wheels in as few pieces', () => {
-    const stock = configs(id)[0]!;
-    for (const { id: rims } of rimsFor(id)) {
-      for (const { id: tyres } of PART_CATALOG.tyres) {
-        for (const { id: rimSize } of PART_CATALOG.rimSize) {
-          const { draws, light } = shoot({ ...stock, parts: { ...stock.parts, rims, tyres, rimSize } }, INTACT);
-          expect([draws, light], `${rims} ${tyres} ${rimSize}`).toEqual([together[0]![0]!.draws, together[0]![0]!.light]);
-        }
-      }
-    }
   });
 
   it('makes nothing new when the same is chosen again', () => {

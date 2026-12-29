@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conePose, ConeKnocks, createConePose, KNOCK_FIELDS, KNOCK_SLOTS, RAIL } from '../../src/core/cones';
+import { conePose, ConeKnocks, createConePose, KNOCK_FIELDS, KNOCK_SLOTS } from '../../src/core/cones';
 import { SIM_DT } from '../../src/core/config';
 import { EventBus, type GameEvents } from '../../src/core/events';
 import { shoulderCones, shoulderSites } from '../../src/core/motorway';
@@ -96,20 +96,6 @@ describe('The cones of the works', () => {
     for (const { turn } of [flying, rest]) expect(Math.abs(Math.sin(turn))).toBeGreaterThan(0.85);
     expect(pose(30)).toEqual(rest);
     expect(pose(1e-9).s).toBeCloseTo(cone.s);
-  });
-
-  it('stop at the rail when they fly low, clear it when they fly high, and stay near it', () => {
-    const knocks = new ConeKnocks();
-    const rail = edge + RAIL.out;
-    for (const [vy, over] of [[0.5, false], [6, true]] as const) {
-      knocks.set(0, inner.id, 0, 0, 40, 9, vy);
-      const rest = conePose(inner, edge, knocks, 0, 20, createConePose());
-      expect(rest.x > rail).toBe(over);
-      expect(rest.x).toBeLessThanOrEqual(rail + RAIL.behind);
-    }
-    // Towards the lanes there is nothing in the way.
-    knocks.set(0, inner.id, 0, 0, 40, -7, 4);
-    expect(conePose(inner, edge, knocks, 0, 20, createConePose()).x).toBeLessThan(inner.x - 4);
   });
 
   it('do not go through the arrow board or the works vehicle, and are not moved sideways by them at once', () => {

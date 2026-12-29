@@ -11,7 +11,7 @@ const SHOWN = 4;
 
 type KeyPress = Pick<KeyboardEvent, 'code' | 'repeat' | 'ctrlKey' | 'metaKey' | 'altKey'>;
 
-export const skipsTrack = (press: KeyPress, keys: readonly string[]): boolean =>
+const skipsTrack = (press: KeyPress, keys: readonly string[]): boolean =>
   !press.repeat && !press.ctrlKey && !press.metaKey && !press.altKey && keys.includes(press.code);
 
 /**

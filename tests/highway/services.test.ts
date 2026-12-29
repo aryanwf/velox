@@ -30,8 +30,4 @@ describe('vehicles at the services', () => {
       expect(Math.abs(a.x - b.x) > p.x + q.x || Math.abs(a.s - b.s) > p.s + q.s).toBe(true);
     }));
   });
-
-  it('include exactly one patrol car', () => {
-    expect(parked.filter((v) => spec(v.type).name === 'police')).toHaveLength(1);
-  });
 });

@@ -6,7 +6,6 @@ import type { SessionView } from '../../src/core/ui';
 import { DEFAULT_ASSISTS } from '../../src/game/car/aids';
 import { CARS } from '../../src/game/car/cars';
 import { neutral, type Controls } from '../../src/game/controls';
-import { EVENTS } from '../../src/game/events';
 import { BANK_SECONDS, drift, type DriftFormat } from '../../src/game/modes/drift';
 import type { Mutable, Outcome } from '../../src/game/modes/rules';
 import { parseSave } from '../../src/game/save';
@@ -271,15 +270,6 @@ describe('The end of a run', () => {
 
 describe('Drift events', () => {
   afterEach(() => vi.unstubAllGlobals());
-
-  it('are open to everybody on two city circuits and the snow road', () => {
-    const events = EVENTS.filter((e) => e.modeId === 'drift');
-    expect(events.map((e) => e.trackId)).toEqual(['copperyard', 'lantern-mile', 'whitepine']);
-    for (const e of events) {
-      expect(e).toMatchObject({ reputation: 0, opponents: 0 });
-      expect(e.par).toBeGreaterThan(0);
-    }
-  });
 
   it('keep the best score beside an older save, pay, and say when a combo is safe', () => {
     const store = new Map([['nsr-save', JSON.stringify({ version: 8, credits: 100, bests: { 'boulevard-weave': 4000 } })]]);

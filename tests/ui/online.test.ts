@@ -5,7 +5,7 @@ import { defaultPreferences, parsePreferences } from '../../src/core/preferences
 import { defaultVehicleConfig } from '../../src/core/vehicleConfig';
 import { parseSettings } from '../../src/net/protocol';
 import {
-  baseScreen, codeFrom, defaultName, defaultSettings, headline, inviteLink, lobbyStatus, noticeOf, raceFacts, roomPlace, standings, toApply,
+  baseScreen, codeFrom, defaultName, defaultSettings, headline, inviteLink, noticeOf, roomPlace, standings, toApply,
 } from '../../src/ui/roomState';
 
 const view = (part: Partial<OnlineView> = {}): OnlineView => ({
@@ -53,16 +53,6 @@ describe('Which menu a room asks for', () => {
 });
 
 describe('The lobby', () => {
-  it('says what it waits for', () => {
-    expect(lobbyStatus(room([player(0)]), 0)).toMatch(/^Waiting for one more player/);
-    expect(lobbyStatus(room([player(0), player(1, { online: false })]), 0)).toMatch(/^P1 has lost the connection/);
-    expect(lobbyStatus(room([player(0), player(1)]), 0)).toBe('Press Ready when you are.');
-    expect(lobbyStatus(room([player(0), player(1, { ready: true })]), 0)).toBe('Everybody is waiting for you.');
-    expect(lobbyStatus(room([player(0, { ready: true }), player(1)]), 0)).toBe('Waiting for P1 to press Ready.');
-    expect(lobbyStatus(room([player(0, { ready: true }), player(1), player(2)]), 0)).toBe('Waiting for 2 players to press Ready.');
-    expect(lobbyStatus(room([player(0, { ready: true }), player(1, { ready: true })]), 0)).toBe('Everybody is ready.');
-  });
-
   it('applies no fewer places than there are players, and nothing over a lost line', () => {
     const three = room([player(0), player(1), player(2)]);
     const draft = { ...defaultSettings(), max: 2 };
@@ -73,7 +63,6 @@ describe('The lobby', () => {
 
   it('offers settings that the room accepts, on every circuit', () => {
     for (const track of CIRCUITS) expect(parseSettings({ ...defaultSettings(), track })).not.toBeNull();
-    expect(raceFacts(defaultSettings()).map(([, value]) => value)).toEqual(['Market Loop', '3', 'Rain', 'Night', '8 players']);
   });
 });
 

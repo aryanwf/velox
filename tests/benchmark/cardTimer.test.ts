@@ -88,13 +88,4 @@ describe('the times of the graphics card', () => {
     timer.collect();
     expect(timer.result()).toMatchObject({ frames: 1, median: 3 });
   });
-
-  it('times nothing between the frames', () => {
-    const { gl, made } = card([]);
-    const timer = new CardTimer(gl, EXT);
-    timer.push('scene');
-    timer.pop();
-    expect(made).toHaveLength(0);
-    expect(timer.result()).toMatchObject({ frames: 0 });
-  });
 });

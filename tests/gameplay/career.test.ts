@@ -6,7 +6,7 @@ import { LAP_CAR, racingLine } from '../../src/core/racingLine';
 import { loadTrack } from '../../src/core/tracks';
 import { CARS, H7, HATCH } from '../../src/game/car/cars';
 import { bonusOf, gainOf, lockOf, reward } from '../../src/game/career/career';
-import { createGarage, statsOf } from '../../src/game/career/garage';
+import { createGarage } from '../../src/game/career/garage';
 import { laps, measure } from '../../src/game/career/performance';
 import { REFERENCE_LAPS } from '../../src/game/career/referenceLaps';
 import { fit, UPGRADES } from '../../src/game/career/upgrades';
@@ -83,7 +83,6 @@ describe('Balance', () => {
 
   it('starts a new player with enough for any car but the hypercar, which is a few events away', () => {
     const { credits } = parseSave({});
-    expect(credits).toBe(50_000);
     for (const { model, price } of CARS) if (model !== 'hyper') expect(price, model).toBeLessThan(credits);
     expect(first(hyperPrice)).toBeGreaterThanOrEqual(3);
     expect(first(hyperPrice)).toBeLessThanOrEqual(5);
@@ -109,10 +108,10 @@ describe('Balance', () => {
     expect(Math.max(...rates) / Math.min(...rates)).toBeLessThan(1.6);
   });
 
-  it('pays generously: a win by the minute of the event, and the extras in proportion', () => {
-    expect(['lantern-cup', 'ringway-grand', 'varnmoor-sprint', 'ringway-finals'].map((id) => event(id).reward)).toEqual([2970, 4190, 4500, 10_380]);
+  it('pays the extras in proportion to the prize, in whole credits', () => {
+    const prize = event('lantern-cup').reward;
     const extras = reward(parseSave({}), event('lantern-cup'), finished(1), 1, 100, 0.5);
-    expect(extras.filter((r) => r.unit === 'credits').map((r) => r.value)).toEqual([2970, 1485, 500, 297]);
+    expect(extras.filter((r) => r.unit === 'credits').map((r) => r.value)).toEqual([prize, prize / 2, 500, Math.round(prize / 10)]);
     // Credits stay whole numbers.
     expect(reward(parseSave({}), event('lantern-cup'), finished(1), 0, 3, 0).find((r) => r.label === 'Near misses')!.value).toBe(38);
   });
@@ -231,6 +230,9 @@ describe('Cars', () => {
   it('gives every car something it is good at for its price', () => {
     const stock = fit(H7, {});
     const of = Object.fromEntries(CARS.map(({ model, spec }) => [model, measure(fit(spec, {}), stock)])) as Record<string, ReturnType<typeof measure>>;
+    // The hatch, the cheapest, is slower than the first car on asphalt.
+    expect(of['hatch']!.rating).toBeLessThan(of['h7']!.rating - 80);
+    expect(of['hatch']!.sprint).toBeGreaterThan(of['h7']!.sprint + 0.3);
     // The coupe is faster in a straight line than the other cars of its class.
     for (const other of ['hatch', 'rally']) expect(of['muscle']!.topSpeed).toBeGreaterThan(of[other]!.topSpeed + 5);
     // The GT is worth more than the car everybody starts with, and the hypercar a lot more than that.
@@ -249,22 +251,6 @@ describe('Cars', () => {
     expect(snow['rally']!).toBeLessThan(snow['hatch']!);
     for (const other of ['h7', 'gt']) expect(snow['hatch']!).toBeLessThan(snow[other]!);
   }, 120_000);
-  it('makes the hatch slower on asphalt and faster on snow', () => {
-    const stock = fit(H7, {});
-    const [h7, hatch] = [measure(stock, stock), measure(fit(HATCH, {}), stock)];
-    expect(hatch.rating).toBeLessThan(h7.rating - 80);
-    expect(hatch.sprint).toBeGreaterThan(h7.sprint + 0.3);
-    const track = loadTrack('whitepine');
-    const seconds = [H7, HATCH].map((spec) => {
-      const sim = new Simulation(1, new EventBus(), new TrackSurface(track, () => 0));
-      sim.fit(fit(spec, {}));
-      sim.reset(1, { s: 20, speed: 0, traffic: 0 });
-      sim.mode = 'playing';
-      while (sim.player.s < 1500 && sim.time < 150) sim.step(SIM_DT, neutral(), true);
-      return sim.time;
-    });
-    expect(seconds[1]).toBeLessThan(seconds[0]! * 0.96);
-  }, 60_000);
 });
 
 describe('Upgrades', () => {
@@ -318,22 +304,5 @@ describe('Upgrades', () => {
 
   it('keeps every event with a limit open to the stock car', () => {
     for (const { limit } of EVENTS) if (limit !== undefined) expect(limit).toBeGreaterThan(base.rating);
-  });
-});
-
-describe('Garage bars', () => {
-  it('have room on both sides for every car, from stock to everything fitted', () => {
-    const stock = fit(H7, {});
-    const everything = Object.fromEntries(UPGRADES.map(({ id, kits }) => [id, kits.at(-1)!.id]));
-    const cars = CARS.flatMap(({ name, spec }) =>
-      [{}, { tyres: 'rain' }, everything].map((fitted) => ({ name: `${name} ${JSON.stringify(fitted)}`, figures: measure(fit(spec, fitted), stock) })));
-    // What a tuned hypercar may reach: 420 km/h, 2 s, 1.55 g and 22 m. There is none yet.
-    cars.push({ name: 'hypercar', figures: { ...cars[0]!.figures, topSpeed: 117, sprint: 2, cornering: 1.55, braking: 22 } });
-    for (const { name, figures } of cars) {
-      for (const { label, value } of statsOf(figures)) {
-        expect(value, `${name}, ${label}`).toBeGreaterThan(0.05);
-        expect(value, `${name}, ${label}`).toBeLessThan(0.97);
-      }
-    }
   });
 });

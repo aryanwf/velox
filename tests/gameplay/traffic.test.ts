@@ -59,8 +59,6 @@ describe('drivers', () => {
       const shares = TYPE_DRIVERS[spec.name]!;
       expect(shares.reduce((sum, [, share]) => sum + share, 0), spec.name).toBeCloseTo(1);
     });
-    expect(driverOf('truck', 0.5)).toBe('lorry');
-    expect(driverOf('coupe', 0)).toBe('hurried');
     expect(driverOf('something new', 0.5)).toBe('commuter');
   });
 
@@ -109,6 +107,26 @@ describe('drivers', () => {
       });
       if (entered !== null) expect(entered < 0 || entered > 2, `${behind} m behind: ${entered}`).toBe(true);
     }
+  });
+
+  it('does not change into the last lane that is left open', () => {
+    // Stuck behind a slower car. With another car alongside on its left, the right lane is the only one still open.
+    const lane = (alongside: boolean) => {
+      const stuck = { kind: 'hurried' as const, lane: 1, s: 400, speed: 35 };
+      const slow = { kind: 'careful' as const, lane: 1, s: 430, speed: 20 };
+      const { traffic, cars } = street(stuck, slow, ...(alongside ? [{ kind: 'careful' as const, lane: 0, s: 400, speed: 35 }] : []));
+      drive(traffic, 3, [racer(300, 9, 0)]);
+      return cars[0]!.lane;
+    };
+    expect(lane(false)).toBe(2);
+    expect(lane(true)).toBe(1);
+  });
+
+  it('gets three abreast out of step before a fast car reaches them', () => {
+    const { traffic, cars } = street(...[0, 1, 2].map((lane) => ({ kind: 'commuter' as const, lane, s: 300, speed: 25 })));
+    drive(traffic, 8, [racer(100, 8, 40)]);
+    const places = cars.map((car) => car.s);
+    expect(Math.max(...places) - Math.min(...places)).toBeGreaterThan(17);
   });
 
   it('warns of a car standing on the road, then signals and goes round it', () => {

@@ -88,12 +88,6 @@ describe('the text of a comparison', () => {
     expect(text.split('\n').at(-1)).toContain('clock may drop');
   });
 
-  it('says that there is no card timer', () => {
-    const text = comparisonText(machine, options, [scene('city', compare(blocks(() => null)))], false, true);
-    expect(text).toMatch(/\ntoday +- +5\.00/);
-    expect(text).toContain('offers no card timer');
-  });
-
   it('keeps long numbers apart', () => {
     const slow = blocks(() => 4040).map((block, i) => ({ ...block, card: 4040 + i * 140 }));
     expect(comparisonText(machine, options, [scene('city', compare(slow))], false, true)).not.toMatch(/\)\d/);

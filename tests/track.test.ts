@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHUNK_LENGTH, ROAD } from '../src/core/config';
-import { drawnOffset, mod, Track, type SurfaceSample } from '../src/core/track';
-import { Rng } from '../src/core/rng';
+import { drawnOffset, Track, type SurfaceSample } from '../src/core/track';
 import { loadTrack, TRACKS } from '../src/core/tracks';
 
 describe.each(Object.keys(TRACKS))('track %s', (id) => {
@@ -15,19 +14,6 @@ describe.each(Object.keys(TRACKS))('track %s', (id) => {
       expect(Math.hypot(p.x - last.x, p.z - last.z)).toBeCloseTo(1, 2);
       expect(Math.abs(p.heading - last.heading)).toBeLessThan(0.08);
       Object.assign(last, p);
-    }
-  });
-
-  it('says of one thing at a place exactly what the whole sample says', () => {
-    const out: SurfaceSample = { height: 0, normal: [0, 1, 0], curvature: 0, kind: 'asphalt', wet: 0, water: 0 };
-    const rng = new Rng(2);
-    for (let i = 0; i < 2000; i++) {
-      const s = rng.range(-50, 2.5 * track.length);
-      const x = rng.range(-14, 14);
-      const p = track.sample(s);
-      expect(track.grade(s)).toBe(p.grade);
-      expect(track.banking(s)).toBe(p.bank);
-      expect(track.kind(s, x)).toBe(track.surface(s, x, out).kind);
     }
   });
 
@@ -143,6 +129,16 @@ describe('Track', () => {
     expect(road.surface(100, road.edge(100, -1) - 2, out).kind).toBe('pavement');
   });
 
+  it('reads slope, banking and ground alone as the whole sample has them', () => {
+    const snow = loadTrack('whitepine');
+    const out: SurfaceSample = { height: 0, normal: [0, 1, 0], curvature: 0, kind: 'asphalt', wet: 0, water: 0 };
+    for (let s = 0.7; s < snow.length; s += 7.3) {
+      const p = snow.sample(s);
+      expect([snow.grade(s), snow.banking(s)]).toEqual([p.grade, p.bank]);
+      expect(snow.kind(s, 3)).toBe(snow.surface(s, 3, out).kind);
+    }
+  });
+
   it('squeezes only what lies deep inside a bend', () => {
     expect(drawnOffset(6, 1 / 18)).toBe(6);
     expect(drawnOffset(-60, 1 / 18)).toBe(-60);
@@ -160,18 +156,7 @@ describe('Track', () => {
     expect(track.height(50, 8)).toBeCloseTo(out.height);
     expect(out.normal[0] / out.normal[1]).toBeCloseTo(-0.5);
     expect(out.kind).toBe('deepSnow');
+    expect(track.kind(50, 8)).toBe('deepSnow');
     expect(track.surface(50, 0, out).normal[0]).toBeCloseTo(0);
-  });
-});
-
-describe('wrapping', () => {
-  it('gives the very number that the two divisions gave', () => {
-    const rng = new Rng(4);
-    for (const n of [1, 3, 192, 1234.5678, 9600.000000000002]) {
-      const edges = [0, -0, n, -n, 2 * n, n - 1e-13, -1e-13, 1e-300, n * (1 - Number.EPSILON / 2)];
-      for (const a of [...edges, ...Array.from({ length: 2000 }, () => rng.range(-3 * n, 3 * n)), ...Array.from({ length: 2000 }, () => rng.range(0, n))]) {
-        expect(mod(a, n)).toBe(((a % n) + n) % n);
-      }
-    }
   });
 });

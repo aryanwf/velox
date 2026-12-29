@@ -32,4 +32,11 @@ describe('selectFaded', () => {
     expect(out).toHaveLength(4);
     expect(out[0]).toEqual({ emitter: hero, weight: 1 });
   });
+
+  it('takes the strongest as seen from the camera, and only hazy ones when asked', () => {
+    const lights = new LightRegistry();
+    const [far, near, clear] = [lamp(-60), lamp(-10), { ...lamp(-5), volumetric: 0 }].map((e) => lights.add(e));
+    expect(selectFaded(lights, new Vector3(), 2, []).map((p) => p.emitter)).toEqual([clear, near]);
+    expect(selectFaded(lights, new Vector3(), 2, [], true).map((p) => p.emitter)).toEqual([near, far]);
+  });
 });

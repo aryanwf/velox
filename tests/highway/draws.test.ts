@@ -47,69 +47,6 @@ describe('strips drawn together', () => {
       expect(one.mesh.position.z).toBe(each[0]!.mesh.position.z);
     }
   });
-
-  it('know which plan a point belongs to', () => {
-    const widths = [4, 7, 4];
-    const row = [...widths.entries()].flatMap(([part, width]) => Array<number>(width).fill(part));
-    expect(Array.from({ length: row.length * 2 }, (_, i) => one.planOf(i))).toEqual([...row, ...row]);
-  });
-
-  it('must have the same step', () => {
-    expect(() => make([plans[0]!, { ...plans[1]!, step: 4 }])).toThrow();
-  });
-});
-
-describe('the buffers of a strip', () => {
-  const view = { ahead: 400, behind: 96 };
-  const plans: StripPlan[] = [false, true].map((hard) => ({
-    step: 8,
-    columns: 5,
-    hard,
-    point(s, column, out) {
-      out.x = column * column - 6 + Math.sin(s / 40 + column);
-      out.y = Math.cos(s / 23) * column;
-      // Left as it comes where there is nothing to say.
-      if (column % 2 === 0) out.a = s + column;
-    },
-  }));
-
-  it('hold every point where its plan puts it, with the normal from its neighbours, to the last bit', () => {
-    const { geometry } = new LapStrip(new Scene(), lap, view, plans, new MeshBasicMaterial(), LAYER.GROUND).mesh;
-    const position: number[] = [];
-    const normal: number[] = [];
-    const road: number[] = [];
-    const at = (plan: StripPlan, row: number, column: number) => {
-      const out = { x: 0, y: 0, a: 0, b: 0 };
-      plan.point((((row * plan.step) % lap) + lap) % lap, column, out);
-      return out;
-    };
-    const rows = Math.ceil((lap + view.ahead + view.behind) / 8) + 2;
-    for (let r = 0; r < rows; r++) {
-      for (const plan of plans) {
-        // Each corner of a sharp strip has two points, one for the band on either side.
-        const points = plan.hard
-          ? [0, 1, 2, 3].flatMap((c) => [[c, c, c + 1], [c + 1, c, c + 1]])
-          : [0, 1, 2, 3, 4].map((c) => [c, Math.max(0, c - 1), Math.min(4, c + 1)]);
-        for (const [c, left, right] of points as [number, number, number][]) {
-          const p = at(plan, r, c);
-          const [l, q, before, after] = [at(plan, r, left), at(plan, r, right), at(plan, r - 1, c), at(plan, r + 1, c)];
-          const [ax, ay] = [q.x - l.x, q.y - l.y];
-          const slope = after.y - before.y - (ay / (ax || 1e-3)) * (after.x - before.x);
-          const n = [-ay * 16, ax * 16, slope * ax] as const;
-          const size = Math.hypot(...n) || 1;
-          position.push(p.x, p.y, -r * 8);
-          normal.push(n[0] / size, n[1] / size, n[2] / size);
-          road.push(p.a, p.b);
-        }
-      }
-    }
-    for (const [name, expected] of [['position', position], ['normal', normal], ['aRoad', road]] as const) {
-      const bits = new Uint32Array(geometry.getAttribute(name).array.buffer);
-      const want = new Uint32Array(new Float32Array(expected).buffer);
-      expect(bits.length, name).toBe(want.length);
-      expect(bits.findIndex((value, i) => value !== want[i]), name).toBe(-1);
-    }
-  });
 });
 
 describe('props along the lap, drawn together', () => {

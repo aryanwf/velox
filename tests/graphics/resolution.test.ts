@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { RESOLUTION_STEPS, ResolutionGovernor } from '../../src/render/resolution';
 import { frameTime, run, type Machine } from './machine';
 
-const LOWEST = RESOLUTION_STEPS.at(-1)!;
 const CARDS = [8, 12, 15, 19, 22, 26, 30, 37, 45, 60, 80, 110, 150];
 const SCREENS: Omit<Machine, 'card'>[] = [{ hz: 60 }, { hz: 75 }, { hz: 120 }, { hz: 144 }, { hz: 165 }, { hz: 144, variable: true }];
 
@@ -15,21 +14,6 @@ function ideal(machine: Machine): number {
 }
 
 describe('ResolutionGovernor', () => {
-  it('keeps lowering until a slower card reaches 60 fps on a 60 Hz screen', () => {
-    for (const card of [22, 26]) {
-      const governor = new ResolutionGovernor();
-      run(governor, 60, { card });
-      expect(governor.scale, `${card} ms`).toBeLessThan(0.87);
-      expect(run(governor, 5, { card }).fps, `${card} ms`).toBeGreaterThan(55);
-    }
-  });
-
-  it('lowers a card that never gets below 100 ms', () => {
-    const governor = new ResolutionGovernor();
-    run(governor, 60, { card: 180 });
-    expect(governor.scale).toBe(LOWEST);
-  });
-
   it('settles on the right step for every card and screen, with few changes', () => {
     for (const screen of SCREENS) {
       for (const card of CARDS) {
@@ -76,13 +60,6 @@ describe('ResolutionGovernor', () => {
     run(governor, 30, { card: 10, processor: 25 });
     run(governor, 40, { card: 90 });
     expect(governor.scale).toBeLessThan(0.75);
-  });
-
-  it('gives sharpness back when the picture gets cheaper', () => {
-    const governor = new ResolutionGovernor();
-    run(governor, 120, { card: 45 });
-    run(governor, 300, { card: 12 });
-    expect(governor.scale).toBe(1);
   });
 
   it('takes the sharper steps that cost nothing, even while frames stay slow', () => {

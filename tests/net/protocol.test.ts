@@ -67,20 +67,7 @@ describe('Messages', () => {
     expect(odd).toMatchObject({ car: { model: 'h7', wear: 1, number: '31' } });
   });
 
-  it('carries a car’s wheels, in a message the room still takes', () => {
-    const car = defaultVehicleConfig('muscle');
-    car.parts = { ...car.parts, rims: 'mesh', tyres: 'slick', rimSize: 'large' };
-    car.wheelPaint = { rim: { color: '#b8913f', finish: 'metallic' }, caliper: '#24407a' };
-    const text = JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'W'.repeat(16), car, settings: SETTINGS });
-    expect(text.length).toBeLessThan(MAX_MESSAGE);
-    expect(parseClientMessage(text)).toMatchObject({ car });
-    const room = { phase: 'lobby', settings: SETTINGS, seed: 1, stateRate: 20, host: 0, start: null, results: null, players: [{ slot: 0, name: 'Ada', car, ready: false, online: true, grid: 0, finish: null, out: null }] };
-    expect(parseServerMessage(JSON.stringify({ t: 'room', room }))).toMatchObject({ room: { players: [{ car }] } });
-    const odd = parseClientMessage(JSON.stringify({ ...greeting, car: { ...car, parts: { rims: 'turbine', rimSize: 9 }, wheelPaint: 'gold' } }));
-    expect(odd).toMatchObject({ car: { parts: defaultVehicleConfig('muscle').parts, wheelPaint: { rim: null, caliper: null } } });
-  });
-
-  it('carries tint, underglow, lamps, cabin, spoiler and ride height, in a message the room still takes', () => {
+  it('carries every choice of a car’s looks, in a message the room still takes', () => {
     const car = defaultVehicleConfig('hatch');
     Object.assign(car, { glass: '#14325a', glow: '#18c8ff', head: '#ffc21a', interior: { dash: '#6b4a30', leather: '#c8b58c', belt: '#1d4fa8' } });
     car.parts = { ...car.parts, rims: 'mesh', tyres: 'slick', rimSize: 'large', spoiler: 'none', ride: 'lowest' };
@@ -90,6 +77,8 @@ describe('Messages', () => {
     expect(parseClientMessage(text)).toMatchObject({ car });
     const room = { phase: 'lobby', settings: SETTINGS, seed: 1, stateRate: 20, host: 0, start: null, results: null, players: [{ slot: 0, name: 'Ada', car, ready: false, online: true, grid: 0, finish: null, out: null }] };
     expect(parseServerMessage(JSON.stringify({ t: 'room', room }))).toMatchObject({ room: { players: [{ car }] } });
+    const odd = parseClientMessage(JSON.stringify({ ...greeting, car: { ...car, parts: { rims: 'turbine', rimSize: 9 }, wheelPaint: 'gold' } }));
+    expect(odd).toMatchObject({ car: { parts: defaultVehicleConfig('hatch').parts, wheelPaint: { rim: null, caliper: null } } });
   });
 
   it('tells another version apart from nonsense', () => {

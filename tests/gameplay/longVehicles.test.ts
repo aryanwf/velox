@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EventBus } from '../../src/core/events';
 import { Rng } from '../../src/core/rng';
 import { loadTrack, TRACKS } from '../../src/core/tracks';
-import { HIGHWAY_TRAFFIC_WEIGHTS, TRAFFIC_SPECS, TRAFFIC_WEIGHTS } from '../../src/core/vehicleSpecs';
+import { TRAFFIC_SPECS } from '../../src/core/vehicleSpecs';
 import { Traffic } from '../../src/game/traffic';
 
 const names = (trackId: string) => {
@@ -25,14 +25,6 @@ describe('Long vehicles', () => {
       expect(seen).not.toContain('police');
       if (TRACKS[id]!.map !== 'highway') for (const name of ['lorry', 'coach']) expect(seen, id).not.toContain(name);
     }
-  });
-
-  it('are as common among the traffic as before the new vehicles', () => {
-    const heavy = (weights: readonly number[]) => weights.reduce((sum, w, i) => sum + (TRAFFIC_SPECS[i]!.mass > 5000 ? w : 0), 0) / weights.reduce((a, b) => a + b, 0);
-    expect(TRAFFIC_WEIGHTS).toHaveLength(TRAFFIC_SPECS.length);
-    expect(HIGHWAY_TRAFFIC_WEIGHTS).toHaveLength(TRAFFIC_SPECS.length);
-    expect(heavy(TRAFFIC_WEIGHTS)).toBeCloseTo(2 / 17.55, 3);
-    expect(heavy(HIGHWAY_TRAFFIC_WEIGHTS)).toBeCloseTo(5 / 20.5, 3);
   });
 
   it('a loaded tow truck is in no more of a hurry than a lorry', () => {

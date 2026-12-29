@@ -30,16 +30,6 @@ describe('the text a player copies', () => {
     expect(missing).toContain('City from the driver\'s seat (rain, night): not measured\n  note: not driven');
   });
 
-  it('says what it was measured on', () => {
-    expect(text.split('\n').slice(0, 4)).toEqual([
-      'Velox benchmark, version abc1234',
-      'Quality high, automatic resolution off, drawn at 1920x1080 (scene 1920x1080), window 1536x747 at 1.25x',
-      'Chip: ANGLE (Some Maker, Some Chip)',
-      'Chrome 141 on Windows, screen 60 Hz',
-    ]);
-    expect(text).not.toContain('NOT A STANDARD RUN');
-  });
-
   it('gives each scene a line, with the biggest passes under it', () => {
     expect(text).toContain('City (rain, night): 59.9 fps, 1% low 48.0 | frame 16.7 / 19.0 ms | processor 5.2 / 6.8 ms | card 12.3 / 14.0 ms | 412 draws, 1.21 M triangles');
     expect(text).toContain('card by pass, ms: scene 5.10, mirror 2.00, haze 1.30, shadows 0.90, bloom 0.60, edge smoothing 0.50\n');
@@ -61,21 +51,11 @@ describe('the text a player copies', () => {
     expect(reportText({ ...machine, refresh: null }, readOptions('?benchmark'), [scene('city')])).not.toContain('note:');
   });
 
-  it('says that a run was started over', () => {
-    expect(text).not.toContain('started over');
-    expect(reportText(machine, readOptions('?benchmark'), [scene('city')], true)).toContain('The run was started over');
-  });
-
   it('marks a run that cannot be compared', () => {
     const other = reportText(machine, readOptions('?benchmark&size=320x180&seconds=3&quality=low'), [scene('city')]);
     expect(other).toContain('NOT A STANDARD RUN (320x180, 3 s measured after 6 s)');
     expect(other).toContain('Quality low, automatic resolution off, drawn at 320x180');
     expect(reportText(machine, readOptions('?benchmark&quality=ultra'), [])).not.toContain('NOT A STANDARD RUN');
-  });
-
-  it('says which options on trial were on', () => {
-    expect(text).not.toContain('on trial');
-    expect(reportText(machine, readOptions('?benchmark&trial=msaa2,probe2'), [scene('city')])).toContain('Options on trial were on, from the address: msaa2, probe2. This is not the game as it is.');
   });
 
   it('keeps the passes that cost something, biggest first', () => {

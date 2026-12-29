@@ -28,12 +28,11 @@ describe('the size that the scene is drawn at', () => {
   });
 
   it('never goes below half of the canvas per side', () => {
-    const widths = (quality: 'high' | 'medium' | 'low', capped: boolean) => RESOLUTION_STEPS.map((step) => Math.round((drawnSize(SCREEN, quality, capped, step).width / SCREEN.width) * 100));
-    expect(widths('high', false)).toEqual([100, 87, 75, 65, 56]);
-    expect(widths('high', true)).toEqual([75, 65, 56, 50, 50]);
-    expect(widths('medium', false)).toEqual([85, 74, 64, 55, 50]);
-    expect(widths('low', false)).toEqual([70, 61, 53, 50, 50]);
-    expect(widths('low', true)).toEqual(widths('low', false));
+    for (const quality of ['high', 'medium', 'low'] as const) {
+      for (const capped of [false, true]) {
+        for (const step of RESOLUTION_STEPS) expect(drawnSize(SCREEN, quality, capped, step).width, `${quality} ${capped} ${step}`).toBeGreaterThanOrEqual(SCREEN.width / 2);
+      }
+    }
   });
 
   it('is never larger at a lower step than at full', () => {
