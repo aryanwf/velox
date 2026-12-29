@@ -51,8 +51,8 @@ export const PART_CATALOG = {
     { id: 'none', label: 'No spoiler' },
   ],
   rearBumper: [
-    { id: 'stock', label: 'Factory' },
-    { id: 'race', label: 'Race diffuser' },
+    { id: 'stock', label: 'Stock diffuser' },
+    { id: 'race', label: 'Race tunnel' },
     { id: 'street', label: 'Street bumper' },
   ],
   rims: [
@@ -113,18 +113,18 @@ export const SPOILER_FINISHES = ['body', 'black', 'carbon'] as const;
 export type SpoilerFinish = (typeof SPOILER_FINISHES)[number];
 
 /** The slots that take a part built in code, added below the factory's bumpers and sills, which stay. */
-export const KIT_SLOTS = ['frontBumper', 'sideSkirts', 'rearBumper'] as const;
+export const KIT_SLOTS = ['frontBumper', 'sideSkirts'] as const;
 export type KitSlot = (typeof KIT_SLOTS)[number];
-export const KIT_DESIGNS = ['lip', 'splitter', 'blade', 'deep', 'race'] as const;
+export const KIT_DESIGNS = ['lip', 'splitter', 'blade', 'deep'] as const;
 export type KitDesign = (typeof KIT_DESIGNS)[number];
-/** Designs that do not suit a car. A factory splitter leaves no room for a lip, and a factory diffuser none for another. */
+/** Designs that do not suit a car. A factory splitter leaves no room for a lip. */
 const KIT_LEFT_OUT: Readonly<Record<VehicleModelId, readonly KitDesign[]>> = {
-  h7: ['lip', 'race'],
+  h7: ['lip'],
   hatch: [],
-  muscle: ['race'],
+  muscle: [],
   rally: [],
   gt: [],
-  hyper: ['lip', 'race'],
+  hyper: ['lip'],
 };
 /** What one car can have in one of these slots, the factory's first. */
 export const kitFor = (model: VehicleModelId, slot: KitSlot) =>
@@ -170,7 +170,7 @@ export interface VehicleConfig {
   number: string;
   parts: PartSelection;
   spoilerFinish: SpoilerFinish;
-  /** Of the splitter or lip, the skirts and the diffuser. */
+  /** Of the splitter or lip and the skirts. */
   kitFinish: SpoilerFinish;
   wheelPaint: WheelPaint;
   interior: Record<InteriorZone, HexColor>;

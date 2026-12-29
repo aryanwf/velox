@@ -66,7 +66,6 @@ const TAIL_VIEW: Shot = { yaw: 0.6, pitch: 0.2, zoom: 0.9 };
 const KIT_LINES: Readonly<Record<KitSlot, readonly [label: string, view: Shot]>> = {
   frontBumper: ['Front add-on', { yaw: 2.55, pitch: 0.07, zoom: 0.72 }],
   sideSkirts: ['Side skirts', { yaw: 1.9, pitch: 0.05, zoom: 0.8 }],
-  rearBumper: ['Rear diffuser', { yaw: 0.45, pitch: 0.02, zoom: 0.72 }],
 };
 const SIDE_VIEW: Shot = { yaw: Math.PI / 2, pitch: 0.035, zoom: 0.9 };
 const GLASS_VIEW: Shot = { yaw: 2.1, pitch: 0.16, zoom: 0.85 };

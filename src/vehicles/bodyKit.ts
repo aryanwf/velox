@@ -1,12 +1,12 @@
 /**
- * The parts of the body kit, built here and fitted to each car like the spoilers: a lip or a splitter under the nose,
- * blades or deep skirts along the sills and a diffuser under the tail. They are added to the factory's parts.
+ * The parts of the body kit, built here and fitted to each car like the spoilers: a lip or a splitter under the nose and
+ * blades or deep skirts along the sills. They are added to the factory's parts.
  */
 import type { BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { KitDesign, VehicleModelId } from '../core/vehicleConfig';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
-import { NOSE_X, NOSES, SILLS, TAIL_X, TAILS } from './bodyKitFits';
+import { NOSE_X, NOSES, SILLS } from './bodyKitFits';
 import { BLACK_ZONE, KIT_ZONE } from './heroMaterial';
 import { between, evened, FINE, shortenEdges, skin, stations, towardsTip } from './spoilers';
 import type { WheelLevel } from './wheelShapes';
@@ -155,34 +155,7 @@ function deep(model: VehicleModelId, level: WheelLevel): BufferGeometry[] {
   return parts;
 }
 
-/** A sloped panel under the rear bumper, with four fins and a deeper plate at each side. */
-function diffuser(model: VehicleModelId, level: WheelLevel): BufferGeometry[] {
-  const { floor: [start, floor], edge, lip: height, fins } = TAILS[model]!;
-  const half = 0.6;
-  const rearOf = evened(TAIL_X, edge);
-  const n = level === '' ? 14 : level === 'mid_' ? 8 : 4;
-  const rings = stations(half, n).map((x) => {
-    const rear = rearOf(x);
-    const section: readonly Flat[] = [
-      [start, floor + 0.008], [rear - 0.05, height + 0.014], [rear - 0.002, height + 0.008], [rear + 0.016, height - 0.014], [rear + 0.012, height - 0.042], [rear - 0.014, height - 0.048], [start + 0.16, floor - 0.022], [start, floor - 0.006],
-    ];
-    return section.map(([z, y]): Point => [x, y, z]);
-  });
-  const parts = [skin(rings, KIT_ZONE, () => 0.8)];
-  /** A plate from front to back that hangs from the panel. */
-  const plate = (x: number, thick: number, deepest: number) => {
-    const rear = rearOf(x);
-    const outline: readonly Flat[] = [
-      [start + 0.05, floor - 0.006], [rear - 0.05, height - 0.03], [rear + 0.072, height - 0.044], [rear + 0.072, height - deepest + 0.022], [rear - 0.07, height - deepest],
-    ];
-    parts.push(skin([-thick / 2, thick / 2].map((w) => outline.map(([z, y]): Point => [x + w, y, z])), BLACK_ZONE, ([, y]) => (y > height - 0.03 ? 0.7 : 1)));
-  };
-  for (const x of fins) for (const side of [-1, 1]) plate(side * x, 0.011, 0.112);
-  for (const x of [-half, half]) plate(x, 0.016, 0.128);
-  return parts;
-}
-
-const BUILD: Readonly<Record<KitDesign, (model: VehicleModelId, level: WheelLevel) => BufferGeometry[]>> = { lip, splitter, blade: blades, deep, race: diffuser };
+const BUILD: Readonly<Record<KitDesign, (model: VehicleModelId, level: WheelLevel) => BufferGeometry[]>> = { lip, splitter, blade: blades, deep };
 
 const made = new Map<string, BufferGeometry>();
 

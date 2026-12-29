@@ -45,23 +45,3 @@ export const SILLS: Readonly<Record<VehicleModelId, Sill>> = {
   gt: { z: [-0.96, 0.85], out: [0.919, 0.903, 0.894, 0.891, 0.894, 0.905, 0.928], up: [0.88, 0.866, 0.86, 0.857, 0.86, 0.871, 0.897], under: 0.136 },
   hyper: { z: [-1.0, 0.86], out: [0.939, 0.904, 0.881, 0.877, 0.89, 0.919, 0.96], up: [0.873, 0.834, 0.817, 0.813, 0.824, 0.854, 0.897], under: 0.096 },
 };
-
-/** Places across the car at which the tails are given. */
-export const TAIL_X = [0, 0.2, 0.4, 0.6] as const;
-
-export interface Tail {
-  /** Where the diffuser starts under the floor: z and the height of the floor there. */
-  readonly floor: readonly [z: number, y: number];
-  /** z of the lower edge of the rear bumper at each of TAIL_X, and the height of that edge. */
-  readonly edge: readonly number[];
-  readonly lip: number;
-  /** Places of the diffuser's two pairs of fins: on the factory's small ones where it has some. */
-  readonly fins: readonly [inner: number, outer: number];
-}
-
-/** Only the cars that come without a diffuser of their own to speak of. */
-export const TAILS: Readonly<Partial<Record<VehicleModelId, Tail>>> = {
-  hatch: { floor: [1.63, 0.24], edge: [1.945, 1.94, 1.925, 1.89], lip: 0.284, fins: [0.16, 0.38] },
-  rally: { floor: [1.72, 0.27], edge: [2.176, 2.17, 2.155, 2.126], lip: 0.29, fins: [0.12, 0.31] },
-  gt: { floor: [1.7, 0.24], edge: [2.2, 2.196, 2.16, 2.124], lip: 0.222, fins: [0.2, 0.4] },
-};
