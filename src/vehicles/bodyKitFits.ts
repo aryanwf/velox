@@ -12,19 +12,33 @@ export interface Nose {
   readonly ahead: readonly number[];
   /** Height of the underside of the bumper just behind that. */
   readonly under: readonly number[];
-  /** Half width of the splitter or lip. */
+  readonly lip?: Lip;
+  readonly splitter?: Splitter;
+}
+
+/**
+ * The section of a car's lip: how far it comes out ahead of the nose, how far it reaches below the underside and how
+ * high up the face of the bumper, and half its width. Deep and tall enough to take in what the factory has under there.
+ */
+export interface Lip {
+  readonly out: number;
+  readonly down: number;
+  readonly up: number;
   readonly half: number;
-  /** The stays of the splitter: from x on the blade to the face of the bumper, this far ahead and this high above it. */
+}
+
+export interface Splitter {
+  /** Half width of the blade. */
+  readonly half: number;
+  /** Its stays: from x on the blade to the face of the bumper, this far ahead and this high above it. */
   readonly stay: { readonly x: number; readonly ahead: number; readonly rise: number };
 }
 
-export const NOSES: Readonly<Record<VehicleModelId, Nose>> = {
-  h7: { ahead: [2.371, 2.365, 2.346, 2.312, 2.282, 2.242, 2.211, 2.18, 2.144], under: [0.129, 0.129, 0.129, 0.129, 0.129, 0.129, 0.129, 0.129, 0.129], half: 0.86, stay: { x: 0.42, ahead: 2.238, rise: 0.11 } },
-  hatch: { ahead: [2.0, 2.0, 2.015, 1.965, 1.93, 1.885, 1.85, 1.8, 1.7], under: [0.236, 0.236, 0.236, 0.236, 0.232, 0.228, 0.228, 0.228, 0.25], half: 0.79, stay: { x: 0.42, ahead: 1.985, rise: 0.11 } },
-  muscle: { ahead: [2.352, 2.35, 2.344, 2.335, 2.325, 2.31, 2.295, 2.268, 2.215], under: [0.206, 0.206, 0.206, 0.206, 0.206, 0.206, 0.206, 0.206, 0.207], half: 0.85, stay: { x: 0.42, ahead: 2.328, rise: 0.1 } },
-  rally: { ahead: [2.205, 2.198, 2.18, 2.15, 2.115, 2.062, 2.02, 1.965, 1.865], under: [0.236, 0.235, 0.234, 0.234, 0.226, 0.224, 0.222, 0.23, 0.25], half: 0.81, stay: { x: 0.42, ahead: 2.197, rise: 0.11 } },
-  gt: { ahead: [2.258, 2.248, 2.22, 2.175, 2.135, 2.09, 2.045, 1.97, 1.89], under: [0.143, 0.143, 0.143, 0.143, 0.143, 0.143, 0.143, 0.17, 0.19], half: 0.81, stay: { x: 0.42, ahead: 2.192, rise: 0.11 } },
-  hyper: { ahead: [2.322, 2.31, 2.275, 2.218, 2.17, 2.109, 2.06, 2.015, 1.973], under: [0.092, 0.092, 0.092, 0.092, 0.092, 0.092, 0.092, 0.091, 0.1], half: 0.82, stay: { x: 0.42, ahead: 2.21, rise: 0.11 } },
+/** Only the cars without a splitter of their own. */
+export const NOSES: Readonly<Partial<Record<VehicleModelId, Nose>>> = {
+  hatch: { ahead: [2.0, 2.0, 2.015, 1.965, 1.93, 1.885, 1.85, 1.8, 1.7], under: [0.236, 0.236, 0.236, 0.236, 0.232, 0.228, 0.228, 0.228, 0.25], lip: { out: 0.063, down: 0.05, up: 0.047, half: 0.76 } },
+  muscle: { ahead: [2.352, 2.35, 2.344, 2.335, 2.325, 2.31, 2.295, 2.268, 2.215], under: [0.206, 0.206, 0.206, 0.206, 0.206, 0.206, 0.206, 0.206, 0.207], splitter: { half: 0.83, stay: { x: 0.42, ahead: 2.328, rise: 0.1 } } },
+  rally: { ahead: [2.205, 2.198, 2.18, 2.15, 2.122, 2.07, 2.022, 1.965, 1.865], under: [0.236, 0.235, 0.234, 0.234, 0.226, 0.224, 0.222, 0.23, 0.25], lip: { out: 0.05, down: 0.048, up: 0.033, half: 0.77 } },
 };
 
 export interface Sill {

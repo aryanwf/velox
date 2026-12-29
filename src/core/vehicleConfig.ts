@@ -117,14 +117,18 @@ export const KIT_SLOTS = ['frontBumper', 'sideSkirts'] as const;
 export type KitSlot = (typeof KIT_SLOTS)[number];
 export const KIT_DESIGNS = ['lip', 'splitter', 'blade', 'deep'] as const;
 export type KitDesign = (typeof KIT_DESIGNS)[number];
-/** Designs that do not suit a car. A factory splitter leaves no room for a lip. */
+/**
+ * Designs that do not suit a car. A factory splitter leaves no room under the nose; the guard plates and hooks of the
+ * hatch and the rally car need a deep lip over them and stand in a blade's way; and the muscle coupe's own black chin
+ * hides a lip.
+ */
 const KIT_LEFT_OUT: Readonly<Record<VehicleModelId, readonly KitDesign[]>> = {
-  h7: ['lip'],
-  hatch: [],
-  muscle: [],
-  rally: [],
-  gt: [],
-  hyper: ['lip'],
+  h7: ['lip', 'splitter'],
+  hatch: ['splitter'],
+  muscle: ['lip'],
+  rally: ['splitter'],
+  gt: ['lip', 'splitter'],
+  hyper: ['lip', 'splitter'],
 };
 /** What one car can have in one of these slots, the factory's first. */
 export const kitFor = (model: VehicleModelId, slot: KitSlot) =>

@@ -22,29 +22,40 @@ const read = (xs: readonly number[], values: readonly number[], at: number): num
 
 /** The nose of a car at x: how far it reaches ahead, on an even curve, and the height of its underside. */
 export function noseAt(model: VehicleModelId): (x: number) => readonly [ahead: number, under: number] {
-  const nose = NOSES[model];
+  const nose = NOSES[model]!;
   // Over the part that the kit covers, which keeps the curve close.
-  const count = NOSE_X.filter((x) => x <= nose.half + 0.03).length;
+  const half = Math.max(nose.lip?.half ?? 0, nose.splitter?.half ?? 0);
+  const count = NOSE_X.filter((x) => x <= half + 0.03).length;
   const ahead = evened(NOSE_X.slice(0, count), nose.ahead.slice(0, count));
   return (x) => [ahead(x), read(NOSE_X, nose.under, Math.abs(x))];
 }
 
 /**
- * A chin lip: it starts under the bumper, comes a little way ahead of it and turns down. Sections are given behind the
- * nose (+) and above its underside.
+ * A chin lip: a flat face that leans from the paint of the bumper out towards the road, over a thin black blade, and
+ * flat underneath to a short way back under the car. Its ends run at a slant back into the bumper. Sections are given
+ * behind the nose (+) and above its underside.
  */
 function lip(model: VehicleModelId, level: WheelLevel): BufferGeometry[] {
-  const { half } = NOSES[model];
+  const { out, down, up, half } = NOSES[model]!.lip!;
   const at = noseAt(model);
-  const section: readonly Flat[] = [
-    [0.09, 0.008], [0.04, 0.012], [0.008, 0.014], [-0.014, -0.001], [-0.03, -0.018], [-0.031, -0.031], [-0.024, -0.038], [-0.008, -0.038], [0.04, -0.03], [0.09, -0.004],
+  const back = 0.09;
+  /** A point given twice makes a sharp edge. */
+  const face: readonly Flat[] = [
+    [back, -0.004], [0.04, up], [-0.006, up], [-0.006, up], [-out * 0.78, up * 0.6], [-out, -down * 0.6], [-out, -down * 0.6], [back, -down * 0.6], [back, -down * 0.6],
   ];
-  const rings = stations(half, FINE[level].span).map((x) => {
+  const foot: readonly Flat[] = [
+    [back, -down * 0.6], [-out - 0.008, -down * 0.6], [-out - 0.008, -down * 0.6], [-out - 0.008, -down], [-out - 0.008, -down], [back, -down], [back, -down],
+  ];
+  const rings = (section: readonly Flat[]) => stations(half, FINE[level].span).map((x) => {
     const [ahead, under] = at(x);
-    const full = towardsTip(x, half, 0.1, 0.12);
-    return section.map(([back, up]): Point => [x, under + (back > 0 ? up * (up < 0 ? full : 1) : up * full + 0.008 * (1 - full)), -ahead + (back < 0 ? back * full : back)]);
+    const full = Math.min(1, (half - Math.abs(x)) / 0.1);
+    return section.map(([b, y]): Point => [
+      x,
+      under + (y > 0 ? y * full + 0.006 * (1 - full) : y * (0.2 + 0.8 * full)),
+      -ahead + (b === back ? back : b * full + 0.022 * (1 - full)),
+    ]);
   });
-  return [skin(rings, KIT_ZONE, ([, y]) => (y < 0 ? 0.8 : 1))];
+  return [skin(rings(face), KIT_ZONE, () => 1), skin(rings(foot), BLACK_ZONE, () => 0.6)];
 }
 
 /** How far the splitter comes out ahead of the bumper, and how far back under it goes. */
@@ -52,7 +63,7 @@ export const SPLITTER = { ahead: 0.065, back: 0.2, thick: 0.02 } as const;
 
 /** A flat blade ahead of the nose, with a small fence at each end and two stays. */
 function splitter(model: VehicleModelId, level: WheelLevel): BufferGeometry[] {
-  const { half, stay } = NOSES[model];
+  const { half, stay } = NOSES[model]!.splitter!;
   const at = noseAt(model);
   const { ahead: out, back, thick } = SPLITTER;
   const section: readonly Flat[] = [[back, 0.004], [0.04, 0.004], [-out + 0.012, 0.002], [-out, -0.004], [-out + 0.002, -0.011], [-out + 0.014, thick * -0.8], [back, thick * -0.8]];
