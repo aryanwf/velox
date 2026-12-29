@@ -8,7 +8,7 @@ import { MAX_VEHICLES, type VehicleBoxes } from './vehicleBoxes';
 
 /**
  * Horizon-based ambient occlusion from depth at half resolution, plus the shade under every vehicle.
- * The shade is computed from the vehicle's box, because a hovering car is too far from the road for screen-space methods.
+ * The shade is computed from the vehicle's box.
  */
 const occlusionFragment = (shafts: boolean) => /* glsl */ `
 ${shafts ? SUNLIT_GLSL : ''}

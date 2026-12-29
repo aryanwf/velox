@@ -63,7 +63,7 @@ export function item(label: string, run: () => void, note = ''): HTMLButtonEleme
 export const heading = (text: string) => h('h2', { class: 'heading' }, text);
 
 /** The tail light of the car: a thin bar over two banks of ticks. */
-export function tailLight(): HTMLElement {
+function tailLight(): HTMLElement {
   const banks = [new Ticks(14), new Ticks(14)];
   for (const bank of banks) bank.set(1);
   return h('div', { class: 'tail-light', 'aria-hidden': 'true' }, ...banks.map((bank) => bank.el));

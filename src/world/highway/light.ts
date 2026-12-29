@@ -37,7 +37,7 @@ const CLOUDY_NIGHT: Weather = {
   fog: [0.052, 0.05, 0.094], fogDensity: 0.00075, exposure: 1, night: 1, grade: 'clearNight', snowfall: 0.3,
 };
 
-export const WEATHERS = {
+const WEATHERS = {
   cloudyNight: CLOUDY_NIGHT,
   clearNight: {
     ...CLOUDY_NIGHT, top: [0.009, 0.009, 0.034], horizon: [0.056, 0.046, 0.1], cover: 0.12, sunPower: 0.4, disc: 0.5,

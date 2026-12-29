@@ -10,24 +10,6 @@ export type MapId = 'city' | 'snow' | 'highway';
 
 export type SurfaceKind = 'asphalt' | 'wetAsphalt' | 'puddle' | 'pavement' | 'packedSnow' | 'ice' | 'deepSnow';
 
-export interface SurfaceType {
-  /** Metres a wheel sinks in at rest. */
-  readonly soft: number;
-  /** Whether a slide throws up spray or snow, and leaves a track. */
-  readonly loose: boolean;
-}
-
-/** What a surface is like to look at. Grip and drag per surface are in Gameplay's tyre model. */
-export const SURFACES: Readonly<Record<SurfaceKind, SurfaceType>> = {
-  asphalt: { soft: 0, loose: false },
-  wetAsphalt: { soft: 0, loose: true },
-  puddle: { soft: 0, loose: true },
-  pavement: { soft: 0, loose: false },
-  packedSnow: { soft: 0.01, loose: true },
-  ice: { soft: 0, loose: false },
-  deepSnow: { soft: 0.12, loose: true },
-};
-
 export type District = 'downtown' | 'tunnel' | 'elevated' | 'industrial';
 
 export interface TrackSegment {
@@ -140,7 +122,7 @@ export interface Relative {
 export const TRACK_STEP = 2;
 const FINE = 8;
 /** `((a % n) + n) % n` to the last bit, for n > 0, without its divisions where a sum does: it is asked all the time. */
-export const mod = (a: number, n: number) => {
+const mod = (a: number, n: number) => {
   const rest = a >= 0 && a < n ? a : a % n;
   const up = rest + n;
   return rest >= 0 && up < 2 * n ? up - n : up % n;

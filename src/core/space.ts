@@ -136,13 +136,6 @@ export class RoadSpace {
     return p.heading;
   }
 
-  /** @deprecated Moves x only, which is wrong in real corners. Use place(). */
-  bendX(z: number): number {
-    const point = { x: 0, y: 0, z };
-    this.place(point);
-    return point.x;
-  }
-
   /** Returns the z offset to add to cached positions, or 0 when the origin stays put. */
   recentre(playerS: number): number {
     const next = Math.floor(playerS / ORIGIN_STEP) * ORIGIN_STEP;

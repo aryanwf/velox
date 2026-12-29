@@ -83,7 +83,7 @@ export interface Looking {
 export const sideRoom = (track: Track, x: number, s: number, side: -1 | 1): number => side * (track.edge(s, side) - x) + track.runoff + OVER_BARRIER;
 
 /** Smallest distance to the tail at which the whole rear of the car and some road below it are in the frame. */
-export function closestGap(fov: number, height: number): number {
+function closestGap(fov: number, height: number): number {
   const half = Math.tan((fov * Math.PI) / 360);
   const pitch = Math.atan((1 - 2 * HORIZON) * half);
   return height / Math.tan(pitch + Math.atan(half * (1 - 2 * ROAD_BELOW)));

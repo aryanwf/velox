@@ -1,7 +1,7 @@
-import { Color, Group, Vector2, Vector3, type IUniform, type Matrix4, type Mesh } from 'three';
+import { Color, Group, Vector2, type IUniform, type Matrix4, type Mesh } from 'three';
 import { LAYER } from '../core/stages';
 import { trackPoint } from '../core/track';
-import type { AttachPoint, GameContext, PlayerState } from '../core/types';
+import type { GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
 import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
 import { BUILT_MODELS, builtModel, CAR_MODELS, carsOf, fitCar, perModel, snowAfter, tailOf, type BuiltModel, type FittedCar } from './carModels';
@@ -31,7 +31,6 @@ export interface Hero {
   readonly waiting: boolean;
   /** Makes the car on screen ready to be drawn, with `pause` between the steps. */
   prepare(pause: () => Promise<void>): Promise<void>;
-  attachPoint(name: AttachPoint, out: Vector3): Vector3;
   /** Overrides the snow on the car, 0..1, for screenshots. Null lets it build up with the distance driven on snow. */
   setSnow(amount: number | null): void;
   /** Overrides PlayerState.hits, for screenshots. */
@@ -64,7 +63,6 @@ export function createHero(ctx: GameContext, need: (ids: readonly BuiltModel[]) 
   };
   for (const id of BUILT_MODELS) if (CAR_MODELS[id]) add(id);
   let car = cars.h7!;
-  let attach = PLAYER_ATTACH.h7;
 
   // Only for the showroom: on the street, render draws the shade under every car.
   const shadows = perModel((id) => createContactShadow(ctx, PLAYER_SPECS[id]));
@@ -109,7 +107,6 @@ export function createHero(ctx: GameContext, need: (ids: readonly BuiltModel[]) 
     // Only the chosen car is in the memory of the graphics card; the one left behind gives its room back.
     if (car !== cars[id]) car.group.traverse((node) => (node as Mesh).geometry?.dispose());
     car = cars[id]!;
-    attach = PLAYER_ATTACH[id];
     for (const [key, { group: body }] of Object.entries(cars) as [string, FittedCar][]) {
       body.visible = key === id;
       body.userData['cold'] = key !== id;
@@ -119,7 +116,7 @@ export function createHero(ctx: GameContext, need: (ids: readonly BuiltModel[]) 
     const [halfWidth, halfLength, front, rear, radius] = dentShape(car.spec);
     materials.uniforms.uDentBox.value.set(halfWidth, halfLength, front, rear);
     materials.uniforms.uDentMore.value.x = radius;
-    cockpit.choose(id, attach.cockpit);
+    cockpit.choose(id, PLAYER_ATTACH[id].cockpit);
     atlas.draw(config);
     car.choose(config);
     pool.uGlow.value.set(config.glow);
@@ -155,9 +152,6 @@ export function createHero(ctx: GameContext, need: (ids: readonly BuiltModel[]) 
     },
     async prepare(pause) {
       for (const _ of preparing(car)) await pause();
-    },
-    attachPoint(name, out) {
-      return out.fromArray(attach[name]).applyQuaternion(group.quaternion).add(group.position);
     },
     setSnow(amount) {
       snowFixed = amount;

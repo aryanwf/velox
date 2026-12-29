@@ -53,7 +53,7 @@ export function scatter(a: number, b: number): number {
 }
 
 /** The guard rail beside the outer shoulder: metres beyond the paved edge, its top, and how far behind it a cone can end up. */
-export const RAIL = { out: 0.55, height: 0.75, behind: 2.3 } as const;
+const RAIL = { out: 0.55, height: 0.75, behind: 2.3 } as const;
 /** Half the width of a cone's foot. */
 export const CONE_RADIUS = 0.2;
 

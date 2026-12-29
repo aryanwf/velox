@@ -35,25 +35,12 @@ import corrugatedDetailUrl from './assets/wall6_corrugated_orm.webp';
 import panelsAlbedoUrl from './assets/wall7_panels_albedo.webp';
 import panelsDetailUrl from './assets/wall7_panels_orm.webp';
 
-/** Layer indices of `wallAlbedo` and `wallDetail`. The order is fixed. */
-export const WALL_LAYER = {
-  CONCRETE: 0,
-  BRICK: 1,
-  PLASTER: 2,
-  STONE: 3,
-  PAINTED_METAL: 4,
-  RUST: 5,
-  CORRUGATED: 6,
-  PANELS: 7,
-} as const;
-
 /** Metalness per wall layer. Paint, rust and dirt are not metallic, so only worn metal gets some. */
 export const WALL_METALNESS: readonly number[] = [0, 0, 0, 0, 0.25, 0.1, 0.55, 0];
 
 /** Recommended size of one tile in metres. Each divides ORIGIN_STEP (1024 m), so nothing jumps. */
 export const WALL_TILE_METRES: readonly number[] = [4, 2, 4, 4, 2, 2, 2, 4];
 export const ASPHALT_TILE_METRES = 4;
-export const PAVEMENT_TILE_METRES = 2;
 export const ROAD_MASK_TILE_METRES = 16;
 
 /**

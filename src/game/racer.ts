@@ -1,6 +1,5 @@
 import type { PlayerState, RivalKind, RivalState, VehicleState } from '../core/types';
 import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
-import { HERO_SPEC } from '../core/vehicleSpecs';
 import { DEFAULT_ASSISTS, type AssistLevels } from './car/aids';
 import { Car, type Surface } from './car/car';
 import { H7 } from './car/cars';
@@ -31,14 +30,13 @@ const vehicle = (): VehicleState => ({
 });
 
 const atRest = () => ({
-  ...vehicle(), boost: 0, boostCharge: 0, rpm: 0, redline: 1, gear: 1, thrust: 0, slip: 0, podSteer: 0, handbrake: false,
+  ...vehicle(), boost: 0, boostCharge: 0, rpm: 0, redline: 1, gear: 1, slip: 0, podSteer: 0, handbrake: false,
   damageFlash: 0, damage: 0,
 });
 
 export const createPlayerState = (): PlayerState => ({
   ...atRest(),
   hits: [0, 0, 0, 0, 0, 0],
-  pods: HERO_SPEC.pods.map(() => ({ compression: 0, load: 1 })),
   wheels: [0, 1, 2, 3].map(() => ({ steer: 0, spin: 0, travel: 0, camber: 0, slip: 0, load: 1, brakeHeat: 0 })),
 });
 
@@ -183,7 +181,6 @@ export class Racer {
     p.x = this.goodX;
     if (!Number.isFinite(p.damage)) p.damage = 0;
     p.hits?.forEach((hit, i, hits) => Number.isFinite(hit) || (hits[i] = 0));
-    p.exhaustFlame = 0;
     this.stunned = this.tow = 0;
     car.airShare = 1;
     car.renewTyres();

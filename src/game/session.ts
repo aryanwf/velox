@@ -23,7 +23,7 @@ import { COMBO_SECONDS, type Simulation } from './simulation';
 const FREE_RUN = MODES[0].id;
 const STANDARD = 'steady';
 /** Those beside the road first, then the ones of the player. */
-export const REPLAY_CAMERAS = ['roadside', ...CAMERA_VIEWS] as const;
+const REPLAY_CAMERAS = ['roadside', ...CAMERA_VIEWS] as const;
 
 const PHOTO_START: PhotoSettings = { distance: 6, lens: 38, tilt: 0 };
 

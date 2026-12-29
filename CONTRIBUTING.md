@@ -3,12 +3,12 @@
 ## Pull requests
 
 - Nothing goes directly to `main`. One feature per PR, on a small branch such as `feat/city-corners` or `fix/turning-grip`.
-- Each PR links the issue it closes and fills in the template with real results.
+- Each PR links the issue it closes, if there is one, and fills in the template with real results.
 - A PR merges only when typecheck, build and tests pass **and** an agent other than its author has reviewed it. Authors do not merge their own PRs.
 - Never force-push to `main`. Commit small and push often.
-- Stay inside your team's folders (see [ARCHITECTURE.md](docs/ARCHITECTURE.md#file-ownership)).
+- Keep to the module boundaries (see [ARCHITECTURE.md](docs/ARCHITECTURE.md#file-ownership)).
 
-There is no CI. The author runs the checks and the reviewer runs them again:
+There is no CI. The author runs the checks; the reviewer reads the code and repeats what is in doubt:
 
 ```
 npm run typecheck
@@ -17,6 +17,8 @@ npm test
 npm run shot -- --t 12 --bench 1
 npm run play
 ```
+
+The last two open the game in a browser; see [DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Tests
 
@@ -34,40 +36,20 @@ npm run play
 
 ## Worktrees
 
-Each team works in its own worktree, so branches do not disturb each other:
+Each branch gets its own worktree, so branches do not disturb each other:
 
 ```
 git fetch origin
-git worktree add ../nsr-city -b feat/city-corners origin/main
-cd ../nsr-city
+git worktree add ../velox-city -b feat/city-corners origin/main
+cd ../velox-city
 npm install
 ```
 
-Remove it after the merge with `git worktree remove ../nsr-city`.
+Remove it after the merge with `git worktree remove ../velox-city`.
 
-## Pushing as aryanwf
+## Pushing
 
-The repository belongs to `aryanwf`, but another account may be active in `gh` on this laptop, and other sessions rely on it. **Do not run `gh auth switch`.**
-
-**git** is already set up in this clone and all its worktrees: `git push` just works. For a new clone, run once in PowerShell:
-
-```powershell
-git config --local --add credential.https://github.com.helper ''
-git config --local --add credential.https://github.com.helper '!f() { test "$1" = get && echo username=aryanwf && echo "password=$(gh auth token --user aryanwf)"; }; f'
-git config --local credential.https://github.com.username aryanwf
-```
-
-The empty first entry turns off the global helper for this repository. The token is fetched at push time and is never stored in a file or URL.
-
-**gh** needs the token in the environment of the one command that uses it:
-
-```powershell
-$env:GH_TOKEN = gh auth token --user aryanwf
-gh pr create --draft --fill
-Remove-Item Env:GH_TOKEN
-```
-
-Never print the token.
+The repository belongs to `aryanwf`: push and open PRs as that account (`gh auth status` shows it). Never print or store a token.
 
 ## Keeping the repository clean
 

@@ -1,6 +1,6 @@
 # Tools and commands
 
-You need Node 22.12 or newer. The game is developed in desktop Chrome on an RTX 4070 laptop; other hardware and browsers have hardly been tried.
+You need Node 22.12 or newer. Frame rates are measured in desktop Chrome on an RTX 4070 laptop; other hardware and browsers have hardly been tried. The browser scripts want installed Chrome; `NSR_SOFTWARE=1` runs most of them (not `release:check` or `start-profile`) in Playwright's Chromium on a machine without a graphics card, where no frame time means anything.
 
 | Command | |
 |---|---|
@@ -10,13 +10,14 @@ You need Node 22.12 or newer. The game is developed in desktop Chrome on an RTX 
 | `npm run shot` | repeatable screenshots, into `shots/` |
 | `npm run play` | plays the game with real key presses and checks how it responds |
 | `npm run ui` | steps through menus for screenshots |
+| `npm run load:check` | after a build: the loading screen in Chrome, on every map |
 | `npm run offline:check` | builds releases and tries, in Chrome, how the game opens without a connection |
 | `npm run release` | the finished game, in `dist-release/Velox`. The folder can be copied to any Windows 10 or 11 computer. |
 | `npm run release:check` | starts that folder as a player would and tries it in Chrome |
 
 The finished game and `npm run dev` keep separate progress, because a browser stores it per address. Settings, Save game moves it from one to the other.
 
-The website, https://veloxrace.pages.dev, is this same build as static files on Cloudflare Pages, deployed from `main` only, with `~/projects/neon/deploy.sh` on the server. `public/_headers` sets what the browser may keep and `public/404.html` answers for what is not there; the build writes `licences.txt`. Pages has every other file checked again on each visit. The address must never change: browsers keep saved games by address.
+The website, https://veloxrace.pages.dev, is this same build as static files on Cloudflare Pages, with the function that passes `/room/` on to the race rooms, deployed from `main` only, with `~/projects/neon/deploy.sh` on the server (`deploy-rooms.sh` for the rooms). `public/_headers` sets what the browser may keep and `public/404.html` answers for what is not there; the build writes `licences.txt`. Pages has every other file checked again on each visit. The address must never change: browsers keep saved games by address.
 
 ## The copy that opens without a connection
 
@@ -30,6 +31,6 @@ A visit with a connection leaves a copy of the page and its code in the browser,
 - In one browser: developer tools, Application, Service workers, Unregister.
 
 `?benchmark=compare` on the website or a build drives the benchmark's scenes with each cheaper way of drawing on trial (`src/core/trials.ts`) against the game as it is, and gives one text to copy and pictures to flick between.
-`?trial=scale75,msaa2,probe2,simple` plays with them on, any one or more; nothing is saved.
+`?trial=scale75,msaa2,probe2` plays with them on, any one or more; nothing is saved.
 
 How the code fits together, and the options for the address: [ARCHITECTURE.md](ARCHITECTURE.md). The look of the city: [ART_BIBLE.md](ART_BIBLE.md).

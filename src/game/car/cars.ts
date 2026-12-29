@@ -93,7 +93,7 @@ export const MUSCLE: CarSpec = {
 };
 
 /** Four driven wheels and a two-litre turbo with more breath than the hatch's, about 285 kW: steady, quick out of bends, a little heavy. */
-export const RALLY: CarSpec = {
+const RALLY: CarSpec = {
   ...HATCH,
   ...measures('Rally saloon', PLAYER_SPECS.rally),
   yawInertia: 2250,
@@ -107,7 +107,7 @@ export const RALLY: CarSpec = {
 };
 
 /** A front engine set far back, rear-wheel drive, about 435 kW: calm at speed, balanced, and quick to forgive. */
-export const GT: CarSpec = {
+const GT: CarSpec = {
   ...H7,
   ...measures('GT', PLAYER_SPECS.gt),
   yawInertia: 2550,

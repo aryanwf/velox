@@ -16,7 +16,6 @@ const G = 9.81;
 const SUBSTEPS = 4;
 /** Enough for cars whose driver is a computer. */
 export const FEWER_SUBSTEPS = 2;
-const REVERSE_LIMIT = 14;
 /** Turn rate that only a car sent spinning by a hit reaches, rad/s. */
 const SPINNING = 4;
 
@@ -89,7 +88,6 @@ export class Car implements Body {
   readonly omega: Wheels = [0, 0, 0, 0];
   private readonly load: Wheels = [0, 0, 0, 0];
   private readonly squeeze: Wheels = [0, 0, 0, 0];
-  private lastThrottle = 0;
   private heaveRate = 0;
   private rollRate = 0;
   private pitchRate = 0;
@@ -322,16 +320,8 @@ export class Car implements Body {
       // Discs glow after a hard stop from high speed and cool within seconds.
       const work = (order.brakes[i]! * Math.abs(omega[i]!)) / 260_000;
       wheel.brakeHeat = clamp(wheel.brakeHeat + (work - wheel.brakeHeat * 0.35) * dt, 0, 1);
-      const pod = p.pods[i];
-      if (pod) {
-        pod.compression = wheel.travel;
-        pod.load = wheel.load;
-      }
     }
     p.reversing = drivetrain.gear < 0;
-    const pops = drivetrain.shifting > 0 || (this.lastThrottle > 0.6 && p.throttle < 0.2 && p.rpm > p.redline * 0.55);
-    p.exhaustFlame = pops ? 1 : Math.max(0, (p.exhaustFlame ?? 0) - dt * 6);
-    this.lastThrottle = p.throttle;
     this.report();
   }
 
@@ -346,17 +336,11 @@ export class Car implements Body {
     for (const tyre of this.tyres) tyre.renew();
   }
 
-  /** Reversing is a gear like any other, up to a jogging pace. */
-  get tooFastBackwards(): boolean {
-    return this.drivetrain.gear < 0 && this.speed < -REVERSE_LIMIT;
-  }
-
   private report(): void {
     const { state: p, drivetrain, spec } = this;
     p.rpm = drivetrain.rpm;
     p.redline = spec.engine.redline;
     p.gear = drivetrain.shifting > 0 ? 0 : drivetrain.gear;
-    p.thrust = p.throttle;
   }
 
   /** Springs, dampers, anti-roll bars and air press the wheels onto the road and move the body. */

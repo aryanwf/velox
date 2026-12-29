@@ -4,7 +4,7 @@
  * White numerals on near-black plates that enter from the edge of the screen: menu lines from the left, the
  * driving display from the right. A bank of ticks is the one ornament. The accent, a light green, is for the
  * one thing that matters now: the focused control, a running combo, a new best.
- * Ember is damage and danger. Ice is boost, like the thrusters.
+ * Ember is damage and danger. Ice is boost.
  */
 @font-face {
   font-family: 'Space Grotesk';
@@ -27,7 +27,6 @@
   --ember: #ff5a2e;
   --ice: #bfeeff;
 
-  --t-label: calc(15 * var(--u));
   --t-body: calc(18 * var(--u));
   --t-item: calc(25 * var(--u));
   --t-head: calc(40 * var(--u));

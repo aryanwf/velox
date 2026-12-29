@@ -1,4 +1,4 @@
-import type { AttachPoint, Vec3, VehicleSpec, WheelSpec } from './types';
+import type { Vec3, VehicleSpec, WheelSpec } from './types';
 import type { VehicleModelId } from './vehicleConfig';
 
 interface Axle {
@@ -41,8 +41,6 @@ function car({ name, length, width, height, clearance, mass, front, rear, cog }:
     trackFront: front.track,
     trackRear: rear.track,
     centreOfGravity: [0, cog[0], rear.z - wheelbase * cog[1]],
-    pods: wheels.map((w) => w.position),
-    thrusters: [],
   };
 }
 
@@ -51,11 +49,7 @@ const axle = (z: number, track: number, radius: number, width: number, driven: b
 /** Playable cars. Sizes are shared by game (physics, hit boxes) and vehicles (models have to fit). */
 export const PLAYER_SPECS: Readonly<Record<VehicleModelId, VehicleSpec>> = {
   /** Mid-engined supercar. */
-  h7: {
-    ...car({ name: 'h7', length: 4.6, width: 2, height: 1.18, clearance: 0.11, mass: 1420, front: axle(-1.4, 1.7, 0.335, 0.255, false), rear: axle(1.3, 1.63, 0.355, 0.325, true), cog: [0.45, 0.42] }),
-    // The hover physics is tuned to these; `wheels` is what counts from now on.
-    pods: [[-0.69, 0.38, -1.75], [0.69, 0.38, -1.75], [-0.76, 0.38, 1.77], [0.76, 0.38, 1.77]],
-  },
+  h7: car({ name: 'h7', length: 4.6, width: 2, height: 1.18, clearance: 0.11, mass: 1420, front: axle(-1.4, 1.7, 0.335, 0.255, false), rear: axle(1.3, 1.63, 0.355, 0.325, true), cog: [0.45, 0.42] }),
   /** Compact rally hatch with four driven wheels. */
   hatch: car({ name: 'hatch', length: 4.08, width: 1.86, height: 1.53, clearance: 0.17, mass: 1180, front: axle(-1.22, 1.6, 0.32, 0.225, true), rear: axle(1.24, 1.6, 0.32, 0.225, true), cog: [0.5, 0.56] }),
   muscle: car({ name: 'muscle', length: 4.85, width: 1.95, height: 1.33, clearance: 0.14, mass: 1720, front: axle(-1.45, 1.62, 0.345, 0.255, false), rear: axle(1.35, 1.62, 0.355, 0.305, true), cog: [0.54, 0.54] }),
@@ -66,127 +60,14 @@ export const PLAYER_SPECS: Readonly<Record<VehicleModelId, VehicleSpec>> = {
 
 export const HERO_SPEC: VehicleSpec = PLAYER_SPECS.h7;
 
-/** Rest positions of the first car's named points, in vehicle space. */
-export const HERO_ATTACH: Readonly<Record<AttachPoint, Vec3>> = {
-  exhaust_L: [-0.515, 0.428, 2.3],
-  exhaust_R: [0.515, 0.428, 2.3],
-  thruster_L: [-0.515, 0.428, 2.3],
-  thruster_R: [0.515, 0.428, 2.3],
-  wheel_FL: HERO_SPEC.wheels[0]!.position,
-  wheel_FR: HERO_SPEC.wheels[1]!.position,
-  wheel_RL: HERO_SPEC.wheels[2]!.position,
-  wheel_RR: HERO_SPEC.wheels[3]!.position,
-  cockpit: [-0.3, 1.01, 0.18],
-  head_L: [-0.6, 0.51, -2.12],
-  head_R: [0.6, 0.51, -2.12],
-  tail_L: [-0.72, 0.7, 2.15],
-  tail_R: [0.72, 0.7, 2.15],
-  spark_FL: [-0.85, 0.3, -2.15],
-  spark_FR: [0.85, 0.3, -2.15],
-  spark_RL: [-0.92, 0.35, 2.15],
-  spark_RR: [0.92, 0.35, 2.15],
-  spark_L: [-0.98, 0.3, 0],
-  spark_R: [0.98, 0.3, 0],
-};
-
-const wheelPoints = (model: VehicleModelId) => {
-  const [fl, fr, rl, rr] = PLAYER_SPECS[model].wheels;
-  return { wheel_FL: fl!.position, wheel_FR: fr!.position, wheel_RL: rl!.position, wheel_RR: rr!.position };
-};
-
-/** Named points of every car that has a model. */
-export const PLAYER_ATTACH: Readonly<Record<'h7' | 'hatch' | 'muscle' | 'rally' | 'gt' | 'hyper', Readonly<Record<AttachPoint, Vec3>>>> = {
-  h7: HERO_ATTACH,
-  hatch: {
-    ...wheelPoints('hatch'),
-    exhaust_L: [0.36, 0.335, 2.05],
-    exhaust_R: [0.36, 0.335, 2.05],
-    thruster_L: [0.36, 0.335, 2.05],
-    thruster_R: [0.36, 0.335, 2.05],
-    cockpit: [-0.33, 1.165, 0.36],
-    head_L: [-0.4, 0.87, -1.99],
-    head_R: [0.4, 0.87, -1.99],
-    tail_L: [-0.6, 0.8, 1.93],
-    tail_R: [0.6, 0.8, 1.93],
-    spark_FL: [-0.72, 0.35, -2.05],
-    spark_FR: [0.72, 0.35, -2.05],
-    spark_RL: [-0.74, 0.45, 2],
-    spark_RR: [0.74, 0.45, 2],
-    spark_L: [-0.9, 0.35, 0],
-    spark_R: [0.9, 0.35, 0],
-  },
-  muscle: {
-    ...wheelPoints('muscle'),
-    exhaust_L: [-0.5, 0.318, 2.41],
-    exhaust_R: [0.5, 0.318, 2.41],
-    thruster_L: [-0.5, 0.318, 2.41],
-    thruster_R: [0.5, 0.318, 2.41],
-    cockpit: [-0.36, 1.125, 0.38],
-    head_L: [-0.67, 0.69, -2.33],
-    head_R: [0.67, 0.69, -2.33],
-    tail_L: [-0.67, 0.78, 2.31],
-    tail_R: [0.67, 0.78, 2.31],
-    spark_FL: [-0.85, 0.32, -2.2],
-    spark_FR: [0.85, 0.32, -2.2],
-    spark_RL: [-0.87, 0.42, 2.25],
-    spark_RR: [0.87, 0.42, 2.25],
-    spark_L: [-0.93, 0.3, 0],
-    spark_R: [0.93, 0.3, 0],
-  },
-  rally: {
-    ...wheelPoints('rally'),
-    exhaust_L: [0.47, 0.315, 2.27],
-    exhaust_R: [0.47, 0.315, 2.27],
-    thruster_L: [0.47, 0.315, 2.27],
-    thruster_R: [0.47, 0.315, 2.27],
-    cockpit: [-0.35, 1.16, 0.26],
-    head_L: [-0.55, 0.66, -2.1],
-    head_R: [0.55, 0.66, -2.1],
-    tail_L: [-0.67, 0.8, 2.13],
-    tail_R: [0.67, 0.8, 2.13],
-    spark_FL: [-0.78, 0.3, -2.05],
-    spark_FR: [0.78, 0.3, -2.05],
-    spark_RL: [-0.8, 0.38, 2.15],
-    spark_RR: [0.8, 0.38, 2.15],
-    spark_L: [-0.89, 0.3, 0],
-    spark_R: [0.89, 0.3, 0],
-  },
-  gt: {
-    ...wheelPoints('gt'),
-    exhaust_L: [-0.55, 0.305, 2.24],
-    exhaust_R: [0.55, 0.305, 2.24],
-    thruster_L: [-0.55, 0.305, 2.24],
-    thruster_R: [0.55, 0.305, 2.24],
-    cockpit: [-0.36, 1.055, 0.4],
-    head_L: [-0.56, 0.58, -2.07],
-    head_R: [0.56, 0.58, -2.07],
-    tail_L: [-0.7, 0.72, 2.1],
-    tail_R: [0.7, 0.72, 2.1],
-    spark_FL: [-0.78, 0.26, -2.05],
-    spark_FR: [0.78, 0.26, -2.05],
-    spark_RL: [-0.82, 0.34, 2.15],
-    spark_RR: [0.82, 0.34, 2.15],
-    spark_L: [-0.92, 0.26, 0],
-    spark_R: [0.92, 0.26, 0],
-  },
-  hyper: {
-    ...wheelPoints('hyper'),
-    exhaust_L: [-0.072, 0.455, 2.29],
-    exhaust_R: [0.072, 0.455, 2.29],
-    thruster_L: [-0.072, 0.455, 2.29],
-    thruster_R: [0.072, 0.455, 2.29],
-    cockpit: [-0.31, 0.945, 0.07],
-    head_L: [-0.65, 0.44, -2.05],
-    head_R: [0.65, 0.44, -2.05],
-    tail_L: [-0.72, 0.71, 2.12],
-    tail_R: [0.72, 0.71, 2.12],
-    spark_FL: [-0.8, 0.2, -2.05],
-    spark_FR: [0.8, 0.2, -2.05],
-    spark_RL: [-0.85, 0.32, 2.15],
-    spark_RR: [0.85, 0.32, 2.15],
-    spark_L: [-0.95, 0.2, 0],
-    spark_R: [0.95, 0.2, 0],
-  },
+/** Named points of each car, at rest in vehicle space: the driver's eyes and the right tail lamp. */
+export const PLAYER_ATTACH: Readonly<Record<VehicleModelId, { readonly cockpit: Vec3; readonly tail_R: Vec3 }>> = {
+  h7: { cockpit: [-0.3, 1.01, 0.18], tail_R: [0.72, 0.7, 2.15] },
+  hatch: { cockpit: [-0.33, 1.165, 0.36], tail_R: [0.6, 0.8, 1.93] },
+  muscle: { cockpit: [-0.36, 1.125, 0.38], tail_R: [0.67, 0.78, 2.31] },
+  rally: { cockpit: [-0.35, 1.16, 0.26], tail_R: [0.67, 0.8, 2.13] },
+  gt: { cockpit: [-0.36, 1.055, 0.4], tail_R: [0.7, 0.72, 2.1] },
+  hyper: { cockpit: [-0.31, 0.945, 0.07], tail_R: [0.72, 0.71, 2.12] },
 };
 
 export const TRAFFIC_SPECS: readonly VehicleSpec[] = [

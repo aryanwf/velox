@@ -127,7 +127,7 @@ export function pitchClass(name: string): number {
 }
 
 /** `a4` is 69. */
-export function midi(name: string): number {
+function midi(name: string): number {
   const octave = Number(name.slice(-1));
   if (!Number.isInteger(octave)) throw new Error(`Not a note: ${name}`);
   return 12 * (octave + 1) + pitchClass(name.slice(0, -1));

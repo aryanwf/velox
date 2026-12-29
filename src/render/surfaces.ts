@@ -519,23 +519,6 @@ export function createSurfaces(uniforms: SharedUniforms, road: RoadUniforms & St
       return material;
     },
 
-    plain(params, extension, placement = 'road') {
-      const material = new MeshLambertMaterial(params);
-      material.userData['placement'] = placement;
-      material.onBeforeCompile = (shader) => {
-        extension?.patch(shader);
-        placeVertex(shader, placement);
-        shader.fragmentShader = FRAGMENT_HEAD + replaceOnce(shader.fragmentShader, 'emissivemap_fragment', /* glsl */ `$CHUNK
-          #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
-            totalEmissiveRadiance *= vColor.rgb;
-          #endif
-          totalEmissiveRadiance *= uEmissiveScale;
-          ${SURFACE_WET_COLOR}`);
-      };
-      material.customProgramCacheKey = () => `nsr-plain-${placement}-${extension?.key ?? ''}`;
-      return material;
-    },
-
     flat(color, options = {}, placement = 'road') {
       return bend(new MeshLambertMaterial({ color, flatShading: true, ...options }), placement);
     },

@@ -16,7 +16,7 @@ import { LapCounter } from './laps';
 import type { Mutable, Rules } from './rules';
 
 /** ms without a state after which a car is taken for gone. A standing car sends every 700 ms. */
-export const SILENT = 2500;
+const SILENT = 2500;
 /** Seconds in which a car fades away, or back in. */
 const FADE = 0.8;
 /** How much of a car is there while it overlaps the player's, and the metres at which that begins and ends. */

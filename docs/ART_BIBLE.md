@@ -178,4 +178,4 @@ Take a screenshot on a straight in rain at night, at about 200 km/h. The first f
 8. [ ] **Spray, rain and smoke** look thin and never hide the road.
 9. [ ] **Speed:** walls and lamps streak past while the car and the road ahead stay sharp.
 10. [ ] **Reflections on the car** show the street around it.
-11. [ ] **HUD:** white, bold and quiet; the speed at the lower left.
+11. [ ] **HUD:** white, bold and quiet; the speed at the lower right.

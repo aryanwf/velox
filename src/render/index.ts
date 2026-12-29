@@ -50,7 +50,6 @@ import { StageManager } from './stageManager';
 import { RESOLUTION_STEPS, ResolutionGovernor } from './resolution';
 import { createSplashes } from './splashes';
 import { createSpray } from './spray';
-import { StandIns } from './standIns';
 import { createSurfaces, type RoadUniforms, type StreetUniforms } from './surfaces';
 import { createTyreSmoke } from './tyreSmoke';
 import { copyRows, TyreTracks } from './tyreTracks';
@@ -159,7 +158,6 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     return out;
   };
   let probe: StreetProbe | null = null;
-  let standIns: StandIns | null = null;
   const governor = new ResolutionGovernor();
   let lastFrame = Number.NaN;
   let adaptive = true;
@@ -176,16 +174,6 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   function useTrials(): void {
     pipeline?.setTrials(trials);
     probe?.setTrials(trials);
-    standIns?.setOn(trials.has('simple'));
-    if (standIns?.unsent) cold = true;
-  }
-
-  /** Builds the shaders of the scene, and those of the stand-ins while they are on. */
-  function compile(): void {
-    pipeline!.compile();
-    if (!standIns!.apply()) return;
-    pipeline!.compile();
-    standIns!.restore();
   }
 
   /** Sizes everything but the canvas. */
@@ -314,7 +302,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
   function warmUp(frame: FrameInfo): void {
     warm = true;
     applyStage(stage.current);
-    compile();
+    pipeline!.compile();
     pipeline!.render(stage.current, { x: 0, width: 1 }, -1, frame, 1);
   }
 
@@ -329,10 +317,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
     attach(context) {
       ctx = context;
       uniforms.uPath.value = new DataTexture(ctx.space.path, PATH_SAMPLES, 2, RGBAFormat, FloatType);
-      standIns = new StandIns(ctx.scene);
       ctx.bus.on('scene:changed', () => {
         cold = true;
-        standIns!.sceneChanged();
         shadows?.sceneChanged();
       });
       ctx.scene.fog = fog;
@@ -340,8 +326,8 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
       ctx.scene.matrixWorldAutoUpdate = false;
       ctx.scene.add(hemi, sun, ...pool);
       const particles = new Particles(uniforms.uResolution);
-      pipeline = new Pipeline(renderer, ctx, road, boxes, particles, standIns);
-      probe = new StreetProbe(renderer, ctx, road, standIns);
+      pipeline = new Pipeline(renderer, ctx, road, boxes, particles);
+      probe = new StreetProbe(renderer, ctx, road);
       moveRain = createRain(ctx, particles);
       moveSplashes = createSplashes(ctx, particles);
       moveSpray = createSpray(ctx, particles, boxes, road, ground);
@@ -367,7 +353,7 @@ export function createRender(canvas: HTMLCanvasElement, params: UrlParams, wetne
 
     prepareShaders() {
       applyStage(stage.current);
-      compile();
+      pipeline!.compile();
       // Missing in the types of three.js. Without the browser's help it always answers yes.
       const programs = [...(renderer.info.programs ?? [])] as unknown as { isReady(): boolean; getUniforms(): unknown }[];
       let before = 0;

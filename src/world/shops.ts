@@ -2,8 +2,6 @@
  * Eight kinds of shop, each a small scene in GLSL: what hangs on its walls and what stands near the window.
  * All sizes are metres. A shop fills two window bays, so its kind comes from the pair of cells.
  */
-export const SHOP_KINDS = ['grocery', 'noodles', 'repair', 'pharmacy', 'arcade', 'clothes', 'laundry', 'cafe'] as const;
-
 /** The colour of the light of each kind of shop. */
 export const SHOP_LIGHT = /* glsl */ `const vec3 SHOP_LIGHT[8] = vec3[](
   vec3(1.0, 0.78, 0.46), vec3(1.0, 0.42, 0.14), vec3(1.0, 0.86, 0.62), vec3(0.9, 0.98, 0.9),

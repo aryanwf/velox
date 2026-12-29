@@ -31,7 +31,7 @@ export type Greeting =
 const FIRST_PINGS = 5;
 const PING = { first: 200, racing: 5000, waiting: 20_000 } as const;
 /** Between two states of a car that stands or has finished, ms. */
-export const IDLE_SEND = 700;
+const IDLE_SEND = 700;
 
 export class Session {
   room: RoomView | null = null;

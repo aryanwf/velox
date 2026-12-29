@@ -96,7 +96,7 @@ export function compare(blocks: readonly Block[]): Comparison | null {
 }
 
 /** A difference no larger than this never counts. */
-export const FLOOR = { card: 0.1, cpu: 0.2, fps: 1, low: 2 } as const;
+const FLOOR = { card: 0.1, cpu: 0.2, fps: 1, low: 2 } as const;
 
 /** Whether a variant differs from today by no more than either of them differs from itself. */
 export const withinNoise = (row: Row, today: Row, measure: Measure): boolean =>
@@ -129,7 +129,7 @@ export const noiseCells = (today: Row): string[] => MEASURES.map(([measure, , di
  * The variants whose frames waited for the screen, so that their frame rate says nothing. Up to 6 refreshes a frame: on a
  * fast screen even 4 or more are an ordinary frame time.
  */
-export const tied = ({ rows }: Comparison, refresh: number | null): string[] =>
+const tied = ({ rows }: Comparison, refresh: number | null): string[] =>
   rows.filter((row) => row.frames.some((frame) => refreshSteps(frame, refresh, 6) !== null)).map((row) => row.name);
 
 export function sceneNotes(result: SceneResult, refresh: number | null): string[] {
@@ -145,12 +145,12 @@ export function sceneNotes(result: SceneResult, refresh: number | null): string[
   return out;
 }
 
-export const EXPLANATION = 'In brackets: the difference to today. ~ means within noise: no larger than what the two runs of today, or of that variant, differ by. noise: how far the two runs of today lie apart.';
+const EXPLANATION = 'In brackets: the difference to today. ~ means within noise: no larger than what the two runs of today, or of that variant, differ by. noise: how far the two runs of today lie apart.';
 export const WHICH_IS_BETTER = 'Choose by card and processor time (lower is better). fps and 1% low (higher is better) can be limited by the screen\'s refresh.';
-export const CLOCK_NOTE = 'On a lightly loaded card the clock may drop, which can make savings look smaller.';
-export const NO_CARD = 'No card times: this browser offers no card timer, or it gave none. Go by processor time and fps.';
+const CLOCK_NOTE = 'On a lightly loaded card the clock may drop, which can make savings look smaller.';
+const NO_CARD = 'No card times: this browser offers no card timer, or it gave none. Go by processor time and fps.';
 
-export const optionsText = (): string => `Variants: ${TRIALS.map(({ name, about }) => `${name} = ${about}`).join('; ')}; all = all of them.`;
+const optionsText = (): string => `Variants: ${TRIALS.map(({ name, about }) => `${name} = ${about}`).join('; ')}; all = all of them.`;
 
 const line = (name: string, values: readonly string[]) => `${name.padEnd(9)}${values.map((value) => `${value} `.padEnd(16)).join('')}`.trimEnd();
 

@@ -17,10 +17,10 @@ const NEAR_PARKED = 11;
 const BESIDE = 20;
 const MID = 65;
 /** The most parked vehicles drawn at once. */
-export const MAX_PARKED = 72;
+const MAX_PARKED = 72;
 /** The most vehicles drawn at once on a carriageway that nobody can reach. */
-export const MAX_ONCOMING = 64;
-/** World still lowers parked vehicles by this share of their clearance, from when they sagged on their pods. */
+const MAX_ONCOMING = 64;
+/** World lowers parked vehicles by this share of their clearance; this puts them back on their wheels. */
 const PARKED_SAG = 0.7;
 /** Half the distance over which two levels of detail fade into each other. */
 const BLEND = 2;

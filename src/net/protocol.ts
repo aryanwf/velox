@@ -6,11 +6,11 @@ import { MAP_OFFERS } from '../core/maps';
 import { TRACKS } from '../core/tracks';
 import { parseVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
 import {
-  CIRCUITS, CODE_LENGTH, CODE_LETTERS, MAX_LAPS, MAX_PLAYERS, NAME_LENGTH, REASONS, cleanName, parseRoomCode,
+  CIRCUITS, CODE_LENGTH, CODE_LETTERS, MAX_LAPS, MAX_PLAYERS, REASONS, cleanName, parseRoomCode,
   type PlayerView, type RaceSettings, type Reason, type Result, type RoomView,
 } from '../core/online';
 
-export { CIRCUITS, CODE_LENGTH, MAX_LAPS, MAX_PLAYERS, NAME_LENGTH, REASONS, cleanName, parseRoomCode };
+export { CIRCUITS, MAX_PLAYERS, cleanName, parseRoomCode };
 export type { Phase, PlayerView, RaceSettings, Reason, Result, RoomView } from '../core/online';
 
 export const PROTOCOL_VERSION = 1;

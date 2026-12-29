@@ -3,7 +3,6 @@ import { LAYER } from '../core/stages';
 import type { Trials } from '../core/trials';
 import { lerpState, type FrameInfo, type GameContext } from '../core/types';
 import { PROBE_EVERY } from './quality';
-import type { StandIns } from './standIns';
 import type { StreetUniforms } from './surfaces';
 
 const SIZES = { low: 64, medium: 128, high: 256, ultra: 512 } as const;
@@ -30,7 +29,6 @@ export class StreetProbe {
     private readonly renderer: WebGLRenderer,
     private readonly ctx: GameContext,
     private readonly street: StreetUniforms,
-    private readonly standIns: StandIns,
   ) {
     const size = SIZES[ctx.quality.name];
     this.every = PROBE_EVERY[ctx.quality.name];
@@ -121,9 +119,7 @@ export class StreetProbe {
     uStreetOn.value = uniforms.uReflectionStrength.value = 0;
     target.texture.generateMipmaps = this.face === 5;
     renderer.setRenderTarget(target, this.face);
-    this.standIns.apply();
     renderer.render(scene, camera);
-    this.standIns.restore();
     [uStreetA.value, uStreetB.value, uniforms.uReflectionMap.value, uniforms.uReflectionStrength.value] = kept;
     uStreetOn.value = 1;
     if (hero) hero.visible = heroShown;

@@ -120,14 +120,14 @@ const stretch = (r: number, from: number, to: number, a: number, b: number): rea
 };
 
 /** The spokes get longer; hub and lip keep their shape. */
-export const rimRemap = (rim: number, grow: number): Remap => (r) => {
+const rimRemap = (rim: number, grow: number): Remap => (r) => {
   if (r <= HUB) return [r, 1];
   if (r >= rim - BARREL) return [r + grow, 1];
   return stretch(r, HUB, rim - BARREL, HUB, rim - BARREL + grow);
 };
 
 /** The bead goes out with the rim and the wall gets lower; the tread stays. */
-export const tyreRemap = (rim: number, radius: number, grow: number): Remap => (r) => {
+const tyreRemap = (rim: number, radius: number, grow: number): Remap => (r) => {
   if (r < rim) return [r + grow, 1];
   if (r >= radius - TREAD) return [r, 1];
   return stretch(r, rim, radius - TREAD, rim + grow, radius - TREAD);
@@ -155,13 +155,13 @@ function reshaped(source: BufferGeometry, move: (point: Vector3, normal: Vector3
 }
 
 /** `x` along the axle, `around` away from it. Normals go the other way round. */
-export const scaled = (source: BufferGeometry, x: number, around: number): BufferGeometry =>
+const scaled = (source: BufferGeometry, x: number, around: number): BufferGeometry =>
   reshaped(source, (point, normal) => {
     point.set(point.x * x, point.y * around, point.z * around);
     normal.set(normal.x / x, normal.y / around, normal.z / around);
   });
 
-export const remapped = (source: BufferGeometry, remap: Remap): BufferGeometry =>
+const remapped = (source: BufferGeometry, remap: Remap): BufferGeometry =>
   reshaped(source, (point, normal) => {
     const r = Math.hypot(point.y, point.z);
     if (r < 1e-6) return;

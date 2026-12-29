@@ -53,7 +53,7 @@ function inverseMass(b: Body, nS: number, nX: number, atS: number, atX: number):
   return 1 / b.mass + (lever * lever) / b.inertia;
 }
 
-export function push(b: Body, pS: number, pX: number, atS: number, atX: number): void {
+function push(b: Body, pS: number, pX: number, atS: number, atX: number): void {
   b.speed += pS / b.mass;
   b.vx += pX / b.mass;
   b.yawRate += (atX * pS - atS * pX) / b.inertia;

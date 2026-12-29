@@ -29,7 +29,7 @@ export function deckEnd({ x: xs, end }: Deck, x: number): number {
 }
 
 /** Height of the deck at a place. Beyond its end it stays at the height of the end. */
-export function deckY(deck: Deck, x: number, z: number): number {
+function deckY(deck: Deck, x: number, z: number): number {
   const [a, b, t] = between(deck.x, Math.abs(x));
   const along = (i: number): number => {
     const depth = Math.max(0, deck.end[i]! - z);
@@ -119,7 +119,7 @@ export const FINE: Readonly<Record<WheelLevel, { readonly span: number; readonly
 };
 
 /** 0..1 for i of n, crowded towards both ends, where the shape turns. */
-export const eased = (i: number, n: number): number => 0.5 - 0.5 * Math.cos((Math.PI * i) / n);
+const eased = (i: number, n: number): number => 0.5 - 0.5 * Math.cos((Math.PI * i) / n);
 
 /** Across the car from -half to half, finer towards the ends. */
 export const stations = (half: number, n: number): number[] => Array.from({ length: n + 1 }, (_, i) => -half + 2 * half * (0.35 * eased(i, n) + 0.65 * (i / n)));
