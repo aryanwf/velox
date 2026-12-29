@@ -30,10 +30,12 @@ const box = (w: number, h: number, d: number, x: number, y: number, z: number, h
 const ORANGE = 0xf05000;
 const WHITE = 0xe8ecef;
 const DARK = 0x14171a;
+/** The foot of a cone, a dull orange, so that a tumbling one does not show as a dark plate. */
+const FOOT = 0x8a3404;
 
 export function coneGeometry(): BufferGeometry {
   return mergeGeometries([
-    box(0.42, 0.06, 0.42, 0, 0.03, 0, DARK),
+    paint(new CylinderGeometry(0.17, 0.19, 0.045, 8).translate(0, 0.0225, 0), FOOT),
     paint(new CylinderGeometry(0.035, 0.16, 0.8, 8).translate(0, 0.46, 0), ORANGE),
     paint(new CylinderGeometry(0.083, 0.108, 0.16, 8).translate(0, 0.54, 0), WHITE),
   ])!;

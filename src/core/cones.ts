@@ -65,6 +65,7 @@ const DRAG_ACROSS = 0.6;
 const KEPT = 0.7;
 const SLIDE = { road: 9, snow: 30 } as const;
 const HOP_SECONDS = 0.3;
+const SWING_SECONDS = 0.15;
 
 export interface ConePose {
   /** Metres within the lap, across the road, and above the road. */
@@ -143,7 +144,9 @@ export function conePose(cone: Cone, edge: number, { slots }: ConeKnocks, slot: 
   out.y = age < air ? Math.max(0, vy * age - (GRAVITY / 2) * age * age) : hop;
   // It comes to rest on its side, after more somersaults the higher it went.
   out.tip = (Math.PI / 2) * (1 + 2 * Math.min(2, Math.floor(vy / 2.5))) * eased;
-  out.turn = (Math.atan2(-vx, Math.abs(vs)) + (seed - 0.5) * 2.5) * eased;
+  // Quickly across the road, so that whoever follows sees it side on and not its foot.
+  const swung = 1 - (1 - Math.min(1, age / SWING_SECONDS)) ** 2;
+  out.turn = (vx > 0 ? -1 : 1) * (Math.PI / 2 + (seed - 0.5) * 0.9) * swung;
   out.moving = age < end;
   return out;
 }
