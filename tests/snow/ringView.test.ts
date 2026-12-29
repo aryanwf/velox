@@ -1,6 +1,7 @@
 import { CubeCamera, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Vector3, WebGLCoordinateSystem, type WebGLCubeRenderTarget } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../../src/core/rng';
+import { withAllShown } from '../../src/render/allShown';
 import { drawArcInView } from '../../src/world/snow/ringView';
 import { mountainRing } from '../../src/world/snow/sky';
 
@@ -112,10 +113,13 @@ describe('the mountain ring', () => {
   });
 
   it('is all there again afterwards, and while everything is prepared', () => {
-    draw(new PerspectiveCamera(65, 16 / 9));
+    const camera = new PerspectiveCamera(65, 16 / 9);
+    heading.value = 2;
+    draw(camera);
     expect(geometry.drawRange).toEqual({ start: 0, count: triangles * 3 });
-    mesh.userData['whole'] = true;
-    expect(draw(new PerspectiveCamera(65, 16 / 9))).toEqual({ start: 0, count: triangles });
-    mesh.userData['whole'] = false;
+    let during: ReturnType<typeof draw> | undefined;
+    withAllShown(mesh, () => (during = draw(camera)));
+    expect(during).toEqual({ start: 0, count: triangles });
+    expect(draw(camera).count).toBeLessThan(triangles);
   });
 });
