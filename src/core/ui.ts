@@ -63,7 +63,7 @@ export interface EventInfo {
   readonly opponents: number;
   /** Highest rating allowed; null when any car may enter. */
   readonly ratingLimit: number | null;
-  /** Credits for first place; null until there is an economy. */
+  /** Credits for first place; null without an economy. */
   readonly reward: number | null;
   readonly best: Figure | null;
   /** Reputation that opens it. */
@@ -185,7 +185,7 @@ export interface DriftView {
 /** What the running mode tracks. Speed, boost and combo come from SimState. */
 export interface SessionView {
   readonly modeId: string;
-  /* Optional until the wheeled car and the circuits ship. Absent is the same as null. */
+  /* Absent is the same as null. */
   readonly dashboard?: Dashboard | null;
   readonly timing?: LapTiming | null;
   /** The track being driven, with everybody on it. `markers` keeps its order; the player is drawn on top. */
@@ -236,7 +236,7 @@ export interface ResultsView {
   /** Final order. Seconds are null for a car that did not finish. */
   readonly standings?: readonly (Omit<Entrant, 'place'> & { readonly place: number | null; readonly seconds: number | null; readonly bestLap: number | null })[];
   readonly figures: readonly Figure[];
-  /** Credits earned, by reason. Empty until there is an economy. */
+  /** Credits earned, by reason. */
   readonly rewards: readonly Figure[];
   /** After a win: the difficulty to try next. It is preselected from now on. */
   readonly nextDifficulty?: string | null;
@@ -319,7 +319,7 @@ export interface TuningGroup {
 export interface GarageView {
   /** The saved look of the selected car. Do not edit: copy it, preview the copy, then save. */
   readonly config: VehicleConfig;
-  /** Null until there is an economy; everything is free then. */
+  /** Null without an economy; everything is free then. */
   readonly credits: number | null;
   readonly cars: readonly CarOffer[];
   readonly parts: readonly PartOffer[];
