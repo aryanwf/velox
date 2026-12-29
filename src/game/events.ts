@@ -160,7 +160,7 @@ const ALL: readonly EventDef[] = [
 export const EVENTS = ALL.filter((e) => TRACKS[e.trackId]);
 
 export const DIFFICULTIES: readonly (Difficulty & { readonly level: number; /** Per event; null is as many as wanted. */ readonly rewinds: number | null })[] = [
-  { id: 'relaxed', name: 'Relaxed', summary: 'Opponents brake early and make mistakes. You start last.', level: 0.15, rewinds: null },
+  { id: 'relaxed', name: 'Relaxed', summary: 'Opponents brake early and make mistakes. You start third.', level: 0.15, rewinds: null },
   { id: 'steady', name: 'Steady', summary: 'A fair fight for a clean lap. You start last.', level: 0.5, rewinds: 3 },
   { id: 'sharp', name: 'Sharp', summary: 'They use most of the grip and leave little room. You start third.', level: 0.8, rewinds: 1 },
   { id: 'works', name: 'Works drivers', summary: 'Close to the limit, lap after lap. You start third.', level: 1, rewinds: 0 },

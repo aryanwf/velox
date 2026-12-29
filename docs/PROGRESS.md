@@ -2,6 +2,12 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Relaxed is now easy to win
+
+29 December 2026, 08:45
+
+On Relaxed you now start third instead of last, and the opponents take the bends more slowly and drive a little slower through traffic. In simulated races a clumsy driver in the first car, who came in the first three in 3 races of 10 before, now does so in 9 of 10 and wins about 7. Somebody of average skill wins nearly every race, often by a long way. On Steady the opponents are slightly slower in the bends, which shows on the tracks without traffic. Sharp and Works drivers are exactly as before. No picture: the change is in how the opponents drive, and nobody has tried it by hand yet.
+
 ## New spoilers for every car
 
 29 December 2026, 07:40
