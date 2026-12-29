@@ -338,7 +338,7 @@ export class Car implements Body {
   /** Another engine, other springs: from now on it is this car. */
   fit(spec: CarSpec): void {
     this.spec = spec;
-    this.drivetrain.spec = spec;
+    this.drivetrain.fit(spec);
   }
 
   /** New, warm tyres for the start of a run. */

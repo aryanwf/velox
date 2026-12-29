@@ -21,6 +21,12 @@ export class Drivetrain {
     this.reset(0);
   }
 
+  /** Another gearbox, perhaps under a car that is moving. It may not have the gear that was in. */
+  fit(spec: CarSpec): void {
+    this.spec = spec;
+    this.gear = Math.min(this.gear, spec.gears.ratios.length);
+  }
+
   reset(speed: number): void {
     const { spec } = this;
     this.gear = 1;
