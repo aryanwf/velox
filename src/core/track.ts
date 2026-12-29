@@ -437,6 +437,22 @@ export class Track {
     return a + (this.stored(i + 1, B).curvature - a) * (at - i);
   }
 
+  /** As sample(s).grade, without working out where that is. */
+  grade(s: number): number {
+    const at = s / TRACK_STEP;
+    const i = Math.floor(at);
+    const a = this.stored(i, A).grade;
+    return a + (this.stored(i + 1, B).grade - a) * (at - i);
+  }
+
+  /** The same for sample(s).bank. */
+  banking(s: number): number {
+    const at = s / TRACK_STEP;
+    const i = Math.floor(at);
+    const a = this.stored(i, A).bank;
+    return a + (this.stored(i + 1, B).bank - a) * (at - i);
+  }
+
   /** Metres of centre line covered per metre driven at this offset: more than 1 on the inside of a bend. */
   progress(s: number, x: number): number {
     return 1 / Math.max(0.2, 1 - x * this.curvature(s));
@@ -518,12 +534,21 @@ export class Track {
     return p.height - Math.tan(p.bank) * Math.min(half + BANK_EDGE, Math.max(-half - BANK_EDGE, x)) + this.kerb(s, x) + (this.relief?.height(s, x) ?? 0);
   }
 
+  /** What the route has laid at a place, under whatever a map lays on top. */
+  private laid(s: number, x: number): SurfaceKind {
+    const paved = (x >= this.edge(s, -1) && x <= this.edge(s, 1)) || this.opposite(x);
+    return !paved ? this.defaults.shoulder : (this.segment(s).surface ?? this.defaults.surface);
+  }
+
+  /** What lies there on a dry day: all that surface() would say about it, for those who need nothing else. */
+  kind(s: number, x: number): SurfaceKind {
+    return this.relief?.kind(s, x) ?? this.laid(s, x);
+  }
+
   /** What a wheel stands on. `water` is 0..1 standing water, `wet` 0..1 how wet the road is in general. */
   surface(s: number, x: number, out: SurfaceSample, water = 0, wet = 0): SurfaceSample {
-    const segment = this.segment(s);
     const half = this.halfWidth(s);
-    const paved = (x >= this.edge(s, -1) && x <= this.edge(s, 1)) || this.opposite(x);
-    out.kind = !paved ? this.defaults.shoulder : (segment.surface ?? this.defaults.surface);
+    out.kind = this.laid(s, x);
     out.wet = wet;
     out.water = water;
     if (out.kind === 'asphalt') out.kind = water > 0.5 ? 'puddle' : wet > 0.3 ? 'wetAsphalt' : 'asphalt';
