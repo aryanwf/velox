@@ -40,7 +40,7 @@ const MIX: Readonly<Record<string, Share>> = {
   police: [0, 0, 0, 0],
 };
 /** A type that is new in TRAFFIC_SPECS joins by itself: heavy ones in the slow lanes, others anywhere. */
-export const shareOf = ({ name, mass }: Pick<VehicleSpec, 'name' | 'mass'>): Share => MIX[name] ?? (mass > HEAVY ? [0, 0, 0.8, 2] : [1, 1.5, 1.5, 1]);
+const shareOf = ({ name, mass }: Pick<VehicleSpec, 'name' | 'mass'>): Share => MIX[name] ?? (mass > HEAVY ? [0, 0, 0.8, 2] : [1, 1.5, 1.5, 1]);
 
 /** Distant boxes, which only have to be dark or light. */
 const PAINT = [0x0b0c0e, 0x3a3f44, 0x6d7276, 0xb9bab4, 0x12233a, 0x5a1512].map((hex) => new Color(hex));

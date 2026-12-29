@@ -12,7 +12,7 @@ const LIMIT = 36;
 const AFTERGLOW = 45;
 
 /** Two flashes, the second a little weaker. `t` is in seconds since the car crossed the line. */
-export function flashAt(t: number): number {
+function flashAt(t: number): number {
   if (t < 0) return 0;
   const burst = (at: number) => Math.exp(-(((t - at) / 0.032) ** 2));
   return Math.min(1, burst(0.02) + 0.75 * burst(0.15));
