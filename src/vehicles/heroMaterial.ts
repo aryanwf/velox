@@ -25,6 +25,9 @@ export const SPOILER_ZONE = 31;
 export const PLATE_ZONE = SPOILER_ZONE + 0.25;
 const FINISH_ZONE: Readonly<Record<SpoilerFinish, number>> = { body: ZONES.indexOf('primary'), black: BLACK_ZONE, carbon: ZONES.indexOf('carbon') };
 export const spoilerZone = (config: VehicleConfig): number => FINISH_ZONE[config.spoilerFinish];
+/** The same for the parts of the body kit, which have a finish of their own. */
+export const KIT_ZONE = 30;
+export const kitZone = (config: VehicleConfig): number => FINISH_ZONE[config.kitFinish];
 
 /**
  * Where the cabin's lining reaches past the glass into the open, per car, in its own metres: the front edge of the dash
@@ -131,8 +134,9 @@ export interface HeroUniforms extends CockpitUniforms {
   /** World to car, so that turning wheels are lit and dirtied by where they are on the car. */
   readonly uCarInverse: IUniform<Matrix4>;
   readonly uLivery: IUniform<number>;
-  /** See spoilerZone(). */
+  /** See spoilerZone() and kitZone(). */
   readonly uSpoilerZone: IUniform<number>;
+  readonly uKitZone: IUniform<number>;
   /** See shadeOf(). */
   readonly uShade: IUniform<Vector4>;
   readonly uDecals: IUniform<Texture | null>;
@@ -154,6 +158,7 @@ attribute vec2 uv1;
 attribute vec2 uv2;
 uniform mat4 uCarInverse;
 uniform float uSpoilerZone;
+uniform float uKitZone;
 uniform vec4 uShade;
 varying float vZone;
 varying vec3 vMasks;
@@ -166,8 +171,8 @@ varying vec3 vStreetNormal;
 
 const VERTEX_BODY = /* glsl */ `#include <begin_vertex>
 vZone = uv1.x * 32.0;
-// The zones of the spoilers built in code, half a step in: int() of one that came out a hair low is the zone before.
-if (vZone > ${BLACK_ZONE - 0.5}) vZone = (vZone > ${SPOILER_ZONE - 0.5} ? uSpoilerZone + 0.25 * step(${(SPOILER_ZONE + 0.1).toFixed(1)}, vZone) : vZone) + 0.5;
+// The zones of the parts built in code, half a step in: int() of one that came out a hair low is the zone before.
+if (vZone > ${BLACK_ZONE - 0.5}) vZone = (vZone > ${SPOILER_ZONE - 0.5} ? uSpoilerZone + 0.25 * step(${(SPOILER_ZONE + 0.1).toFixed(1)}, vZone) : vZone > ${KIT_ZONE - 0.5} ? uKitZone : vZone) + 0.5;
 // Occlusion, worn edges, dirt in seams: computed per vertex by vertex_masks() in carlib.py.
 vMasks = vec3(uv2.x, 1.0 - uv2.y, 1.0 - uv1.y);
 // The models have the shade and grime under their own spoiler baked into the deck. They go when it does.
@@ -655,6 +660,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
     uCarInverse: { value: new Matrix4() },
     uLivery: { value: 0 },
     uSpoilerZone: { value: 0 },
+    uKitZone: { value: 0 },
     uShade: { value: new Vector4() },
     uDecals: { value: decals },
     ...cockpitUniforms(),
@@ -684,6 +690,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
       uniforms.uWear.value = config.wear;
       uniforms.uLivery.value = liveryIndex(config);
       uniforms.uSpoilerZone.value = spoilerZone(config);
+      uniforms.uKitZone.value = kitZone(config);
       uniforms.uShade.value.set(...shadeOf(config));
     },
   };
@@ -693,7 +700,7 @@ export function createHeroMaterials(ctx: GameContext, decals: Texture): HeroMate
 
 /**
  * Columns of the fleet texture, one row per car: a colour per zone, then a surface per zone, then
- * lights 0-3 | lights 4-5, wear, unused | brake heat, snow, livery, opacity | glass colour | uTail |
+ * lights 0-3 | lights 4-5, wear, kitZone() | brake heat, snow, livery, opacity | glass colour | uTail |
  * hits 0-3 | hits 4-5, tyre radius, worst hit | half width, half length, front axle, rear axle |
  * CABIN_ENDS and spoilerZone() | shadeOf().
  */
@@ -780,11 +787,12 @@ function rivalVertex(shader: string, tiles: readonly [number, number] | null): s
     ? `vPart = (uv + vec2(mod(aCar, ${tiles[0]}.0), floor(aCar / ${tiles[0]}.0))) / vec2(${tiles[0]}.0, ${tiles[1]}.0);`
     : 'vPart = uv;';
   return (
-    RIVAL_VERTEX + VERTEX_HEAD.replace(/uniform (mat4 uCarInverse|float uSpoilerZone|vec4 uShade);\n/g, '').replace(DENT_PLAYER, DENT_FLEET) +
+    RIVAL_VERTEX + VERTEX_HEAD.replace(/uniform (mat4 uCarInverse|float uSpoilerZone|float uKitZone|vec4 uShade);\n/g, '').replace(DENT_PLAYER, DENT_FLEET) +
     shader
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = onWheel(objectNormal);')
       .replace('#include <begin_vertex>', VERTEX_BODY
         .replace('uSpoilerZone', `fleetAt(${FLEET.cabin}).w`)
+        .replace('uKitZone', `fleetAt(${FLEET.lights + 1}).w`)
         .replace(/\buShade\b/g, `fleetAt(${FLEET.shade})`)
         .replace('vPart = uv;', part)
         .replace('vPlace = (uCarInverse * modelMatrix * vec4(position, 1.0)).xyz;', 'vRival = aCar;\ntransformed = onWheel(transformed) + aHub.xyz;\nvPlace = transformed;')

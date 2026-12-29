@@ -26,8 +26,9 @@ export interface Paint {
 /** Option ids per socket. The first is the default. Labels are for the garage UI. */
 export const PART_CATALOG = {
   frontBumper: [
-    { id: 'stock', label: 'Stock nose' },
-    { id: 'splitter', label: 'Track splitter' },
+    { id: 'stock', label: 'Factory' },
+    { id: 'lip', label: 'Front lip' },
+    { id: 'splitter', label: 'Splitter' },
     { id: 'ram', label: 'Ram bar' },
   ],
   hood: [
@@ -36,8 +37,9 @@ export const PART_CATALOG = {
     { id: 'scoop', label: 'Intake scoop' },
   ],
   sideSkirts: [
-    { id: 'stock', label: 'Stock sills' },
-    { id: 'blade', label: 'Blade skirts' },
+    { id: 'stock', label: 'Factory' },
+    { id: 'blade', label: 'Side blades' },
+    { id: 'deep', label: 'Deep skirts' },
     { id: 'armored', label: 'Armoured skirts' },
   ],
   spoiler: [
@@ -49,8 +51,8 @@ export const PART_CATALOG = {
     { id: 'none', label: 'No spoiler' },
   ],
   rearBumper: [
-    { id: 'stock', label: 'Stock diffuser' },
-    { id: 'race', label: 'Race tunnel' },
+    { id: 'stock', label: 'Factory' },
+    { id: 'race', label: 'Race diffuser' },
     { id: 'street', label: 'Street bumper' },
   ],
   rims: [
@@ -110,6 +112,25 @@ export const spoilerDesign = ({ parts }: VehicleConfig): SpoilerDesign | null =>
 export const SPOILER_FINISHES = ['body', 'black', 'carbon'] as const;
 export type SpoilerFinish = (typeof SPOILER_FINISHES)[number];
 
+/** The slots that take a part built in code, added below the factory's bumpers and sills, which stay. */
+export const KIT_SLOTS = ['frontBumper', 'sideSkirts', 'rearBumper'] as const;
+export type KitSlot = (typeof KIT_SLOTS)[number];
+export const KIT_DESIGNS = ['lip', 'splitter', 'blade', 'deep', 'race'] as const;
+export type KitDesign = (typeof KIT_DESIGNS)[number];
+/** Designs that do not suit a car. A factory splitter leaves no room for a lip, and a factory diffuser none for another. */
+const KIT_LEFT_OUT: Readonly<Record<VehicleModelId, readonly KitDesign[]>> = {
+  h7: ['lip', 'race'],
+  hatch: [],
+  muscle: ['race'],
+  rally: [],
+  gt: [],
+  hyper: ['lip', 'race'],
+};
+/** What one car can have in one of these slots, the factory's first. */
+export const kitFor = (model: VehicleModelId, slot: KitSlot) =>
+  PART_CATALOG[slot].filter(({ id }) => id === 'stock' || (KIT_DESIGNS as readonly string[]).includes(id) && !KIT_LEFT_OUT[model].includes(id as KitDesign));
+export const kitDesign = ({ parts }: VehicleConfig, slot: KitSlot): KitDesign | null => KIT_DESIGNS.find((id) => id === parts[slot]) ?? null;
+
 /** What rims and brake calipers are painted when nothing is chosen. */
 export const FACTORY_WHEEL_COLORS: { readonly rim: HexColor; readonly caliper: HexColor } = { rim: '#74787d', caliper: '#c01a10' };
 
@@ -149,6 +170,8 @@ export interface VehicleConfig {
   number: string;
   parts: PartSelection;
   spoilerFinish: SpoilerFinish;
+  /** Of the splitter or lip, the skirts and the diffuser. */
+  kitFinish: SpoilerFinish;
   wheelPaint: WheelPaint;
   interior: Record<InteriorZone, HexColor>;
 }
@@ -202,6 +225,7 @@ export function defaultVehicleConfig(model: VehicleModelId = 'h7'): VehicleConfi
       ride: 'stock',
     },
     spoilerFinish: 'body',
+    kitFinish: 'black',
     wheelPaint: { rim: null, caliper: null },
     interior: { ...FACTORY_INTERIOR },
   };
@@ -244,7 +268,9 @@ export function parseVehicleConfig(input: unknown): VehicleConfig {
   }
   if (out.parts.rims === FACTORY_RIMS[out.model]) out.parts.rims = 'stock';
   if (!spoilersFor(out.model).some(({ id }) => id === out.parts.spoiler)) out.parts.spoiler = 'stock';
+  for (const slot of KIT_SLOTS) if (!kitFor(out.model, slot).some(({ id }) => id === out.parts[slot])) (out.parts as Record<PartSlot, string>)[slot] = 'stock';
   out.spoilerFinish = oneOf(raw['spoilerFinish'], SPOILER_FINISHES, out.spoilerFinish);
+  out.kitFinish = oneOf(raw['kitFinish'], SPOILER_FINISHES, out.kitFinish);
   const wheelPaint = record(raw['wheelPaint']);
   const rim = record(wheelPaint['rim']);
   // '#' is no colour: what cannot be read stays as sold.

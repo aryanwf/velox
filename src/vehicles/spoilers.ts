@@ -16,7 +16,7 @@ type Point = readonly [x: number, y: number, z: number];
 export const DEPTHS = [0, 0.03, 0.07, 0.12, 0.18, 0.25, 0.33, 0.42] as const;
 
 /** The two neighbours of `at` in a rising list, and how far it is from the first to the second. */
-function between(list: readonly number[], at: number): [number, number, number] {
+export function between(list: readonly number[], at: number): [number, number, number] {
   let i = 1;
   while (i < list.length - 1 && list[i]! < at) i++;
   return [i - 1, i, Math.min(1, Math.max(0, (at - list[i - 1]!) / (list[i]! - list[i - 1]!)))];
@@ -50,7 +50,7 @@ export function deckY(deck: Deck, x: number, z: number): number {
  * A skin through closed rings of as many points each, closed at both ends. A point given twice in a ring makes a sharp
  * edge there anyway; other edges are sharp where the faces meet at more than 50 degrees.
  */
-function skin(rings: readonly (readonly Point[])[], zone: number, ao: (p: Point) => number): BufferGeometry {
+export function skin(rings: readonly (readonly Point[])[], zone: number, ao: (p: Point) => number): BufferGeometry {
   const n = rings[0]!.length;
   const position: number[] = [];
   const index: number[] = [];
@@ -112,20 +112,20 @@ function skin(rings: readonly (readonly Point[])[], zone: number, ao: (p: Point)
 }
 
 /** How finely each level is built: stations across, points along a section. */
-const FINE: Readonly<Record<WheelLevel, { readonly span: number; readonly chord: number; readonly stand: number }>> = {
+export const FINE: Readonly<Record<WheelLevel, { readonly span: number; readonly chord: number; readonly stand: number }>> = {
   '': { span: 30, chord: 12, stand: 6 },
   mid_: { span: 16, chord: 7, stand: 3 },
   far_: { span: 8, chord: 4, stand: 1 },
 };
 
 /** 0..1 for i of n, crowded towards both ends, where the shape turns. */
-const eased = (i: number, n: number): number => 0.5 - 0.5 * Math.cos((Math.PI * i) / n);
+export const eased = (i: number, n: number): number => 0.5 - 0.5 * Math.cos((Math.PI * i) / n);
 
 /** Across the car from -half to half, finer towards the ends. */
-const stations = (half: number, n: number): number[] => Array.from({ length: n + 1 }, (_, i) => -half + 2 * half * (0.35 * eased(i, n) + 0.65 * (i / n)));
+export const stations = (half: number, n: number): number[] => Array.from({ length: n + 1 }, (_, i) => -half + 2 * half * (0.35 * eased(i, n) + 0.65 * (i / n)));
 
 /** How full a part is at x: 1 in the middle, rounded off over the last `over` metres to `least` at the tip. */
-const towardsTip = (x: number, half: number, over: number, least: number): number => {
+export const towardsTip = (x: number, half: number, over: number, least: number): number => {
   const t = Math.min(1, Math.max(0, (Math.abs(x) - (half - over)) / over));
   return least + (1 - least) * Math.sqrt(1 - t * t);
 };
@@ -137,7 +137,7 @@ const SUNK = 0.006;
  * An even curve a + bx² + cx⁴ as close to `values` at `xs` as there is one. A trailing edge drawn along it does not
  * wobble with every change in the body under it.
  */
-function evened(xs: readonly number[], values: readonly number[]): (x: number) => number {
+export function evened(xs: readonly number[], values: readonly number[]): (x: number) => number {
   const rows = xs.map((x) => [1, x * x, x * x * x * x]);
   const m = [0, 1, 2].map((i) => [0, 1, 2, 3].map((j) => rows.reduce((sum, row, k) => sum + row[i]! * (j < 3 ? row[j]! : values[k]!), 0)));
   for (let i = 0; i < 3; i++) {
@@ -310,7 +310,7 @@ function wing(deck: Deck, fit: Winged, level: WheelLevel): BufferGeometry[] {
 }
 
 /** With no edge too long to follow a dent from the start, so that readying a car for dents has nothing left to do here. */
-function shortenEdges(shape: BufferGeometry): void {
+export function shortenEdges(shape: BufferGeometry): void {
   refine(shape, LONGEST_EDGE.near);
   const split = shape.userData['dents'] as DentRanges | undefined;
   if (!split) return;

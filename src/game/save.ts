@@ -9,7 +9,7 @@ const GOOD = 'nsr-save-good';
 const KEPT = ['nsr-save-kept', 'nsr-save-kept-2', 'nsr-save-kept-3'];
 /** A save without a version, as the first ones were, has one of these. */
 const SIGNS = ['bestScore', 'config', 'bests', 'ghosts', 'credits', 'reputation', 'parts', 'model', 'car', 'cars'];
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 /** Since version 5 the finish of the snow stage is 230 m earlier, so older times there cannot be compared. */
 const SHORTENED = ['whitepine-rally', 'whitepine-stage'];
 /** Generous on purpose: a new player can buy a car or a set of kits straight away. */
