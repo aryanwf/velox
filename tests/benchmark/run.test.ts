@@ -43,10 +43,23 @@ async function drive(during: (game: { sim: { mode: string }; ui: { view: { sessi
     },
   };
   let frames = 0;
+  const clock = new FixedClock(() => {});
+  const preferences = { cameraView: 'chase' };
+  /** The camera of every picture, and the second of the race it shows. */
+  const pictures: [view: string, at: number][] = [];
   const host = {
     canvas: { style: {}, getContext: () => ({ getExtension: () => null }), addEventListener() {} },
-    clock: new FixedClock(() => {}),
-    drawFrame: () => during(game, ++frames),
+    clock,
+    preferences,
+    restart: () => {
+      clock.reset();
+      game.sim.mode = 'menu';
+      view.session = null;
+    },
+    drawFrame: () => {
+      pictures.push([preferences.cameraView, clock.time]);
+      during(game, ++frames);
+    },
     game,
     render: { gpu: 'a chip', stats: { drawCalls: 1, triangles: 3 } },
     uniforms: { uResolution: { value: { x: 1920, y: 1080 } } },
@@ -55,7 +68,7 @@ async function drive(during: (game: { sim: { mode: string }; ui: { view: { sessi
   const { benchmark } = await import('../../src/benchmark/run');
   benchmark!.run(host);
   for (let now = 16; queue.length > 0 && now < 60_000; now += 16) queue.shift()!(now);
-  return { ...JSON.parse(shown.kept.at(-1)!).results[0], frames };
+  return { ...JSON.parse(shown.kept.at(-1)!).results[0], frames, pictures };
 }
 
 describe('a scene of the benchmark', () => {
@@ -66,10 +79,29 @@ describe('a scene of the benchmark', () => {
     expect(result.measured.fps).toBeCloseTo(62.5);
   });
 
+  it('drives the city again from the driver\'s seat, over the same stretch of road', async () => {
+    const result = await drive(() => {});
+    expect(result.seat.problem).toBeNull();
+    expect(result.seat.measured.seconds).toBeCloseTo(result.measured.seconds);
+    expect(result.seat.measured.frames).toBe(result.measured.frames);
+    const of = (view: string) => (result.pictures as [string, number][]).filter(([seen]) => seen === view).map(([, at]) => at);
+    expect(of('cockpit')).toEqual(of('chase'));
+    // All from behind first, so that drive is as it was without the second.
+    expect((result.pictures as [string, number][]).map(([seen]) => seen)).toEqual([...of('chase').map(() => 'chase'), ...of('cockpit').map(() => 'cockpit')]);
+  });
+
+  it('marks the drive from the driver\'s seat alone when that one goes wrong', async () => {
+    const { frames } = await drive(() => {});
+    const result = await drive((game, frame) => frame === frames - 5 && (game.sim.mode = 'paused'));
+    expect(result.problem).toBeNull();
+    expect(result.seat.problem).toContain('not a normal result');
+  });
+
   it('is marked when the game gets paused', async () => {
     const result = await drive((game, frame) => frame === 25 && (game.sim.mode = 'paused'));
     expect(result.problem).toContain('not a normal result');
     expect(result.frames).toBe(25);
+    expect(result.seat.problem).toContain('not driven');
   });
 
   it('says so on screen when a comparison throws', async () => {
