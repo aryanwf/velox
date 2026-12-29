@@ -103,7 +103,7 @@ const SAVE_NOTICES: Record<SaveNotice, string> = {
   earlier: 'Your saved game could not be read, so an earlier copy of it was loaded. The damaged one is kept: Settings, Save game.',
   restarted: 'Your saved game could not be read, so this is a new game. The damaged one is kept: Settings, Save game.',
   kept: 'A saved game that could not be read has been put aside: Settings, Save game.',
-  newer: 'Your saved game is from a newer version of Velox, so not all of it may show here. A copy is kept: Settings, Save game.',
+  newer: 'Your saved game is from a newer version of Velox. Playing here saves without what is new; a copy is kept: Settings, Save game.',
   untouched: 'Your saved game is damaged or from a newer version, and there is no room to copy it. It is left as it is: progress is not being saved.',
   unsaved: 'This browser does not let Velox save, so progress is lost when the page closes.',
 };
