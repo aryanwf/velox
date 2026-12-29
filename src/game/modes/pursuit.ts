@@ -15,6 +15,13 @@ const HIDE = 7;
 const CLOSE = 12;
 const SLOW = 7;
 const ARREST = 3;
+/**
+ * Below this level an arrest takes longer, and none comes in the first seconds of a chase: both grow with the distance to
+ * it. At 0.15, Relaxed, that is 6 s beside a patrol car and none before 32 s; at 0.5, Steady, 4.4 s and 20 s.
+ */
+const MERCY_BELOW = 0.8;
+const MERCY_ARREST = 4.6;
+const MERCY_GRACE = 40;
 /** Patrol cars that have fallen this far behind give up, and a new one joins from ahead or behind. */
 const GIVE_UP = 420;
 /** And those who have shot past this far. */
@@ -67,6 +74,9 @@ export function pursuit(): Rules {
   let seen = false;
   const sight = () => OUT_OF_SIGHT - EASE.sight * ease;
   const hide = () => HIDE - EASE.hide * ease;
+  /** How far below the levels without mercy. */
+  const mercy = () => Math.max(0, MERCY_BELOW - (1 - ease));
+  const arrestTime = () => ARREST + MERCY_ARREST * mercy();
 
   const join = (sim: Simulation) => {
     const { s } = sim.player;
@@ -146,14 +156,15 @@ export function pursuit(): Rules {
 
       seen ||= near < sight();
       hidden = seen && near > sight() ? hidden + dt : 0;
-      arrest = near < CLOSE && Math.abs(player.speed) < SLOW ? arrest + dt : Math.max(0, arrest - dt * 0.7);
-      caught = arrest >= ARREST;
+      const early = time < HEAD_START + MERCY_GRACE * mercy();
+      arrest = !early && near < CLOSE && Math.abs(player.speed) < SLOW ? arrest + dt : Math.max(0, arrest - dt * 0.7);
+      caught = arrest >= arrestTime();
       return caught || hidden >= hide() ? outcome() : null;
     },
     stop: () => outcome(),
     show(sim, view) {
       view.heat = heat;
-      view.bust = Math.min(1, arrest / ARREST);
+      view.bust = Math.min(1, arrest / arrestTime());
       view.clock = { seconds: time, countdown: false };
       const behind = patrol.map(({ state }) => (sim.player.s - state.s) / Math.max(12, sim.player.speed)).filter((g) => g > 0);
       const ahead = patrol.map(({ state }) => (state.s - sim.player.s) / Math.max(12, sim.player.speed)).filter((g) => g > 0);
