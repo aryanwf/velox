@@ -122,7 +122,7 @@ export interface Relative {
 export const TRACK_STEP = 2;
 const FINE = 8;
 /** `((a % n) + n) % n` to the last bit, for n > 0, without its divisions where a sum does: it is asked all the time. */
-export const mod = (a: number, n: number) => {
+const mod = (a: number, n: number) => {
   const rest = a >= 0 && a < n ? a : a % n;
   const up = rest + n;
   return rest >= 0 && up < 2 * n ? up - n : up % n;

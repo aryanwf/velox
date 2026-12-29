@@ -41,7 +41,7 @@ export interface Audio {
 }
 
 /** Everything goes through this last: a limiter, then a soft ceiling for the peaks that get past it. */
-export function createOutput(context: BaseAudioContext): AudioNode {
+function createOutput(context: BaseAudioContext): AudioNode {
   // Catches the peaks when a crash, the boost and the wind come together.
   const limiter = context.createDynamicsCompressor();
   limiter.threshold.value = -10;

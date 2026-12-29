@@ -22,7 +22,7 @@ const share = (hit: number): number => {
 };
 
 /** The two values of PlayerState.hits that a part hangs on, left and right. */
-export const hitsOn = (part: LoosePart, hits: readonly number[]): readonly [left: number, right: number] =>
+const hitsOn = (part: LoosePart, hits: readonly number[]): readonly [left: number, right: number] =>
   part === 'frontBumper' ? [hits[0] ?? 0, hits[1] ?? 0] : [hits[4] ?? 0, hits[5] ?? 0];
 
 const PIVOT = new Vector3();

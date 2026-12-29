@@ -2,7 +2,7 @@
  * A player's way into one room over a real line: makes or joins it, and comes back with the resume token when the line
  * is lost. The game uses `session`, which is a new one after every return, and calls its frame().
  */
-import { UNREACHABLE, type Problem } from '../core/online';
+import type { Problem } from '../core/online';
 import type { VehicleConfig } from '../core/vehicleConfig';
 import { roomCode, type RaceSettings } from './protocol';
 import { Session, type Greeting, type Transport } from './session';
@@ -15,7 +15,6 @@ const MOST_RETRIES = 12;
 /** Codes tried when a new room's is taken. */
 const CODES = 3;
 
-export { UNREACHABLE, type Problem };
 
 export interface LinkOptions {
   server?: string;

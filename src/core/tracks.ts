@@ -1,11 +1,11 @@
 import { Track, type TrackDefinition, type TrackSegment } from './track';
 
 /** A bend given by its angle in degrees, + turns right. */
-export function bend(degrees: number, radius: number, more: Omit<TrackSegment, 'length' | 'radius'> = {}): TrackSegment {
+function bend(degrees: number, radius: number, more: Omit<TrackSegment, 'length' | 'radius'> = {}): TrackSegment {
   return { length: (Math.abs(degrees) * Math.PI * radius) / 180, radius: Math.sign(degrees) * radius, ...more };
 }
 
-export const straight = (length: number, more: Omit<TrackSegment, 'length' | 'radius'> = {}): TrackSegment => ({ length, ...more });
+const straight = (length: number, more: Omit<TrackSegment, 'length' | 'radius'> = {}): TrackSegment => ({ length, ...more });
 
 /** The long street of the free drive: bends too wide to need braking. Two rounds of City's districts long. */
 const boulevard: TrackDefinition = {

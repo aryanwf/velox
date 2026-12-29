@@ -34,7 +34,7 @@ export const SIGN_GRID = { columns: 2, rows: 4 } as const;
 export const SIGN_SIZE = { width: 8, height: 2.4 } as const;
 
 /** A hexagon standing on its flat side, with a number in it. */
-export function roadNumber(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number): void {
+function roadNumber(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number): void {
   g.fillStyle = SIGN_COLORS.cream;
   g.beginPath();
   for (let i = 0; i < 6; i++) g.lineTo(x + Math.cos((i * Math.PI) / 3) * size * 1.12, y + Math.sin((i * Math.PI) / 3) * size);

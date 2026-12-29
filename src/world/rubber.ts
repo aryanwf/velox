@@ -2,7 +2,7 @@ import { LINE_STEP, racingLine } from '../core/racingLine';
 import type { Corner, Track } from '../core/track';
 
 /** Bends wider than this are taken flat out: no kerbs, no markers and no line worth rubbering in. */
-export const RACING_RADIUS = 160;
+const RACING_RADIUS = 160;
 export const racingCorners = (track: Track): readonly Corner[] => track.corners.filter((c) => c.radius <= RACING_RADIUS);
 
 /** Metres before a corner at which a car on the racing line starts to brake for it. */

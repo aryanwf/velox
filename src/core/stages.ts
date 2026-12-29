@@ -94,7 +94,7 @@ export class StageMaterials {
   }
 }
 
-export function pickMaterial(set: StageMaterialSet, stage: Stage): Material {
+function pickMaterial(set: StageMaterialSet, stage: Stage): Material {
   if (stage >= 2) return set.pbr;
   const clay = set.clay ?? set.pbr;
   return stage === 1 ? clay : (set.flat ?? clay);

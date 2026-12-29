@@ -26,9 +26,9 @@ export const LAMP = {
 /** White lane dashes, measured from the start of a chunk. */
 export const DASH = { pitch: CHUNK_LENGTH / 7, start: 0.3 * (CHUNK_LENGTH / 7), length: 3 } as const;
 
-export const FACADE = { masonry: 0, fins: 1, grid: 2, ribbon: 3, tower: 4, industrial: 5 } as const;
+const FACADE = { masonry: 0, fins: 1, grid: 2, ribbon: 3, tower: 4, industrial: 5 } as const;
 export type FacadeKind = (typeof FACADE)[keyof typeof FACADE];
-export const SIGN = { lightbox: 0, outline: 1, picture: 2, plain: 3 } as const;
+const SIGN = { lightbox: 0, outline: 1, picture: 2, plain: 3 } as const;
 
 /** Linear colours; the facade shader uses the same table to tint walls near a sign. */
 export const SIGN_COLORS: readonly (readonly [number, number, number])[] = [
@@ -43,7 +43,7 @@ export const SIGN_COLORS: readonly (readonly [number, number, number])[] = [
 const SIGN_MIX = [0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 3, 3, 3, 3, 1, 1, 1, 5, 5, 5];
 
 /** Outlines of a sign: a plain board, a capsule, an arch, a string of discs, a pennant with a cut end. */
-export const SHAPE = { board: 0, capsule: 1, arch: 2, discs: 3, pennant: 4 } as const;
+const SHAPE = { board: 0, capsule: 1, arch: 2, discs: 3, pennant: 4 } as const;
 const BLADES = [SHAPE.capsule, SHAPE.capsule, SHAPE.arch, SHAPE.arch, SHAPE.discs, SHAPE.discs, SHAPE.pennant, SHAPE.board];
 const OVER_SHOPS = [SHAPE.capsule, SHAPE.capsule, SHAPE.board];
 
@@ -73,11 +73,11 @@ export interface PlannedLight {
   haze: number;
 }
 
-export const GLOBE_EXTRA = 12;
-export const FACADE_EXTRA = 20;
-export const PART_EXTRA = 4;
-export const SIGN_EXTRA = 8;
-export const PERSON_EXTRA = 8;
+const GLOBE_EXTRA = 12;
+const FACADE_EXTRA = 20;
+const PART_EXTRA = 4;
+const SIGN_EXTRA = 8;
+const PERSON_EXTRA = 8;
 export const MAX_SIGN_LIGHTS = 8;
 export const LAMPS_PER_CHUNK = (2 * CHUNK_LENGTH) / LAMP.spacing;
 

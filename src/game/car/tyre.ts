@@ -10,7 +10,7 @@ const off = (degrees: number) => Math.min(1, Math.max(0, degrees / 50));
 const stiffness = (shape: number) => Math.tan(Math.PI / (2 * shape));
 
 /** Share of the friction used at a combined slip of `rho` peaks: rises to 1 at 1, then falls. */
-export const gripCurve = (rho: number, shape: number): number => Math.sin(shape * Math.atan(stiffness(shape) * rho));
+const gripCurve = (rho: number, shape: number): number => Math.sin(shape * Math.atan(stiffness(shape) * rho));
 
 /** Slip that gives a wanted share of the friction, on the rising side of the curve. */
 export const slipFor = (share: number, shape: number): number => Math.tan(Math.asin(Math.min(1, Math.max(-1, share))) / shape) / stiffness(shape);

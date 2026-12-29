@@ -3,7 +3,7 @@ import { TUNNEL } from './districts';
 import { orreryGeometry } from './orrery';
 
 /** Material layers, stored in `kit.x`. */
-export const LAYER_OF = {
+const LAYER_OF = {
   concrete: 0,
   brick: 1,
   plaster: 2,
@@ -1345,7 +1345,7 @@ function slicedBox(b: Builder): void {
 }
 
 /** 8 m of stand: six steps, a roof and a strip of light. Front edge at x = 0, the road towards -X. */
-export const STAND = { length: 8, rows: 6, depth: 0.85, rise: 0.42, base: 1.1 } as const;
+const STAND = { length: 8, rows: 6, depth: 0.85, rise: 0.42, base: 1.1 } as const;
 function grandstand(b: Builder): void {
   const { length, rows, depth, rise, base } = STAND;
   const half = length / 2;

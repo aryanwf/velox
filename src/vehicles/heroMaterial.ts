@@ -216,7 +216,7 @@ vec3 roomLight(vec3 p, vec3 n) {
  * There is no environment map: the street is known, so reflections of its lamps, signs and glow are computed.
  * The lamp rows slide over the paint as the car drives. Shared with the glass.
  */
-export const STREET_REFLECTION = /* glsl */ `
+const STREET_REFLECTION = /* glsl */ `
 /** The softboxes of garage.ts, seen from the car. */
 vec3 studioReflection(vec3 dir, float rough) {
   float soft_ = 0.05 + rough * 0.9;

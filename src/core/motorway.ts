@@ -33,7 +33,7 @@ export const gritShare = (track: Track, s: number, x: number, halfWidth: number)
   Math.min(1, Math.max(0, (overLine(track, s, x, halfWidth) - GRIT_FROM) / ((besideMedian(x) ? GRIT_FULL_MEDIAN : GRIT_FULL) - GRIT_FROM)));
 
 /** A works zone: cones lead in from the wall, run along the shoulder, and lead back. Metres. */
-export const WORKS = { taper: 30, run: 36, close: 9 } as const;
+const WORKS = { taper: 30, run: 36, close: 9 } as const;
 const WORKS_LENGTH = WORKS.taper + WORKS.run + WORKS.close;
 /** Metres between two cones, or a little more or less to fit the line. */
 const CONE_SPACING = 3;

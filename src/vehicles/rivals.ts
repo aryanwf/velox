@@ -39,7 +39,7 @@ import { createWheelShapes, factoryWheels, wheelKey, wheelSet, type End, type Wh
 const COLUMNS = 4;
 const ROWS = 2;
 const TILE = 512;
-export const MAX_RIVALS = COLUMNS * ROWS;
+const MAX_RIVALS = COLUMNS * ROWS;
 
 /** Metres: the middle version up to here, the far one beyond. */
 const NEAR = 20;

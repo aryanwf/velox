@@ -10,7 +10,7 @@ const LAMP = 20.1 * SCALE;
 const PLAIN = new Color(1, 1, 1);
 
 /** The landmark of the stage stands on a skerry in the lake, left of the driven line. Null on a route without a lake. */
-export function lighthouseAt({ track }: Pick<GameContext, 'track'>): { readonly s: number; readonly x: number } | null {
+function lighthouseAt({ track }: Pick<GameContext, 'track'>): { readonly s: number; readonly x: number } | null {
   let from = -1;
   let to = -1;
   for (let s = 0; s < track.length; s += 2) {

@@ -21,7 +21,7 @@ export interface Figure {
 }
 
 /** Performance classes, slowest first, and the highest rating that still fits. Ratings run from 0 to 1000. */
-export const RATING_CLASSES = [
+const RATING_CLASSES = [
   { name: 'Commuter', upTo: 250 },
   { name: 'Street', upTo: 400 },
   { name: 'Club', upTo: 550 },

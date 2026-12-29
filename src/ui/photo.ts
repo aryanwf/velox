@@ -12,8 +12,8 @@ const DEGREE = Math.PI / 180;
 
 /** Half the height of a picture on 35 mm film: lenses are named by what they would be called on such a camera. */
 const HALF_FILM = 12;
-export const lensName = (degrees: number): number => HALF_FILM / Math.tan((degrees * DEGREE) / 2);
-export const lensAngle = (millimetres: number): number => (2 * Math.atan(HALF_FILM / millimetres)) / DEGREE;
+const lensName = (degrees: number): number => HALF_FILM / Math.tan((degrees * DEGREE) / 2);
+const lensAngle = (millimetres: number): number => (2 * Math.atan(HALF_FILM / millimetres)) / DEGREE;
 
 /** Where the camera stands at first, in radians from behind. The game turns it there. */
 const FIRST_TURN = 0.65;

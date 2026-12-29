@@ -26,7 +26,7 @@ export const GROUND: Readonly<Record<GroundKind, Ground>> = {
 export type CompoundId = 'street' | 'rain' | 'slick' | 'winter' | 'studded';
 
 /** Factors on the friction of each ground. */
-export const COMPOUNDS: Readonly<Record<CompoundId, Readonly<Record<GroundKind, number>>>> = {
+const COMPOUNDS: Readonly<Record<CompoundId, Readonly<Record<GroundKind, number>>>> = {
   street: { asphalt: 1, wetAsphalt: 1, puddle: 1, pavement: 1, packedSnow: 1, ice: 1, deepSnow: 1 },
   rain: { asphalt: 0.95, wetAsphalt: 1.06, puddle: 1.12, pavement: 0.95, packedSnow: 1.1, ice: 1, deepSnow: 1.1 },
   slick: { asphalt: 1.14, wetAsphalt: 0.92, puddle: 0.84, pavement: 1.1, packedSnow: 0.6, ice: 0.8, deepSnow: 0.6 },
@@ -61,7 +61,7 @@ export function mixGround({ kind, other, share }: Patch, compound: CompoundId, o
  * Loose grit beyond the solid lines of the motorway: a little less grip, stones that hold the car back the more the
  * faster it goes, and driven wheels that cannot put their power down at speed.
  */
-export const GRIT = {
+const GRIT = {
   grip: 0.12,
   /** Rolling drag as a share of the load: at any speed, per m/s above `from`, and at most. */
   drag: 0.03,
