@@ -162,6 +162,8 @@ const online = createOnline(game.online, {
   home: (address) => location.replace(address),
   show: (car) => vehicles.applyConfig(car ?? game.ui.view.garage.config),
 });
+// The others' cars are unpacked as the room names them: a hidden tab draws no frame that would ask for them.
+online.subscribe(() => void vehicles.ready(game.sim.rivals));
 
 await breathe();
 const ui = createUi(ctx, uiRoot, game.ui, vehicles, preferences, render.gpu, online, autoQuality, render.shown);

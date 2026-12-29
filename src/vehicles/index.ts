@@ -21,7 +21,8 @@ export async function createVehicles(ctx: GameContext, pause: () => Promise<void
   const building = new Map<BuiltModel, Promise<void>>();
   /** Cars that could not be built: nothing waits for them. */
   const failed = new Set<BuiltModel>();
-  const turn = () => new Promise<void>((resolve) => setTimeout(resolve));
+  // A hidden tab has nothing to draw in between, and its timers are slow.
+  const turn = () => (document.hidden ? Promise.resolve() : new Promise<void>((resolve) => setTimeout(resolve)));
   const build = (id: BuiltModel): Promise<void> => {
     let job = building.get(id);
     if (!job) {
