@@ -50,6 +50,7 @@ export class Soundscape {
   private lastGear = 1;
   private lastPop = 0;
   private lastHit = -1;
+  private lastCone = -1;
   private scraping = 0;
 
   constructor(
@@ -275,6 +276,18 @@ export class Soundscape {
     synth.burst(effects, now, 0.14 + 0.25 * force, 1.3 * force, 1700, 260, 0.6);
     [311, 523, 787, 1240].forEach((f, i) => synth.ping(effects, now, 0.2 + 0.5 * force, 0.09 * force, f * (1 + ((i * 7) % 3) * 0.013), f * 0.98, 'triangle'));
     if (impact > 11) for (let i = 0; i < 7; i++) synth.burst(effects, now + 0.06 + i * 0.05 * (1 + (i % 3)), 0.09, 0.2 * force, 5200 + ((i * 1700) % 3900), 4200, 9);
+  }
+
+  /** The short, hollow knock of a plastic cone. */
+  cone({ impact, player, s }: GameEvents['game:cone'], sim: SimState): void {
+    const now = this.synth.ctx.currentTime;
+    const distance = player ? 0 : Math.abs(s - sim.player.s);
+    if (distance > 60 || now - this.lastCone < 0.05) return;
+    this.lastCone = now;
+    const force = clamp(0.25 + impact / 60, 0.25, 1) / (1 + distance * 0.12);
+    const { effects } = this.buses;
+    this.synth.ping(effects, now, 0.11, 0.5 * force, 230, 150, 'triangle');
+    this.synth.burst(effects, now, 0.07, 0.8 * force, 780, 520, 4);
   }
 
   honk({ x, s }: GameEvents['game:honk'], sim: SimState): void {
