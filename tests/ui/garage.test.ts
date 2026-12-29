@@ -235,7 +235,7 @@ describe('The pages for body, lights and interior', () => {
       step(name, 1);
       return applied.at(-1)!.parts[slot];
     });
-    expect(seen('Front:', 'frontBumper', 3)).toEqual(['lip', 'splitter', 'stock']);
+    expect(seen('Front add-on:', 'frontBumper', 3)).toEqual(['lip', 'splitter', 'stock']);
     expect(seen('Side skirts:', 'sideSkirts', 3)).toEqual(['blade', 'deep', 'stock']);
     expect(seen('Rear diffuser:', 'rearBumper', 1)).toEqual(['race']);
     expect(finish().hidden).toBe(false);
@@ -247,7 +247,7 @@ describe('The pages for body, lights and interior', () => {
   it('has no line for what a car cannot take', () => {
     const { tab, line, find } = garage('h7');
     tab('Body');
-    expect(line('Front:')).toBeDefined();
+    expect(line('Front add-on:')).toBeDefined();
     expect(line('Side skirts:')).toBeDefined();
     expect(find((node) => node.getAttribute('aria-label')?.startsWith('Rear diffuser') === true)).toBeUndefined();
   });

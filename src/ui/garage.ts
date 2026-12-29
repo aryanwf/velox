@@ -64,7 +64,7 @@ const NOSE_VIEW: Shot = { yaw: 2.6, pitch: 0.12, zoom: 0.85 };
 const TAIL_VIEW: Shot = { yaw: 0.6, pitch: 0.2, zoom: 0.9 };
 /** Low and close, where the body kit's parts are. */
 const KIT_LINES: Readonly<Record<KitSlot, readonly [label: string, view: Shot]>> = {
-  frontBumper: ['Front', { yaw: 2.55, pitch: 0.07, zoom: 0.72 }],
+  frontBumper: ['Front add-on', { yaw: 2.55, pitch: 0.07, zoom: 0.72 }],
   sideSkirts: ['Side skirts', { yaw: 1.9, pitch: 0.05, zoom: 0.8 }],
   rearBumper: ['Rear diffuser', { yaw: 0.45, pitch: 0.02, zoom: 0.72 }],
 };
