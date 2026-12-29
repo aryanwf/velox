@@ -11,7 +11,7 @@ import { LapCounter, TOP_PACE } from './laps';
 import type { Outcome, Rules } from './rules';
 
 const COUNTDOWN = 3;
-/** Whoever is still driving this long after the winner gets no time, seconds. */
+/** Whoever is still driving this long after the winner gets no time, seconds; in a long race, as long again as the winner took. */
 const TIME_LIMIT = 120;
 /** Metres between two cars that have stopped after the finish. */
 const PARKING = 9;
@@ -137,7 +137,9 @@ export function race(format: RaceFormat): Rules {
     // Those still driving get a time from the speed they have kept so far.
     const estimate = (e: Entry) => (e.s > 50 ? ((sim.time - green) * distance) / e.s : null);
     const seconds = (e: Entry) => e.finished ?? (e.player ? null : estimate(e));
-    const limit = (winner.finished ?? time) + TIME_LIMIT;
+    const best = winner.finished ?? time;
+    // Somebody who is only slower gets a time, however far ahead the winner is; somebody who has hardly moved does not.
+    const limit = best + Math.max(TIME_LIMIT, best);
     // The limit is for the estimates only: whoever has finished has a time of their own.
     const classified = (e: Entry) => {
       const at = seconds(e);
