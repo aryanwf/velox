@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, type Material, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { holdFile } from '../core/download';
 import { LAYER } from '../core/stages';
 import type { PlayerState, Vec3, VehicleSpec } from '../core/types';
 import { RIDE_DROP, spoilerDesign, type PartSlot, type SpoilerDesign, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
@@ -11,7 +12,7 @@ import { addLight, underLettering } from './lightShapes';
 import { LooseParts, mayLoosen } from './looseParts';
 import { MergedParts } from './mergedParts';
 import { spoilerShape } from './spoilers';
-import { createWheelShapes, factoryWheels, wheelSet, type End, type WheelLevel, type WheelSet, type WheelSlot } from './wheelShapes';
+import { createWheelShapes, designSource, factoryWheels, wheelSet, type End, type WheelLevel, type WheelSet, type WheelSlot } from './wheelShapes';
 import h7Url from './assets/h7.glb?url';
 import hatchUrl from './assets/hatch.glb?url';
 import muscleUrl from './assets/muscle.glb?url';
@@ -59,12 +60,31 @@ export function flapSwing(speed: number, time: number, seed: number): number {
 }
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const load = async (url: string): Promise<Object3D> => (await loader.loadAsync(url)).scene;
-// Loaded before createVehicles runs, so a frozen screenshot never misses a car.
-const [h7, hatch, muscle, rally, gt, hyper] = await Promise.all([load(h7Url), load(hatchUrl), load(muscleUrl), load(rallyUrl), load(gtUrl), load(hyperUrl)]);
-export const CAR_MODELS: Readonly<Record<BuiltModel, Object3D>> = { h7, hatch, muscle, rally, gt, hyper };
-moveInsideMirror(rally, MOVES.rally);
-moveInsideMirror(gt, MOVES.gt);
+const URLS = { h7: h7Url, hatch: hatchUrl, muscle: muscleUrl, rally: rallyUrl, gt: gtUrl, hyper: hyperUrl };
+/** Most are read after the start, when the other downloads have been let go of. */
+const files = perModel((id) => holdFile(URLS[id]));
+
+/** The models unpacked so far. */
+export const CAR_MODELS: Partial<Record<BuiltModel, Object3D>> = {};
+const unpacking: Partial<Record<BuiltModel, Promise<void>>> = {};
+
+export function loadCar(id: BuiltModel): Promise<void> {
+  return (unpacking[id] ??= loader.loadAsync(files[id]).then(({ scene }) => {
+    if (id in MOVES) moveInsideMirror(scene, MOVES[id as keyof typeof MOVES]);
+    CAR_MODELS[id] = scene;
+    if (files[id].startsWith('blob:')) URL.revokeObjectURL(files[id]);
+  }));
+}
+
+/** The cars whose files a look is made of: its own, and those whose factory rims it borrows. */
+export function carsOf({ model, parts }: VehicleConfig): BuiltModel[] {
+  const id = builtModel(model);
+  const lent = (['F', 'R'] as const).flatMap((end) => designSource(parts.rims, id, end) ?? []);
+  return [id, ...lent.map(builtModel)];
+}
+
+// The stock car is needed on every start: it is what the hero begins with, the ghost and most opponents.
+await loadCar('h7');
 /** Every car's wheel parts stay in CAR_MODELS, so that any car can be given another's. */
 const WHEELS = createWheelShapes(CAR_MODELS);
 
@@ -99,6 +119,8 @@ export interface FittedCar {
    * done once per model, and before readyForDents(), which splits that list too.
    */
   lighten(): void;
+  /** The same in steps, one shape at a time. */
+  lightening(): Generator<void, void>;
   /**
    * From now on, parts that share a material and move together are drawn at once. Call when the shapes are final, that is
    * after readyForDents().
@@ -113,9 +135,9 @@ export interface FittedCar {
   loosen(hits: readonly number[], speed: number, time: number): void;
 }
 
-/** Takes the meshes out of the loaded model, so it can be called once per model. */
+/** Takes the meshes out of the loaded model, so it can be called once per model, after loadCar(). */
 export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
-  const model = CAR_MODELS[id];
+  const model = CAR_MODELS[id]!;
   const spec = PLAYER_SPECS[id];
   const group = new Group();
   group.name = `car-${id}`;
@@ -266,9 +288,28 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
     for (const unit of merged) unit.fit((mesh) => !off.has(mesh));
   };
 
+  function* lightening() {
+    light = true;
+    const lettering: BufferGeometry[] = [];
+    // The merged sheets are still empty.
+    group.traverse((node) => node instanceof Mesh && node.material === materials.decals && node.geometry.index && lettering.push(node.geometry));
+    const covered = underLettering(lettering);
+    const painted: Mesh[] = [];
+    group.traverse((node) => {
+      // Glass mirrors the street and would show it, and the steering wheel is small. The spoilers built in code are light already.
+      if (node instanceof Mesh && node.material === materials.body && node.layers.mask === 1 << LAYER.DETAIL_NO_REFLECT && !/^(steering|spoiler_built)$/.test(node.name)) painted.push(node);
+    });
+    for (const node of painted) {
+      yield;
+      // Only what hangs on the car itself lies in the same space as the lettering; wheels are modelled at the origin.
+      addLight(node.geometry, node.parent === group ? covered(node.geometry) : null);
+    }
+  }
+
   return {
     group,
     spec,
+    lightening,
     get drop() {
       return drop;
     },
@@ -280,18 +321,7 @@ export function fitCar(id: BuiltModel, materials: CarMaterials): FittedCar {
       for (const unit of merged) unit.rest();
     },
     lighten() {
-      light = true;
-      const lettering: BufferGeometry[] = [];
-      // The merged sheets are still empty.
-      group.traverse((node) => node instanceof Mesh && node.material === materials.decals && node.geometry.index && lettering.push(node.geometry));
-      const covered = underLettering(lettering);
-      group.traverse((node) => {
-        // Glass mirrors the street and would show it, and the steering wheel is small.
-        // The spoilers built in code are light already.
-        if (!(node instanceof Mesh) || node.material !== materials.body || node.layers.mask !== 1 << LAYER.DETAIL_NO_REFLECT || /^(steering|spoiler_built)$/.test(node.name)) return;
-        // Only what hangs on the car itself lies in the same space as the lettering; wheels are modelled at the origin.
-        addLight(node.geometry, node.parent === group ? covered(node.geometry) : null);
-      });
+      for (const _ of lightening());
     },
     merge() {
       merging = true;

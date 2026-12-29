@@ -41,7 +41,7 @@ The frame rate stands in the top corner: short (as at first), long with the draw
 
 Choose map, track and event in the menu. A race has three to seven rivals in four difficulties. The free run has no finish line: it gives points for speed and for passing cars closely.
 
-Progress is kept in the browser, on this computer only. The finished game and `npm run dev` keep separate progress.
+Progress is kept in the browser, on this computer only. The finished game and `npm run dev` keep separate progress. Settings, Save game writes it to a file and loads it again. A saved game that the game cannot read, or that a newer version wrote, is put aside before anything is stored over it: the title screen says so, and Settings, Save game offers it as a file.
 
 ## If it runs slowly
 

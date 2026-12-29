@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { LAYER } from '../../src/core/stages';
 import { defaultVehicleConfig, parseVehicleConfig } from '../../src/core/vehicleConfig';
 import { eyeOf } from '../../src/game/chaseCamera';
+import { allCars } from './carFiles';
 
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async () => (await import('./carFiles')).loaderFromDisk());
 
 const { BUILT_MODELS, fitCar } = await import('../../src/vehicles/carModels');
+await allCars();
 const { LONGEST_EDGE, readyForDents, refine } = await import('../../src/vehicles/damage');
 const { joined } = await import('../../src/vehicles/mergedParts');
 const { drawByView } = await import('../../src/vehicles/drivingView');

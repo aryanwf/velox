@@ -20,3 +20,8 @@
   .now-playing { bottom: 8.4vh; }
   .now-playing[data-menu] { bottom: calc(5vh + 44 * var(--u)); }
 }
+
+/* The key hints of the first drive fill the bottom of a narrow window: meanwhile the name is above the plate with the speed. */
+@media (max-width: 1260px), (orientation: portrait) {
+  .driving-hint:not([data-off]) ~ .now-playing { bottom: calc(12% + 140 * var(--u)); }
+}

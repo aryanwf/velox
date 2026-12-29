@@ -2,6 +2,38 @@
 
 Pictures from the game, newest first. Times are Indian time.
 
+## Traffic gets out of the way of the police
+
+29 December 2026, 06:38
+
+![The motorway at night: a patrol car with its lights on beside the player, the traffic ahead of it in the other lanes](images/progress/police-way.webp)
+
+Drivers now move over for a patrol car's blue lights, and no longer make way for the car that is running from it. Patrol cars hold a car that has stopped or spun instead of pushing it along. On Relaxed and Steady an arrest takes longer, and there is none in the first seconds of a chase. The scene was set up for the shot, on the server, which has no graphics card.
+
+## A saved game can no longer be written over unnoticed
+
+29 December 2026, 06:36
+
+![The title screen with a panel in the upper right corner: the saved game is from a newer version of Velox, playing here saves without what is new, and a copy is kept under Settings, Save game](images/progress/saved-game-kept.webp)
+
+A saved game that cannot be read, or that a newer version of Velox wrote (say after opening an old page kept offline), is now copied aside before anything is stored over it. The title screen says what happened, and Settings, Save game offers the copy as a file. A damaged save gives way to the last good one instead of starting you anew. Also: a car that finishes long after the winner keeps its time instead of "Out"; the muscle coupe's inside mirror is whole; cancelling a connection takes a second press; and joining a room no longer scrolls in a small window. Taken on the server, which has no graphics card.
+
+## Tidier in small windows, and Escape on the starting grid
+
+29 December 2026, 05:48
+
+![The race display in a 960 by 540 window: place and lap upper left with the mini-map well below them, and the name of the music above the speed, clear of the key hints along the bottom](images/progress/hud-small-window.webp)
+
+In a small window the mini-map no longer covers your lap and the gap to the cars ahead and behind, and the name of the music no longer prints over the key hints of your first drive. On the starting grid, Escape now takes you back to the title, as the hint says; before, nothing seemed to happen and the race then began paused. Taken on the server, which has no graphics card, with only the race display drawn.
+
+## Traffic with a character
+
+29 December 2026, 04:27
+
+![The motorway at night: a crashed car in a lane, the cars behind it with their hazard lights on, one of them signalling to go round](images/progress/traffic-drivers.webp)
+
+The drivers now differ. Some are in a hurry and weave past, some crawl along far behind the car in front, lorries take their time passing each other, some wander in their lane and dab the brakes, and two coupes race each other. Many move over when you come up fast from far behind; nobody pulls out in front of you. Before something that stands on the road they switch their hazard lights on and signal their way round, brake lights run back through a queue, and whoever you cut up flashes the headlights or honks. Traffic now comes in groups with open road between. Limit: headlights flashed at you after cutting in show only in the mirrors and the rear view. The scene in the picture was set up for the shot, on the server, which has no graphics card; how it all reads at speed has to be judged by playing.
+
 ## More things on the road
 
 29 December 2026, 03:05

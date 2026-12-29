@@ -5,6 +5,7 @@ import type { FrameInfo, GameContext } from '../../src/core/types';
 import { defaultVehicleConfig, type VehicleModelId } from '../../src/core/vehicleConfig';
 import { createRivalState } from '../../src/game/racer';
 import { longDrive } from '../longDrive';
+import { allCars } from './carFiles';
 
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async () => (await import('./carFiles')).loaderFromDisk());
 
@@ -13,6 +14,7 @@ const canvas: unknown = new Proxy(function () {}, { get: (_, key) => (key === Sy
 vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => canvas }) });
 
 const { BUILT_MODELS, CAR_MODELS, fitCar } = await import('../../src/vehicles/carModels');
+await allCars();
 const { createRivals } = await import('../../src/vehicles/rivals');
 const { LONGEST_EDGE, readyForDents } = await import('../../src/vehicles/damage');
 

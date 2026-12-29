@@ -108,6 +108,8 @@ export class Pilot {
   grip = 11.5;
   /** The car to chase: it closes up, nudges it and gets in its way. */
   quarry: Body | null = null;
+  /** The quarry is not being driven along, stopped, spun or coasting: hold it there, never shove it. */
+  holding = false;
   /** Seconds at the wheel, and until it reacts to the start signal. */
   private driven = 0;
   reaction = 0;
@@ -206,6 +208,11 @@ export class Pilot {
       wanted = Math.max(0, Math.min(chase, Math.max(wanted, Math.min(chase, pace))));
     }
 
+    // Pull up short of a car to be held and stay there, or stand in front of it.
+    const holding = contact && this.holding;
+    const short = holding ? lead - self.halfLength - quarry.halfLength - 1 : 0;
+    if (holding && (lead > 0 || quarry.speed < 8)) wanted = Math.min(wanted, lead > 0 ? Math.max(0, quarry.speed - 3) + Math.sqrt(8 * Math.max(0, short)) : 0);
+
     // The field is still packed: brake earlier for the car in front, and leave a gap.
     const { crowd } = this;
     if (crowd > 0) {
@@ -219,6 +226,8 @@ export class Pilot {
     const c = this.controls;
     const ahead = self.s + self.speed * (route.closed ? 0.2 : 0.12);
     let to = contact && Math.abs(lead) < 28 && lead !== 0 ? quarry.x : alone ? line!.offset(ahead) : this.goalAt(ahead);
+    // Already there: no turning into it.
+    if (holding && short < 3 && quarry.speed < 8) to = self.x;
     // What stands on the shoulder, on the right, is steered clear of, whoever is being chased.
     for (let i = 0; i < others.length; i++) {
       const o = others[i]!;
@@ -238,7 +247,7 @@ export class Pilot {
     }
     c.throttle = clamp((wanted - self.speed) * 0.4 + 0.5, 0, 1);
     c.brake = clamp((self.speed - wanted - 1) * 0.3, 0, 1);
-    c.handbrake = this.driven < this.reaction || this.parked(self);
+    c.handbrake = this.driven < this.reaction || this.parked(self) || (holding && wanted === 0 && Math.abs(self.speed) < 2);
     if (c.handbrake) {
       c.throttle = 0;
       // At a standstill the brake pedal would mean reverse.

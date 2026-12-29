@@ -2,10 +2,12 @@ import { Mesh, MeshBasicMaterial, type BufferGeometry } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { defaultVehicleConfig, parseVehicleConfig, SPOILER_DESIGNS, spoilersFor, VEHICLE_MODELS, type VehicleModelId } from '../../src/core/vehicleConfig';
 import { PLAYER_SPECS } from '../../src/core/vehicleSpecs';
+import { allCars } from './carFiles';
 
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async () => (await import('./carFiles')).loaderFromDisk());
 
 const { CAR_MODELS, fitCar } = await import('../../src/vehicles/carModels');
+await allCars();
 const { LONGEST_EDGE, readyForDents } = await import('../../src/vehicles/damage');
 const { plain } = await import('../../src/vehicles/plainGeometry');
 const { DEPTHS, deckEnd, spoilerShape } = await import('../../src/vehicles/spoilers');
@@ -17,7 +19,7 @@ type Triangle = readonly number[];
 /** The painted body of a car behind its middle, as triangles. Read before any test takes the models apart. */
 const bodies = Object.fromEntries(VEHICLE_MODELS.map((id) => {
   const out: Triangle[] = [];
-  for (const node of CAR_MODELS[id].children) {
+  for (const node of CAR_MODELS[id]!.children) {
     if (!(node instanceof Mesh) || /^(mid|far|decal)_|rims|tyres|disc|caliper|flap|steering|spoiler|glass|_(mesh|dish|scoop|vented)$/.test(node.name)) continue;
     const geometry = plain(node);
     const at = geometry.getAttribute('position');
@@ -97,7 +99,7 @@ describe.each(fitted)('%s with %s', (id, design) => {
   const full = spoilerShape(id, design, '');
 
   it('is made like the models, closed, and light enough', () => {
-    const own = CAR_MODELS[id].children.find((node) => node.name === 'spoiler_stock') as Mesh | undefined;
+    const own = CAR_MODELS[id]!.children.find((node) => node.name === 'spoiler_stock') as Mesh | undefined;
     for (const level of ['', 'mid_', 'far_'] as const) {
       const shape = spoilerShape(id, design, level);
       for (const name of ['position', 'normal', 'uv', 'uv1', 'uv2']) {

@@ -29,6 +29,16 @@ describe('Session', () => {
     expect(view.session).toBeNull();
   }, 60_000);
 
+  it('does not pause on the starting grid, so that the start is not paused', () => {
+    const { sim, session } = openSession('lantern-mile');
+    session.actions.enter!({ modeId: 'race', eventId: 'lantern-cup', difficultyId: 'relaxed' } as Parameters<NonNullable<typeof session.actions.enter>>[0]);
+    session.actions.pause();
+    session.actions.launch!();
+    expect(sim.mode).toBe('playing');
+    session.actions.pause();
+    expect(sim.mode).toBe('paused');
+  });
+
   it('preselects the easiest level for a new player, and the next one after a win', () => {
     let kept = '{}';
     vi.stubGlobal('localStorage', { getItem: () => kept, setItem: (_: string, value: string) => void (kept = value) });

@@ -52,7 +52,7 @@ const label = (button: HTMLElement, text: string) => {
  * A button that leaves only on its second press. The first, which B and then A on a controller can give by accident,
  * only changes what it says, until the highlight moves on.
  */
-function leaving(make: (text: string, run: () => void) => HTMLButtonElement, text: string, run: () => void) {
+function leaving(make: (text: string, run: () => void) => HTMLButtonElement, text: string, run: () => void, again = 'Press again to leave') {
   let sure = false;
   const disarm = () => {
     sure = false;
@@ -61,7 +61,7 @@ function leaving(make: (text: string, run: () => void) => HTMLButtonElement, tex
   const el = make(text, () => {
     if (sure) return run();
     sure = true;
-    label(el, 'Press again to leave');
+    label(el, again);
   });
   el.addEventListener('blur', disarm);
   return {
@@ -299,17 +299,18 @@ export function createRooms(host: MenuHost, online: Online, root: HTMLElement, s
   /* ---------- In a room ---------- */
 
   const connectingNote = note();
-  const cancel = item('Cancel', () => leave());
+  const cancel = leaving(item, 'Cancel', () => leave(), 'Press again to cancel');
   const connecting: Screen = {
-    el: h('section', { class: 'screen', 'aria-label': 'Connecting' }, heading('Connecting'), h('div', {}, connectingNote, h('nav', { class: 'list' }, cancel))),
+    el: h('section', { class: 'screen', 'aria-label': 'Connecting' }, heading('Connecting'), h('div', {}, connectingNote, h('nav', { class: 'list' }, cancel.el))),
     open() {
+      cancel.disarm();
       this.changed!();
     },
     changed() {
       const { code: room } = online.view;
       connectingNote.textContent = room ? `Room ${room}` : '';
     },
-    back: () => cancel.focus(),
+    back: () => cancel.back(cancel.el),
   };
 
   const shownCode = h('p', { class: 'room-code' });

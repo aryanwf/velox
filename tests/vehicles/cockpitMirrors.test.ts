@@ -37,7 +37,7 @@ async function mirrorGlass(model: string, side: -1 | 0 | 1): Promise<{ glass: Ve
     const at = new Vector3().fromBufferAttribute(position!, i);
     if (Math.floor(uv1!.getX(i) * 32 + 1e-3) !== MIRROR_ZONE || normal!.getZ(i) < 0.6) continue;
     // Other chrome is lower, further back or further forward.
-    const here = side === 0 ? Math.abs(at.x) < 0.2 && at.y > 0.9 && at.y < 1.3 : side * at.x > 0.75 && at.y > 0.7 && at.y < 1.1;
+    const here = side === 0 ? Math.abs(at.x) < 0.2 && at.y > (model === 'muscle' ? 1.06 : 0.9) && at.y < 1.3 : side * at.x > 0.75 && at.y > 0.7 && at.y < 1.1;
     if (here && at.z > -0.85 && at.z < 0.2) points.push(at);
   }
   return { glass: points, body };
@@ -85,8 +85,8 @@ it.each(Object.keys(CABINS) as (keyof typeof CABINS)[])('shows the driver of the
   }
 });
 
-// In these three it was almost beside the driver, mostly out of the picture.
-it.each(['hyper', 'rally', 'gt'] as const)('shows the driver of the %s the whole mirror inside, beside the road and level with their eyes', async (model) => {
+// In these four it was almost beside the driver, partly or mostly out of the picture.
+it.each(['hyper', 'muscle', 'rally', 'gt'] as const)('shows the driver of the %s the whole mirror inside, beside the road and level with their eyes', async (model) => {
   const { glass, body } = await mirrorGlass(model, 0);
   expect(glass.length).toBeGreaterThan(0);
   const [x, y, z] = CABINS[model].inside;
@@ -104,7 +104,7 @@ it.each(['hyper', 'rally', 'gt'] as const)('shows the driver of the %s the whole
   }
 });
 
-it.each(['rally', 'gt'] as const)('moves the mirror of the %s, its back and its stem, and nothing else', async (model) => {
+it.each(['muscle', 'rally', 'gt'] as const)('moves the mirror of the %s, its back and its stem, and nothing else', async (model) => {
   const before = await load(model);
   const after = await load(model);
   moveInsideMirror(after, MOVES[model]);

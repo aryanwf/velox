@@ -152,7 +152,7 @@ export class Simulation implements SimState {
     this.ticks = this.arrivals = 0;
     this.time = this.score = this.combo = this.nearMisses = this.crashes = this.comboTimer = 0;
     this.held = this.selfDrive = false;
-    this.field.length = this.rivals.length = 0;
+    this.field.length = this.rivals.length = this.street.sirens.length = 0;
     this.racers = [this.me];
     this.me.pilot.finish = null;
     const map = this.road.track?.map;
@@ -184,6 +184,7 @@ export class Simulation implements SimState {
     this.rivals.push(state);
     // Ghosts and the cars of other players are only placed: nothing drives or touches them.
     if (options.kind !== 'ghost' && options.kind !== 'remote') this.racers.push(racer);
+    if (options.kind === 'police') this.street.sirens.push(racer.car);
     return rival;
   }
 
@@ -194,6 +195,8 @@ export class Simulation implements SimState {
     this.field.splice(i, 1);
     this.rivals.splice(i, 1);
     this.racers = this.racers.filter((r) => r !== rival.racer);
+    const siren = this.street.sirens.indexOf(rival.racer.car);
+    if (siren >= 0) this.street.sirens.splice(siren, 1);
   }
 
   step(dt: number, input: Controls, autodrive: boolean, still = false): void {

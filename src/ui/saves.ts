@@ -1,4 +1,4 @@
-import type { SaveSummary } from '../core/ui';
+import type { KeptSave, SaveSummary } from '../core/ui';
 import type { Control } from './controls';
 import { h } from './dom';
 import { thousands } from './format';
@@ -9,21 +9,29 @@ const contents = ({ credits, reputation, cars }: SaveSummary): string =>
 
 const dated = ({ saved }: SaveSummary): string => (saved === null ? '' : `Saved on ${new Date(saved).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' })}. `);
 
+const KEPT: Record<KeptSave['kind'], string> = {
+  newer: 'From a newer version of Velox, which can load the file.',
+  loadable: 'A saved game that was put aside. Load from file brings it back.',
+  unreadable: 'It could not be read. The file holds it as it was.',
+};
+
 /** Saving to a file, loading from one, and the way back. Null without a game that can do it. */
 export function savePage(host: MenuHost): Control | null {
-  const { exportSave, inspectSave, importSave, inspectBackup, restoreBackup } = host.actions;
+  const { exportSave, inspectSave, importSave, inspectBackup, restoreBackup, keptSaves } = host.actions;
   if (!exportSave || !inspectSave || !importSave || !inspectBackup || !restoreBackup) return null;
   const said = h('p', { class: 'help', role: 'status' });
   const question = h('div', { class: 'page', hidden: '' });
 
-  const save = item('Save to file', () => {
-    const url = URL.createObjectURL(new Blob([exportSave()], { type: 'application/json' }));
-    const day = new Date().toLocaleDateString('sv-SE');
-    h('a', { href: url, download: `velox-${day}.json` }).click();
+  function download(text: string, name: string): void {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    h('a', { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
     close();
     said.textContent = 'The file is with your downloads.';
-  }, 'Career, best times, ghosts and settings.');
+  }
+  const save = item('Save to file', () => download(exportSave(), `velox-${new Date().toLocaleDateString('sv-SE')}.json`), 'Career, best times, ghosts and settings.');
+  /** One line for each saved game that was put aside. */
+  const kept = h('div', { class: 'page' });
 
   const input = h('input', { type: 'file', accept: '.json,application/json', hidden: '' });
   const load = item('Load from file', () => {
@@ -78,12 +86,16 @@ export function savePage(host: MenuHost): Control | null {
   });
 
   return {
-    el: h('div', { class: 'page saves' }, save, load, input, back, said, question),
+    el: h('div', { class: 'page saves' }, save, load, input, back, kept, said, question),
     refresh() {
       close();
       const found = inspectBackup();
       back.hidden = found === null;
       note.textContent = found ? `${dated(found)}${contents(found)}` : '';
+      kept.replaceChildren(...(keptSaves?.() ?? []).map(({ kind, file }, i) => {
+        const number = i === 0 ? '' : ` ${i + 1}`;
+        return item(`Download kept save${number}`, () => download(file, `velox-kept-save${number.replace(' ', '-')}.json`), KEPT[kind]);
+      }));
     },
   };
 }

@@ -1,7 +1,14 @@
+import type { KeptSave, SaveNotice } from '../core/ui';
 import { parseVehicleConfig, renewFactoryLook, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
 import { CARS } from './car/cars';
 
 const STORE = 'nsr-save';
+/** The last save that could be read, for the day when the one in use cannot be. */
+const GOOD = 'nsr-save-good';
+/** Saves that this version must not simply write over, byte for byte. */
+const KEPT = ['nsr-save-kept', 'nsr-save-kept-2', 'nsr-save-kept-3'];
+/** A save without a version, as the first ones were, has one of these. */
+const SIGNS = ['bestScore', 'config', 'bests', 'ghosts', 'credits', 'reputation', 'parts', 'model', 'car', 'cars'];
 export const SAVE_VERSION = 8;
 /** Since version 5 the finish of the snow stage is 230 m earlier, so older times there cannot be compared. */
 const SHORTENED = ['whitepine-rally', 'whitepine-stage'];
@@ -84,18 +91,132 @@ export function parseSave(input: unknown): Save {
   };
 }
 
-export function loadSave(): Save {
+/** What a stored text is to this version. `save` is null when it cannot be read. */
+function readStored(text: string): { readonly save: Save | null; readonly newer: boolean } {
+  // Told by the number alone: what a newer version writes may be more than this one can read.
+  let newer = false;
   try {
-    return parseSave(JSON.parse(localStorage.getItem(STORE) ?? '{}'));
+    const raw: unknown = JSON.parse(text);
+    if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
+      const { version } = raw as { version?: unknown };
+      const keys = Object.keys(raw);
+      // An empty object holds nothing that could be lost.
+      if (typeof version === 'number' || (version === undefined && (keys.length === 0 || keys.some((key) => SIGNS.includes(key))))) {
+        newer = typeof version === 'number' && version > SAVE_VERSION;
+        return { save: parseSave(raw), newer };
+      }
+    }
   } catch {
+    // Not a save.
+  }
+  return { save: null, newer };
+}
+
+/** Puts a copy of a stored text aside. False when the browser does not take it: then the text must stay where it is. */
+function keep(text: string): boolean {
+  try {
+    const held = KEPT.map((key) => localStorage.getItem(key));
+    if (held.includes(text)) return true;
+    const free = held.indexOf(null);
+    localStorage.setItem(KEPT[free < 0 ? KEPT.length - 1 : free]!, text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function keepGood(text: string): void {
+  try {
+    if (localStorage.getItem(GOOD) !== text) localStorage.setItem(GOOD, text);
+  } catch {
+    // No room for a second one.
+  }
+}
+
+/** Writes the save in use. Where there is no room, the second copy makes way: this one matters more. */
+function write(text: string): void {
+  try {
+    localStorage.setItem(STORE, text);
+  } catch (error) {
+    const spare = localStorage.getItem(GOOD);
+    if (spare === null) throw error;
+    localStorage.removeItem(GOOD);
+    try {
+      localStorage.setItem(STORE, text);
+    } catch (again) {
+      localStorage.setItem(GOOD, spare);
+      throw again;
+    }
+  }
+}
+
+let notice: SaveNotice | null = null;
+
+/** What went wrong with the saved game on this visit, for the player to be told. */
+export const saveNotice = (): SaveNotice | null => notice;
+
+/** The texts that have been put aside, as they were. */
+export function keptSaves(): string[] {
+  try {
+    return KEPT.flatMap((key) => localStorage.getItem(key) ?? []);
+  } catch {
+    return [];
+  }
+}
+
+/** What a text that was put aside is to this version, which may be newer than the one that put it aside. */
+export function keptKind(text: string): KeptSave['kind'] {
+  const { save, newer } = readStored(text);
+  return newer ? 'newer' : save ? 'loadable' : 'unreadable';
+}
+
+export function loadSave(): Save {
+  notice = null;
+  let text: string | null;
+  try {
+    text = localStorage.getItem(STORE);
+  } catch {
+    notice = 'unsaved';
     return parseSave({});
   }
+  if (text === null) return parseSave({});
+  const found = readStored(text);
+  if (found.save && !found.newer) {
+    keepGood(text);
+    return found.save;
+  }
+  let earlier: Save | null = null;
+  if (!found.save) {
+    try {
+      earlier = readStored(localStorage.getItem(GOOD) ?? '').save;
+    } catch {
+      // As if there were none.
+    }
+  }
+  notice = !keep(text) ? 'untouched' : found.newer ? 'newer' : earlier ? 'earlier' : 'restarted';
+  return found.save ?? earlier ?? parseSave({});
 }
 
 export function storeSave(save: Save): void {
   try {
-    localStorage.setItem(STORE, JSON.stringify(save));
+    const present = localStorage.getItem(STORE);
+    if (present !== null) {
+      // Another tab, perhaps with a newer version of the game, may have written since this page loaded.
+      const found = readStored(present);
+      if (!found.save || found.newer) {
+        if (!keep(present)) {
+          notice = 'untouched';
+          return;
+        }
+        if (notice === null || notice === 'untouched') notice = found.newer ? 'newer' : 'kept';
+      }
+    }
+    const text = JSON.stringify(save);
+    write(text);
+    keepGood(text);
+    if (notice === 'unsaved') notice = null;
   } catch {
     // Private windows may refuse storage; progress then lasts until the page closes.
+    notice = 'unsaved';
   }
 }

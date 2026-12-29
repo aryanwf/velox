@@ -16,7 +16,7 @@ import type { Mutable, Outcome, Rules } from './modes/rules';
 import { validGhost, type GhostStore } from './modes/timeTrial';
 import { Recording, Replay } from './replay';
 import { Rewind } from './rewind';
-import { loadSave, storeSave } from './save';
+import { loadSave, saveNotice, storeSave } from './save';
 import { saveFiles } from './saveFile';
 import { COMBO_SECONDS, type Simulation } from './simulation';
 
@@ -133,6 +133,9 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
     },
     get reputation() {
       return save.reputation;
+    },
+    get saveNotice() {
+      return saveNotice();
     },
     get replay() {
       return replay.active ? { now: replay.now, of: recording.seconds, camera: REPLAY_CAMERAS[replayCamera]!, paused: replay.paused, speed: replay.speed } : null;
@@ -433,8 +436,8 @@ export function createSession(ctx: GameContext, sim: Simulation, prepareRoad: ()
       },
       pause() {
         photo = false;
-        // Online the world goes on whatever is opened.
-        if (sim.mode === 'playing' && !online.live) sim.mode = 'paused';
+        // Online the world goes on whatever is opened. On the grid nothing runs yet, and a pause would outlast the start.
+        if (sim.mode === 'playing' && !online.live && !view.session?.grid) sim.mode = 'paused';
       },
       photo(on) {
         photo = on;

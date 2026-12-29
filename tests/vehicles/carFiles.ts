@@ -18,3 +18,9 @@ export async function loaderFromDisk() {
     },
   };
 }
+
+/** The game unpacks the cars as they are asked for; a test that uses them has all of them first. */
+export async function allCars(): Promise<void> {
+  const { BUILT_MODELS, loadCar } = await import('../../src/vehicles/carModels');
+  await Promise.all(BUILT_MODELS.map(loadCar));
+}
