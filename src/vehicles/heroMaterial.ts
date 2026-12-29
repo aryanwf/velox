@@ -166,7 +166,7 @@ if (vZone > ${BLACK_ZONE - 0.5}) vZone = (vZone > ${SPOILER_ZONE - 0.5} ? uSpoil
 // Occlusion, worn edges, dirt in seams: computed per vertex by vertex_masks() in carlib.py.
 vMasks = vec3(uv2.x, 1.0 - uv2.y, 1.0 - uv1.y);
 // The models have the shade and grime under their own spoiler baked into the deck. They go when it does.
-if (uv2.x < 0.6 * uShade.w && vZone < 1.5 && abs(position.x) < uShade.x && position.z > uShade.y && position.y > uShade.z && normal.y > 0.5) {
+if (vZone < 1.5 && uv2.x < 0.6 * uShade.w && abs(position.x) < uShade.x && position.z > uShade.y && position.y > uShade.z && normal.y > 0.5) {
   vMasks = vec3(uShade.w, vMasks.y, 0.0);
 }
 vPart = uv;
