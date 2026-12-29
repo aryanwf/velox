@@ -75,9 +75,12 @@ const bounce = (closing: number) => (closing < 1 ? 0 : Math.max(0.08, 0.3 - clos
 
 /** Corners against the barriers on both sides, with friction. The road is one-way, so nothing hits a wall end-on. */
 export function hitBarriers(b: Body, barrier?: (s: number, side: -1 | 1) => number): Contact | null {
-  const middle = barrier ? (barrier(b.s, -1) + barrier(b.s, 1)) / 2 : 0;
-  const side = b.x < middle ? -1 : 1;
-  const limit = barrier ? barrier(b.s, side) * side : BARRIER;
+  const left = barrier ? barrier(b.s, -1) : 0;
+  const right = barrier ? barrier(b.s, 1) : 0;
+  const side = b.x < (left + right) / 2 ? -1 : 1;
+  const limit = barrier ? (side < 0 ? left : right) * side : BARRIER;
+  // However it is turned, a car reaches no further than this: most are well clear and need no more.
+  if (side * b.x + b.halfLength + b.halfWidth <= limit) return null;
   const sin = Math.sin(b.yaw);
   const cos = Math.cos(b.yaw);
   if (side * b.x + b.halfLength * Math.abs(sin) + b.halfWidth * Math.abs(cos) <= limit) return null;

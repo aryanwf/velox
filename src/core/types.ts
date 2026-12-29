@@ -512,10 +512,10 @@ export interface RenderModule {
   readonly stats: { drawCalls: number; triangles: number; textures: number; programs: number };
 }
 
-export function lerpState(v: VehicleState, alpha: number): { s: number; x: number; yaw: number } {
-  return {
-    s: v.prevS + (v.s - v.prevS) * alpha,
-    x: v.prevX + (v.x - v.prevX) * alpha,
-    yaw: v.prevYaw + (v.yaw - v.prevYaw) * alpha,
-  };
+/** Between the last two steps. `out` is for those who ask every frame and would leave an object behind each time. */
+export function lerpState(v: VehicleState, alpha: number, out = { s: 0, x: 0, yaw: 0 }): { s: number; x: number; yaw: number } {
+  out.s = v.prevS + (v.s - v.prevS) * alpha;
+  out.x = v.prevX + (v.x - v.prevX) * alpha;
+  out.yaw = v.prevYaw + (v.yaw - v.prevYaw) * alpha;
+  return out;
 }

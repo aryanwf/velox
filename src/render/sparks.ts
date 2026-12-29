@@ -130,15 +130,18 @@ export function createSparks(ctx: GameContext, particles: Particles): (frame: Fr
   const throwOne = (s: number, x: number, speed: number, burst: number) => {
     const i = next;
     next = (next + 1) % count;
-    born.set([x, rng.range(0.25, 0.75), ctx.space.toZ(s + rng.range(-0.15, 0.15)), sim!.time], i * 4);
+    // Value by value: a scrape throws sparks in every step, and two lists for each would be garbage.
+    const at = i * 4;
+    born[at] = x;
+    born[at + 1] = rng.range(0.25, 0.75);
+    born[at + 2] = ctx.space.toZ(s + rng.range(-0.15, 0.15));
+    born[at + 3] = sim!.time;
     const light = Math.round(100 * rng.range(5, 13));
-    flight.set([
-      -Math.sign(x) * rng.range(0, 1) * (1.5 + burst * 5) + rng.range(-1, 1) * (1 + burst * 3),
-      rng.range(0.4, 3) + burst * rng.range(0, 6),
-      // They keep part of the speed of the car, and fall behind it.
-      -speed * rng.range(0.35, 0.95),
-      light + rng.range(0, 0.99),
-    ], i * 4);
+    flight[at] = -Math.sign(x) * rng.range(0, 1) * (1.5 + burst * 5) + rng.range(-1, 1) * (1 + burst * 3);
+    flight[at + 1] = rng.range(0.4, 3) + burst * rng.range(0, 6);
+    // They keep part of the speed of the car, and fall behind it.
+    flight[at + 2] = -speed * rng.range(0.35, 0.95);
+    flight[at + 3] = light + rng.range(0, 0.99);
     latest = sim!.time;
     written = true;
   };
