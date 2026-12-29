@@ -7,7 +7,7 @@ import { FACTORY_GLASS, FACTORY_INTERIOR, LIVERIES, type PaintFinish, type Spoil
 import { shadeOf } from './spoilerFits';
 
 /** Same order as ZONES in tools/blender/carlib.py, which ends before 'black': the second UV set holds the index. */
-const ZONES = [
+export const ZONES = [
   'primary', 'secondary', 'accent', 'trim', 'metal', 'steel', 'rubber', 'rust',
   'tail', 'amber', 'glow', 'head', 'screen', 'interior', 'plate', 'copper',
   'glass', 'caliper', 'disc', 'reverse', 'rim', 'leather', 'belt', 'accent2', 'mirror',

@@ -49,3 +49,46 @@ export function openEdges(shape: BufferGeometry): number {
   }
   return [...edges.values()].filter((n) => n !== 0).length;
 }
+
+type V = readonly [number, number, number];
+const minus = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a: V, b: V): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const corner = (t: Triangle, k: number): V => [t[k * 3]!, t[k * 3 + 1]!, t[k * 3 + 2]!];
+
+/** The outward direction of a triangle of a closed shape, of length 1. */
+export function normal(t: Triangle): V {
+  const n = cross(minus(corner(t, 1), corner(t, 0)), minus(corner(t, 2), corner(t, 0)));
+  const length = Math.hypot(...n) || 1;
+  return [n[0] / length, n[1] / length, n[2] / length];
+}
+
+/** Where edges of `list` go through one of `faces`. */
+export function crossings(list: readonly Triangle[], faces: readonly Triangle[]): V[] {
+  const out: V[] = [];
+  const boxed = faces.map((f) => ({ f, low: [0, 1, 2].map((a) => Math.min(f[a]!, f[3 + a]!, f[6 + a]!)), high: [0, 1, 2].map((a) => Math.max(f[a]!, f[3 + a]!, f[6 + a]!)) }));
+  const low = [0, 1, 2].map((a) => Math.min(...boxed.map((b) => b.low[a]!)));
+  const high = [0, 1, 2].map((a) => Math.max(...boxed.map((b) => b.high[a]!)));
+  for (const t of list) {
+    for (let k = 0; k < 3; k++) {
+      const [p, q] = [corner(t, k), corner(t, (k + 1) % 3)];
+      if ([0, 1, 2].some((a) => Math.max(p[a]!, q[a]!) < low[a]! || Math.min(p[a]!, q[a]!) > high[a]!)) continue;
+      const along = minus(q, p);
+      for (const { f, low: from, high: to } of boxed) {
+        if ([0, 1, 2].some((a) => Math.max(p[a]!, q[a]!) < from[a]! || Math.min(p[a]!, q[a]!) > to[a]!)) continue;
+        const [e1, e2] = [minus(corner(f, 1), corner(f, 0)), minus(corner(f, 2), corner(f, 0))];
+        const h = cross(along, e2);
+        const det = dot(e1, h);
+        if (Math.abs(det) < 1e-12) continue;
+        const s = minus(p, corner(f, 0));
+        const u = dot(s, h) / det;
+        const r = cross(s, e1);
+        const v = dot(along, r) / det;
+        const w = dot(e2, r) / det;
+        if (u < 0 || v < 0 || u + v > 1 || w < 0 || w > 1) continue;
+        out.push([p[0] + along[0] * w, p[1] + along[1] * w, p[2] + along[2] * w]);
+      }
+    }
+  }
+  return out;
+}

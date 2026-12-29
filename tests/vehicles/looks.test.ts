@@ -56,14 +56,14 @@ describe('rivals with another look', () => {
   });
 
   it('wear the body kit on a body of their own, and only then', () => {
-    const stock = draw(field(made('gt'), made('gt')));
-    const plain = triangles(stock, /^rivals-gt-mid-body$/);
-    const kit = (config: VehicleConfig) => Object.assign(config.parts, { frontBumper: 'splitter', sideSkirts: 'deep', rearBumper: 'race' });
-    const dressed = draw(field(made('gt', kit), made('gt', kit)));
+    const stock = draw(field(made('rally'), made('rally')));
+    const plain = triangles(stock, /^rivals-rally-mid-body$/);
+    const kit = (config: VehicleConfig) => Object.assign(config.parts, { frontBumper: 'lip', sideSkirts: 'deep' });
+    const dressed = draw(field(made('rally', kit), made('rally', kit)));
     expect(dressed).toHaveLength(stock.length);
-    expect(triangles(dressed, /^rivals-gt-splitter-deep-race-mid-body$/)).toBeGreaterThan(plain);
+    expect(triangles(dressed, /^rivals-rally-lip-deep-mid-body$/)).toBeGreaterThan(plain);
     // The factory's spoiler stays on beside the kit.
-    expect(scene.getObjectByName('rivals-gt-mid-body')!.userData['cold']).toBe(true);
+    expect(scene.getObjectByName('rivals-rally-mid-body')!.userData['cold']).toBe(true);
   });
 
   it('sit lower on wheels that stay on the road', () => {

@@ -6,7 +6,7 @@ import {
 } from '../../src/core/vehicleConfig';
 import { PLAYER_SPECS } from '../../src/core/vehicleSpecs';
 import { allCars } from './carFiles';
-import { along, openEdges, points, triangles, type Triangle } from './shapes';
+import { along, crossings, normal, openEdges, points, triangles, type Triangle } from './shapes';
 
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async () => (await import('./carFiles')).loaderFromDisk());
 
@@ -15,18 +15,28 @@ await allCars();
 const { LONGEST_EDGE, readyForDents } = await import('../../src/vehicles/damage');
 const { plain } = await import('../../src/vehicles/plainGeometry');
 const { kitShape, noseAt, SPLITTER } = await import('../../src/vehicles/bodyKit');
-const { NOSES, SILLS, TAILS, TAIL_X } = await import('../../src/vehicles/bodyKitFits');
-const { BLACK_ZONE, KIT_ZONE } = await import('../../src/vehicles/heroMaterial');
+const { NOSES, SILLS } = await import('../../src/vehicles/bodyKitFits');
+const { BLACK_ZONE, KIT_ZONE, ZONES } = await import('../../src/vehicles/heroMaterial');
 
-/** The painted body of a car as triangles. Read before any test takes the models apart. */
-const bodies = Object.fromEntries(VEHICLE_MODELS.map((id) => {
-  const out: Triangle[] = [];
+/** The body of a car as triangles. Read before any test takes the models apart. */
+const bodies = {} as Record<VehicleModelId, Triangle[]>;
+/** The same apart: bare metal and straps, and everything else. */
+const hardware = {} as Record<VehicleModelId, Triangle[]>;
+const skins = {} as Record<VehicleModelId, Triangle[]>;
+// Guard plates and hooks come out of the files as rubber, the tow straps as the second accent.
+const SMALL = (['steel', 'rubber', 'belt', 'accent2'] as const).map((name) => ZONES.indexOf(name));
+for (const id of VEHICLE_MODELS) {
+  [bodies[id], hardware[id], skins[id]] = [[], [], []];
   for (const node of CAR_MODELS[id]!.children) {
     if (!(node instanceof Mesh) || /^(mid|far|decal)_|rims|tyres|disc|caliper|flap|steering|spoiler|glass|_(mesh|dish|scoop|vented)$/.test(node.name)) continue;
-    out.push(...triangles(plain(node)));
+    const geometry = plain(node);
+    const zone = geometry.getAttribute('uv1');
+    triangles(geometry).forEach((t, i) => {
+      bodies[id].push(t);
+      (SMALL.includes(Math.round(zone.getX(geometry.index!.getX(i * 3)) * 32)) ? hardware : skins)[id].push(t);
+    });
   }
-  return [id, out];
-})) as unknown as Record<VehicleModelId, Triangle[]>;
+}
 
 const lowest = (values: readonly number[]) => values.reduce((a, b) => Math.min(a, b), Infinity);
 const highest = (values: readonly number[]) => values.reduce((a, b) => Math.max(a, b), -Infinity);
@@ -64,29 +74,90 @@ describe.each(fitted)('%s with %s', (id, design) => {
     }
   });
 
+  it('has no factory part coming through it', () => {
+    const index = full.index!;
+    const zone = full.getAttribute('uv1');
+    const front = design === 'lip' || design === 'splitter';
+    // All of a lip, its black foot too; of the others not the black stays, fins and fences.
+    const own = triangles(full);
+    // Where two solids of a design meet, as a lip and its black foot, neither face is seen: one that looks down or up with
+    // more of the design right beyond it.
+    const inside = (t: Triangle) => {
+      const [, up] = normal(t);
+      const [x, y, z] = [0, 1, 2].map((k) => (t[k]! + t[3 + k]! + t[6 + k]!) / 3) as [number, number, number];
+      if (Math.abs(up) <= 0.3) return false;
+      const found = along(own, 1, x, z);
+      return up < 0 ? lowest(found) < y - 0.001 : highest(found) > y + 0.001;
+    };
+    const painted = own.filter((t, i) => (design === 'lip' || Math.round(zone.getX(index.getX(i * 3)) * 32) === KIT_ZONE) && !inside(t));
+    /** The faces that look down, and below the bumper ahead: what comes out of one of these has gone right through. */
+    const seen = painted.filter((t) => {
+      const [x, y, z] = normal(t);
+      const at = (k: number) => (t[k]! + t[3 + k]! + t[6 + k]!) / 3;
+      if (front) {
+        // At its ends it goes into the bumper on purpose.
+        const { half } = NOSES[id]![design]!;
+        return Math.abs(at(0)) < half - 0.1 && (y < -0.3 || (z < -0.5 && at(1) < noseAt(id)(at(0))[1] - 0.006));
+      }
+      // A skirt fades into the sill at its ends.
+      const { z: [from, to] } = SILLS[id];
+      return at(2) > from + 0.2 && at(2) < to - 0.2 && (y < -0.3 || (x * t[0]! > 0 && Math.abs(x) > 0.5));
+    });
+    // Hooks, straps and guard plates must not show through anywhere but at the back.
+    const unseen = painted.filter((t) => normal(t)[2] <= 0.5);
+    const through = [...crossings(skins[id], seen), ...(front ? crossings(hardware[id], unseen) : [])];
+    expect(through.slice(0, 4).map((p) => p.map((v) => v.toFixed(3)).join(' ')), `${through.length} places`).toEqual([]);
+  });
+
+  it('has no hook or guard plate standing out ahead of it', () => {
+    if (design !== 'lip' && design !== 'splitter') return;
+    const own = triangles(full);
+    const out: string[] = [];
+    for (const t of hardware[id]) {
+      // Its corners and the middles of its edges.
+      for (const [a, b] of [[0, 0], [1, 1], [2, 2], [0, 1], [1, 2], [2, 0]] as const) {
+        const [x, y, z] = [0, 1, 2].map((k) => (t[a * 3 + k]! + t[b * 3 + k]!) / 2) as [number, number, number];
+        const front = lowest(along(own, 2, x, y));
+        // What is well clear ahead, as a tow strap over the lip, has nothing of the part under it.
+        if (Number.isFinite(front) && z < front - 0.001) out.push(`${x.toFixed(3)} ${y.toFixed(3)} ${z.toFixed(3)}`);
+      }
+    }
+    expect(out.slice(0, 4), `${out.length} places`).toEqual([]);
+  });
+
   it('meets the body: nothing floats', () => {
     const body = bodies[id];
     const own = triangles(full);
     if (design === 'lip' || design === 'splitter') {
       const nose = noseAt(id);
-      const { half } = NOSES[id];
-      for (let x = -half + 0.1; x <= half - 0.1; x += 0.06) {
+      const { half } = NOSES[id]![design]!;
+      if (design === 'lip') {
+        // Its ends go into the bumper and leave no ledge.
+        const { up } = NOSES[id]!.lip!;
+        for (const x of [-half + 0.01, half - 0.01]) {
+          const [, under] = nose(x);
+          const face = Math.max(...Array.from({ length: 12 }, (_, i) => -lowest(along(body, 2, x, under + (up * i) / 11 - 0.004))));
+          const front = Math.max(...Array.from({ length: 20 }, (_, i) => -lowest(along(own, 2, x, under - 0.05 + i * 0.005))).filter(Number.isFinite));
+          expect(front, `x ${x.toFixed(2)}`).toBeLessThan(face + 0.012);
+        }
+      }
+      for (let x = -half + 0.14; x <= half - 0.14; x += 0.06) {
         const [ahead] = nose(x);
         // Somewhere behind its front the bumper comes down to the top of the part, or into it.
         const gaps = [0.02, 0.04, 0.06, 0.08].map((back) => lowest(along(body, 1, x, -(ahead - back))) - highest(along(own, 1, x, -(ahead - back))));
         expect(lowest(gaps), `x ${x.toFixed(2)}`).toBeLessThan(0.004);
         // And it comes out ahead of the nose.
-        expect(lowest(along(own, 1, x, -(ahead + (design === 'splitter' ? SPLITTER.ahead - 0.02 : 0.012)))), `x ${x.toFixed(2)}`).toBeLessThan(Infinity);
+        expect(lowest(along(own, 1, x, -(ahead + (design === 'splitter' ? SPLITTER.ahead - 0.02 : NOSES[id]!.lip!.out * 0.6)))), `x ${x.toFixed(2)}`).toBeLessThan(Infinity);
       }
       if (design === 'splitter') {
-        const { stay } = NOSES[id];
+        const { stay } = NOSES[id]!.splitter!;
         const [, under] = nose(stay.x);
         for (const side of [-1, 1]) {
           const face = -lowest(along(body, 2, side * stay.x, under + stay.rise));
           expect(Math.abs(face - stay.ahead)).toBeLessThan(0.012);
         }
       }
-    } else if (design === 'blade' || design === 'deep') {
+    } else {
       const { z: [front, rear], out, up, under } = SILLS[id];
       for (let k = 0; k < out.length; k++) {
         const z = front + ((rear - front) * k) / (out.length - 1);
@@ -98,27 +169,18 @@ describe.each(fitted)('%s with %s', (id, design) => {
           if (design === 'deep') expect(highest(along(body, 0, under + 0.066, at).map((x) => x * side)), `z ${at.toFixed(2)}`).toBeGreaterThan(up[k]! - 0.012);
         }
       }
-    } else {
-      const { floor: [start, floor], edge, lip } = TAILS[id]!;
-      // It starts at the floor and ends at the lower edge of the bumper.
-      for (const x of [-0.2, 0.2]) expect(lowest(along(body, 1, x, start)) - (floor + 0.008)).toBeLessThan(0.004);
-      TAIL_X.forEach((x, i) => {
-        const near = body.some((t) => [0, 3, 6].some((k) => Math.abs(Math.abs(t[k]!) - x) < 0.12 && Math.abs(t[k + 1]! - lip) < 0.025 && Math.abs(t[k + 2]! - edge[i]!) < 0.03));
-        expect(near, `x ${x}`).toBe(true);
-      });
     }
   });
 });
 
 it('offers what is fitted, and falls back to the factory otherwise', () => {
   const offered = (model: VehicleModelId) => KIT_SLOTS.flatMap((slot) => kitFor(model, slot).map(({ id }) => id).filter((id) => id !== 'stock'));
-  expect(offered('h7')).toEqual(['splitter', 'blade', 'deep']);
-  expect(offered('hyper')).toEqual(['splitter', 'blade', 'deep']);
-  expect(offered('muscle')).toEqual(['lip', 'splitter', 'blade', 'deep']);
-  for (const model of ['hatch', 'rally', 'gt'] as const) expect(offered(model)).toEqual(['lip', 'splitter', 'blade', 'deep', 'race']);
-  expect(parseVehicleConfig({ model: 'h7', parts: { frontBumper: 'lip', rearBumper: 'race', sideSkirts: 'deep' } }).parts).toMatchObject({ frontBumper: 'stock', rearBumper: 'stock', sideSkirts: 'deep' });
+  for (const model of ['h7', 'gt', 'hyper'] as const) expect(offered(model)).toEqual(['blade', 'deep']);
+  for (const model of ['hatch', 'rally'] as const) expect(offered(model)).toEqual(['lip', 'blade', 'deep']);
+  expect(offered('muscle')).toEqual(['splitter', 'blade', 'deep']);
+  expect(parseVehicleConfig({ model: 'h7', parts: { frontBumper: 'splitter', sideSkirts: 'deep' } }).parts).toMatchObject({ frontBumper: 'stock', sideSkirts: 'deep' });
   // Names that were never offered.
-  expect(parseVehicleConfig({ parts: { frontBumper: 'ram', sideSkirts: 'armored', rearBumper: 'street' } })).toEqual(defaultVehicleConfig());
+  expect(parseVehicleConfig({ parts: { frontBumper: 'ram', sideSkirts: 'armored' } })).toEqual(defaultVehicleConfig());
   expect(parseVehicleConfig({ kitFinish: 'carbon' }).kitFinish).toBe('carbon');
   expect(parseVehicleConfig({ kitFinish: 'chrome' }).kitFinish).toBe('black');
   // A save from before the kit.
@@ -166,7 +228,19 @@ it.each(VEHICLE_MODELS)('the %s wears the kit beside its own parts, through dama
   // Drawn with what each hangs beside.
   expect(draws()).toBe(pieces);
   const built = (slot: KitSlot) => car.group.getObjectByName(`${slot}_kit`) as Mesh;
-  // Hit everywhere: what is on a bumper comes off with it, the skirts stay.
+  // Hit everywhere: what is on the nose comes off with it, the skirts stay.
+  const bumper = car.group.getObjectByName('frontBumper_stock') as Mesh;
+  const sag = () => {
+    car.loosen([1, 1, 0, 0, 0, 0], 0, 4);
+    const at = bumper.matrix.elements.slice();
+    car.loosen([0, 0, 0, 0, 0, 0], 0, 4);
+    return at;
+  };
+  // The bumper drops as far as without the kit.
+  const dressed = sag();
+  car.choose(stock);
+  expect(dressed).toEqual(sag());
+  car.choose(config);
   car.loosen([1, 1, 1, 1, 1, 1], 30, 4);
   for (const design of designs) {
     const slot = slotOf(design);
