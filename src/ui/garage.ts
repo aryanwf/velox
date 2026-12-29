@@ -3,8 +3,8 @@ import type { VehiclesModule } from '../core/types';
 import type { CarOffer, CarStat, SHIPPED, TuningItem, UpgradeOption } from '../core/ui';
 import { PLAYER_SPECS } from '../core/vehicleSpecs';
 import {
-  defaultVehicleConfig, FACTORY_GLASS, FACTORY_HEAD, FACTORY_INTERIOR, FACTORY_RIMS, FACTORY_WHEEL_COLORS, LIVERIES, PAINT_FINISHES, PART_CATALOG, rimsFor, spoilersFor, WHEEL_SLOTS,
-  type HexColor, type InteriorZone, type PaintFinish, type PaintZone, type PartSlot, type VehicleConfig, type VehicleModelId,
+  defaultVehicleConfig, FACTORY_GLASS, FACTORY_HEAD, FACTORY_INTERIOR, FACTORY_RIMS, FACTORY_WHEEL_COLORS, LIVERIES, PAINT_FINISHES, PART_CATALOG, rimsFor, spoilerDesign, spoilersFor, WHEEL_SLOTS,
+  type HexColor, type InteriorZone, type PaintFinish, type PaintZone, type PartSlot, type SpoilerFinish, type VehicleConfig, type VehicleModelId,
 } from '../core/vehicleConfig';
 import { choice, slider, stepper, Tabs, type Control } from './controls';
 import { h, Ticks } from './dom';
@@ -38,6 +38,8 @@ const CABIN: readonly (readonly [HexColor | null, string])[] = [
 const BELTS: readonly (readonly [HexColor | null, string])[] = [
   [null, 'Factory'], ['#d9761a', 'Rust orange'], ['#e8b81c', 'Amber'], ['#2458c0', 'Harbour blue'], ['#23804a', 'Racing green'], ['#b8bdbf', 'Silver'], ['#e9e5d8', 'Works white'], ['#0b0c0e', 'Black'],
 ];
+
+const FINISHES: readonly (readonly [SpoilerFinish, string])[] = [['body', 'Body colour'], ['black', 'Black'], ['carbon', 'Carbon']];
 
 /** Null is the factory's. */
 const RIM_COLORS: readonly (readonly [HexColor | null, string])[] = [
@@ -249,7 +251,7 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
     const label = PART_CATALOG[slot].find((o) => o.id === id)?.label ?? id;
     if (slot === 'rimSize') return 'larger rims';
     if (slot === 'ride') return `${label.toLowerCase()} ride height`;
-    if (slot === 'spoiler' && id === 'none') return 'spoiler removal';
+    if (slot === 'spoiler') return id === 'none' ? 'spoiler removal' : label.toLowerCase();
     return slot === 'rims' || slot === 'tyres' ? `${label} ${slot}` : label;
   };
   /** The car as it may be kept: what is only being looked at goes back to what is saved. */
@@ -397,10 +399,11 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   }
 
   /** A choice of parts for one slot, with the price of the one shown. */
-  function partChoice(slot: PartSlot, label: string, options: readonly (readonly [string, string])[], note = ''): Control {
+  function partChoice(slot: PartSlot, label: string, options: readonly (readonly [string, string])[], note = '', changed: () => void = () => {}): Control {
     const control = choice(label, options, () => draft.parts[slot], edit((id) => {
       lastSlot = slot;
       (draft.parts as Record<PartSlot, string>)[slot] = id;
+      changed();
     }), note, () => unpaid()?.slot === slot && buyNow(), () => {
       const price = view.garage.parts.find((p) => p.slot === slot && p.id === draft.parts[slot])?.price ?? null;
       return price === null ? '' : `${thousands(price)} cr`;
@@ -418,10 +421,17 @@ export function garageScreen(host: MenuHost, vehicles: VehiclesModule, camera: P
   function bodyPage(): Control[] {
     if (!shipped.parts) return [];
     // The other parts of the catalogue have no shapes yet.
-    // No car has a model for the GT wing.
-    const spoilers = spoilersFor(draft.model).filter(({ id }) => id !== 'gt').map((o) => [o.id, o.label] as const);
+    const spoilers = spoilersFor(draft.model).map((o) => [o.id, o.label] as const);
+    // Only what is built in code can be finished otherwise, so the line comes and goes with it.
+    const finish = choice('Spoiler finish', FINISHES, () => draft.spoilerFinish, edit((v) => (draft.spoilerFinish = v)));
+    const finished = viewed(TAIL_VIEW, { el: finish.el, refresh: () => {
+      finish.refresh();
+      finish.el.hidden = spoilerDesign(draft) === null;
+    } });
+    finished.refresh();
     return [
-      ...(spoilers.length > 1 ? [viewed(TAIL_VIEW, partChoice('spoiler', 'Spoiler', spoilers))] : []),
+      viewed(TAIL_VIEW, partChoice('spoiler', 'Spoiler', spoilers, 'Looks only. Handling stays the same.', () => finished.refresh())),
+      finished,
       viewed(SIDE_VIEW, partChoice('ride', 'Ride height', options('ride'), 'Looks only. Handling stays the same.')),
     ];
   }
