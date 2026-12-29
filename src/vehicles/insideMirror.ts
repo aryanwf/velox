@@ -15,10 +15,11 @@ interface Move {
 }
 
 /**
- * Where these two cars carry it, the mirror inside is almost beside the driver and mostly out of the picture. Out at the
- * windscreen it is whole in it.
+ * Where these three cars carry it, the mirror inside is almost beside the driver and partly or mostly out of the picture.
+ * Out at the windscreen it is whole in it.
  */
 export const MOVES = {
+  muscle: { mount: [1.205, 0.005], glass: [-0.06, 1.175, -0.12], scale: 0.8, foot: [1.252, -0.06] },
   rally: { mount: [1.268, -0.045], glass: [-0.075, 1.235, -0.19], scale: 0.8, foot: [1.322, -0.12] },
   gt: { mount: [1.148, 0.095], glass: [-0.075, 1.115, -0.065], scale: 0.8, foot: [1.19, 0.01] },
 } as const satisfies Record<string, Move>;
