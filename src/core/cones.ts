@@ -112,6 +112,8 @@ export function conePose(cone: Cone, edge: number, { slots }: ConeKnocks, slot: 
 
   // When it meets the rail low down it stops there; higher up it clears it.
   const room = rail - CONE_RADIUS - cone.x;
+  /** Metres along the road at which it reached the rail. */
+  let railed = Infinity;
   if (vx > 0 && dx > room) {
     const q = (room * DRAG_ACROSS) / vx;
     let meets = q < 1 ? -Math.log(1 - q) / DRAG_ACROSS : Infinity;
@@ -121,18 +123,28 @@ export function conePose(cone: Cone, edge: number, { slots }: ConeKnocks, slot: 
       meets = air + slideFor * (1 - Math.sqrt(Math.max(0, 1 - k)));
     }
     const height = meets < air ? vy * meets - (GRAVITY / 2) * meets * meets : 0;
+    const sliding = Math.min(Math.max(0, meets - air), slideFor);
+    railed =
+      (vs * (1 - Math.exp(-DRAG_ALONG * Math.min(meets, air)))) / DRAG_ALONG +
+      (slideFor > 0 ? landS * KEPT * (sliding - (sliding * sliding) / (2 * slideFor)) : 0);
     if (height < RAIL.height) {
-      const before = meets < air ? (vs * (1 - Math.exp(-DRAG_ALONG * meets))) / DRAG_ALONG : ds;
       // Scraping along the rail, it does not get much further.
-      ds = before + (ds - before) * 0.3;
+      ds = Math.min(ds, railed + (ds - railed) * 0.3);
       dx = room;
     } else dx = Math.min(dx, rail + RAIL.behind - cone.x);
   }
 
-  // The works vehicle turns it along its side, with no jump where the side begins and ends.
-  const { s: middle, x: across, halfLength, halfWidth } = cone.beside;
-  const off = Math.abs(cone.s + ds - middle) - halfLength;
-  if (cone.s < middle + halfLength) dx = Math.min(dx, Math.max(0, across - halfWidth - CONE_RADIUS + Math.max(0, off) - cone.x));
+  // The board and the vehicle turn it towards the lanes as it comes up to them, and it stays on that side.
+  for (let k = 0; k < cone.solid.length; k++) {
+    const box = cone.solid[k]!;
+    const rear = box.s - box.halfLength;
+    // Not those hit beyond them, nor those that are out by the rail before they get there, and so pass outside.
+    if (cone.s >= box.s + box.halfLength || railed < rear - cone.s) continue;
+    const clear = box.x - box.halfWidth - CONE_RADIUS;
+    // Some stand closer beside it than that, and are not to jump when hit.
+    const give = Math.max(0, cone.x - clear - Math.max(0, rear - cone.s));
+    dx = Math.min(dx, clear + give + Math.max(0, rear - cone.s - ds) - cone.x);
+  }
 
   const end = air + slideFor;
   const done = end > 0 ? Math.min(1, age / end) : 1;

@@ -78,7 +78,7 @@ describe('The cones of the works', () => {
   });
 
   it('fly ahead and away from the car, tumble, and come to rest on their side', () => {
-    const { sim, run, knocked } = drive(CLIPPING, works.from + 53, 50);
+    const { sim, run, knocked } = drive(CLIPPING, works.from + 56, 50);
     run(0.6);
     const slot = 0;
     const cone = cones[knocked[0]!.cone]!;
@@ -92,6 +92,8 @@ describe('The cones of the works', () => {
     expect(rest.moving).toBe(false);
     expect(rest.y).toBe(0);
     expect(Math.abs(Math.cos(rest.tip))).toBeLessThan(1e-9);
+    // It flies and lies across the road, its side to whoever follows.
+    for (const { turn } of [flying, rest]) expect(Math.abs(Math.sin(turn))).toBeGreaterThan(0.85);
     expect(pose(30)).toEqual(rest);
     expect(pose(1e-9).s).toBeCloseTo(cone.s);
   });
@@ -110,16 +112,30 @@ describe('The cones of the works', () => {
     expect(conePose(inner, edge, knocks, 0, 20, createConePose()).x).toBeLessThan(inner.x - 4);
   });
 
-  it('do not go through the works vehicle', () => {
+  it('do not go through the arrow board or the works vehicle, and are not moved sideways by them at once', () => {
     const knocks = new ConeKnocks();
-    const { beside } = inner;
-    const face = beside.x - beside.halfWidth;
-    for (const cone of works.cones) {
-      knocks.set(0, cone.id, 0, 0, 30, 8, 5);
-      for (let age = 0; age < 6; age += 0.05) {
-        const { s, x } = conePose(cone, edge, knocks, 0, age, createConePose());
-        if (cone.s < beside.s - beside.halfLength && Math.abs(s - beside.s) < beside.halfLength) expect(x).toBeLessThanOrEqual(Math.max(cone.x, face));
+    const pose = createConePose();
+    for (const box of inner.solid) {
+      const face = box.x - box.halfWidth;
+      const outside = box.x + box.halfWidth + 0.14;
+      for (const cone of works.cones.filter((c) => c.s < box.s - box.halfLength)) {
+        for (const vx of [-4, 1, 9]) {
+          knocks.set(0, cone.id, 0, 0, 30, vx, 5);
+          expect(conePose(cone, edge, knocks, 0, 1e-6, pose).x).toBeCloseTo(cone.x, 3);
+          for (let age = 0; age < 6; age += 0.01) {
+            const { s, x } = conePose(cone, edge, knocks, 0, age, pose);
+            if (Math.abs(s - box.s) < box.halfLength && x < outside) expect(x).toBeLessThanOrEqual(Math.max(face, cone.x) + 1e-9);
+          }
+        }
       }
+    }
+    // Those on the way in would fly straight into the board.
+    const board = inner.solid[0]!;
+    const before = works.cones.filter((c) => c.s < board.s - board.halfLength && c.x > board.x - board.halfWidth);
+    expect(before.length).toBeGreaterThan(5);
+    for (const cone of before) {
+      knocks.set(0, cone.id, 0, 0, 40, 0, 4);
+      expect(conePose(cone, edge, knocks, 0, 20, pose).x).toBeLessThan(board.x - board.halfWidth);
     }
   });
 
