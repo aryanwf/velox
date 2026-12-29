@@ -18,6 +18,11 @@ const FIRST_LIGHT = ZONES.indexOf('tail');
 export const BLACK_ZONE = ZONES.indexOf('black');
 /** Not a zone of paint: the vertex shader turns it into the one of the chosen spoiler finish. */
 export const SPOILER_ZONE = 31;
+/**
+ * The same without metallic flakes, for a small flat plate seen head-on, where they look like sandpaper. Marked by a
+ * quarter step, which the shader carries on behind the zone.
+ */
+export const PLATE_ZONE = SPOILER_ZONE + 0.25;
 const FINISH_ZONE: Readonly<Record<SpoilerFinish, number>> = { body: ZONES.indexOf('primary'), black: BLACK_ZONE, carbon: ZONES.indexOf('carbon') };
 export const spoilerZone = (config: VehicleConfig): number => FINISH_ZONE[config.spoilerFinish];
 
@@ -162,7 +167,7 @@ varying vec3 vStreetNormal;
 const VERTEX_BODY = /* glsl */ `#include <begin_vertex>
 vZone = uv1.x * 32.0;
 // The zones of the spoilers built in code, half a step in: int() of one that came out a hair low is the zone before.
-if (vZone > ${BLACK_ZONE - 0.5}) vZone = (vZone > ${SPOILER_ZONE - 0.5} ? uSpoilerZone : vZone) + 0.5;
+if (vZone > ${BLACK_ZONE - 0.5}) vZone = (vZone > ${SPOILER_ZONE - 0.5} ? uSpoilerZone + 0.25 * step(${(SPOILER_ZONE + 0.1).toFixed(1)}, vZone) : vZone) + 0.5;
 // Occlusion, worn edges, dirt in seams: computed per vertex by vertex_masks() in carlib.py.
 vMasks = vec3(uv2.x, 1.0 - uv2.y, 1.0 - uv1.y);
 // The models have the shade and grime under their own spoiler baked into the deck. They go when it does.
@@ -394,7 +399,8 @@ if (painted || (zone == ${ZONES.indexOf('rim')} && carSurface.w > 0.0)) {
   // They are 1.4 mm wide. From further away a pixel holds many of them, which looks even and not like sand.
   vec3 flakeStep = fwidth(vCar);
   float glint = 1.0 - smoothstep(0.0006, 0.0024, max(flakeStep.x, max(flakeStep.y, flakeStep.z)));
-  carBase *= 1.0 + carSurface.w * (flake - 0.5) * 0.4 * glint;
+  // Not on a plate of PLATE_ZONE.
+  if (abs(fract(vZone) - 0.75) > 0.1) carBase *= 1.0 + carSurface.w * (flake - 0.5) * 0.4 * glint;
 }
 if (painted) {
   // Sun-bleached and stained in broad patches.

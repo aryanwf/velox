@@ -7,7 +7,7 @@ import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/examples
 import type { SpoilerDesign, VehicleModelId } from '../core/vehicleConfig';
 import type { WheelLevel } from './wheelShapes';
 import { LONGEST_EDGE, refine, type DentRanges } from './damage';
-import { BLACK_ZONE, SPOILER_ZONE } from './heroMaterial';
+import { BLACK_ZONE, PLATE_ZONE, SPOILER_ZONE } from './heroMaterial';
 import { DECKS, FITS, type Deck, type Resting, type Winged } from './spoilerFits';
 
 type Point = readonly [x: number, y: number, z: number];
@@ -303,7 +303,7 @@ function wing(deck: Deck, fit: Winged, level: WheelLevel): BufferGeometry[] {
       // Through its thickness: the faces drawn in a little, so that the edge is round.
       const rings = [[-0.5, 0.94], [-0.2, 1], [0.2, 1], [0.5, 0.94]].map(([w, size]) =>
         outline.map(([z, y]): Point => [side * (fit.half + thick / 2 - 0.002) + w! * thick, height - drop + y * size!, at + z * size!]));
-      parts.push(skin(rings, SPOILER_ZONE, () => 1));
+      parts.push(skin(rings, PLATE_ZONE, () => 1));
     }
   }
   return parts;
