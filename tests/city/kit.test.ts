@@ -39,12 +39,8 @@ describe('street kit', () => {
     }
     const n = new Vector3();
     for (let i = 0; i < position.count; i++) expect(n.fromBufferAttribute(normal, i).length()).toBeCloseTo(1, 4);
-  });
-
-  it.each(names)('%s has no degenerate triangles and winds with its normals', (name) => {
-    const normal = kit[name].getAttribute('normal');
-    const n = new Vector3();
-    triangles(kit[name]).forEach(([a, b, c], t) => {
+    // No degenerate triangles, and each winds with its normals.
+    triangles(geometry).forEach(([a, b, c], t) => {
       const cross = b.clone().sub(a).cross(c.clone().sub(a));
       expect(cross.length()).toBeGreaterThan(1e-7);
       cross.normalize();

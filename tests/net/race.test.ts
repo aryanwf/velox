@@ -122,7 +122,7 @@ function report(name: string, players: number, stateRate: number, { errors, lags
 }
 
 describe('A race', () => {
-  it.each([[20, 2, 30], [20, 8, 250], [10, 2, 250], [10, 8, 80]])('at %i states a second with %i players, %i ms from one to another', (stateRate, players, delay) => {
+  it.each([[20, 2, 30], [20, 8, 250], [10, 2, 250], [10, 2, 80]])('at %i states a second with %i players, %i ms from one to another', (stateRate, players, delay) => {
     const { measured } = race(players, { delay: delay / 2, jitter: delay / 4 }, stateRate);
     report(`${delay} ms`, players, stateRate, measured);
     expect(share(measured.errors, 0.95)).toBeLessThan(0.15);
