@@ -26,6 +26,8 @@ describe('another car while the drive behind the menus goes on', () => {
         const { player, dynamics } = sim;
         const state = [player.s, player.x, player.speed, player.rpm, dynamics.vx];
         expect(state.every(Number.isFinite), `${from} to ${model} at ${speed} m/s: ${state.join(', ')}`).toBe(true);
+        // Nor was it saved by being put back on the road.
+        expect(sim.me.resets, `${from} to ${model} at ${speed} m/s`).toBe(0);
         expect(dynamics.drivetrain.gear).toBeLessThanOrEqual(spec.gears.ratios.length);
       }
     }
