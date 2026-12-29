@@ -43,6 +43,8 @@ const CLEAR_SECONDS = 2.6;
 const FAST = 12;
 /** Seconds before its arrival, at the most, that a driver makes way for a fast car. */
 const YIELD_FROM = 9;
+/** And before a patrol car's, which closes in more slowly. */
+const SIREN_FROM = 12;
 /** Cars from which the road has a pair racing each other. */
 const PAIR_FROM = 8;
 /** The pair race while they are this close, m. */
@@ -113,6 +115,8 @@ const SAFE_BACK = gapScratch();
 /** Ground traffic: every car holds its own speed, keeps its distance, signals, changes lanes and avoids wrecks. */
 export class Traffic {
   readonly cars: TrafficCar[] = [];
+  /** Those of the racers that have their blue lights on. */
+  readonly sirens: Body[] = [];
   private readonly drivers = new Map<TrafficCar, Driver>();
   private rng!: Rng;
   private clock = 0;
@@ -371,12 +375,16 @@ export class Traffic {
     return out;
   }
 
-  /** Seconds until somebody much faster arrives from behind in the strip of road at x, or is beside this car there. */
+  /**
+   * Seconds until somebody much faster arrives from behind in the strip of road at x, or is beside this car there.
+   * A patrol car on the move counts as much faster, whatever its speed.
+   */
   private arrival(car: TrafficCar, x: number, racers: readonly Body[]): number {
     let soonest = Infinity;
     for (let i = 0; i < racers.length; i++) {
       const r = racers[i]!;
-      const closing = r.speed - car.speed;
+      let closing = r.speed - car.speed;
+      if (r.speed > SLOWEST && this.sirens.includes(r)) closing = Math.max(closing, FAST);
       if (closing < FAST) continue;
       const long = r.halfLength + car.halfLength;
       const behind = car.s - r.s - long;
@@ -450,7 +458,11 @@ export class Traffic {
     driver.think -= dt;
     if (driver.think > 0 || driver.hurry !== 0) return;
     driver.think = this.rng.range(character.think[0], character.think[1]);
-    if (character.yields && car.mass <= 5000 && this.makeWay(car, driver, character, racers)) return;
+    // Some drivers make way for anybody fast. In a chase nobody does for the one on the run: they make way for the
+    // blue lights behind him, so that the patrol is not held up.
+    const chase = this.sirens.length > 0;
+    const patrol = chase && car.s < racers[0]!.s && this.arrival(car, car.x, this.sirens) <= SIREN_FROM;
+    if ((patrol || (!chase && character.yields && car.mass <= 5000)) && this.makeWay(car, driver, character, racers, patrol ? SIREN_FROM : YIELD_FROM)) return;
 
     const lead = this.nearest(LEAD, car, car.x, 1, racers);
     const behind = this.nearest(BEHIND, car, car.x, -1, racers);
@@ -491,13 +503,13 @@ export class Traffic {
    * Somebody fast is coming from far behind: move over, to the slow side if possible. Only with time for the indicator
    * and the whole change before they are here; otherwise they are best left to go round a car that holds its lane.
    */
-  private makeWay(car: TrafficCar, driver: Driver, character: Character, racers: readonly Body[]): boolean {
+  private makeWay(car: TrafficCar, driver: Driver, character: Character, racers: readonly Body[], from: number): boolean {
     const due = this.arrival(car, car.x, racers);
     const needed = character.signal + CLEAR_SECONDS + 0.8;
-    if (due < needed || due > YIELD_FROM) return false;
+    if (due < needed || due > from) return false;
     const lanes = this.lanes(car.s);
     for (let lane = car.lane + 1; lane >= car.lane - 1; lane -= 2) {
-      if (lane < 0 || lane >= lanes.length || !this.safe(car, lane, racers, 1.2, needed)) continue;
+      if (lane < 0 || lane >= lanes.length || (car.mass > 5000 && lanes.length > 3 && lane < lanes.length - 2) || !this.safe(car, lane, racers, 1.2, needed)) continue;
       driver.stay = due + 2;
       this.signal(car, driver, lane, character.signal);
       return true;
