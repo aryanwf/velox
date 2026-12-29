@@ -1,25 +1,30 @@
 import { BufferAttribute, Matrix4, type BufferGeometry, type Camera, type IUniform, type Mesh } from 'three';
 
-/** Slices of the compass that a ring around the camera is drawn in. */
-const SLICES = 120;
+/**
+ * Slices of the compass that a ring around the camera is drawn in. Few, and so wide: where two meet, the triangles are
+ * no longer drawn in the order of the whole ring, and a pixel right on that line can come out differently.
+ */
+const SLICES = 60;
 /** Spare on each side of a slice, as an angle and as a slope: far more than rounding can move anything. */
 const SPARE = 0.005;
 /** Corners of a slice, three numbers each. */
 const CORNERS = 4;
 
 /**
- * Sorts the triangles of a ring into columns of the compass and holds them twice over, so that any arc of it is one
- * stretch of the index. The ring comes band by band, `columns` quads each, and the order of the bands is kept in every
- * column: nothing writes depth, and only triangles of one column can lie over each other, seen from its middle.
+ * Sorts the triangles of a ring into slices of the compass and holds them twice over, so that any arc of it is one
+ * stretch of the index. The ring comes band by band, `columns` quads each, and keeps that order within a slice: nothing
+ * writes depth, and only triangles of one column can lie over each other, seen from its middle.
  */
-export function byColumn(geometry: BufferGeometry, columns: number): void {
+export function bySlice(geometry: BufferGeometry, columns: number): void {
   const from = geometry.index!.array;
   const bands = from.length / (columns * 6);
+  const wide = columns / SLICES;
   const to = new Uint16Array(from.length * 2);
   let at = 0;
-  for (let i = 0; i < columns; i++) {
+  for (let slice = 0; slice < SLICES; slice++) {
     for (let j = 0; j < bands; j++) {
-      for (let k = 0; k < 6; k++) to[at++] = from[(j * columns + i) * 6 + k]!;
+      const first = (j * columns + slice * wide) * 6;
+      for (let k = 0; k < wide * 6; k++) to[at++] = from[first + k]!;
     }
   }
   to.copyWithin(from.length, 0, from.length);
@@ -63,7 +68,7 @@ function sliceCorners(geometry: BufferGeometry, eye: number): Float64Array {
 
 /**
  * Draws a ring that stands around every camera, `eye` below it, only along the arc that the camera of a pass can see.
- * `heading` is how far the vertex shader turns the ring. The geometry has to come from byColumn(). Still one draw call.
+ * `heading` is how far the vertex shader turns the ring. The geometry has to come from bySlice(). Still one draw call.
  */
 export function drawArcInView(mesh: Mesh, heading: IUniform<number>, eye: number): void {
   const { geometry } = mesh;

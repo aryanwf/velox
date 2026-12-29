@@ -23,7 +23,7 @@ import type { Rng } from '../../core/rng';
 import { LAYER } from '../../core/stages';
 import type { GameContext } from '../../core/types';
 import skyUrl from './assets/sky.webp';
-import { byColumn, drawArcInView } from './ringView';
+import { bySlice, drawArcInView } from './ringView';
 
 /** Turn of the sun in the picture from its centre, as a share of a full circle. From scripts/snow/pack-sky.py. */
 const SUN_IN_PICTURE = 50 / 360;
@@ -246,7 +246,7 @@ export function mountainRing(rng: Rng): BufferGeometry {
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   // Only now, so that the normals are summed in the order of the rings.
-  byColumn(geometry, AROUND);
+  bySlice(geometry, AROUND);
   return geometry;
 }
 
