@@ -88,7 +88,7 @@ function splitter(model: VehicleModelId, level: WheelLevel): BufferGeometry[] {
 }
 
 /** How far the blade of a skirt stands out from the sill, and how thick it is. */
-const BLADE = { out: 0.035, thick: 0.016 } as const;
+const BLADE = { out: 0.035, thick: 0.016, edge: 0.004 } as const;
 
 /** Places along a sill, closer together at its ends, and how full a part is at each. */
 function alongSill(model: VehicleModelId, level: WheelLevel, over: number) {
@@ -109,17 +109,24 @@ function alongSill(model: VehicleModelId, level: WheelLevel, over: number) {
 function blades(model: VehicleModelId, level: WheelLevel): BufferGeometry[] {
   const { z: [, rear], under } = SILLS[model];
   const places = alongSill(model, level, 0.14);
-  const { out: reach, thick } = BLADE;
+  const { out: reach, thick, edge } = BLADE;
   const parts: BufferGeometry[] = [];
   for (const side of [-1, 1]) {
+    const tipAt = (out: number, full: number) => out + 0.006 + (reach - 0.006) * full;
     const rings = places.map(({ z, out, full }) => {
-      const tip = out + 0.006 + (reach - 0.006) * full;
-      // Its edge is upright: a rounded one draws a bright line along the whole car.
-      const section: readonly Flat[] = [[out - 0.075, under + 0.006], [out - 0.012, under + 0.006], [tip, under - 0.001], [tip, under + 0.006 - thick], [out - 0.075, under + 0.006 - thick]];
+      const tip = tipAt(out, full) - edge;
+      const section: readonly Flat[] = [[out - 0.075, under + 0.006], [out - 0.012, under + 0.006], [tip, under], [tip, under + 0.006 - thick], [out - 0.075, under + 0.006 - thick]];
       return section.map(([x, y]): Point => [side * x, y, z]);
     });
-    parts.push(skin(rings, KIT_ZONE, ([x, y]) => (Math.abs(x) > SILLS[model].out[3]! && y < under - 0.0005 ? 0.55 : 0.9)));
-    const at = (z: number) => read(places.map((p) => p.z), places.map((p) => p.out + 0.006 + (reach - 0.006) * p.full), z);
+    parts.push(skin(rings, KIT_ZONE, () => 0.9));
+    // The edge is black and takes in no light: a painted one draws a bright, broken line along the whole car.
+    const lip = places.map(({ z, out, full }) => {
+      const tip = tipAt(out, full);
+      const section: readonly Flat[] = [[tip - edge, under], [tip, under - 0.003], [tip, under + 0.008 - thick], [tip - edge, under + 0.006 - thick]];
+      return section.map(([x, y]): Point => [side * x, y, z]);
+    });
+    parts.push(skin(lip, BLACK_ZONE, () => 0.15));
+    const at = (z: number) => read(places.map((p) => p.z), places.map((p) => tipAt(p.out, p.full)), z);
     const fin: readonly Flat[] = [[rear - 0.21, under - 0.004], [rear - 0.035, under - 0.004], [rear - 0.025, under + 0.052], [rear - 0.065, under + 0.052]];
     const faces = [-0.006, 0.002].map((w) => fin.map(([z, y]): Point => [side * (at(z) - 0.008 + w), y, z]));
     parts.push(skin(faces, BLACK_ZONE, () => 1));
