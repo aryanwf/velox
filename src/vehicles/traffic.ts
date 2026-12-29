@@ -88,7 +88,8 @@ const inside = (distance: number, limit: number) => Math.min(1, Math.max(0, (lim
  * One set of instanced meshes per vehicle type and level of detail: draw calls do not grow with traffic.
  * The mirror never sees the near model. Close cars get the middle one there, on a layer of its own.
  */
-export function createTraffic(ctx: GameContext, maxDriving: number): (frame: FrameInfo, parked: readonly ParkedVehicle[], oncoming: readonly OncomingVehicle[]) => void {
+/** `pause` comes after the fleets of each type: all of them together take long enough to hold up the loading screen. */
+export async function createTraffic(ctx: GameContext, maxDriving: number, pause: () => Promise<void> = () => Promise.resolve()): Promise<(frame: FrameInfo, parked: readonly ParkedVehicle[], oncoming: readonly OncomingVehicle[]) => void> {
   const max = maxDriving + MAX_PARKED + MAX_ONCOMING;
   const { scene, space } = ctx;
   const materials = createTrafficMaterials(ctx);
@@ -136,11 +137,13 @@ export function createTraffic(ctx: GameContext, maxDriving: number): (frame: Fra
     return body ? { ...body, spec: { ...spec, name }, name: of, style, grime, drop, paint: PAINT[of] ?? CARS } : null;
   };
   type Type = NonNullable<ReturnType<typeof createType>>;
-  const types = TRAFFIC_SPECS.map((spec) => {
+  const types: (Type | null)[] = [];
+  for (const spec of TRAFFIC_SPECS) {
     const body = TRAFFIC_SPECS.find((other) => other.name === STYLES[spec.name]?.body) ?? spec;
     const pivot = (TRAILERS as Readonly<Record<string, { pivot: number }>>)[spec.name]?.pivot ?? 0;
-    return createType({ ...body, wheels: body.wheels.map((w) => ({ ...w, position: [w.position[0], w.position[1], w.position[2] - pivot] as const })) }, spec.name);
-  });
+    types.push(createType({ ...body, wheels: body.wheels.map((w) => ({ ...w, position: [w.position[0], w.position[1], w.position[2] - pivot] as const })) }, spec.name));
+    await pause();
+  }
   const trailers = new Map(Object.entries(TRAILERS).map(([name, t]) => [name, { ...t, type: createType({ name: t.model, hoverHeight: 0, wheelbase: 0, wheels: t.wheels }) }]));
   const drawn = [...bodies.values()].filter((body) => body !== null);
   const tows = new Map(

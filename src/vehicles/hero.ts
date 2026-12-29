@@ -3,8 +3,8 @@ import { LAYER } from '../core/stages';
 import { trackPoint } from '../core/track';
 import type { AttachPoint, GameContext, PlayerState } from '../core/types';
 import { defaultVehicleConfig, type VehicleConfig } from '../core/vehicleConfig';
-import { PLAYER_ATTACH } from '../core/vehicleSpecs';
-import { builtModel, fitCar, perModel, snowAfter, tailOf, type BuiltModel, type FittedCar } from './carModels';
+import { PLAYER_ATTACH, PLAYER_SPECS } from '../core/vehicleSpecs';
+import { BUILT_MODELS, builtModel, CAR_MODELS, carsOf, fitCar, perModel, snowAfter, tailOf, type BuiltModel, type FittedCar } from './carModels';
 import { createCockpit } from './cockpit';
 import { createContactShadow } from './contactShadow';
 import { dentShape, LONGEST_EDGE, readyForDents } from './damage';
@@ -24,6 +24,13 @@ export interface Hero {
   /** Underglow on the showroom floor: its colour, black for none, and half the width and length of the car. */
   readonly pool: { readonly uGlow: IUniform<Color>; readonly uGlowBox: IUniform<Vector2> };
   applyConfig(config: VehicleConfig): void;
+  /** Fits a car whose model has been unpacked since. */
+  add(id: BuiltModel): void;
+  has(id: BuiltModel): boolean;
+  /** A look has been asked for whose car is still to come: the one before stays on screen. */
+  readonly waiting: boolean;
+  /** Makes the car on screen ready to be drawn, with `pause` between the steps. */
+  prepare(pause: () => Promise<void>): Promise<void>;
   attachPoint(name: AttachPoint, out: Vector3): Vector3;
   /** Overrides the snow on the car, 0..1, for screenshots. Null lets it build up with the distance driven on snow. */
   setSnow(amount: number | null): void;
@@ -33,51 +40,77 @@ export interface Hero {
   update(player: PlayerState, x: number, z: number, yaw: number, s: number, time: number, seconds: number, driving?: boolean): void;
 }
 
-/** The player's car. All models share one set of materials; only the chosen one is visible. */
-export function createHero(ctx: GameContext): Hero {
+/**
+ * The player's car. All models share one set of materials; only the chosen one is visible. `need` is asked for cars that
+ * are not there yet, and resolves when they are.
+ */
+export function createHero(ctx: GameContext, need: (ids: readonly BuiltModel[]) => Promise<unknown> = () => Promise.resolve()): Hero {
   const group = new Group();
   group.name = 'hero';
   const atlas = createDecalAtlas();
   const materials = createHeroMaterials(ctx, atlas.texture);
   const cockpit = createCockpit(ctx, materials.uniforms);
   const road = trackPoint();
-  const cars: Record<BuiltModel, FittedCar> = perModel((id) => fitCar(id, materials));
-  for (const car of Object.values(cars)) group.add(car.group);
-  let car = cars.h7;
+  const view: DrivingView = { driving: false, hit: false, carInverse: materials.uniforms.uCarInverse.value };
+  const cars: Partial<Record<BuiltModel, FittedCar>> = {};
+  const has = (id: BuiltModel) => cars[id] !== undefined;
+  const add = (id: BuiltModel) => {
+    if (cars[id]) return;
+    const fitted = (cars[id] = fitCar(id, materials));
+    fitted.group.visible = false;
+    fitted.group.userData['cold'] = true;
+    drawByView(fitted.group, LAYER.DETAIL_NO_REFLECT, fitted.spec, view);
+    group.add(fitted.group);
+  };
+  for (const id of BUILT_MODELS) if (CAR_MODELS[id]) add(id);
+  let car = cars.h7!;
   let attach = PLAYER_ATTACH.h7;
 
   // Only for the showroom: on the street, render draws the shade under every car.
-  const shadows = perModel((id) => createContactShadow(ctx, cars[id].spec));
+  const shadows = perModel((id) => createContactShadow(ctx, PLAYER_SPECS[id]));
   group.add(...Object.values(shadows));
   for (const shadow of Object.values(shadows)) shadow.userData['cold'] = true;
-
-  const view: DrivingView = { driving: false, hit: false, carInverse: materials.uniforms.uCarInverse.value };
-  for (const { group: body, spec } of Object.values(cars)) drawByView(body, LAYER.DETAIL_NO_REFLECT, spec, view);
 
   const prepared = new Set<FittedCar>();
   /**
    * Makes the light lists of a car, readies it for dents and merges what it can, once per model. Left to the next frame,
    * so that a car that is chosen and left again before it is drawn costs nothing.
    */
-  const prepare = () => {
-    if (prepared.has(car)) return;
-    prepared.add(car);
-    car.lighten();
-    readyForDents(car.group.children, car.spec, LONGEST_EDGE.near);
-    car.merge();
-  };
+  function* preparing(of: FittedCar): Generator<void, void> {
+    if (prepared.has(of)) return;
+    prepared.add(of);
+    yield* of.lightening();
+    for (const node of of.group.children) {
+      yield;
+      readyForDents([node], of.spec, LONGEST_EDGE.near);
+    }
+    yield;
+    of.merge();
+  }
 
   let config = defaultVehicleConfig();
   let shapes = '';
   const pool = { uGlow: { value: new Color(0) }, uGlowBox: { value: new Vector2(1, 2.3) } };
+  /** The last look asked for, while its car is being unpacked. */
+  let awaited: VehicleConfig | null = null;
   const applyConfig = (next: VehicleConfig) => {
+    const missing = carsOf(next).filter((id) => !has(id));
+    const asked = (awaited = missing.length > 0 ? structuredClone(next) : null);
+    if (asked) {
+      void need(missing).then(() => {
+        if (awaited !== asked) return;
+        awaited = null;
+        if (carsOf(asked).every(has)) applyConfig(asked);
+      });
+      return;
+    }
     config = structuredClone(next);
     const id = builtModel(config.model);
     // Only the chosen car is in the memory of the graphics card; the one left behind gives its room back.
     if (car !== cars[id]) car.group.traverse((node) => (node as Mesh).geometry?.dispose());
-    car = cars[id];
+    car = cars[id]!;
     attach = PLAYER_ATTACH[id];
-    for (const [key, { group: body }] of Object.entries(cars)) {
+    for (const [key, { group: body }] of Object.entries(cars) as [string, FittedCar][]) {
       body.visible = key === id;
       body.userData['cold'] = key !== id;
     }
@@ -115,6 +148,14 @@ export function createHero(ctx: GameContext): Hero {
     },
     pool,
     applyConfig,
+    add,
+    has,
+    get waiting() {
+      return awaited !== null;
+    },
+    async prepare(pause) {
+      for (const _ of preparing(car)) await pause();
+    },
     attachPoint(name, out) {
       return out.fromArray(attach[name]).applyQuaternion(group.quaternion).add(group.position);
     },
@@ -126,12 +167,12 @@ export function createHero(ctx: GameContext): Hero {
     },
     update(player, x, z, yaw, s, time, seconds, driving = false) {
       // Before anything of it goes to the graphics card: the shapes are still to change.
-      prepare();
+      for (const _ of preparing(car));
       const { grade, bank } = ctx.track.sample(s, road);
       standOnRoad(group, x, z, grade, bank, { yaw, pitch: player.pitch, roll: player.roll, bob: player.bob - car.drop });
       const { uStudio, uCarInverse, uZoneLight, uHits, uDentMore, uBrakeHeat, uSnow } = materials.uniforms;
       for (const [key, shadow] of Object.entries(shadows)) {
-        shadow.visible = uStudio.value > 0.5 && cars[key as BuiltModel] === car;
+        shadow.visible = uStudio.value > 0.5 && key === builtModel(config.model);
         shadow.userData['cold'] = !shadow.visible;
         shadow.position.y = 0.012 - player.bob + car.drop;
         shadow.rotation.set(-player.pitch, 0, player.roll);

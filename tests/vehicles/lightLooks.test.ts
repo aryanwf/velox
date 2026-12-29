@@ -6,6 +6,7 @@ import type { GameContext, PlayerState, SurfaceExtension } from '../../src/core/
 import { defaultVehicleConfig, RIDE_DROP, spoilersFor, VEHICLE_MODELS, type VehicleConfig, type VehicleModelId } from '../../src/core/vehicleConfig';
 import { PLAYER_ATTACH } from '../../src/core/vehicleSpecs';
 import { longDrive } from '../longDrive';
+import { allCars } from './carFiles';
 
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async () => (await import('./carFiles')).loaderFromDisk());
 
@@ -18,6 +19,7 @@ vi.stubGlobal('Path2D', class {
 });
 
 const { createHero } = await import('../../src/vehicles/hero');
+await allCars();
 
 const INTACT = [0, 0, 0, 0, 0, 0];
 const WRECKED = [1, 1, 1, 1, 1, 1];
