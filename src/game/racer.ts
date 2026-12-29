@@ -20,6 +20,8 @@ const TOW_REACH = 45;
 const TOW_SHARE = 0.4;
 /** Share of the daze that a soft car's driver is spared after a hit from another car. */
 const STUN_SPARED = 0.5;
+/** Cars whose state has been reported as broken. Kept out of the fields, which rewind would take back. */
+const reported = new WeakSet<Racer>();
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -89,6 +91,9 @@ export class Racer {
   /** 0..1 share of the slipstream it is in. */
   private tow = 0;
   private recoverTimer = 0;
+  /** Where the car was when its state was last made of numbers. */
+  private goodS = 0;
+  private goodX = 0;
 
   constructor(
     readonly state: PlayerState,
@@ -104,6 +109,8 @@ export class Racer {
     this.state.hits?.fill(0);
     this.stunned = this.recoverTimer = this.tow = this.resets = 0;
     this.pinned = -Infinity;
+    this.goodS = s;
+    this.goodX = x;
     this.car.airShare = 1;
     this.car.reset();
     this.car.renewTyres();
@@ -149,10 +156,55 @@ export class Racer {
     // Dazed by another car, a soft car keeps its aids: hands off the wheel, they straighten it.
     if (this.stunned > 0) car.step(dt, DAZED, car.settling > 0 ? assists : UNAIDED, road);
     else car.step(dt, controls, assists, road);
+    // Before the barriers, the sound and the next step's look at the road meet it.
+    if (this.mend()) return [null, 0];
     const { speed, vx } = car;
     const hit = hitBarriers(car, road.barrier ? (s, side) => road.barrier!(s, side) : undefined);
     if (hit) car.aids.wall = WALL_MEMORY;
     return [hit, hit ? Math.hypot(car.speed - speed, car.vx - vx) : 0];
+  }
+
+  /**
+   * A fault in the physics must not stop the game: a car whose state is no longer finite is put back where it last was,
+   * as by the reset key. Returns whether it was. Asked at every step, so it builds nothing while all is well.
+   */
+  mend(): boolean {
+    const { state: p, car } = this;
+    const { omega } = car;
+    // One sum, which anything that is not finite spoils.
+    const sum = p.s + p.x + p.yaw + p.speed + p.roll + p.pitch + p.bob + p.damage + car.vx + car.yawRate + car.drivetrain.engine + omega[0] + omega[1] + omega[2] + omega[3];
+    if (Number.isFinite(sum)) {
+      this.goodS = p.s;
+      this.goodX = p.x;
+      return false;
+    }
+    this.report();
+    p.s = this.goodS;
+    p.x = this.goodX;
+    if (!Number.isFinite(p.damage)) p.damage = 0;
+    p.hits?.forEach((hit, i, hits) => Number.isFinite(hit) || (hits[i] = 0));
+    p.exhaustFlame = 0;
+    this.stunned = this.tow = 0;
+    car.airShare = 1;
+    car.renewTyres();
+    this.recover();
+    this.pilot.reset(p.s, p.x);
+    return true;
+  }
+
+  /** Says once what was broken, so that the fault gets known. */
+  private report(): void {
+    if (reported.has(this)) return;
+    reported.add(this);
+    const { state: p, car } = this;
+    const values = {
+      s: p.s, x: p.x, yaw: p.yaw, speed: p.speed, roll: p.roll, pitch: p.pitch, bob: p.bob, damage: p.damage,
+      vx: car.vx, yawRate: car.yawRate, engine: car.drivetrain.engine, wheel0: car.omega[0], wheel1: car.omega[1], wheel2: car.omega[2], wheel3: car.omega[3],
+    };
+    const broken = Object.entries(values).filter(([, value]) => !Number.isFinite(value)).map(([name, value]) => `${name} ${value}`);
+    const { id, kind, name } = p as Partial<RivalState>;
+    const who = id === undefined ? 'the player' : `${kind} ${id} (${name})`;
+    console.error(`Put a car back on the road, as its state was not finite: ${who}, ${car.spec.name}, gear ${car.drivetrain.gear}; ${broken.join(', ')}.`);
   }
 
   /** What a contact does to the car and its driver. Returns whether it counts as a new crash. */

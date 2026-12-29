@@ -50,7 +50,8 @@ export const gainOf = (value: number, old: number | undefined): number => (old =
 
 /** Pays for a finished event, with `gain` from gainOf: adds credits and reputation to the save and lists what for. */
 export function reward(save: Save, event: EventDef, outcome: Outcome, gain: number, nearMisses: number, bonus: number, wet = false): Figure[] {
-  if (!outcome.counts) return [];
+  // Credits that are not a number would be read as a new player's at the next start.
+  if (!outcome.counts || !Number.isFinite(outcome.headline.value)) return [];
   const { place } = outcome;
   const share = place ? (BY_PLACE[place.now - 1] ?? BY_PLACE.at(-1)!) : success(event, outcome, wet);
   if (share === 0) return [];

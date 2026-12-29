@@ -32,6 +32,8 @@ const OFF_LANES = 0.5;
 export const COMBO_SECONDS = 4;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** A contact of broken cars is no contact: neither sound nor picture can take such numbers. */
+const real = ({ s, x, impact, slide }: Contact, shock = 0) => Number.isFinite(s + x + impact + slide + shock);
 
 /** Chase camera motion. In the simulation, so that a stepped frame matches a live one. */
 export interface CameraMotion {
@@ -211,6 +213,7 @@ export class Simulation implements SimState {
       return;
     }
     this.time += dt;
+    this.mend();
     if (this.ticks++ % 24 === 0) this.measureGrip();
     const { racers, cars, bodies, traffic } = this;
     cars.length = racers.length;
@@ -235,8 +238,15 @@ export class Simulation implements SimState {
     this.rubbing();
     this.street.contacts();
     this.standing();
+    // What the contacts have broken, before anything is drawn or heard of it.
+    this.mend();
     this.updateFeel(dt);
     this.moveCamera(dt);
+  }
+
+  /** See Racer.mend. Traffic needs none: it is moved by nothing but its own simple step and contacts with these. */
+  private mend(): void {
+    for (let i = 0; i < this.racers.length; i++) this.racers[i]!.mend();
   }
 
   /** The player's car stands where it is, and sets off from rest. */
@@ -374,13 +384,14 @@ export class Simulation implements SimState {
 
   /** A contact of somebody other than the player. */
   private shook(racer: Racer, hit: Contact, shock: number): void {
+    if (!real(hit, shock)) return;
     racer.feel(hit, shock);
     this.bus.emit('game:contact', { ...hit, player: false });
   }
 
   /** What a contact does to the player and the camera. `shock` is the player's change in velocity, m/s. */
   private felt(hit: Contact | null, shock: number): void {
-    if (!hit) return;
+    if (!hit || !real(hit, shock)) return;
     this.bus.emit('game:contact', { ...hit, player: true });
     this.jolt = Math.max(this.jolt, clamp(shock / 10, 0, 1), hit.slide > 5 ? 0.06 : 0);
     if (!this.me.feel(hit, shock)) return;
