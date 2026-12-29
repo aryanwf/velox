@@ -19,6 +19,7 @@ import {
   bridgeTower, inTunnel, onRiver, portalBoxes, RIVER, TOWERS, TUBE_GLOW, TUBE_SURFACE, tubes, TUNNEL, tunnelLid, tunnelTube, valleyGeometry, valleyPlace,
 } from './landmarks';
 import { LAMP, LAMPLIGHT, VIEW, type CrossSection } from './section';
+import { LooseCones } from './looseCones';
 import { arrowBoard, coneGeometry, shoulderProps, warningPlate } from './shoulder';
 import { cameraPlate, servicesBoard, signAtlas, SIGN_COLORS, SIGN_GRID, SIGN_SIZE, SIGNS } from './signs';
 import { groundHeight, type GroundAt } from './terrain';
@@ -286,7 +287,7 @@ function fill(strip: LapStrip, hex: readonly number[]): LapStrip {
 }
 
 /** Everything that stands along the lap. */
-export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, rng: Rng, list: readonly Junction[], ground: Ground, groundAt: GroundAt): { readonly parts: (LapProps | LapStrip)[]; readonly oncoming: Oncoming; readonly bridges: readonly number[]; /** Distances within the lap. */
+export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, uniforms: HighwayUniforms, rng: Rng, list: readonly Junction[], ground: Ground, groundAt: GroundAt): { readonly parts: (LapProps | LapStrip)[]; readonly cones: LooseCones; readonly oncoming: Oncoming; readonly bridges: readonly number[]; /** Distances within the lap. */
   readonly parked: readonly ParkedVehicle[];
   /** For lights that burn by day as well. */
   readonly flash: Material } {
@@ -300,8 +301,11 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
   );
   const glow = glowing(false);
   const out: (LapProps | LapStrip)[] = [];
-  const props = (name: string, reach: number, geometry: BufferGeometry, material: Material, placed: readonly Prop[], layer: number = LAYER.DETAIL_NO_REFLECT, length = 0) =>
-    out.push(new LapProps(scene, c.lap, reach, geometry, material, layer, placed, name, length));
+  const props = (name: string, reach: number, geometry: BufferGeometry, material: Material, placed: readonly Prop[], layer: number = LAYER.DETAIL_NO_REFLECT, length = 0) => {
+    const made = new LapProps(scene, c.lap, reach, geometry, material, layer, placed, name, length);
+    out.push(made);
+    return made;
+  };
 
   const lights: Prop[] = [];
   const warm = new Color(...LAMPLIGHT.median);
@@ -540,11 +544,11 @@ export function createRoadside(ctx: GameContext, track: Track, c: CrossSection, 
 
   const shoulder = shoulderProps(track);
   const bright = surfaces.standard({ roughness: 0.7, vertexColors: true }, 'none', { ...propExtension(c, uniforms, 'cone', '', CONE_GLOW), ownLights: true }, 'rigid');
-  props('cones', 600, coneGeometry(), bright, shoulder.cones);
+  const cones = new LooseCones(track, props('cones', 600, coneGeometry(), bright, shoulder.cones));
   props('arrow-boards', 900, arrowBoard(), solid, shoulder.boards);
   props('warning-plates', 900, warningPlate(), bright, shoulder.plates);
   props('hazard-lamps', VIEW.ahead, new PlaneGeometry(1.1, 1.1), glowing(true, true), shoulder.lamps, LAYER.DETAIL);
 
   props('lights', VIEW.ahead, new PlaneGeometry(1.1, 1.1), glow, lights, LAYER.DETAIL);
-  return { parts: out, parked, flash: glowing(true), bridges: bridges.map((b) => b.s), oncoming: new Oncoming(scene, c, rng.fork('oncoming'), shapes, solid, glow) };
+  return { parts: out, cones, parked, flash: glowing(true), bridges: bridges.map((b) => b.s), oncoming: new Oncoming(scene, c, rng.fork('oncoming'), shapes, solid, glow) };
 }
