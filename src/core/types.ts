@@ -14,7 +14,6 @@ import type {
   Scene,
   Texture,
   Vector2,
-  Vector3,
   WebGLProgramParametersWithUniforms,
 } from 'three';
 import type { QualitySettings } from './config';
@@ -233,21 +232,6 @@ export interface WheelSpec {
   readonly driven: boolean;
 }
 
-/**
- * Named points on the hero; rest positions are in HERO_ATTACH.
- * They move with the body, so effects follow roll, pitch and heave.
- */
-export type AttachPoint =
-  | 'exhaust_L' | 'exhaust_R'
-  | 'wheel_FL' | 'wheel_FR' | 'wheel_RL' | 'wheel_RR'
-  /** The driver's eyes, for a cockpit camera. */
-  | 'cockpit'
-  | 'head_L' | 'head_R'
-  /** @deprecated The same points as the exhausts. */
-  | 'thruster_L' | 'thruster_R'
-  | 'tail_L' | 'tail_R'
-  | 'spark_FL' | 'spark_FR' | 'spark_RL' | 'spark_RR' | 'spark_L' | 'spark_R';
-
 export interface GarageShowroom {
   readonly active: boolean;
   /** Shows the car on the turntable instead of the street. */
@@ -426,8 +410,6 @@ export interface VehiclesModule {
   readonly config: VehicleConfig;
   /** Restyles the hero at once: cheap enough to call while a colour slider moves. */
   applyConfig(config: VehicleConfig): void;
-  /** Render-space position of a point on the hero as of the last update, without the road bend. Returns `out`. */
-  attachPoint(name: AttachPoint, out: Vector3): Vector3;
   /** Hands over the live list of parked vehicles. Call once. */
   setParked(vehicles: readonly ParkedVehicle[]): void;
   /** The same for vehicles on a carriageway of their own. */

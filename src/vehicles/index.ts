@@ -99,7 +99,6 @@ export async function createVehicles(ctx: GameContext, pause: () => Promise<void
         await build(id);
       }
     },
-    attachPoint: hero.attachPoint,
     garage,
     setParked(vehicles) {
       parked = vehicles;
