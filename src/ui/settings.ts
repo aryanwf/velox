@@ -21,7 +21,7 @@ const ACTION_NAMES: Readonly<Record<KeyAction, string>> = {
 const VOLUME_NAMES = { master: 'Everything', engine: 'Engine', effects: 'Tyres and crashes', ambience: 'Rain and city', music: 'Music' } as const;
 
 /** What is drawn now, in words. */
-export function resolutionText({ share, sharpened }: RenderModule['shown']): string {
+function resolutionText({ share, sharpened }: RenderModule['shown']): string {
   const percent = `${Math.round(share * 100)} % per side`;
   if (sharpened) return `${percent}, enlarged and sharpened`;
   return share < 1 ? `${percent} at this quality` : 'Full';
