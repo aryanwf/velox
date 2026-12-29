@@ -331,6 +331,7 @@ Anything that should grow with speed (blur, rain streaks, wind) reads `sim.feel`
 - UI never shows invented data. `?mock=1` fills every part for design work, in development builds only.
 - Type, colours, spacing, motion and the tick bank are defined once in `src/ui/ui.css`. Sizes are multiples of `--u`, one pixel at 1600x900.
 - The player's choices are in `ctx.preferences` (`src/core/preferences.ts`), one live object. Change it in place and call `savePreferences`; key bindings, volumes, camera effects and stick dead zone follow at once. For blur, drops and resolution also call `usePreferences(ctx.settings, ...)`. The game ignores keys typed into inputs and buttons. Races, cars and credits are saved by Gameplay.
+- **The saved game is never lost by being written over** (`src/game/save.ts`). Before every write, and at the start, a stored `nsr-save` that cannot be read or has a higher `version` is copied byte for byte to `nsr-save-kept` (`-2`, `-3`); where there is no room for the copy, it is left as it is. A save that reads well is also kept in `nsr-save-good`, which stands in for one that does not. So a change that an older version would lose raises `SAVE_VERSION`.
 
 ## Events
 
