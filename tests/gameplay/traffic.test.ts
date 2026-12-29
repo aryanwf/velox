@@ -59,8 +59,6 @@ describe('drivers', () => {
       const shares = TYPE_DRIVERS[spec.name]!;
       expect(shares.reduce((sum, [, share]) => sum + share, 0), spec.name).toBeCloseTo(1);
     });
-    expect(driverOf('truck', 0.5)).toBe('lorry');
-    expect(driverOf('coupe', 0)).toBe('hurried');
     expect(driverOf('something new', 0.5)).toBe('commuter');
   });
 

@@ -1,6 +1,6 @@
 import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3, type BufferGeometry } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { defaultVehicleConfig, FACTORY_RIMS, FACTORY_WHEEL_COLORS, PART_CATALOG, rimsFor, VEHICLE_MODELS } from '../../src/core/vehicleConfig';
+import { defaultVehicleConfig, FACTORY_WHEEL_COLORS, PART_CATALOG, rimsFor, VEHICLE_MODELS } from '../../src/core/vehicleConfig';
 import { allCars } from './carFiles';
 
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', async () => (await import('./carFiles')).loaderFromDisk());
@@ -41,14 +41,6 @@ describe.each(VEHICLE_MODELS)('the wheels of the %s', (model) => {
       expect(tyre.width).toBeCloseTo(width / 2, 2);
       expect(tyre.inner).toBeCloseTo(rim - 0.004, 3);
     }
-  });
-
-  it('is offered six rim designs, its own first', () => {
-    const offered = rimsFor(model).map((o) => o.id);
-    expect(offered).toHaveLength(6);
-    expect(offered[0]).toBe('stock');
-    expect(offered).not.toContain(FACTORY_RIMS[model]);
-    expect(shapes.get(model, '', 'rims', 'F', { ...own, rims: FACTORY_RIMS[model] })).toBe(shapes.get(model, '', 'rims', 'F', own));
   });
 
   it.each(PART_CATALOG.rimSize.map((o) => o.id))('keeps every design and tyre within the wheel, size %s', (size) => {

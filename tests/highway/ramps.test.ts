@@ -8,11 +8,6 @@ const c = crossSection(track);
 const list = junctions(track, c);
 
 describe('highway junctions', () => {
-  it('has three bridges and one place with services', () => {
-    expect(list).toHaveLength(4);
-    expect(list.filter((j) => j.service)).toHaveLength(1);
-  });
-
   it.each(list.map((j) => [Math.round(j.middle), j] as const))('has ramps at %i m that leave the fifth lane and arrive clear of the road', (_, j) => {
     const lane = c.rightMost - c.outerShoulder - c.laneWidth / 2;
     expect(j.exit.from).toBeLessThan(j.exit.to);

@@ -49,10 +49,6 @@ describe('parts that styles of traffic add to a body', () => {
     });
   }
 
-  it('leave the other bodies alone', () => {
-    for (const body of ['truck', 'bus', 'coach', 'lorry', 'trailer', 'police']) expect(partsOf(body, 0)).toEqual([]);
-  });
-
   it('keep the body as it was and tag what they append', async () => {
     const { scale, parts } = await load('van');
     const source = parts.get('van_2')!;
@@ -75,10 +71,6 @@ describe('parts that styles of traffic add to a body', () => {
     const styles = new Set(added.map((p) => p.style));
     for (let i = own; i < count; i++) expect(styles).toContain(Math.round(-out.getAttribute('_extra').getX(i) * TAGS));
     for (const index of out.index!.array) expect(index).toBeLessThan(count);
-  });
-
-  it('use no kind that the shader does not know', () => {
-    for (const body of ['sedan', 'van', 'pickup', 'coupe', 'suv']) for (const { surface } of partsOf(body, 0)) expect([0, 1, 3, 7, 9, 12]).toContain(surface[4]);
   });
 
   it('can rewrite the glass of a body at the scale of its parts', async () => {

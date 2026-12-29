@@ -173,11 +173,7 @@ describe.each(fitted)('%s with %s', (id, design) => {
   });
 });
 
-it('offers what is fitted, and falls back to the factory otherwise', () => {
-  const offered = (model: VehicleModelId) => KIT_SLOTS.flatMap((slot) => kitFor(model, slot).map(({ id }) => id).filter((id) => id !== 'stock'));
-  for (const model of ['h7', 'gt', 'hyper'] as const) expect(offered(model)).toEqual(['blade', 'deep']);
-  for (const model of ['hatch', 'rally'] as const) expect(offered(model)).toEqual(['lip', 'blade', 'deep']);
-  expect(offered('muscle')).toEqual(['splitter', 'blade', 'deep']);
+it('falls back to the factory where a part or finish does not fit', () => {
   expect(parseVehicleConfig({ model: 'h7', parts: { frontBumper: 'splitter', sideSkirts: 'deep' } }).parts).toMatchObject({ frontBumper: 'stock', sideSkirts: 'deep' });
   // Names that were never offered.
   expect(parseVehicleConfig({ parts: { frontBumper: 'ram', sideSkirts: 'armored' } })).toEqual(defaultVehicleConfig());

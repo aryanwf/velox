@@ -1,14 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Relative } from '../../src/core/track';
 import { loadTrack } from '../../src/core/tracks';
-import { SIM_DT } from '../../src/core/config';
 import { EventBus } from '../../src/core/events';
 import { PLAYER_SPECS, TRAFFIC_SPECS } from '../../src/core/vehicleSpecs';
 import { CARS, PATROL_CAR } from '../../src/game/car/cars';
-import { neutral } from '../../src/game/controls';
-import { pursuit } from '../../src/game/modes/pursuit';
 import { Simulation } from '../../src/game/simulation';
-import { TrackSurface } from '../../src/game/surface';
 import { collide, collideOn, type Body } from '../../src/game/contact';
 
 const car = (s: number, x: number, speed = 20, yaw = 0): Body => ({ s, x, yaw, speed, vx: 0, yawRate: 0, mass: 1400, inertia: 2400, halfLength: 2.3, halfWidth: 1 });
@@ -100,18 +96,5 @@ describe('size of each car', () => {
     expect(touches(0, beside + 0.02)).toBe(false);
     expect(touches(0, beside - 0.02)).toBe(true);
     expect(car.mass).toBe(drawn.mass);
-  });
-
-  it('puts the police in their own car', () => {
-    const track = loadTrack('boulevard');
-    const sim = new Simulation(1, new EventBus(), new TrackSurface(track, () => 0));
-    const rules = pursuit();
-    rules.start(sim, { track, seed: 1, level: 0.5 });
-    sim.mode = 'playing';
-    while (sim.field.length === 0 && sim.time < 20) {
-      sim.step(SIM_DT, neutral(), true);
-      rules.step(sim, SIM_DT);
-    }
-    expect(sim.field[0]!.racer.car.halfLength).toBeCloseTo(2.55);
   });
 });

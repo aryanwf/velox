@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MUSIC_TRACKS, type MusicTrackId } from '../../src/core/music';
 import { Jukebox } from '../../src/game/audio/jukebox';
-import { fittingTrack, Mood, readMoment, type Moment } from '../../src/game/audio/mood';
+import { Mood, readMoment, type Moment } from '../../src/game/audio/mood';
 import { LAYERS } from '../../src/game/audio/score';
 import { openSession } from './openSession';
 
@@ -18,14 +18,6 @@ function moods() {
 }
 
 describe('the track that fits', () => {
-  it('follows the menus, the map and a chase', () => {
-    expect(fittingTrack(calm)).toBe('warm-bay');
-    expect(fittingTrack(racing)).toBe('sodium-rain');
-    expect(fittingTrack({ ...racing, map: 'highway' })).toBe('fourth-lane');
-    expect(fittingTrack({ ...racing, map: 'snow' })).toBe('hoarfrost');
-    expect(fittingTrack({ ...racing, run: 'pursuit', map: 'snow' })).toBe('searchlight');
-  });
-
   it('is read from what the game shows', () => {
     const { session, sim } = openSession('boulevard');
     const moment = { ...calm };

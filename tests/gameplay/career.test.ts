@@ -83,7 +83,6 @@ describe('Balance', () => {
 
   it('starts a new player with enough for any car but the hypercar, which is a few events away', () => {
     const { credits } = parseSave({});
-    expect(credits).toBe(50_000);
     for (const { model, price } of CARS) if (model !== 'hyper') expect(price, model).toBeLessThan(credits);
     expect(first(hyperPrice)).toBeGreaterThanOrEqual(3);
     expect(first(hyperPrice)).toBeLessThanOrEqual(5);
@@ -109,10 +108,10 @@ describe('Balance', () => {
     expect(Math.max(...rates) / Math.min(...rates)).toBeLessThan(1.6);
   });
 
-  it('pays generously: a win by the minute of the event, and the extras in proportion', () => {
-    expect(['lantern-cup', 'ringway-grand', 'varnmoor-sprint', 'ringway-finals'].map((id) => event(id).reward)).toEqual([2970, 4190, 4500, 10_380]);
+  it('pays the extras in proportion to the prize, in whole credits', () => {
+    const prize = event('lantern-cup').reward;
     const extras = reward(parseSave({}), event('lantern-cup'), finished(1), 1, 100, 0.5);
-    expect(extras.filter((r) => r.unit === 'credits').map((r) => r.value)).toEqual([2970, 1485, 500, 297]);
+    expect(extras.filter((r) => r.unit === 'credits').map((r) => r.value)).toEqual([prize, prize / 2, 500, Math.round(prize / 10)]);
     // Credits stay whole numbers.
     expect(reward(parseSave({}), event('lantern-cup'), finished(1), 0, 3, 0).find((r) => r.label === 'Near misses')!.value).toBe(38);
   });

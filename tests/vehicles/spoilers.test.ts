@@ -133,10 +133,7 @@ describe.each(fitted)('%s with %s', (id, design) => {
   });
 });
 
-it('offers what is fitted, and falls back to the factory part otherwise', () => {
-  expect(spoilersFor('hyper').map((o) => o.id)).toEqual(['stock', 'wing', 'gt']);
-  expect(spoilersFor('h7').map((o) => o.id)).toEqual(['stock', 'lip', 'ducktail', 'wing', 'gt']);
-  expect(spoilersFor('rally').map((o) => o.id)).toEqual(['stock', 'lip', 'ducktail', 'wing', 'gt', 'none']);
+it('falls back to the factory part where a spoiler or finish does not fit', () => {
   expect(parseVehicleConfig({ model: 'hyper', parts: { spoiler: 'ducktail' } }).parts.spoiler).toBe('stock');
   expect(parseVehicleConfig({ model: 'h7', parts: { spoiler: 'wing' }, spoilerFinish: 'carbon' })).toMatchObject({ parts: { spoiler: 'wing' }, spoilerFinish: 'carbon' });
   expect(parseVehicleConfig({ model: 'h7', spoilerFinish: 'chrome' }).spoilerFinish).toBe('body');

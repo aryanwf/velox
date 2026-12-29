@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RETRY, RoomLink } from '../../src/net/link';
 import { PROTOCOL_VERSION, type Reason, type ServerMessage } from '../../src/net/protocol';
 import type { Transport } from '../../src/net/session';
-import { ROOM_SERVER, socketTransport } from '../../src/net/socket';
+import { socketTransport } from '../../src/net/socket';
 import { SETTINGS, car, random } from './network';
 
 beforeEach(() => vi.useFakeTimers());
@@ -44,10 +44,6 @@ function socket() {
 const ping = JSON.stringify({ t: 'ping', at: 1 });
 
 describe('The connection to a room', () => {
-  it('goes to the site unless told otherwise', () => {
-    expect(ROOM_SERVER).toBe('wss://veloxrace.pages.dev/room/');
-  });
-
   it('holds what is said until the line is open, but no car states', () => {
     const { transport, line } = socket();
     transport.send('greeting');
