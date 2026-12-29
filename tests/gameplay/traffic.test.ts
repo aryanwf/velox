@@ -172,6 +172,49 @@ describe('drivers', () => {
     expect(car.flash).toBe(0);
   });
 
+  it('sees every car where it is now, one just brought back or wrecked included', () => {
+    const traffic = new Traffic(new EventBus(), loadTrack('varnmoor'));
+    traffic.reset(new Rng(9), 40, 0);
+    const player = racer(0, 1.8, 55);
+    type Look = { gap: number; speed: number; braked: number };
+    type Nearest = (out: Look, car: TrafficCar, x: number, direction: 1 | -1, racers: Body[], margin?: number) => Look;
+    const spied = traffic as unknown as { nearest: Nearest };
+    const nearest = spied.nearest.bind(traffic);
+    let looks = 0;
+    let wrong = 0;
+    spied.nearest = (out, car, x, direction, racers, margin = 0.25) => {
+      // The long way: ask every car.
+      const want: Look = { gap: 300, speed: Infinity, braked: 0 };
+      for (const o of [...traffic.cars, ...racers]) {
+        const ds = (o.s - car.s) * direction;
+        if (o === car || ds < 0 || Math.abs(o.x - x) > o.halfWidth + car.halfWidth + margin) continue;
+        const free = ds - o.halfLength - car.halfLength - Math.abs(Math.sin(o.yaw)) * (o.halfLength - o.halfWidth) * 0.3;
+        if (free < want.gap) Object.assign(want, { gap: free, speed: o.speed, braked: 'braked' in o ? o.braked : 0 });
+      }
+      const got = nearest(out, car, x, direction, racers, margin);
+      looks++;
+      if (got.gap !== want.gap || got.speed !== want.speed || got.braked !== want.braked) wrong++;
+      return got;
+    };
+    let brought = 0;
+    const was = traffic.cars.map((car) => car.s);
+    drive(traffic, 90, [player], (time) => {
+      // A crash now and then, and a player who stops and sets off again.
+      if (Math.round(time * 120) % 1200 === 600) traffic.cars[Math.floor(time) % 40]!.hurt(30);
+      player.speed = time % 40 < 25 ? 55 : 0;
+      // And is suddenly further on, so that much traffic is brought back at once, close to each other.
+      if (Math.round(time * 120) % 600 === 300) player.s += 300;
+      traffic.contacts();
+      traffic.cars.forEach((car, i) => {
+        if (Math.abs(car.s - was[i]!) > 30) brought++;
+        was[i] = car.s;
+      });
+    });
+    expect(looks).toBeGreaterThan(10_000);
+    expect(brought).toBeGreaterThan(30);
+    expect(wrong).toBe(0);
+  });
+
   it('comes in groups with open road between, never in sight of the player', () => {
     const track = loadTrack('varnmoor');
     const traffic = new Traffic(new EventBus(), track);

@@ -29,6 +29,24 @@ describe('vehicle boxes', () => {
     expect(boxes.states).not.toContain(far[0]);
   });
 
+  it('takes the same vehicles as sorting all of them would, frame after frame', () => {
+    const boxes = new VehicleBoxes();
+    let seed = 1;
+    const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let round = 0; round < 50; round++) {
+      // From a handful to more than there are places, and some at the same distance.
+      const traffic = Array.from({ length: next(36) }, () => car(next(60) * 5));
+      boxes.parked = Array.from({ length: next(30) }, (): ParkedVehicle => ({ s: next(80), x: 8, y: 0, yaw: 0, type: 0, variant: 0 }));
+      boxes.update(frame(traffic), space, camera);
+      // The camera stands at -6; what is behind it counts three times as far.
+      const away = (s: number) => (s < -6 ? (-6 - s) * 3 : s + 6);
+      const nearest = [...traffic].sort((a, b) => away(a.s) - away(b.s)).slice(0, MAX_VEHICLES - 1);
+      const parked = boxes.parked.filter(({ s }) => away(s) < 60).length;
+      expect(new Set(boxes.states.filter((state) => state && state !== boxes.states[0]))).toEqual(new Set(nearest));
+      expect(boxes.place.filter((place) => place.x !== 1e5)).toHaveLength(1 + nearest.length + Math.min(parked, MAX_VEHICLES - 1 - nearest.length));
+    }
+  });
+
   it('gives parked vehicles only the places that are left', () => {
     const boxes = new VehicleBoxes();
     boxes.parked = Array.from({ length: 30 }, (_, i): ParkedVehicle => ({ s: i, x: 8, y: 0, yaw: 0, type: 0, variant: 0 }));
