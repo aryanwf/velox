@@ -218,6 +218,8 @@ function stepTo(t: number): DebugState {
   if (t < clock.time) restart();
   clock.stepTo(t);
   drawFrame();
+  // A frozen page is drawn again only when something asks: a car that was still to come does.
+  if (vehicles.loading) void vehicles.ready().then(() => (dirty = true));
   return state();
 }
 
