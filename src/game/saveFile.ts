@@ -1,7 +1,7 @@
 import { loadPreferences, parsePreferences, savePreferences, toSave, type Preferences } from '../core/preferences';
-import type { SaveSummary, UiActions } from '../core/ui';
+import type { KeptSave, SaveSummary, UiActions } from '../core/ui';
 import { CARS } from './car/cars';
-import { isNewer, keptSaves, loadSave, parseSave, SAVE_VERSION, storeSave, type Save } from './save';
+import { keptKind, keptSaves, loadSave, parseSave, SAVE_VERSION, storeSave, type Save } from './save';
 
 /** What was there before the last file was loaded, as the text of such a file. */
 const BACKUP = 'nsr-backup';
@@ -47,11 +47,17 @@ export function readSaveFile(text: string, here?: Preferences): Contents | strin
 }
 
 /**
- * A text that was put aside, as a file. The save of a newer version goes into the frame of a save file untouched, so that
- * the newer game can load it; what cannot be read goes as it is.
+ * A text that was put aside, as a file. A saved game goes into the frame of a save file untouched, so that a version of
+ * the game that knows it can load it; only what cannot be read goes as it is.
  */
-const keptFile = (text: string, preferences: Preferences): string =>
-  isNewer(text) ? `{\n  "game": "${GAME}",\n  "preferences": ${JSON.stringify(preferences)},\n  "save": ${text}\n}\n` : text;
+function keptFile(text: string, preferences: Preferences): KeptSave {
+  const kind = keptKind(text);
+  if (kind === 'unreadable') return { kind, file: text };
+  const raw = JSON.parse(text) as object;
+  // The first saves had no version, and a file needs one.
+  const save = 'version' in raw ? text : JSON.stringify({ version: 1, ...raw });
+  return { kind, file: `{\n  "game": "${GAME}",\n  "preferences": ${JSON.stringify(preferences)},\n  "save": ${save}\n}\n` };
+}
 
 const summaryOf = ({ save, saved }: Contents): SaveSummary => ({
   saved,
@@ -116,6 +122,6 @@ export function saveFiles(save: Save, preferences: Preferences): Required<Pick<U
       const found = readBackup(preferences);
       return found !== null && replace(found, now());
     },
-    keptSaves: () => keptSaves().map((text) => ({ newer: isNewer(text), file: keptFile(text, toSave(preferences)) })),
+    keptSaves: () => keptSaves().map((text) => keptFile(text, toSave(preferences))),
   };
 }

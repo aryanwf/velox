@@ -1,4 +1,4 @@
-import type { SaveNotice } from '../core/ui';
+import type { KeptSave, SaveNotice } from '../core/ui';
 import { parseVehicleConfig, renewFactoryLook, type VehicleConfig, type VehicleModelId } from '../core/vehicleConfig';
 import { CARS } from './car/cars';
 
@@ -93,6 +93,8 @@ export function parseSave(input: unknown): Save {
 
 /** What a stored text is to this version. `save` is null when it cannot be read. */
 function readStored(text: string): { readonly save: Save | null; readonly newer: boolean } {
+  // Told by the number alone: what a newer version writes may be more than this one can read.
+  let newer = false;
   try {
     const raw: unknown = JSON.parse(text);
     if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
@@ -100,13 +102,14 @@ function readStored(text: string): { readonly save: Save | null; readonly newer:
       const keys = Object.keys(raw);
       // An empty object holds nothing that could be lost.
       if (typeof version === 'number' || (version === undefined && (keys.length === 0 || keys.some((key) => SIGNS.includes(key))))) {
-        return { save: parseSave(raw), newer: typeof version === 'number' && version > SAVE_VERSION };
+        newer = typeof version === 'number' && version > SAVE_VERSION;
+        return { save: parseSave(raw), newer };
       }
     }
   } catch {
     // Not a save.
   }
-  return { save: null, newer: false };
+  return { save: null, newer };
 }
 
 /** Puts a copy of a stored text aside. False when the browser does not take it: then the text must stay where it is. */
@@ -161,8 +164,11 @@ export function keptSaves(): string[] {
   }
 }
 
-/** Whether a stored text is the save of a newer version of the game. */
-export const isNewer = (text: string): boolean => readStored(text).newer;
+/** What a text that was put aside is to this version, which may be newer than the one that put it aside. */
+export function keptKind(text: string): KeptSave['kind'] {
+  const { save, newer } = readStored(text);
+  return newer ? 'newer' : save ? 'loadable' : 'unreadable';
+}
 
 export function loadSave(): Save {
   notice = null;
@@ -187,7 +193,7 @@ export function loadSave(): Save {
       // As if there were none.
     }
   }
-  notice = !keep(text) ? 'untouched' : found.save ? 'newer' : earlier ? 'earlier' : 'restarted';
+  notice = !keep(text) ? 'untouched' : found.newer ? 'newer' : earlier ? 'earlier' : 'restarted';
   return found.save ?? earlier ?? parseSave({});
 }
 

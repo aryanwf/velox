@@ -464,8 +464,8 @@ export type SaveNotice = 'earlier' | 'restarted' | 'kept' | 'newer' | 'untouched
 
 /** A saved game that was put aside, as the text of a file. */
 export interface KeptSave {
-  /** From a newer version of the game, which can load the file. */
-  readonly newer: boolean;
+  /** From a newer version of the game, one that this version can load, or one that cannot be read. */
+  readonly kind: 'newer' | 'loadable' | 'unreadable';
   readonly file: string;
 }
 

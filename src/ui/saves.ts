@@ -1,4 +1,4 @@
-import type { SaveSummary } from '../core/ui';
+import type { KeptSave, SaveSummary } from '../core/ui';
 import type { Control } from './controls';
 import { h } from './dom';
 import { thousands } from './format';
@@ -8,6 +8,12 @@ const contents = ({ credits, reputation, cars }: SaveSummary): string =>
   `${thousands(credits)} cr, ${thousands(reputation)} reputation, ${cars.length === 1 ? 'one car' : `${cars.length} cars`}: ${cars.join(', ')}.`;
 
 const dated = ({ saved }: SaveSummary): string => (saved === null ? '' : `Saved on ${new Date(saved).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' })}. `);
+
+const KEPT: Record<KeptSave['kind'], string> = {
+  newer: 'From a newer version of Velox, which can load the file.',
+  loadable: 'A saved game that was put aside. Load from file brings it back.',
+  unreadable: 'It could not be read. The file holds it as it was.',
+};
 
 /** Saving to a file, loading from one, and the way back. Null without a game that can do it. */
 export function savePage(host: MenuHost): Control | null {
@@ -86,10 +92,9 @@ export function savePage(host: MenuHost): Control | null {
       const found = inspectBackup();
       back.hidden = found === null;
       note.textContent = found ? `${dated(found)}${contents(found)}` : '';
-      kept.replaceChildren(...(keptSaves?.() ?? []).map(({ newer, file }, i) => {
+      kept.replaceChildren(...(keptSaves?.() ?? []).map(({ kind, file }, i) => {
         const number = i === 0 ? '' : ` ${i + 1}`;
-        return item(`Download kept save${number}`, () => download(file, `velox-kept-save${number.replace(' ', '-')}.json`),
-          newer ? 'From a newer version of Velox, which can load the file.' : 'It could not be read. The file holds it as it was.');
+        return item(`Download kept save${number}`, () => download(file, `velox-kept-save${number.replace(' ', '-')}.json`), KEPT[kind]);
       }));
     },
   };

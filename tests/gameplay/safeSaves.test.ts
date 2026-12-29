@@ -107,12 +107,35 @@ describe('a save that must not be lost', () => {
     loadSave();
     stored.set('nsr-save', newer);
     const [broken, later] = saveFiles(loadSave(), defaultPreferences()).keptSaves();
-    expect(broken).toEqual({ newer: false, file: 'broken' });
-    expect(later!.newer).toBe(true);
+    expect(broken).toEqual({ kind: 'unreadable', file: 'broken' });
+    expect(later!.kind).toBe('newer');
     expect(later!.file).toContain(newer);
     expect(JSON.parse(later!.file)).toMatchObject({ game: 'velox', save: JSON.parse(newer), preferences: {} });
     // This version says no to it, as to any file of a newer one.
     expect(readSaveFile(later!.file)).toBe('This file comes from a newer version of the game.');
+  });
+
+  // Once the player has the newer version, what an older page kept is no longer newer.
+  it.each([
+    ['this version', `{ "version": ${SAVE_VERSION},  "credits": 777 }`],
+    ['the first version, which had no number', '{"bestScore":900,"config":{}}'],
+  ])('of %s comes as a file that imports', (_, text) => {
+    stored.set('nsr-save-kept', text);
+    const files = saveFiles(mine(50), defaultPreferences());
+    const [kept] = files.keptSaves();
+    expect(kept!.kind).toBe('loadable');
+    expect(files.importSave(kept!.file)).toBe(true);
+    expect(loadSave()).toEqual(parseSave(JSON.parse(text)));
+  });
+
+  it('of a newer version that this one cannot even parse is still called newer, and framed', () => {
+    const text = `{"version":${SAVE_VERSION + 1},"cars":{"h7":{"fitted":{"road":{"toString":1,"valueOf":1}}}}}`;
+    stored.set('nsr-save', text);
+    const save = loadSave();
+    expect(saveNotice()).toBe('newer');
+    const [kept] = saveFiles(save, defaultPreferences()).keptSaves();
+    expect(kept!.kind).toBe('newer');
+    expect(JSON.parse(kept!.file)).toMatchObject({ game: 'velox', save: { version: SAVE_VERSION + 1 } });
   });
 });
 
