@@ -1,6 +1,6 @@
 # Tools and commands
 
-You need Node 22.12 or newer. Frame rates are measured in desktop Chrome on an RTX 4070 laptop; other hardware and browsers have hardly been tried. The browser scripts want installed Chrome; `NSR_SOFTWARE=1` runs them in Playwright's Chromium on a machine without a graphics card, where no frame time means anything.
+You need Node 22.12 or newer. Frame rates are measured in desktop Chrome on an RTX 4070 laptop; other hardware and browsers have hardly been tried. The browser scripts want installed Chrome; `NSR_SOFTWARE=1` runs most of them (not `release:check` or `start-profile`) in Playwright's Chromium on a machine without a graphics card, where no frame time means anything.
 
 | Command | |
 |---|---|
