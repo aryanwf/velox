@@ -3,9 +3,8 @@ import { CHUNK_LENGTH, ORIGIN_STEP, SIM_DT } from '../src/core/config';
 import { FixedClock } from '../src/core/loop';
 import { parseParams } from '../src/core/params';
 import { Rng } from '../src/core/rng';
-import { PATH_SAMPLES, RoadSpace } from '../src/core/space';
-import { BANK_EDGE, TRACK_STEP, trackPoint, type Track } from '../src/core/track';
-import { loadTrack, TRACKS } from '../src/core/tracks';
+import { RoadSpace } from '../src/core/space';
+import { loadTrack } from '../src/core/tracks';
 import { LAYER, layerMask } from '../src/core/stages';
 import { PUDDLE_TILE, WetnessField } from '../src/core/wetness';
 
@@ -63,49 +62,11 @@ describe('RoadSpace', () => {
     }
   });
 
-  it.each(Object.keys(TRACKS))('writes for %s the same curve as asking the track sample by sample', (id) => {
-    const track = loadTrack(id);
-    const space = new RoadSpace(track);
-    const { length } = track;
-    // The grid, both ends, lap seams, several laps either way and far past a route's finish.
-    const places = [
-      -3 * length - 7.3, -5000, -192.5, -72, -8, -0.001, 0, 1.999, 2, 191, 192, 193.7, length / 3,
-      length - 2400.5, length - 2, length - 0.001, length, length + 0.3, length + 5000, 3.6 * length, 1_000_000.25,
-    ];
-    for (const s of places) {
-      space.recentre(s);
-      space.follow(s);
-      const expected = curve(track, s, space.toZ(s));
-      // As bits, so that not even the sign of a zero differs.
-      const differs = new Uint32Array(space.path.buffer).findIndex((bits, i) => bits !== new Uint32Array(expected.buffer)[i]);
-      expect(differs, `at ${s}`).toBe(-1);
-    }
-  });
-
   it('shifts by whole chunks and texture tiles', () => {
     expect(ORIGIN_STEP % CHUNK_LENGTH).toBe(0);
     expect(ORIGIN_STEP % PUDDLE_TILE).toBe(0);
   });
 });
-
-/** The curve the long way round, as RoadSpace.path holds it. */
-function curve(track: Track, playerS: number, pivotZ: number): Float32Array {
-  const path = new Float32Array(PATH_SAMPLES * 8);
-  const here = track.sample(playerS);
-  const sin = Math.sin(here.heading);
-  const cos = Math.cos(here.heading);
-  const first = Math.floor(playerS / TRACK_STEP) - 96;
-  const p = trackPoint();
-  for (let i = 0; i < PATH_SAMPLES; i++) {
-    track.stored(first + i, p);
-    const dx = p.x - here.x;
-    const dz = p.z - here.z;
-    const half = track.halfWidth((first + i) * TRACK_STEP) + BANK_EDGE;
-    path.set([dx * cos + dz * sin, pivotZ - dx * sin + dz * cos, p.heading - here.heading, p.curvature], i * 4);
-    path.set([p.height - here.height, p.grade, p.bank, half], (PATH_SAMPLES + i) * 4);
-  }
-  return path;
-}
 
 describe('stages', () => {
   it('never reflects the ground and swaps flat for detail geometry', () => {

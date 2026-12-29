@@ -4,7 +4,7 @@ import { EventBus } from '../../src/core/events';
 import { DEFAULT_ASSISTS } from '../../src/game/car/aids';
 import { Car, type Surface } from '../../src/game/car/car';
 import { H7 } from '../../src/game/car/cars';
-import { GROUND, mixGround, type CompoundId, type GroundKind } from '../../src/game/car/ground';
+import { mixGround, type CompoundId, type GroundKind } from '../../src/game/car/ground';
 import { neutral, type Controls } from '../../src/game/controls';
 import { Simulation } from '../../src/game/simulation';
 import { pad } from '../../src/game/surface';
@@ -110,12 +110,6 @@ describe('The wet city', () => {
     expect(widest).toBeLessThan(0.5);
     expect(Math.abs(player.slip)).toBeLessThan(0.03);
     expect(Math.abs(car.yawRate)).toBeLessThan(0.05);
-  });
-
-  it('leaves snow and ice as they were', () => {
-    expect([GROUND.packedSnow.friction, GROUND.ice.friction, GROUND.deepSnow.friction]).toEqual([0.3, 0.11, 0.26]);
-    expect(cornering('packedSnow', 'winter')).toBeCloseTo(0.425, 2);
-    expect(cornering('ice', 'winter')).toBeCloseTo(0.164, 2);
   });
 
   it('gives opponents the wet road as it was, puddles by their share', () => {

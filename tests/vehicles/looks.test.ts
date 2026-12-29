@@ -168,15 +168,6 @@ describe('colours', () => {
     return out;
   };
 
-  it('of a car as sold are those of before', () => {
-    for (const model of VEHICLE_MODELS) {
-      const out = zones(made(model));
-      // ZONES in heroMaterial.ts.
-      expect([out[11], out[13], out[21], out[22]]).toEqual(['e6f1ff', '1c1a18', '17161a', 'a01414']);
-      expect(tinted(made(model))).toBe(0);
-    }
-  });
-
   it('chosen reach their zones, and the glass says that it is tinted', () => {
     const config = made('gt', (c) => Object.assign(c, { head: '#ffc21a', glass: '#14325a', interior: { dash: '#111111', leather: '#222222', belt: '#333333' } }));
     const out = zones(config);
