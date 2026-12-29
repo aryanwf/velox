@@ -30,6 +30,6 @@ A visit with a connection leaves a copy of the page and its code in the browser,
 - In one browser: developer tools, Application, Service workers, Unregister.
 
 `?benchmark=compare` on the website or a build drives the benchmark's scenes with each cheaper way of drawing on trial (`src/core/trials.ts`) against the game as it is, and gives one text to copy and pictures to flick between.
-`?trial=scale75,msaa2,probe2,simple` plays with them on, any one or more; nothing is saved.
+`?trial=scale75,msaa2,probe2` plays with them on, any one or more; nothing is saved.
 
 How the code fits together, and the options for the address: [ARCHITECTURE.md](ARCHITECTURE.md). The look of the city: [ART_BIBLE.md](ART_BIBLE.md).

@@ -48,7 +48,6 @@ async function city(id: string) {
     stageMaterials: { bind: () => {} },
     surfaces: {
       standard: (_: unknown, __: unknown, ___: unknown, placement?: Placement) => material(placement),
-      plain: (_: unknown, __: unknown, placement?: Placement) => material(placement),
     },
   } as unknown as GameContext);
   const drive = (s: number) => {
