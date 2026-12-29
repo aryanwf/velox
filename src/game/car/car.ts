@@ -16,7 +16,6 @@ const G = 9.81;
 const SUBSTEPS = 4;
 /** Enough for cars whose driver is a computer. */
 export const FEWER_SUBSTEPS = 2;
-const REVERSE_LIMIT = 14;
 /** Turn rate that only a car sent spinning by a hit reaches, rad/s. */
 const SPINNING = 4;
 
@@ -344,11 +343,6 @@ export class Car implements Body {
   /** New, warm tyres for the start of a run. */
   renewTyres(): void {
     for (const tyre of this.tyres) tyre.renew();
-  }
-
-  /** Reversing is a gear like any other, up to a jogging pace. */
-  get tooFastBackwards(): boolean {
-    return this.drivetrain.gear < 0 && this.speed < -REVERSE_LIMIT;
   }
 
   private report(): void {

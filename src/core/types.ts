@@ -432,8 +432,6 @@ export interface WorldModule {
   readonly drawDistance?: number;
   /** Light and air of the map. Left out: render uses the looks of the city. */
   readonly environment?: MapEnvironment | null;
-  /** Frees everything the map made. Needed once maps change without a page reload. */
-  dispose?(): void;
 }
 
 /** VEHICLES team: src/vehicles/index.ts exports createVehicles(). Hero and traffic. */

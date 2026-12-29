@@ -10,24 +10,6 @@ export type MapId = 'city' | 'snow' | 'highway';
 
 export type SurfaceKind = 'asphalt' | 'wetAsphalt' | 'puddle' | 'pavement' | 'packedSnow' | 'ice' | 'deepSnow';
 
-export interface SurfaceType {
-  /** Metres a wheel sinks in at rest. */
-  readonly soft: number;
-  /** Whether a slide throws up spray or snow, and leaves a track. */
-  readonly loose: boolean;
-}
-
-/** What a surface is like to look at. Grip and drag per surface are in Gameplay's tyre model. */
-export const SURFACES: Readonly<Record<SurfaceKind, SurfaceType>> = {
-  asphalt: { soft: 0, loose: false },
-  wetAsphalt: { soft: 0, loose: true },
-  puddle: { soft: 0, loose: true },
-  pavement: { soft: 0, loose: false },
-  packedSnow: { soft: 0.01, loose: true },
-  ice: { soft: 0, loose: false },
-  deepSnow: { soft: 0.12, loose: true },
-};
-
 export type District = 'downtown' | 'tunnel' | 'elevated' | 'industrial';
 
 export interface TrackSegment {

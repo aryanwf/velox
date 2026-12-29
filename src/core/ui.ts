@@ -407,8 +407,6 @@ export interface UiActions {
   bonus?(setup: RaceSetup): number | null;
   /** From the grid into the countdown. */
   launch?(): void;
-  /** Held down to go back in time. */
-  rewind?(on: boolean): void;
   pause(): void;
   /** While a menu is up in a race that goes on: keys and pad do not drive the car, which rolls. */
   handsOff?(on: boolean): void;

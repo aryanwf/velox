@@ -29,14 +29,6 @@ export class LightRegistry {
     return emitter;
   }
 
-  remove(emitter: LightEmitter): void {
-    this.emitters.delete(emitter);
-  }
-
-  get size(): number {
-    return this.emitters.size;
-  }
-
   /** Every emitter, switched off ones too, in the order they were added. */
   all(): Iterable<LightEmitter> {
     return this.emitters;

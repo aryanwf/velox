@@ -3,16 +3,6 @@ import type { Material, Mesh } from 'three';
 export type Stage = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export const MAX_STAGE: Stage = 6;
 
-export const STAGE_LABELS: Readonly<Record<Stage, string>> = {
-  0: 'Flat',
-  1: 'Procedural instancing',
-  2: 'PBR textures',
-  3: 'Planar reflections',
-  4: 'Emissive bloom',
-  5: 'Volumetric light',
-  6: 'Color grading',
-};
-
 export interface StageFeatures {
   readonly detail: boolean;
   readonly textures: boolean;

@@ -27,7 +27,6 @@
   --ember: #ff5a2e;
   --ice: #bfeeff;
 
-  --t-label: calc(15 * var(--u));
   --t-body: calc(18 * var(--u));
   --t-item: calc(25 * var(--u));
   --t-head: calc(40 * var(--u));
